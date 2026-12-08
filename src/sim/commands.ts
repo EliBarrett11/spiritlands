@@ -16,7 +16,11 @@ export type CommandPayload =
   | { type: 'noop' }
   | ({ type: 'RaiseLand' } & BrushTarget)
   | ({ type: 'LowerLand' } & BrushTarget)
-  | ({ type: 'FlattenLand' } & BrushTarget);
+  | ({ type: 'FlattenLand' } & BrushTarget)
+  /** Walk the given units to a grid point (each to its own spot around it). */
+  | { type: 'MoveUnits'; units: number[]; face: number; i: number; j: number }
+  /** Send the given units to chop a tree and carry its logs home. */
+  | { type: 'GatherTree'; units: number[]; tree: number };
 
 export type Command = CommandPayload & {
   /** The tick on which this command is applied. */

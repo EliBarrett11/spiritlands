@@ -245,7 +245,11 @@ export class DustPuffs {
           float a = floor((1.0 - r) * 3.0 + 0.5) / 3.0 * vAlpha;
           vec3 dust = vec3(0.72, 0.6, 0.45);
           vec3 spray = vec3(0.85, 0.95, 1.0);
-          gl_FragColor = vec4(mix(dust, spray, vTint), a);
+          vec3 chip = vec3(0.86, 0.55, 0.26);
+          vec3 col = vTint < 1.5 ? mix(dust, spray, vTint) : chip;
+          // Chips are small solid flecks rather than soft puffs.
+          if (vTint > 1.5) a = vAlpha;
+          gl_FragColor = vec4(col, a);
           #include <colorspace_fragment>
         }`,
       transparent: true,
@@ -288,6 +292,32 @@ export class DustPuffs {
     }
   }
 
+  /**
+   * A burst of small particles from a point (wood chips: tint 2; splash: tint 1).
+   * `up` is the surface normal there.
+   */
+  burst(at: THREE.Vector3, up: THREE.Vector3, count: number, tint: number, speed = 1): void {
+    const n = up.clone().normalize();
+    const t1 = new THREE.Vector3().crossVectors(n, Math.abs(n.y) < 0.9 ? _Y : _X).normalize();
+    const t2 = new THREE.Vector3().crossVectors(n, t1);
+    for (let k = 0; k < count; k++) {
+      const p = this.next;
+      this.next = (this.next + 1) % DUST_MAX;
+      this.pos.set([at.x, at.y, at.z], p * 3);
+      const a = Math.random() * Math.PI * 2;
+      const out = (0.4 + Math.random() * 0.9) * speed;
+      const rise = (0.8 + Math.random() * 1.2) * speed;
+      this.vel.set([
+        n.x * rise + (t1.x * Math.cos(a) + t2.x * Math.sin(a)) * out,
+        n.y * rise + (t1.y * Math.cos(a) + t2.y * Math.sin(a)) * out,
+        n.z * rise + (t1.z * Math.cos(a) + t2.z * Math.sin(a)) * out,
+      ], p * 3);
+      this.maxLife[p] = this.life[p] = 0.45 + Math.random() * 0.4;
+      this.size[p] = tint > 1.5 ? 0.07 + Math.random() * 0.06 : 0.2 + Math.random() * 0.25;
+      this.tint[p] = tint;
+    }
+  }
+
   update(dt: number): void {
     for (let p = 0; p < DUST_MAX; p++) {
       if (this.life[p]! <= 0) {
@@ -300,15 +330,16 @@ export class DustPuffs {
       const drag = Math.exp(-dt * 2.5);
       const x = this.pos[o]!, y = this.pos[o + 1]!, z = this.pos[o + 2]!;
       const inv = 1 / Math.hypot(x, y, z);
-      this.vel[o] = this.vel[o]! * drag - x * inv * 0.8 * dt;
-      this.vel[o + 1] = this.vel[o + 1]! * drag - y * inv * 0.8 * dt;
-      this.vel[o + 2] = this.vel[o + 2]! * drag - z * inv * 0.8 * dt;
+      const grav = this.tint[p]! > 1.5 ? 9 : 0.8;
+      this.vel[o] = this.vel[o]! * drag - x * inv * grav * dt;
+      this.vel[o + 1] = this.vel[o + 1]! * drag - y * inv * grav * dt;
+      this.vel[o + 2] = this.vel[o + 2]! * drag - z * inv * grav * dt;
       this.pos[o] = x + this.vel[o]! * dt;
       this.pos[o + 1] = y + this.vel[o + 1]! * dt;
       this.pos[o + 2] = z + this.vel[o + 2]! * dt;
       const t = this.life[p]! / this.maxLife[p]!;
       this.alpha[p] = Math.max(0, Math.min(1, t * 1.6)) * 0.75;
-      this.size[p]! += dt * 0.5;
+      if (this.tint[p]! < 1.5) this.size[p]! += dt * 0.5;
     }
     const geo = this.points.geometry;
     geo.getAttribute('position').needsUpdate = true;

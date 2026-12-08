@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { createMatch, step, checksumState, TICK_MS, DAY_TICKS, type MatchState } from '../sim/state';
-import { CommandQueue } from '../sim/commands';
+import { CommandQueue, type Command, type CommandPayload } from '../sim/commands';
 import { formatChecksum } from '../sim/checksum';
 import { landPerMille } from '../sim/planet';
 import { PlanetView, PLANET_RADIUS } from './planetMesh';
@@ -11,8 +11,13 @@ import { GlobeCamera } from './globeCamera';
 import { createStarfield, createSunSprite } from './sky';
 import { DebugHud } from './hud';
 import { loadAtlas, loadTerrainTextures } from './assets';
-import { SculptTool, DustPuffs } from './sculptTool';
+import { SculptTool, DustPuffs, INPUT_DELAY } from './sculptTool';
 import { createToolbar } from './toolbar';
+import { TribeHud } from './hud';
+import { packAtlas } from './spriteAtlas';
+import { EntityView, SPRITE_IDS } from './entityView';
+import { SelectionControl } from './selection';
+import { FloatingText } from './floatText';
 
 /** Seed from ?seed=123, otherwise a random one (client side only). */
 export function seedFromUrl(): number {
@@ -24,6 +29,13 @@ export function seedFromUrl(): number {
 
 function randomSeed(): number {
   return Math.floor(Math.random() * 1_000_000);
+}
+
+/** Kin in the starting tribe, from ?kin=200 (for stress tests). */
+function kinFromUrl(): number | undefined {
+  const raw = new URLSearchParams(location.search).get('kin');
+  const n = raw === null ? NaN : Number.parseInt(raw, 10);
+  return Number.isFinite(n) ? Math.max(0, Math.min(2000, n)) : undefined;
 }
 
 function setUrlSeed(seed: number): void {
@@ -42,6 +54,19 @@ export function sunDirection(tick: number, out: THREE.Vector3, phase = 0): THREE
   return out.set(Math.cos(a), 0.38 * Math.sin(a * 1.0 + 0.6), Math.sin(a)).normalize();
 }
 
+/** Camera distance when a world starts: close enough to see the village. */
+const START_DIST = 55;
+
+/** Grid location of a graph node (its first alias). */
+function locOfNode(match: MatchState, u: number): { face: number; i: number; j: number } {
+  const n = match.planet.n;
+  const g = match.graph.g0[u]!;
+  const face = Math.floor(g / (n * n));
+  const rem = g - face * n * n;
+  const j = Math.floor(rem / n);
+  return { face, i: rem - j * n, j };
+}
+
 export async function startGame(container: HTMLElement): Promise<void> {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -56,6 +81,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
   const atlas = await loadAtlas();
   const textures = await loadTerrainTextures(atlas, renderer.capabilities.getMaxAnisotropy());
   const terrainMat = createTerrainMaterial(textures);
+  const packed = await packAtlas(atlas, SPRITE_IDS);
+  packed.texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
   const waterMat = createWaterMaterial();
 
   const stars = createStarfield(1800);
@@ -76,12 +103,17 @@ export async function startGame(container: HTMLElement): Promise<void> {
   let sunPhase = 0;
   let controls: GlobeCamera | undefined;
   let sculpt: SculptTool | undefined;
+  let entityView: EntityView | undefined;
   const LOCAL_PLAYER = 0;
+  const kinCount = kinFromUrl();
 
   /** Builds the world for a seed. With keepView, the camera and sun stay put (used by reset). */
   const newWorld = (s: number, keepView = false) => {
     seed = s;
-    match = createMatch(seed);
+    match = createMatch(seed, { kinCount });
+    entityView?.reset();
+    selection?.selected.clear();
+    floats?.clear();
     queue = new CommandQueue();
     checksum = checksumState(match);
     land = landPerMille(match.planet);
@@ -94,7 +126,9 @@ export async function startGame(container: HTMLElement): Promise<void> {
     if (sculpt) sculpt.view = view;
     if (controls) controls.probe = view;
     if (keepView) return;
-    const landmark = view.landmarkDirection();
+    // Start looking at our village.
+    const home = match.tribes[0];
+    const landmark = home ? view.dirOf(locOfNode(match, home.homeNode)) : view.landmarkDirection();
     // Start in late morning over the first view.
     const probe = new THREE.Vector3();
     let best = -2;
@@ -105,20 +139,52 @@ export async function startGame(container: HTMLElement): Promise<void> {
     }
     sunPhase -= 0.35;
     controls?.lookAtDirection(landmark);
+    if (controls) controls.targetDist = START_DIST;
   };
+  let selection: SelectionControl | undefined;
+  let floats: FloatingText | undefined;
   newWorld(seed);
   controls = new GlobeCamera(camera, renderer.domElement, view!);
-  controls.lookAtDirection(view!.landmarkDirection());
+  {
+    const home = match!.tribes[0];
+    controls.lookAtDirection(home ? view!.dirOf(locOfNode(match!, home.homeNode)) : view!.landmarkDirection());
+    controls.dist = 200;
+    controls.targetDist = START_DIST;
+  }
 
   let spaceHeld = false;
   sculpt = new SculptTool(renderer.domElement, camera, view!, LOCAL_PLAYER, () => spaceHeld);
-  controls.leftDragRotates = () => sculpt!.leftDragRotates();
+  // The left button selects (camera mode) or sculpts (tool mode); Space+drag spins in both.
+  controls.leftDragRotates = () => spaceHeld;
   scene.add(sculpt.ring);
   const dust = new DustPuffs();
   scene.add(dust.points);
 
+  entityView = new EntityView(packed, match!.planet.n);
+  scene.add(entityView.sprites.mesh, entityView.decals.mesh);
+  const issue = (cmd: CommandPayload) => {
+    queue.push({ ...cmd, tick: match.tick + INPUT_DELAY, player: LOCAL_PLAYER } as Command);
+  };
+  selection = new SelectionControl(
+    renderer.domElement, camera,
+    () => ({ match, view, entities: entityView! }),
+    LOCAL_PLAYER,
+    () => sculpt!.tool === null && !spaceHeld,
+    issue,
+  );
+  scene.add(selection.pathLines);
+  floats = new FloatingText(document.body);
+
   const hud = new DebugHud(document.body);
+  const tribeHud = new TribeHud(document.body);
   createToolbar(document.body, sculpt);
+  const arrows = new Set<string>();
+  const syncArrows = () => {
+    controls!.keySpin.set(
+      (arrows.has('ArrowRight') ? 1 : 0) - (arrows.has('ArrowLeft') ? 1 : 0),
+      (arrows.has('ArrowUp') ? 1 : 0) - (arrows.has('ArrowDown') ? 1 : 0),
+    );
+  };
 
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement) return;
@@ -127,12 +193,22 @@ export async function startGame(container: HTMLElement): Promise<void> {
       e.preventDefault();
       return;
     }
+    if (e.key.startsWith('Arrow')) {
+      arrows.add(e.key);
+      syncArrows();
+      e.preventDefault();
+      return;
+    }
     if (e.repeat) return;
     switch (e.key) {
       case '1': sculpt!.setTool('raise'); break;
       case '2': sculpt!.setTool('lower'); break;
       case '3': sculpt!.setTool('flatten'); break;
-      case 'Escape': sculpt!.setTool(null); break;
+      case 'Escape':
+        if (sculpt!.tool) sculpt!.setTool(null);
+        else selection!.selected.clear();
+        break;
+      case 'p': case 'P': selection!.showPaths = !selection!.showPaths; break;
       case '[': sculpt!.setSize(sculpt!.sizeIndex - 1); break;
       case ']': sculpt!.setSize(sculpt!.sizeIndex + 1); break;
       case 'r': case 'R': newWorld(seed, true); break;
@@ -146,8 +222,16 @@ export async function startGame(container: HTMLElement): Promise<void> {
   });
   window.addEventListener('keyup', (e) => {
     if (e.code === 'Space') spaceHeld = false;
+    if (e.key.startsWith('Arrow')) {
+      arrows.delete(e.key);
+      syncArrows();
+    }
   });
-  window.addEventListener('blur', () => { spaceHeld = false; });
+  window.addEventListener('blur', () => {
+    spaceHeld = false;
+    arrows.clear();
+    syncArrows();
+  });
 
   const onResize = () => {
     const w = container.clientWidth, h = container.clientHeight;
@@ -185,17 +269,38 @@ export async function startGame(container: HTMLElement): Promise<void> {
   const sunDir = new THREE.Vector3();
   const shake = new THREE.Vector3();
 
+  let tickMs = 0;
   const simTick = () => {
     // Input goes through the command queue, stamped INPUT_DELAY ticks ahead.
     sculpt!.issueCommands(match.tick, queue);
     const applied = queue.take(match.tick);
+    entityView!.snapshot(match);
+    const t0 = performance.now();
     checksum = step(match, applied);
+    tickMs += (performance.now() - t0 - tickMs) * 0.2;
+    for (const ev of match.events) {
+      if (ev.type === 'wood') {
+        const pile = match.entities.byId.get(match.tribes[ev.tribe]!.pile);
+        if (pile) {
+          const p = entityView!.worldPos(match, view, pile, 1);
+          floats!.spawn(p.addScaledVector(p.clone().normalize(), entityView!.cell * 0.5), '+1');
+        }
+      } else if (ev.type === 'log') {
+        const tree = match.entities.byId.get(ev.tree);
+        if (tree) {
+          const p = entityView!.worldPos(match, view, tree, 1);
+          const up = p.clone().normalize();
+          dust.burst(p.addScaledVector(up, entityView!.cell * 0.3), up, 10, 2, 1.3);
+        }
+      }
+    }
     if (match.lastChanged.length > 0) {
       view.markChanged(match.lastChanged);
       land = landPerMille(match.planet);
       // Dust where our own brush changed the land this tick.
       for (const c of applied) {
-        if (c.player !== LOCAL_PLAYER || c.type === 'noop') continue;
+        if (c.player !== LOCAL_PLAYER) continue;
+        if (c.type !== 'RaiseLand' && c.type !== 'LowerLand' && c.type !== 'FlattenLand') continue;
         sculpt!.sinceChange = 0;
         const loc = { face: c.face, i: c.i, j: c.j };
         const centre = view.dirOf(loc);
@@ -221,6 +326,15 @@ export async function startGame(container: HTMLElement): Promise<void> {
     view.update(dt);
     controls!.update(dt);
     sculpt!.update(dt, controls!.dist);
+    const w = container.clientWidth, h = container.clientHeight;
+    entityView!.update(match, view, camera, alpha, (now - startTime) / 1000, w, h, {
+      selected: selection!.selected, hoverId: selection!.hoverId, targetTree: selection!.targetTree,
+    });
+    for (const hit of entityView!.chopHits) dust.burst(hit, hit, 4, 2, 0.8);
+    selection!.update(dt, alpha);
+    entityView!.finish();
+    entityView!.sprites.setCamera(camera);
+    floats!.update(dt, camera, w, h);
     dust.update(dt);
 
     // A gentle rumble while the land moves under our brush.
@@ -248,7 +362,15 @@ export async function startGame(container: HTMLElement): Promise<void> {
       brush: sculpt!.radius,
       rebuildMs: view.lastRebuildMs,
       rebuildPatches: view.lastRebuildPatches,
+      entities: match.entities.list.length,
+      tickMs,
+      pathNodes: match.pathfinder.nodesLastTick,
+      pathQueue: match.pathfinder.queue.length + (match.pathfinder.active >= 0 ? 1 : 0),
+      selected: selection!.selected.size,
+      showPaths: selection!.showPaths,
     });
+    const counts = EntityView.kinCounts(match);
+    tribeHud.update(match.tribes[0]?.wood ?? 0, counts.total, counts.busy, counts.idle);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
@@ -258,7 +380,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     spirit: {
       get match() { return match; }, get view() { return view; }, get queue() { return queue; },
       get sunPhase() { return sunPhase; }, set sunPhase(v: number) { sunPhase = v; },
-      camera, controls, sculpt, scene, renderer, PLANET_RADIUS,
+      camera, controls, sculpt, scene, renderer, PLANET_RADIUS, selection, entityView, issue,
     },
   });
 }

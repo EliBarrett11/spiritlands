@@ -13,7 +13,8 @@ export const lighting = {
   uTime: { value: 0 },
 };
 
-const COMMON = /* glsl */ `
+/** Lighting helpers shared by every lit shader (terrain, sprites). */
+export const COMMON = /* glsl */ `
   uniform vec3 uSunDir;
   uniform vec3 uSunColor;
   uniform vec3 uAmbient;

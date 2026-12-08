@@ -29,12 +29,20 @@ Every client runs the same simulation from the same commands, so the simulation 
 
 A cube-sphere: 6 faces of `PLANET_N` × `PLANET_N` (64) integer height points. Sea level is 0. Points on shared face edges map to the same integer cube point, so they always get the same height. Terrain is domain-warped fractal value noise, plus ridged noise for mountains. The sea level is set so that 40% of points are land.
 
+## Entities, Kin and pathfinding
+
+- **Entities** (`src/sim/entities.ts`) have integer ids, never reused, and are always processed in id order. A position is a face plus 16.16 grid coordinates on that face. Heights are never stored: they come from the terrain, so units ride the land as it is sculpted.
+- **The walking graph** (`src/sim/graph.ts`) has one node per unique grid point, with up to 8 neighbours. Each neighbour pair records a face they share, so movement between two nodes always happens in one face's coordinates. This is how units cross face edges and corners.
+- **Pathfinding** (`src/sim/pathfind.ts`) is A* with integer costs and ties broken on (f, h, node id). All units share a budget of expanded nodes per tick through a queue, so a crowd asking at once waits a few ticks instead of making one tick slow. Unreachable targets lead to the closest reachable point.
+- **Kin** (`src/sim/kin.ts`) are small state machines: idle, moving, chopping, carrying and wading. A tribe owns a Spirit Circle, a wood pile and a wood count. Player orders are the `MoveUnits` and `GatherTree` commands. Selection is client-only.
+- **Rendering** draws all sprites in one instanced draw call from an atlas packed at load. Interpolation, animation phase and facing are visual only.
+
 ## Folder layout
 
 | Path | Contents |
 | --- | --- |
-| `src/sim/` | Deterministic game rules: fixed-point maths, RNG, commands, checksum, planet, shared-point topology, sculpting, match state and `step()` |
-| `src/client/` | Rendering (Three.js), input, camera, HUD, debug views |
+| `src/sim/` | Deterministic game rules: fixed-point maths, RNG, commands, checksum, planet, shared-point topology, sculpting, walking graph, pathfinding, entities, trees, Kin, match state and `step()` |
+| `src/client/` | Rendering (Three.js): terrain, sprites and decals, effects, input (camera, sculpting, selection), HUD, debug views |
 | `tools/` | Node scripts: the art pipeline (`process-art.mjs`) and the sine table generator |
 | `art/raw/` | Original AI-generated art on magenta backgrounds |
 | `art/manifest.json` | What each raw image is and how to process it |

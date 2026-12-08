@@ -1,0 +1,156 @@
+// Entity store and positions on the cube-sphere.
+//
+// Every entity has an integer id that is never reused, and the store keeps
+// entities in id order, so every client updates them in the same order.
+//
+// A position is a face plus 16.16 grid coordinates on that face: x and y run
+// from 0 to n - 1 in grid steps. Positions on a face edge describe the same
+// point as the matching edge position on the neighbouring face, which is how
+// units cross from face to face. Entities never store a height: it always
+// comes from the terrain under them.
+
+import { type Fx, FX_ONE } from './fixed';
+import { planetIndex } from './planet';
+import { aliasOnFace, type Graph } from './graph';
+
+// Sizes, in thousandths of a grid step (about 2.5 world units). Guesses, tuned by eye.
+/** Height of a standing Kin. */
+export const KIN_HEIGHT_MILLI = 600;
+/** Height of a fully grown orange tree. Other trees keep the same pixel scale. */
+export const TREE_HEIGHT_MILLI = 1500;
+/** Width of the Spirit Circle. */
+export const CIRCLE_WIDTH_MILLI = 3000;
+/** Width of one wood pile. */
+export const WOODPILE_WIDTH_MILLI = 1300;
+
+export const KIND_TREE = 1;
+export const KIND_KIN = 2;
+export const KIND_CIRCLE = 3;
+export const KIND_WOODPILE = 4;
+
+export interface EntityBase {
+  id: number;
+  face: number;
+  x: Fx;
+  y: Fx;
+  /** Nearest graph node (unique point) to the position. */
+  node: number;
+  /** Set when the entity is removed; it is dropped at the end of the tick. */
+  dead: number;
+}
+
+export const TREE_ORANGE = 0;
+export const TREE_SPIRIT = 1;
+export const TREE_PINE = 2;
+
+export interface Tree extends EntityBase {
+  kind: typeof KIND_TREE;
+  species: number;
+  /** Logs left to chop (a full tree has LOGS_PER_TREE). */
+  logs: number;
+  /** 0 is a stump, 1 and 2 are young trees, 3 is fully grown. */
+  growth: number;
+  /** Ticks until the next growth step. */
+  timer: number;
+}
+
+export interface Kin extends EntityBase {
+  kind: typeof KIND_KIN;
+  tribe: number;
+  state: number;
+  job: number;
+  /** Tree being gathered from (GatherTree or automatic), or -1. */
+  jobTree: number;
+  /** Node ordered to walk to (MoveUnits), or -1. */
+  jobNode: number;
+  /** 1 while carrying a log. */
+  carrying: number;
+  /** Ticks left in the current wait or chop. */
+  timer: number;
+  /** Nodes to walk through; the unit is heading for path[pathIdx]. */
+  path: number[];
+  pathIdx: number;
+  /** Node the unit is standing exactly on, or -1 between nodes. */
+  atNode: number;
+  /** 1 while a path search is queued or running. */
+  pathPending: number;
+  goalNode: number;
+  goalMode: number;
+  /** 1 to stop one node short of the goal (next to a tree or the wood pile). */
+  stopShort: number;
+}
+
+export interface Building extends EntityBase {
+  kind: typeof KIND_CIRCLE | typeof KIND_WOODPILE;
+  tribe: number;
+}
+
+export type Entity = Tree | Kin | Building;
+
+export interface EntityStore {
+  nextId: number;
+  /** Live entities in id order. */
+  list: Entity[];
+  byId: Map<number, Entity>;
+}
+
+export function createEntityStore(): EntityStore {
+  return { nextId: 1, list: [], byId: new Map() };
+}
+
+/** Adds an entity (its id is assigned here) and returns it. */
+export function addEntity<T extends Entity>(store: EntityStore, e: Omit<T, 'id'>): T {
+  const full = { ...e, id: store.nextId++ } as T;
+  store.list.push(full);
+  store.byId.set(full.id, full);
+  return full;
+}
+
+export function removeEntity(store: EntityStore, e: Entity): void {
+  e.dead = 1;
+  store.byId.delete(e.id);
+}
+
+/** Drops removed entities from the list, keeping id order. */
+export function compactEntities(store: EntityStore): void {
+  let k = 0;
+  for (const e of store.list) if (!e.dead) store.list[k++] = e;
+  store.list.length = k;
+}
+
+// --- positions
+
+/** Grid coordinates (16.16) of a node on a face. The node must lie on that face. */
+export function nodeCoords(graph: Graph, u: number, face: number): [Fx, Fx] {
+  const g = aliasOnFace(graph, u, face);
+  const n = graph.n;
+  const rem = g - face * n * n;
+  const j = Math.floor(rem / n);
+  return [(rem - j * n) * FX_ONE, j * FX_ONE];
+}
+
+/** First face a node lies on. */
+export function nodeFace(graph: Graph, u: number): number {
+  return Math.floor(graph.g0[u]! / (graph.n * graph.n));
+}
+
+/** Nearest node to a position. */
+export function nearestNode(graph: Graph, face: number, x: Fx, y: Fx): number {
+  const H = graph.n - 1;
+  let i = (x + (FX_ONE >> 1)) >> 16;
+  let j = (y + (FX_ONE >> 1)) >> 16;
+  if (i < 0) i = 0; else if (i > H) i = H;
+  if (j < 0) j = 0; else if (j > H) j = H;
+  return graph.topo.uniqueOf[planetIndex(graph.n, face, i, j)]!;
+}
+
+/** Places an entity exactly on a node, offset by (jx, jy) grid steps in 16.16, kept on the face. */
+export function placeAtNode(graph: Graph, e: EntityBase, u: number, jx: Fx = 0, jy: Fx = 0): void {
+  const face = nodeFace(graph, u);
+  const [x, y] = nodeCoords(graph, u, face);
+  const max = (graph.n - 1) * FX_ONE;
+  e.face = face;
+  e.x = Math.min(max, Math.max(0, (x + jx) | 0));
+  e.y = Math.min(max, Math.max(0, (y + jy) | 0));
+  e.node = nearestNode(graph, e.face, e.x, e.y);
+}

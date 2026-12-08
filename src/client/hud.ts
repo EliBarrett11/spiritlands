@@ -9,6 +9,12 @@ export interface HudInfo {
   brush: number;
   rebuildMs: number;
   rebuildPatches: number;
+  entities: number;
+  tickMs: number;
+  pathNodes: number;
+  pathQueue: number;
+  selected: number;
+  showPaths: boolean;
 }
 
 export class DebugHud {
@@ -67,10 +73,37 @@ export class DebugHud {
       `tool     ${info.tool}\n` +
       `brush    ${info.brush}\n` +
       `rebuild  ${info.rebuildMs.toFixed(2)} ms (${info.rebuildPatches} patches)\n` +
+      `entities ${info.entities}\n` +
+      `sim tick ${info.tickMs.toFixed(2)} ms\n` +
+      `paths    ${info.pathNodes} nodes (${info.pathQueue} waiting)\n` +
+      `selected ${info.selected}${info.showPaths ? '  (paths shown)' : ''}\n` +
       `\n` +
+      `click/drag: select Kin  dbl-click: all on screen\n` +
+      `right-click: move / chop tree  P: show paths\n` +
       `1/2/3 raise/lower/flatten  Esc camera\n` +
       `[ ] brush size  R reset  N new seed\n` +
-      `drag: spin (tool: middle or Space+drag)\n` +
+      `spin: middle-drag, Space+drag or arrow keys\n` +
       `right-drag: turn  wheel: zoom`;
+  }
+}
+
+/** Top-right tribe panel: wood and Kin counts. */
+export class TribeHud {
+  private el: HTMLDivElement;
+
+  constructor(parent: HTMLElement) {
+    this.el = document.createElement('div');
+    Object.assign(this.el.style, {
+      position: 'fixed', top: '8px', right: '8px', padding: '8px 12px',
+      background: 'rgba(20, 12, 6, 0.66)', border: '1px solid rgba(255, 190, 110, 0.35)',
+      borderRadius: '6px', font: 'bold 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+      color: '#ffe2b0', userSelect: 'none', pointerEvents: 'none', zIndex: '10', whiteSpace: 'pre',
+    } satisfies Partial<CSSStyleDeclaration>);
+    parent.appendChild(this.el);
+  }
+
+  update(wood: number, kin: number, busy: number, idle: number): void {
+    const text = `Wood  ${wood}\nKin   ${kin}  (${busy} busy, ${idle} idle)`;
+    if (this.el.textContent !== text) this.el.textContent = text;
   }
 }

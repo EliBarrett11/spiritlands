@@ -128,3 +128,93 @@ Prompt: [`prompts/stage-02-sculpting.md`](prompts/stage-02-sculpting.md)
 - Holding raise for a long time makes flat-topped mesas at the height cap. A later stage could soften the cap.
 - The brush scan is O(unique points) per command. If many players sculpt at once with bigger grids, add a spatial prefilter (for example, per-face bounding boxes).
 - Online play will need commands to be serialised and to arrive in the same order on every client. The queue already sorts by player and then by arrival.
+
+## Stage 3: Kin and trees (2026-12-08)
+
+Prompt: [`prompts/stage-03-kin-and-trees.md`](prompts/stage-03-kin-and-trees.md)
+
+### What was built
+
+- **Entity store (`src/sim/entities.ts`):** integer ids that are never reused, a list kept in id order, and an id map. Removed entities are flagged and dropped at the end of the tick, so every client updates them in the same order.
+  - A position is a face plus 16.16 grid coordinates on that face. Heights are never stored: they always come from the terrain.
+  - Size constants (thousandths of a grid step): Kin 600 tall, grown orange tree 1500 tall (other trees keep the same pixel scale, so pines are taller), Spirit Circle 3000 wide, wood pile 1300 wide.
+- **Walking graph (`src/sim/graph.ts`):** one node per unique grid point (edges and corners included), with up to 8 neighbours in a fixed order. Every neighbour pair records a face they share, so a unit walks between them in that face's coordinates. At a node it switches to the next edge's face, which is how units cross face edges and corners with no jump.
+- **Pathfinding (`src/sim/pathfind.ts`):** A* on the graph.
+  - Land only. A straight step can climb at most `MAX_CLIMB` (24 height units), diagonals 1.4 times that, and each height unit of slope adds 1 to the cost (straight steps cost 10, diagonals 14).
+  - The heuristic is the chord to the goal in units of the longest grid step, weighted 1.25 (far fewer nodes, near-shortest paths).
+  - Ties break on (f, h, node id), all integers, so the search is fully deterministic.
+  - **Budget:** all units share `PATH_NODE_BUDGET` (2,500 expanded nodes per tick) through a first-come queue. A search that runs out of budget resumes on the next tick.
+  - **Unreachable targets:** the search stops when the open set empties or after `SEARCH_NODE_CAP` (8,000) nodes, and returns the path to the expanded node closest to the goal.
+  - **Wading mode:** for a unit whose ground sank, a Dijkstra search through any nodes ends at the first land node.
+- **Trees (`src/sim/trees.ts`):**
+  - Generated from the match RNG in clusters (4–14 trees, radius 2–4), at most one per node.
+  - Only on height 6–60 (no beaches or snow) where no straight step rises more than 11 (no steep rock).
+  - Each cluster has a main type (orange or spirit tree); pines take over with height (10%, 40%, then 80%).
+  - Target 300 on the default planet, scaled with face area. Two clusters are always seeded 6–9 steps from home.
+  - Each tree holds 3 logs. An emptied tree becomes a stump, sprouts after `STUMP_TICKS` (1,200 = 2 minutes), then grows through 2 young stages `GROW_STEP_TICKS` (300) apart. Trees and stumps on ground sculpted under water are removed.
+- **The tribe (`src/sim/kin.ts`):**
+  - **Home spot:** the inland spot with the most land within 9 steps and the flattest ground within 4 steps (height 6–40, no beach within 4 steps). Deterministic for each planet.
+  - **Placement:** the circle and the wood pile (3 steps away) sit on flattened ground, with the ring just outside eased in. Kin start on land around the circle.
+  - **Kin states:** idle, moving, chopping, carrying and wading. Each Kin also has a job: none, move or gather.
+  - **Gathering loop:** chopping takes `CHOP_TICKS` (30 = 3 seconds) per log. The Kin carries the log to the pile (+1 wood), then returns to the same tree. If that tree is gone or empty, it goes to the nearest tree with logs within 8 steps, preferring trees not already claimed by enough gatherers.
+  - **Idle Kin:** every 2–6 seconds an idle Kin decides what to do. If more than `MIN_IDLE_KIN` (2) of the tribe are free, it starts gathering from a tree within 10 steps of home. Otherwise it may wander up to 4 steps.
+  - **Wading:** a Kin whose ground goes under water switches to wading, finds the nearest land and walks there at three-quarter pace. Then it carries on with its job.
+  - **Re-planning:** when sculpting changes ground along a unit's remaining path, it asks for a new path and keeps walking the old one until the new one arrives.
+- **Commands:**
+  - `MoveUnits {units, face, i, j}`: each unit gets its own spot around the target, taken in breadth-first order over land, so a group doesn't pile onto one point.
+  - `GatherTree {units, tree}`: if the tree is empty, the nearest full tree nearby is used instead.
+  - Only units of the issuing player's tribe obey. Malformed commands are ignored.
+- **Rendering (`src/client/spriteAtlas.ts`, `spriteBatch.ts`, `entityView.ts`):**
+  - At load, every sprite and animation frame the game uses is packed into one 2048-wide texture. It is premultiplied, so mipmaps get no dark fringes.
+  - All units, trees and buildings are drawn in **one instanced draw call**, plus one more for the ground decals (shadows, selection and hover rings, move markers). Alpha test (0.5) plus depth writes means no sorting is needed.
+  - Sprites are lit by the same day-night lighting as the terrain.
+  - Kin positions are interpolated between ticks. Animations play at 8 fps with a random start per unit (client-only). Sprites flip when a unit moves left on screen, or when it chops a tree to its left.
+  - Wading Kin sink up to half their height into the water.
+  - The wood pile grows in steps: 0.55 scale under 5 wood, 0.8 under 15, then full size, a second stack at 40 and a third at 100.
+- **Effects:** wood chips fly on the chop animation's impact frame, with a bigger burst when a log is taken. A "+1" floats up from the pile when a log is added.
+- **Controls (`src/client/selection.ts`):**
+  - With no tool: left-click selects a Kin, dragging a box selects several, Shift adds or removes, double-clicking a Kin selects every Kin on screen, and Esc clears the selection.
+  - Right-click (less than 6 px of movement) orders a move, or chopping if the cursor is on a tree. A tree under the cursor lights up as a target while Kin are selected.
+  - `P` draws the selected Kin's paths. Arrow keys spin the globe.
+- **HUD:** a tribe panel (wood, Kin, busy and idle). The debug HUD adds entity count, sim tick time (smoothed), path nodes used in the last tick and the queue length.
+- **`?kin=200`** spawns that many Kin (up to 2,000).
+- **Tests (`tests/sim/kin.test.ts`, 19 tests):**
+  - **Setup:** tribe setup, and `?kin` spawning.
+  - **Determinism:** a 2,000-tick replay with gathering, scripted moves, gathers, foreign orders and sculpting. A second sim fed the commands in reverse arrival order matches every tick. A different seed diverges.
+  - **Graph:** neighbour pairs are mutual and share a face.
+  - **Pathfinding:** a route around a lake, across a face edge, through a cube corner (the only land is a small island around it), and to the closest shore point when the target is on another island. Hopeless searches stop at the cap. A Kin crossing a face edge moves smoothly in 3D.
+  - **Trees:** the stump after 3 logs and the regrowth schedule (directly, and by Kin through the sim). A tree sunk by sculpting is removed.
+  - **Wood and water:** carried logs add up (logs taken = wood + logs being carried). Kin wade out of a sunk village. Orders for another player's units, or malformed ones, are ignored.
+  - **Performance:** 200 Kin all pathing at once.
+
+### Decisions
+
+- **Left-drag now draws a selection box** (with no tool selected), as the prompt asks. Spinning the globe with the left button needs Space held. Middle-drag, right-drag (turn), the wheel and the new arrow keys work as before. This is a change from stage 2, where left-drag spun the globe.
+- **Kin sent somewhere stay there.** After a `MoveUnits` order a Kin idles and wanders around its new spot instead of drifting back to gather. `GatherTree` puts it back to work.
+- **Billboards blend toward the screen when seen from above.** A purely upright sprite seen from directly overhead becomes a thin sliver, and perspective tips sprites near the screen edges over. From the side (low camera tilt) sprites stand on the surface normal and turn only about it, as specified. As the view steepens, they blend up to 85% toward facing the screen. Their up axis is the sphere's normal, not the terrain's slope normal, so trees on hillsides stand straight.
+- **Flip direction is decided on screen**, comparing the previous and current tick positions projected through the camera. Standing units keep their last facing.
+- **Path searches start at the unit's nearest node.** When a path arrives, a unit already past that node heads straight for the second node. Without this, units re-planning every tick (while the player holds a brush near them) kept stepping back and never moved.
+- **The checksum covers every entity field**, including whole paths and the pathfinder's queue and progress. The scratch arrays of a search in progress are not hashed: they follow from the hashed state.
+- **The pathfinder's scratch space is reused** between searches, using generation stamps, so a search costs nothing to start. Only one search is in progress at a time.
+
+### Measurements (Node, this machine)
+
+- Default world (10 Kin, 300 trees): about 0.3 ms per tick. Creating a match takes about 170 ms, most of it the one-off topology and graph build.
+- 200 Kin ordered across the map at once: 200 searches finish in about 50 ticks. Those ticks average 1.5 ms (worst 2.7 ms, the first tick). The average over 60 seconds is 0.44 ms. The test's limit is 5 ms.
+- In the browser, building all sprite and decal instances for 500 entities takes about 0.2 ms per frame, plus 2 draw calls.
+
+### Problems
+
+- **Sprites were invisible at first.** Back-face culling removed quads whose winding flipped with the view, so both batches now draw double-sided.
+- **Kin got stuck wading.** Underwater slopes counted as uphill (sea floor at −60 to the shore at +20), so they crawled. Wading now ignores slope, and uphill slowdown on land is capped at `MAX_CLIMB`.
+- **Kin froze while the player sculpted near them.** Every tick's change forced a new path that cleared the old one. This is fixed by the "keep walking while re-planning" and "skip the start node" changes above.
+- **The 60 fps target still can't be measured here** (software rendering, 5–8 fps). The added work per frame is small: see the measurements.
+
+### Follow-up
+
+- **Ground decals are flat discs lifted slightly off the ground.** On steep slopes part of a shadow can sink into the hill. A later stage could project them onto the terrain.
+- **Trees on newly steep ground stay** (as specified). Buildings ignore sculpting entirely: the circle can end up standing on water.
+- **Tuning by eye:** the totems of the Spirit Circle are about 4 Kin tall at 3 cells wide. Walking speed is 1.4 steps a second, and chopping takes 3 seconds a log. All are single constants.
+- **Many Kin choose the same tree** when the player sends a group to it. They spread out once its 3 logs are gone. Spreading a group over nearby trees straight away could come later.
+- **When lodges arrive,** revisit `MIN_IDLE_KIN` and auto-gathering, as the prompt notes.
+

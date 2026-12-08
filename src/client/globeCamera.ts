@@ -75,6 +75,9 @@ export class GlobeCamera {
     return MAX_TILT * THREE.MathUtils.smoothstep(t, 0.25, 0.95);
   }
 
+  /** Arrow-key spin input, -1..1 on each axis (x: east, y: north). */
+  readonly keySpin = new THREE.Vector2();
+
   /** Whether a left-drag spins the globe (false while a sculpting tool owns the left button). */
   leftDragRotates: () => boolean = () => true;
 
@@ -189,6 +192,12 @@ export class GlobeCamera {
     }
     this.pendingDX = 0;
     this.pendingDY = 0;
+    if (this.keySpin.lengthSq() > 0 && this.dragging !== 'rotate') {
+      // About 500 screen pixels per second, whatever the zoom.
+      const k = rpp * 500 * dt;
+      this.rotateFrame(this.keySpin.x * k, this.keySpin.y * k);
+      this.vel.set(0, 0);
+    }
 
     // Smooth zoom.
     this.dist += (this.targetDist - this.dist) * (1 - Math.exp(-dt * 10));
