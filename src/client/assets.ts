@@ -1,0 +1,78 @@
+// Loads processed art from public/assets (written by `npm run art`).
+
+import * as THREE from 'three';
+
+export const ASSET_BASE = `${import.meta.env.BASE_URL}assets/`;
+
+export interface AtlasFrame { x: number; y: number; w: number; h: number }
+export interface Atlas {
+  version: number;
+  unitHeight: number;
+  treeWidth: number;
+  buildingWidth: number;
+  textures: Record<string, { file: string; size: number; placeholder?: boolean }>;
+  sprites: Record<string, { file: string; category: string; w: number; h: number; anchor: [number, number] }>;
+  animations: Record<string, {
+    file: string; category: string; fps: number; frameW: number; frameH: number;
+    anchor: [number, number]; frames: AtlasFrame[];
+  }>;
+  icons: Record<string, { file: string; w: number; h: number }>;
+  missing: { id: string; file: string; kind: string; error?: string }[];
+}
+
+export async function loadAtlas(): Promise<Atlas | null> {
+  try {
+    const res = await fetch(`${ASSET_BASE}atlas.json`, { cache: 'no-cache' });
+    if (!res.ok) return null;
+    return (await res.json()) as Atlas;
+  } catch {
+    return null;
+  }
+}
+
+export const TERRAIN_TEXTURES = ['tex_sand', 'tex_grass', 'tex_earth', 'tex_rock', 'tex_snow'] as const;
+const FALLBACK_COLORS: Record<string, number> = {
+  tex_sand: 0xd8c08a, tex_grass: 0x4f8f3c, tex_earth: 0x86603f, tex_rock: 0x7a7a74, tex_snow: 0xeef3fb,
+};
+
+function configure(tex: THREE.Texture, anisotropy: number): void {
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  // Nearest-neighbour up close keeps pixel art crisp; mipmaps stop far-away shimmer.
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = anisotropy;
+  tex.needsUpdate = true;
+}
+
+function solidTexture(color: number): THREE.Texture {
+  const c = new THREE.Color(color);
+  const data = new Uint8Array(4 * 4 * 4);
+  for (let i = 0; i < 16; i++) {
+    const v = 0.9 + ((i * 7) % 5) * 0.04;
+    data[i * 4] = Math.min(255, c.r * 255 * v);
+    data[i * 4 + 1] = Math.min(255, c.g * 255 * v);
+    data[i * 4 + 2] = Math.min(255, c.b * 255 * v);
+    data[i * 4 + 3] = 255;
+  }
+  return new THREE.DataTexture(data, 4, 4);
+}
+
+export async function loadTerrainTextures(atlas: Atlas | null, anisotropy: number): Promise<Record<string, THREE.Texture>> {
+  const loader = new THREE.TextureLoader();
+  const out: Record<string, THREE.Texture> = {};
+  await Promise.all(TERRAIN_TEXTURES.map(async (id) => {
+    const file = atlas?.textures[id]?.file ?? `textures/${id}.png`;
+    let tex: THREE.Texture;
+    try {
+      tex = await loader.loadAsync(`${ASSET_BASE}${file}`);
+    } catch {
+      console.warn(`texture ${id} missing; using a flat colour`);
+      tex = solidTexture(FALLBACK_COLORS[id] ?? 0x888888);
+    }
+    configure(tex, anisotropy);
+    out[id] = tex;
+  }));
+  return out;
+}

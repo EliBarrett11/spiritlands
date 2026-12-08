@@ -1,0 +1,213 @@
+import { describe, expect, it, beforeAll } from 'vitest';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import sharp from 'sharp';
+// @ts-expect-error: plain JS module without type declarations
+import { processArt, normalizeName, findRawFile, countMagentaPixels, UNIT_HEIGHT } from '../../tools/process-art.mjs';
+
+// Synthetic "AI pixel art on magenta" fixtures: chunky pixels, a magenta
+// background that drifts across the image, and pink-blended edge pixels.
+
+type Img = { w: number; h: number; data: Uint8ClampedArray };
+
+function magentaBg(w: number, h: number): Img {
+  const data = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const t = (x / w + y / h) / 2; // fade from (244,22,249) to (255,0,255)
+      const p = (y * w + x) * 4;
+      data[p] = 244 + 11 * t;
+      data[p + 1] = 22 * (1 - t);
+      data[p + 2] = 249 + 6 * t;
+      data[p + 3] = 255;
+    }
+  }
+  return { w, h, data };
+}
+
+/** Draws a chunky figure; edge "art pixels" are blended 50% with magenta. */
+function drawFigure(img: Img, cx: number, baseY: number, px: number, frame: number, weapon: boolean) {
+  const cells: [number, number, number[]][] = [];
+  const body = [70, 110, 160];
+  const skin = [200, 150, 110];
+  // Head 4x4, torso 6x8, legs alternate with frame.
+  for (let y = 0; y < 4; y++) for (let x = -2; x < 2; x++) cells.push([x, -20 + y, skin]);
+  for (let y = 0; y < 8; y++) for (let x = -3; x < 3; x++) cells.push([x, -16 + y, body]);
+  const swing = [0, 1, 2, 1, 0, -1, -2, -1][frame % 8]!;
+  for (let y = 0; y < 8; y++) {
+    cells.push([-2 + Math.round((swing * y) / 8), -8 + y, [60, 50, 40]]);
+    cells.push([1 - Math.round((swing * y) / 8), -8 + y, [60, 50, 40]]);
+  }
+  if (weapon) for (let x = 3; x < 3 + (frame % 4) * 3; x++) cells.push([x, -14, [180, 180, 190]]);
+  const set = new Set(cells.map(([x, y]) => `${x},${y}`));
+  for (const [x, y, col] of cells) {
+    const openL = !set.has(`${x - 1},${y}`), openR = !set.has(`${x + 1},${y}`);
+    const openU = !set.has(`${x},${y - 1}`), openD = !set.has(`${x},${y + 1}`);
+    for (let yy = 0; yy < px; yy++) {
+      for (let xx = 0; xx < px; xx++) {
+        const X = cx + x * px + xx, Y = baseY + y * px + yy;
+        if (X < 0 || Y < 0 || X >= img.w || Y >= img.h) continue;
+        const p = (Y * img.w + X) * 4;
+        // Anti-aliased fringe: the outer ring of real pixels on edge cells is pinkish.
+        const ring = (openL && xx === 0) || (openR && xx === px - 1) || (openU && yy === 0) || (openD && yy === px - 1);
+        for (let c = 0; c < 3; c++) img.data[p + c] = ring ? (col[c]! + img.data[p + c]!) / 2 : col[c]!;
+      }
+    }
+  }
+}
+
+async function save(img: Img, path: string) {
+  await sharp(Buffer.from(img.data), { raw: { width: img.w, height: img.h, channels: 4 } }).png().toFile(path);
+}
+
+let out: string;
+let atlas: any;
+
+beforeAll(async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'spirit-art-'));
+  const raw = join(dir, 'raw');
+  out = join(dir, 'out');
+  mkdirSync(raw);
+
+  // Single unit sprite, with an id prefix and changed punctuation in the name.
+  const idle = magentaBg(300, 400);
+  drawFigure(idle, 150, 380, 12, 0, false);
+  await save(idle, join(raw, '0012_tribal-warrior_in ceremonial attire.png'));
+
+  // Gap-separated walk sheet, figures at uneven positions.
+  const walk = magentaBg(8 * 120, 260);
+  for (let k = 0; k < 8; k++) drawFigure(walk, k * 120 + 55 + ((k * 7) % 11), 240 - (k % 3), 8, k, false);
+  await save(walk, join(raw, 'Eight-Frame Tribal Villager Walk Cycle.png'));
+
+  // Touching 2x2 grid with a weapon that changes the bounding box.
+  const attack = magentaBg(400, 400);
+  for (let k = 0; k < 4; k++) drawFigure(attack, (k % 2) * 200 + 80 + k * 3, Math.floor(k / 2) * 200 + 190, 7, k, true);
+  await save(attack, join(raw, 'Tribal Warrior Spear Thrust Sprite Sheet (1).png'));
+
+  // Building sprite.
+  const lodge = magentaBg(500, 300);
+  for (let k = -5; k <= 5; k++) drawFigure(lodge, 250 + k * 40, 290, 6, 0, false);
+  await save(lodge, join(raw, 'Pixel Art Tribal Lodge on Magenta.png'));
+
+  // A non-seamless texture.
+  const tex = { w: 512, h: 512, data: new Uint8ClampedArray(512 * 512 * 4) };
+  for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) {
+    const p = (y * 512 + x) * 4;
+    tex.data[p] = x / 2; tex.data[p + 1] = 120 + ((x >> 4) + (y >> 4)) % 2 * 40; tex.data[p + 2] = y / 2; tex.data[p + 3] = 255;
+  }
+  await save(tex, join(raw, 'Seamless Pixel Art Meadow Tile.png'));
+
+  const icon = magentaBg(256, 300);
+  drawFigure(icon, 128, 280, 10, 0, false);
+  await save(icon, join(raw, 'Enchanted Log Pile Icon.png'));
+
+  const manifest = {
+    items: [
+      { id: 'tex_grass', file: 'Seamless Pixel Art Meadow Tile.png', kind: 'texture' },
+      { id: 'tex_snow', file: 'Pixel Art Snowdrift Texture.png', kind: 'texture' },
+      { id: 'lodge', file: 'Pixel Art Tribal Lodge on Magenta.png', kind: 'sprite', category: 'building' },
+      { id: 'kin_idle', file: 'Tribal Warrior in Ceremonial Attire.png', kind: 'sprite', category: 'unit' },
+      { id: 'kin_walk', file: 'Eight-Frame Tribal Villager Walk Cycle.png', kind: 'sheet', category: 'unit', frames: 8, mode: 'gaps' },
+      { id: 'spearbearer_attack', file: 'Tribal Warrior Spear Thrust Sprite Sheet (1).png', kind: 'sheet', category: 'unit', frames: 4, mode: 'grid', cols: 2, rows: 2 },
+      { id: 'icon_wood', file: 'Enchanted Log Pile Icon.png', kind: 'icon' },
+      { id: 'missing_thing', file: 'Nope.png', kind: 'sprite', category: 'tree' },
+    ],
+  };
+  const manPath = join(dir, 'manifest.json');
+  writeFileSync(manPath, JSON.stringify(manifest));
+  atlas = await processArt({ raw, out, manifest: manPath });
+}, 60000);
+
+async function load(file: string): Promise<Img> {
+  const { data, info } = await sharp(join(out, file)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  return { w: info.width, h: info.height, data: new Uint8ClampedArray(data) };
+}
+
+function bottomCentroid(img: Img, x0: number, w: number): { bottom: number; cx: number } {
+  let bottom = -1;
+  for (let y = img.h - 1; y >= 0 && bottom < 0; y--)
+    for (let x = x0; x < x0 + w; x++) if (img.data[(y * img.w + x) * 4 + 3]! > 0) { bottom = y; break; }
+  let s = 0, c = 0;
+  for (let y = bottom - 4; y <= bottom; y++)
+    for (let x = x0; x < x0 + w; x++) if (img.data[(y * img.w + x) * 4 + 3]! > 0) { s += x - x0; c++; }
+  return { bottom, cx: s / c };
+}
+
+describe('art pipeline', () => {
+  it('matches file names loosely', () => {
+    expect(normalizeName("Pixel-Art Shaman's Final Collapse.png")).toBe(normalizeName('pixel art shamans final collapse.PNG'));
+    const files = ['17_Pixel_Art_Shamans_Final_Collapse.png', 'other.png'];
+    expect(findRawFile("Pixel-Art Shaman's Final Collapse.png", files)).toBe(files[0]);
+    expect(findRawFile('Tribal Warrior Spear Thrust Sprite Sheet (1).png', ['Tribal Warrior Spear Thrust Sprite Sheet.png'])).toBe('Tribal Warrior Spear Thrust Sprite Sheet.png');
+    expect(findRawFile('Missing.png', files)).toBeNull();
+  });
+
+  it('records missing files and makes placeholder textures', () => {
+    expect(atlas.missing.map((m: any) => m.id).sort()).toEqual(['missing_thing', 'tex_snow']);
+    expect(atlas.textures.tex_snow.placeholder).toBe(true);
+    expect(existsSync(join(out, 'textures/tex_snow.png'))).toBe(true);
+    const written = JSON.parse(readFileSync(join(out, 'atlas.json'), 'utf8'));
+    expect(Object.keys(written.animations).sort()).toEqual(['kin_walk', 'spearbearer_attack']);
+  });
+
+  it('scales units to the unit height with no magenta left', async () => {
+    const s = atlas.sprites.kin_idle;
+    const img = await load(s.file);
+    expect(Math.abs(s.h - UNIT_HEIGHT)).toBeLessThanOrEqual(3);
+    expect(countMagentaPixels(img)).toBe(0);
+    // No pinkish pixels at all: the fixture colours have no magenta cast.
+    let pink = 0;
+    for (let p = 0; p < img.data.length; p += 4) {
+      if (img.data[p + 3]! > 0 && Math.min(img.data[p]!, img.data[p + 2]!) - img.data[p + 1]! > 40) pink++;
+    }
+    expect(pink).toBe(0);
+    expect(s.anchor[1]).toBe(s.h);
+  });
+
+  it('scales buildings to 200 px wide', () => {
+    expect(Math.abs(atlas.sprites.lodge.w - 200)).toBeLessThanOrEqual(4);
+  });
+
+  for (const id of ['kin_walk', 'spearbearer_attack']) {
+    it(`${id}: all frames share one anchor (no jitter)`, async () => {
+      const a = atlas.animations[id];
+      const img = await load(a.file);
+      expect(img.w).toBe(a.frameW * a.frames.length);
+      expect(countMagentaPixels(img)).toBe(0);
+      const centroids = a.frames.map((f: any) => bottomCentroid(img, f.x, f.w));
+      for (const c of centroids) {
+        expect(c.bottom).toBe(a.frameH - 1);
+        expect(Math.abs(c.cx - a.anchor[0])).toBeLessThanOrEqual(3);
+      }
+      // Same figure height in every frame (nothing lost to speck removal).
+      const tops = a.frames.map((f: any) => {
+        for (let y = 0; y < img.h; y++)
+          for (let x = f.x; x < f.x + f.w; x++) if (img.data[(y * img.w + x) * 4 + 3]! > 0) return y;
+        return -1;
+      });
+      expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(2);
+      const xs = centroids.map((c: any) => c.cx);
+      expect(Math.max(...xs) - Math.min(...xs)).toBeLessThanOrEqual(3);
+    });
+  }
+
+  it('makes textures 256x256 and seamless', async () => {
+    const img = await load(atlas.textures.tex_grass.file);
+    expect(img.w).toBe(256);
+    expect(img.h).toBe(256);
+    let seam = 0, inner = 0;
+    for (let y = 0; y < 256; y++) {
+      const a = (y * 256) * 4, b = (y * 256 + 255) * 4, c = (y * 256 + 128) * 4, d = (y * 256 + 127) * 4;
+      seam += Math.abs(img.data[a]! - img.data[b]!);
+      inner += Math.abs(img.data[c]! - img.data[d]!);
+    }
+    expect(seam).toBeLessThan(inner * 3 + 256 * 8);
+  });
+
+  it('makes 128x128 icons', async () => {
+    const img = await load(atlas.icons.icon_wood.file);
+    expect(img.w).toBe(128);
+    expect(countMagentaPixels(img)).toBe(0);
+  });
+});

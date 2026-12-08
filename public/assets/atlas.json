@@ -1,0 +1,203 @@
+{
+  "version": 1,
+  "unitHeight": 96,
+  "treeWidth": 200,
+  "buildingWidth": 200,
+  "textures": {
+    "tex_grass": {
+      "file": "textures/tex_grass.png",
+      "size": 256,
+      "placeholder": true
+    },
+    "tex_sand": {
+      "file": "textures/tex_sand.png",
+      "size": 256,
+      "placeholder": true
+    },
+    "tex_earth": {
+      "file": "textures/tex_earth.png",
+      "size": 256,
+      "placeholder": true
+    },
+    "tex_rock": {
+      "file": "textures/tex_rock.png",
+      "size": 256,
+      "placeholder": true
+    },
+    "tex_snow": {
+      "file": "textures/tex_snow.png",
+      "size": 256,
+      "placeholder": true
+    }
+  },
+  "sprites": {},
+  "animations": {},
+  "icons": {},
+  "missing": [
+    {
+      "id": "tex_grass",
+      "file": "Seamless Pixel Art Meadow Tile.png",
+      "kind": "texture"
+    },
+    {
+      "id": "tex_sand",
+      "file": "Seamless Pixel Art Sandy Beach Texture.png",
+      "kind": "texture"
+    },
+    {
+      "id": "tex_earth",
+      "file": "Seamless Cracked Earth Pixel Texture.png",
+      "kind": "texture"
+    },
+    {
+      "id": "tex_rock",
+      "file": "Cracked Mossy Stone Tile Texture.png",
+      "kind": "texture"
+    },
+    {
+      "id": "tex_snow",
+      "file": "Pixel Art Snowdrift Texture.png",
+      "kind": "texture"
+    },
+    {
+      "id": "tree_orange",
+      "file": "Bushy Orange Tree with Charms.png",
+      "kind": "sprite"
+    },
+    {
+      "id": "tree_spirit",
+      "file": "Mystic Beaded Spirit Tree.png",
+      "kind": "sprite"
+    },
+    {
+      "id": "tree_pine",
+      "file": "Ornamented Twisted Evergreen Tree.png",
+      "kind": "sprite"
+    },
+    {
+      "id": "stump",
+      "file": "Ornate Mossy Stump and Stacked Logs.png",
+      "kind": "sprite"
+    },
+    {
+      "id": "woodpile",
+      "file": "Braided Turquoise-Adorned Log Bundle.png",
+      "kind": "sprite"
+    },
+    {
+      "id": "lodge",
+      "file": "Pixel Art Tribal Lodge on Magenta.png",
+      "kind": "sprite"
+    },
+    {
+      "id": "lodge_half",
+      "file": "Half-Built Tribal Lodge Frame.png",
+      "kind": "sprite"
+    },
+    {
+      "id": "lodge_foundation",
+      "file": "Roped Stone Ring Foundation.png",
+      "kind": "sprite"
+    },
+    {
+      "id": "lodge_burning",
+      "file": "Burning Tribal Lodge in Flames.png",
+      "kind": "sprite"
+    },
+    {
+      "id": "spear_lodge",
+      "file": "Pixel Art Tribal Longhouse with Skull Ridge.png",
+      "kind": "sprite"
+    },
+    {
+      "id": "spirit_circle",
+      "file": "Totem Shrine with Turquoise Spirit Flames.png",
+      "kind": "sprite"
+    },
+    {
+      "id": "kin_idle",
+      "file": "Tribal Warrior in Ceremonial Attire.png",
+      "kind": "sprite"
+    },
+    {
+      "id": "kin_walk",
+      "file": "Eight-Frame Tribal Villager Walk Cycle.png",
+      "kind": "sheet"
+    },
+    {
+      "id": "kin_carry",
+      "file": "Pixel Woodsman Walking with Logs.png",
+      "kind": "sheet"
+    },
+    {
+      "id": "kin_chop",
+      "file": "Tribal Warrior Axe Swing Sprite Sheet.png",
+      "kind": "sheet"
+    },
+    {
+      "id": "kin_pray",
+      "file": "Pixel Art Ritual Prayer Animation Sheet.png",
+      "kind": "sheet"
+    },
+    {
+      "id": "wanderer_walk_back",
+      "file": "Tribal Wanderer Walking Cycle Sprite Sheet.png",
+      "kind": "sheet"
+    },
+    {
+      "id": "spiritcaller_idle",
+      "file": "Masked Shaman Elder with Turquoise Staff.png",
+      "kind": "sprite"
+    },
+    {
+      "id": "spiritcaller_walk",
+      "file": "Pixel-Art Shaman Walking Cycle.png",
+      "kind": "sheet"
+    },
+    {
+      "id": "spiritcaller_cast",
+      "file": "Pixel Shaman Staff-Casting Animation.png",
+      "kind": "sheet"
+    },
+    {
+      "id": "spiritcaller_death",
+      "file": "Pixel-Art Shaman's Final Collapse.png",
+      "kind": "sheet"
+    },
+    {
+      "id": "spearbearer_idle",
+      "file": "Tribal Warrior with Spear and Shield.png",
+      "kind": "sprite"
+    },
+    {
+      "id": "spearbearer_walk",
+      "file": "Tribal Warrior Walking Cycle Sprite Sheet.png",
+      "kind": "sheet"
+    },
+    {
+      "id": "spearbearer_attack",
+      "file": "Tribal Warrior Spear Thrust Sprite Sheet (1).png",
+      "kind": "sheet"
+    },
+    {
+      "id": "spearbearer_death",
+      "file": "Tribal Warrior Falling Sprite Sheet.png",
+      "kind": "sheet"
+    },
+    {
+      "id": "icon_spirit_bolt",
+      "file": "Turquoise Spirit Orb in Aztec Frame.png",
+      "kind": "icon"
+    },
+    {
+      "id": "icon_land_bridge",
+      "file": "Winding Land Bridge Spell.png",
+      "kind": "icon"
+    },
+    {
+      "id": "icon_wood",
+      "file": "Enchanted Log Pile Icon.png",
+      "kind": "icon"
+    }
+  ]
+}

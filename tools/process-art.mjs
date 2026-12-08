@@ -1,0 +1,671 @@
+#!/usr/bin/env node
+// Spiritlands art pipeline.
+//
+// Reads art/manifest.json, finds each raw image in art/raw/ (matching names
+// loosely), keys out the magenta background, trims, scales and aligns sprites
+// and animation frames, makes textures seamless, and writes everything to
+// public/assets/ plus public/assets/atlas.json.
+//
+// Usage: npm run art
+//   node tools/process-art.mjs [--raw dir] [--out dir] [--manifest file]
+
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
+
+// ---------------------------------------------------------------------------
+// Constants
+
+export const UNIT_HEIGHT = 96; // units are scaled to this many pixels tall
+export const TREE_WIDTH = 200; // trees are scaled to this many pixels wide
+export const BUILDING_WIDTH = 200; // buildings are scaled to this many pixels wide
+export const TEXTURE_SIZE = 256;
+export const ICON_SIZE = 128;
+export const ANIM_FPS = 8;
+
+/** Distance from pure magenta (255, 0, 255) below which a pixel is background. */
+const KEY_TOLERANCE = 110;
+/** Edge pixels this close to magenta are removed too (they're mostly background). */
+const FRINGE_REMOVE = 160;
+/** Edge pixels with at least this much magenta spill (min(r, b) - g) get cleaned. */
+const FRINGE_SPILL = 24;
+/** Opaque islands smaller than this fraction of the image area are treated as noise. */
+const SPECK_FRACTION = 0.00003;
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+// ---------------------------------------------------------------------------
+// Small image helpers. An image is { w, h, data: Uint8ClampedArray RGBA }.
+
+function makeImage(w, h) {
+  return { w, h, data: new Uint8ClampedArray(w * h * 4) };
+}
+
+async function loadImage(path) {
+  const { data, info } = await sharp(path).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  return { w: info.width, h: info.height, data: new Uint8ClampedArray(data.buffer, data.byteOffset, data.length) };
+}
+
+function toSharp(img) {
+  return sharp(Buffer.from(img.data.buffer, img.data.byteOffset, img.data.length), {
+    raw: { width: img.w, height: img.h, channels: 4 },
+  });
+}
+
+async function savePng(img, path) {
+  mkdirSync(dirname(path), { recursive: true });
+  await toSharp(img).png({ compressionLevel: 9 }).toFile(path);
+}
+
+async function resizeImage(img, w, h, kernel = 'mitchell') {
+  if (w === img.w && h === img.h) return img;
+  const { data, info } = await toSharp(img)
+    .resize(w, h, { kernel, fit: 'fill' })
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  return { w: info.width, h: info.height, data: new Uint8ClampedArray(data.buffer, data.byteOffset, data.length) };
+}
+
+function crop(img, x, y, w, h) {
+  const out = makeImage(w, h);
+  for (let yy = 0; yy < h; yy++) {
+    const sy = y + yy;
+    if (sy < 0 || sy >= img.h) continue;
+    for (let xx = 0; xx < w; xx++) {
+      const sx = x + xx;
+      if (sx < 0 || sx >= img.w) continue;
+      const s = (sy * img.w + sx) * 4;
+      const d = (yy * w + xx) * 4;
+      out.data[d] = img.data[s];
+      out.data[d + 1] = img.data[s + 1];
+      out.data[d + 2] = img.data[s + 2];
+      out.data[d + 3] = img.data[s + 3];
+    }
+  }
+  return out;
+}
+
+function blit(dst, src, dx, dy) {
+  for (let y = 0; y < src.h; y++) {
+    const ty = dy + y;
+    if (ty < 0 || ty >= dst.h) continue;
+    for (let x = 0; x < src.w; x++) {
+      const tx = dx + x;
+      if (tx < 0 || tx >= dst.w) continue;
+      const s = (y * src.w + x) * 4;
+      if (src.data[s + 3] === 0) continue;
+      const d = (ty * dst.w + tx) * 4;
+      dst.data[d] = src.data[s];
+      dst.data[d + 1] = src.data[s + 1];
+      dst.data[d + 2] = src.data[s + 2];
+      dst.data[d + 3] = src.data[s + 3];
+    }
+  }
+}
+
+/** Bounding box of pixels with alpha > 0, or null if empty. */
+function contentBounds(img) {
+  let x0 = img.w, y0 = img.h, x1 = -1, y1 = -1;
+  for (let y = 0; y < img.h; y++) {
+    for (let x = 0; x < img.w; x++) {
+      if (img.data[(y * img.w + x) * 4 + 3] > 0) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+  }
+  if (x1 < 0) return null;
+  return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+
+// ---------------------------------------------------------------------------
+// Magenta keying
+
+function magentaDistance(r, g, b) {
+  const dr = 255 - r, db = 255 - b;
+  return Math.sqrt(dr * dr + g * g + db * db);
+}
+
+/**
+ * Keys out the magenta background in place. Handles a background that drifts
+ * between roughly (244, 22, 249) and (255, 0, 255), then cleans the pink
+ * fringe on edge pixels and removes tiny stray specks.
+ */
+export function keyMagenta(img) {
+  const { w, h, data } = img;
+  const n = w * h;
+  const bg = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const p = i * 4;
+    if (data[p + 3] < 8 || magentaDistance(data[p], data[p + 1], data[p + 2]) < KEY_TOLERANCE) bg[i] = 1;
+  }
+
+  // Distance (in pixels, up to 3) to the nearest background pixel.
+  const near = new Uint8Array(n).fill(255);
+  for (let i = 0; i < n; i++) if (bg[i]) near[i] = 0;
+  for (let pass = 1; pass <= 3; pass++) {
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        if (near[i] !== 255) continue;
+        if ((x > 0 && near[i - 1] === pass - 1) || (x < w - 1 && near[i + 1] === pass - 1) ||
+            (y > 0 && near[i - w] === pass - 1) || (y < h - 1 && near[i + w] === pass - 1)) {
+          near[i] = pass;
+        }
+      }
+    }
+  }
+
+  // Fringe pass 1: edge pixels that are still mostly magenta become background.
+  for (let i = 0; i < n; i++) {
+    if (bg[i] || near[i] > 1) continue;
+    const p = i * 4;
+    if (magentaDistance(data[p], data[p + 1], data[p + 2]) < FRINGE_REMOVE) bg[i] = 1;
+  }
+
+  // Fringe pass 2: pull partly-magenta edge pixels toward clean neighbours.
+  const spill = (p) => Math.min(data[p], data[p + 2]) - data[p + 1];
+  const fixed = new Uint8ClampedArray(data);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (bg[i] || near[i] > 3) continue;
+      const p = i * 4;
+      const s = spill(p);
+      if (s < FRINGE_SPILL) continue;
+      let sr = 0, sg = 0, sb = 0, cnt = 0;
+      for (let dy = -3; dy <= 3; dy++) {
+        for (let dx = -3; dx <= 3; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+          const j = yy * w + xx;
+          if (bg[j]) continue;
+          const q = j * 4;
+          if (spill(q) >= FRINGE_SPILL) continue;
+          sr += data[q]; sg += data[q + 1]; sb += data[q + 2]; cnt++;
+        }
+      }
+      if (cnt > 0) {
+        // Blend toward the clean neighbour colour; the more spill, the stronger.
+        const t = Math.min(1, s / 120 + 0.35);
+        fixed[p] = data[p] * (1 - t) + (sr / cnt) * t;
+        fixed[p + 1] = data[p + 1] * (1 - t) + (sg / cnt) * t;
+        fixed[p + 2] = data[p + 2] * (1 - t) + (sb / cnt) * t;
+      } else {
+        // No clean neighbour: desaturate the magenta cast away.
+        const g = data[p + 1];
+        fixed[p] = g + (data[p] - g) * 0.25;
+        fixed[p + 2] = g + (data[p + 2] - g) * 0.25;
+      }
+    }
+  }
+  data.set(fixed);
+
+  for (let i = 0; i < n; i++) {
+    if (bg[i]) {
+      const p = i * 4;
+      data[p] = data[p + 1] = data[p + 2] = data[p + 3] = 0;
+    }
+  }
+  removeSpecks(img, Math.max(6, Math.round(n * SPECK_FRACTION)));
+  return img;
+}
+
+/** Clears 8-connected opaque islands smaller than minArea pixels. */
+function removeSpecks(img, minArea) {
+  const { w, h, data } = img;
+  const n = w * h;
+  const label = new Int32Array(n).fill(-1);
+  const stack = new Int32Array(n);
+  const members = [];
+  for (let start = 0; start < n; start++) {
+    if (label[start] !== -1 || data[start * 4 + 3] === 0) continue;
+    let sp = 0;
+    stack[sp++] = start;
+    label[start] = start;
+    members.length = 0;
+    while (sp > 0) {
+      const i = stack[--sp];
+      members.push(i);
+      const x = i % w, y = (i / w) | 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+          const j = yy * w + xx;
+          if (label[j] !== -1 || data[j * 4 + 3] === 0) continue;
+          label[j] = start;
+          stack[sp++] = j;
+        }
+      }
+    }
+    if (members.length < minArea) {
+      for (const i of members) data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = data[i * 4 + 3] = 0;
+    }
+  }
+}
+
+/** Makes alpha either 0 or 255, which keeps pixel art edges crisp after scaling. */
+function hardenAlpha(img, threshold = 110) {
+  const d = img.data;
+  for (let p = 0; p < d.length; p += 4) {
+    if (d[p + 3] < threshold) d[p] = d[p + 1] = d[p + 2] = d[p + 3] = 0;
+    else if (d[p + 3] < 255) {
+      // Un-premultiply look: sharp outputs straight alpha, so just make it opaque.
+      d[p + 3] = 255;
+    }
+  }
+  return img;
+}
+
+/** Counts opaque pixels that still look magenta (used by tests and the report). */
+export function countMagentaPixels(img) {
+  let c = 0;
+  for (let p = 0; p < img.data.length; p += 4) {
+    if (img.data[p + 3] === 0) continue;
+    const r = img.data[p], g = img.data[p + 1], b = img.data[p + 2];
+    if (r > 180 && b > 180 && g < 90 && Math.min(r, b) - g > 120) c++;
+  }
+  return c;
+}
+
+// ---------------------------------------------------------------------------
+// Frames and anchors
+
+/**
+ * Anchor of a trimmed frame: bottom of the content, and horizontally the
+ * centre of mass of the lowest rows (the feet or base), which stays steady
+ * while arms, weapons or tools swing around.
+ */
+function baseAnchor(img) {
+  const b = contentBounds(img);
+  if (!b) return { x: img.w / 2, y: img.h };
+  const band = Math.max(2, Math.round(b.h * 0.1));
+  let sum = 0, cnt = 0;
+  for (let y = b.y + b.h - band; y < b.y + b.h; y++) {
+    for (let x = b.x; x < b.x + b.w; x++) {
+      if (img.data[(y * img.w + x) * 4 + 3] > 0) { sum += x; cnt++; }
+    }
+  }
+  return { x: cnt ? sum / cnt + 0.5 : b.x + b.w / 2, y: b.y + b.h };
+}
+
+function trimmed(img) {
+  const b = contentBounds(img);
+  if (!b) return null;
+  return crop(img, b.x, b.y, b.w, b.h);
+}
+
+/** Splits a keyed sheet into frames separated by fully empty columns. */
+export function splitByGaps(img, expected) {
+  const colHas = new Uint8Array(img.w);
+  for (let x = 0; x < img.w; x++) {
+    for (let y = 0; y < img.h; y++) {
+      if (img.data[(y * img.w + x) * 4 + 3] > 0) { colHas[x] = 1; break; }
+    }
+  }
+  let segs = [];
+  for (let x = 0; x < img.w; x++) {
+    if (!colHas[x]) continue;
+    const start = x;
+    while (x < img.w && colHas[x]) x++;
+    segs.push({ x0: start, x1: x - 1 });
+  }
+  // Too many segments: merge across the narrowest gap until the count matches.
+  while (segs.length > expected) {
+    let best = 0, bestGap = Infinity;
+    for (let k = 0; k < segs.length - 1; k++) {
+      // Prefer merging tiny fragments (a detached hand or prop) into their neighbour.
+      const gap = segs[k + 1].x0 - segs[k].x1;
+      const minW = Math.min(segs[k].x1 - segs[k].x0, segs[k + 1].x1 - segs[k + 1].x0);
+      const score = gap + minW * 0.5;
+      if (score < bestGap) { bestGap = score; best = k; }
+    }
+    segs.splice(best, 2, { x0: segs[best].x0, x1: segs[best + 1].x1 });
+  }
+  if (segs.length < expected) return null;
+  return segs.map((s) => crop(img, s.x0, 0, s.x1 - s.x0 + 1, img.h));
+}
+
+/** Cuts a sheet into equal cells, row-major. */
+export function splitByGrid(img, cols, rows, count) {
+  const out = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (out.length >= count) break;
+      const x0 = Math.round((c * img.w) / cols);
+      const x1 = Math.round(((c + 1) * img.w) / cols);
+      const y0 = Math.round((r * img.h) / rows);
+      const y1 = Math.round(((r + 1) * img.h) / rows);
+      out.push(crop(img, x0, y0, x1 - x0, y1 - y0));
+    }
+  }
+  return out;
+}
+
+/**
+ * Aligns frames on a shared bottom-centre anchor and scales them all by the
+ * same factor. Frames are first placed on one full-resolution canvas size so
+ * every frame is resampled on the same grid: no jitter.
+ */
+async function buildAnimation(rawFrames, scaleFor) {
+  const frames = rawFrames.map(trimmed).map((f, k) => {
+    if (!f) throw new Error(`frame ${k} is empty`);
+    return f;
+  });
+  const anchors = frames.map(baseAnchor);
+  let left = 0, right = 0, up = 0;
+  frames.forEach((f, k) => {
+    const a = anchors[k];
+    left = Math.max(left, Math.ceil(a.x));
+    right = Math.max(right, Math.ceil(f.w - a.x));
+    up = Math.max(up, Math.ceil(a.y));
+  });
+  const scale = scaleFor(frames);
+  // Make the canvas a size that scales to whole pixels, anchor on a pixel edge.
+  const outLeft = Math.ceil(left * scale) + 1;
+  const outRight = Math.ceil(right * scale) + 1;
+  const outUp = Math.ceil(up * scale) + 1;
+  const cw = Math.round((outLeft + outRight) / scale);
+  const ch = Math.round(outUp / scale);
+  const ax = Math.round(outLeft / scale);
+  const ow = outLeft + outRight;
+  const oh = outUp;
+
+  const scaled = [];
+  for (let k = 0; k < frames.length; k++) {
+    const canvas = makeImage(cw, ch);
+    blit(canvas, frames[k], Math.round(ax - anchors[k].x), Math.round(ch - anchors[k].y));
+    scaled.push(hardenAlpha(await resizeImage(canvas, ow, oh)));
+  }
+
+  // Trim the shared empty margin so the strip is tight.
+  let ux0 = ow, uy0 = oh, ux1 = -1, uy1 = -1;
+  for (const f of scaled) {
+    const b = contentBounds(f);
+    if (!b) continue;
+    ux0 = Math.min(ux0, b.x); uy0 = Math.min(uy0, b.y);
+    ux1 = Math.max(ux1, b.x + b.w - 1); uy1 = Math.max(uy1, b.y + b.h - 1);
+  }
+  if (ux1 < 0) throw new Error('all frames empty after scaling');
+  const fw = ux1 - ux0 + 1;
+  const fh = oh - uy0; // keep the anchor row as the bottom edge
+  const out = scaled.map((f) => crop(f, ux0, uy0, fw, fh));
+  return { frames: out, frameW: fw, frameH: fh, anchor: [outLeft - ux0, fh], scale };
+}
+
+// ---------------------------------------------------------------------------
+// Textures
+
+function hash2(x, y, seed) {
+  let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** Mean absolute colour step across the wrap seam vs. inside the image. */
+function seamRatio(img) {
+  const { w, h, data } = img;
+  const px = (x, y, c) => data[(y * w + x) * 4 + c];
+  let seam = 0, inner = 0;
+  for (let y = 0; y < h; y++) {
+    for (let c = 0; c < 3; c++) {
+      seam += Math.abs(px(0, y, c) - px(w - 1, y, c));
+      inner += Math.abs(px(w >> 1, y, c) - px((w >> 1) - 1, y, c));
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    for (let c = 0; c < 3; c++) {
+      seam += Math.abs(px(x, 0, c) - px(x, h - 1, c));
+      inner += Math.abs(px(x, h >> 1, c) - px(x, (h >> 1) - 1, c));
+    }
+  }
+  return seam / Math.max(1, inner);
+}
+
+/**
+ * Makes an image tile seamlessly: offset by half on one axis and cross-fade the
+ * seam band, then repeat for the other axis. The cross-fade is dithered per
+ * pixel so the result keeps hard pixel-art pixels instead of a blurry blend.
+ */
+export function makeSeamless(img, band = Math.round(img.w * 0.22)) {
+  const pass = (src, axis) => {
+    const { w, h } = src;
+    const out = makeImage(w, h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const d = axis === 0 ? Math.min(x, w - 1 - x) : Math.min(y, h - 1 - y);
+        // Weight of the shifted copy: 1 at the edge, 0 beyond the band.
+        let t = 1 - Math.min(1, d / band);
+        t = t * t * (3 - 2 * t);
+        const useShift = hash2(x, y, axis + 7) < t;
+        const sx = useShift && axis === 0 ? (x + (w >> 1)) % w : x;
+        const sy = useShift && axis === 1 ? (y + (h >> 1)) % h : y;
+        const s = (sy * w + sx) * 4, o = (y * w + x) * 4;
+        out.data[o] = src.data[s];
+        out.data[o + 1] = src.data[s + 1];
+        out.data[o + 2] = src.data[s + 2];
+        out.data[o + 3] = 255;
+      }
+    }
+    return out;
+  };
+  return pass(pass(img, 0), 1);
+}
+
+const PLACEHOLDER_PALETTES = {
+  tex_grass: [[62, 122, 52], [76, 140, 58], [94, 158, 64], [52, 104, 48], [120, 170, 72]],
+  tex_sand: [[222, 196, 142], [208, 180, 128], [232, 210, 160], [196, 166, 116], [240, 222, 176]],
+  tex_earth: [[128, 92, 62], [112, 80, 54], [142, 104, 70], [96, 68, 46], [156, 118, 80]],
+  tex_rock: [[118, 118, 112], [100, 102, 98], [134, 134, 126], [86, 90, 86], [92, 116, 76]],
+  tex_snow: [[236, 242, 250], [222, 232, 246], [248, 250, 255], [204, 218, 238], [190, 208, 232]],
+};
+
+/** A tileable procedural pixel-art texture for when the real one is missing. */
+export function placeholderTexture(id, size = TEXTURE_SIZE) {
+  const palette = PLACEHOLDER_PALETTES[id] ?? [[160, 160, 160], [140, 140, 140], [180, 180, 180]];
+  const cells = 64; // 64x64 "art pixels", each 4x4 real pixels
+  const seed = [...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) | 0;
+  const noise = (x, y, period) => {
+    // Tileable value noise: lattice wraps at `period`.
+    const x0 = Math.floor(x), y0 = Math.floor(y);
+    const fx = x - x0, fy = y - y0;
+    const v = (i, j) => hash2(((i % period) + period) % period, ((j % period) + period) % period, seed);
+    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const a = v(x0, y0) + (v(x0 + 1, y0) - v(x0, y0)) * sx;
+    const b = v(x0, y0 + 1) + (v(x0 + 1, y0 + 1) - v(x0, y0 + 1)) * sx;
+    return a + (b - a) * sy;
+  };
+  const img = makeImage(size, size);
+  const k = size / cells;
+  for (let cy = 0; cy < cells; cy++) {
+    for (let cx = 0; cx < cells; cx++) {
+      let v = 0.55 * noise((cx / cells) * 4, (cy / cells) * 4, 4) + 0.3 * noise((cx / cells) * 8, (cy / cells) * 8, 8)
+        + 0.15 * hash2(cx, cy, seed + 1);
+      let col;
+      if (id === 'tex_earth' || id === 'tex_rock') {
+        // Cracks: thin dark lines along noise ridges.
+        const r = Math.abs(noise((cx / cells) * 6, (cy / cells) * 6, 6) - 0.5);
+        if (r < 0.035) v = -1;
+      }
+      if (v < 0) col = palette[3].map((c) => c * 0.75);
+      else col = palette[Math.min(palette.length - 1, Math.floor(v * palette.length))];
+      if (id === 'tex_rock' && noise((cx / cells) * 3, (cy / cells) * 3, 3) > 0.62) col = palette[4];
+      for (let y = 0; y < k; y++) {
+        for (let x = 0; x < k; x++) {
+          const p = ((cy * k + y) * size + cx * k + x) * 4;
+          img.data[p] = col[0]; img.data[p + 1] = col[1]; img.data[p + 2] = col[2]; img.data[p + 3] = 255;
+        }
+      }
+    }
+  }
+  return img;
+}
+
+// ---------------------------------------------------------------------------
+// File matching
+
+export function normalizeName(name) {
+  return name
+    .toLowerCase()
+    .replace(/\.(png|jpe?g|webp)$/i, '')
+    .replace(/\(\d+\)/g, '')
+    .replace(/[\s_\-'’‘`.,()]/g, '');
+}
+
+/** Finds a file in `files` whose name matches `wanted` loosely. */
+export function findRawFile(wanted, files, id) {
+  const target = normalizeName(wanted);
+  const candidates = files.filter((f) => /\.(png|jpe?g|webp)$/i.test(f));
+  const norm = candidates.map((f) => ({ f, n: normalizeName(f) }));
+  // Exact, then with a leading id prefix (e.g. "17 - Name.png" or "kin_walk_Name.png").
+  let hit = norm.find((c) => c.n === target);
+  if (!hit) hit = norm.find((c) => c.n.endsWith(target) && /^[a-z0-9]*$/.test(c.n.slice(0, c.n.length - target.length)));
+  if (!hit && id) hit = norm.find((c) => c.n === normalizeName(id));
+  return hit ? hit.f : null;
+}
+
+// ---------------------------------------------------------------------------
+// Main
+
+function parseArgs(argv) {
+  const args = { raw: join(ROOT, 'art/raw'), out: join(ROOT, 'public/assets'), manifest: join(ROOT, 'art/manifest.json') };
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--raw') args.raw = resolve(argv[++i]);
+    else if (argv[i] === '--out') args.out = resolve(argv[++i]);
+    else if (argv[i] === '--manifest') args.manifest = resolve(argv[++i]);
+  }
+  return args;
+}
+
+const warn = (msg) => console.warn(`\x1b[33mWARNING\x1b[0m ${msg}`);
+
+export async function processArt({ raw, out, manifest }) {
+  const man = JSON.parse(readFileSync(manifest, 'utf8'));
+  const files = existsSync(raw) ? readdirSync(raw) : [];
+  if (!existsSync(raw)) warn(`raw art folder ${raw} does not exist`);
+
+  for (const sub of ['textures', 'sprites', 'anims', 'icons']) rmSync(join(out, sub), { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+
+  const atlas = {
+    version: 1,
+    unitHeight: UNIT_HEIGHT,
+    treeWidth: TREE_WIDTH,
+    buildingWidth: BUILDING_WIDTH,
+    textures: {},
+    sprites: {},
+    animations: {},
+    icons: {},
+    missing: [],
+  };
+  const report = [];
+
+  for (const item of man.items) {
+    const name = findRawFile(item.file, files, item.id);
+    if (!name) {
+      warn(`${item.id}: file "${item.file}" not found in ${raw}${item.kind === 'texture' ? ' (using a placeholder texture)' : ''}`);
+      atlas.missing.push({ id: item.id, file: item.file, kind: item.kind });
+      if (item.kind === 'texture') {
+        const file = `textures/${item.id}.png`;
+        await savePng(placeholderTexture(item.id), join(out, file));
+        atlas.textures[item.id] = { file, size: TEXTURE_SIZE, placeholder: true };
+      }
+      continue;
+    }
+    const src = join(raw, name);
+    try {
+      const img = await loadImage(src);
+      if (item.kind === 'texture') {
+        const side = Math.min(img.w, img.h);
+        let tex = crop(img, (img.w - side) >> 1, (img.h - side) >> 1, side, side);
+        tex = await resizeImage(tex, TEXTURE_SIZE, TEXTURE_SIZE, 'lanczos3');
+        const ratio = seamRatio(tex);
+        const blended = ratio > 1.3;
+        if (blended) tex = makeSeamless(tex);
+        const file = `textures/${item.id}.png`;
+        await savePng(tex, join(out, file));
+        atlas.textures[item.id] = { file, size: TEXTURE_SIZE, placeholder: false, seamBlended: blended };
+        report.push(`${item.id}: texture ${img.w}x${img.h} -> ${TEXTURE_SIZE}² (seam ratio ${ratio.toFixed(2)}${blended ? ', blended' : ''})`);
+      } else if (item.kind === 'icon') {
+        keyMagenta(img);
+        const t = trimmed(img);
+        if (!t) throw new Error('image is empty after keying');
+        const s = Math.min(ICON_SIZE / t.w, ICON_SIZE / t.h);
+        const w = Math.max(1, Math.round(t.w * s)), h = Math.max(1, Math.round(t.h * s));
+        const scaled = hardenAlpha(await resizeImage(t, w, h));
+        const icon = makeImage(ICON_SIZE, ICON_SIZE);
+        blit(icon, scaled, (ICON_SIZE - w) >> 1, (ICON_SIZE - h) >> 1);
+        const file = `icons/${item.id}.png`;
+        await savePng(icon, join(out, file));
+        atlas.icons[item.id] = { file, w: ICON_SIZE, h: ICON_SIZE };
+        report.push(`${item.id}: icon ${img.w}x${img.h} -> ${ICON_SIZE}²`);
+      } else if (item.kind === 'sprite') {
+        keyMagenta(img);
+        const cat = item.category;
+        const anim = await buildAnimation([img], ([f]) =>
+          cat === 'unit' ? UNIT_HEIGHT / f.h : (cat === 'tree' ? TREE_WIDTH : BUILDING_WIDTH) / f.w);
+        const file = `sprites/${item.id}.png`;
+        await savePng(anim.frames[0], join(out, file));
+        atlas.sprites[item.id] = { file, category: cat, w: anim.frameW, h: anim.frameH, anchor: anim.anchor };
+        report.push(`${item.id}: ${cat} sprite ${img.w}x${img.h} -> ${anim.frameW}x${anim.frameH}`);
+      } else if (item.kind === 'sheet') {
+        keyMagenta(img);
+        let frames;
+        if (item.mode === 'gaps') {
+          frames = splitByGaps(img, item.frames);
+          if (!frames) {
+            warn(`${item.id}: found fewer than ${item.frames} gap-separated frames; falling back to an equal grid`);
+            frames = splitByGrid(img, item.frames, 1, item.frames);
+          }
+        } else {
+          frames = splitByGrid(img, item.cols ?? item.frames, item.rows ?? 1, item.frames);
+        }
+        const empty = frames.findIndex((f) => !contentBounds(f));
+        if (empty >= 0) throw new Error(`frame ${empty} is empty`);
+        const ref = item.scaleRef ?? 'median';
+        const anim = await buildAnimation(frames, (fs) => {
+          const hs = fs.map((f) => f.h).sort((a, b) => a - b);
+          const refH = ref === 'max' ? hs[hs.length - 1] : hs[hs.length >> 1];
+          return UNIT_HEIGHT / refH;
+        });
+        const strip = makeImage(anim.frameW * anim.frames.length, anim.frameH);
+        anim.frames.forEach((f, k) => blit(strip, f, k * anim.frameW, 0));
+        const file = `anims/${item.id}.png`;
+        await savePng(strip, join(out, file));
+        atlas.animations[item.id] = {
+          file,
+          category: item.category ?? 'unit',
+          fps: ANIM_FPS,
+          frameW: anim.frameW,
+          frameH: anim.frameH,
+          anchor: anim.anchor,
+          frames: anim.frames.map((_, k) => ({ x: k * anim.frameW, y: 0, w: anim.frameW, h: anim.frameH })),
+        };
+        report.push(`${item.id}: ${frames.length}-frame ${item.mode} sheet ${img.w}x${img.h} -> ${anim.frameW}x${anim.frameH} per frame`);
+      } else {
+        warn(`${item.id}: unknown kind "${item.kind}"`);
+      }
+    } catch (err) {
+      warn(`${item.id}: failed to process ${name}: ${err.message}`);
+      atlas.missing.push({ id: item.id, file: item.file, kind: item.kind, error: err.message });
+    }
+  }
+
+  writeFileSync(join(out, 'atlas.json'), JSON.stringify(atlas, null, 2) + '\n');
+  for (const line of report) console.log('  ' + line);
+  const okCount = man.items.length - atlas.missing.length;
+  console.log(`Processed ${okCount}/${man.items.length} items into ${out}${atlas.missing.length ? ` (${atlas.missing.length} missing)` : ''}.`);
+  return atlas;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  processArt(parseArgs(process.argv.slice(2))).catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}
+
