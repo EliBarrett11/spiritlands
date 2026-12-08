@@ -36,236 +36,1439 @@
     }
   },
   "sprites": {
-    "tree_orange": {
-      "file": "sprites/tree_orange.png",
-      "category": "tree",
-      "w": 200,
-      "h": 232,
+    "kin_idle": {
+      "file": "sprites/kin_idle.png",
+      "category": "unit",
+      "w": 23,
+      "h": 56,
       "anchor": [
-        97,
-        232
+        10,
+        56
       ],
-      "refH": 232,
-      "pixelBlock": 5.11,
+      "refH": 56,
+      "pixelBlock": 21.11,
+      "blocksPerPixel": 1
+    },
+    "spiritcaller_idle": {
+      "file": "sprites/spiritcaller_idle.png",
+      "category": "unit",
+      "w": 43,
+      "h": 56,
+      "anchor": [
+        14,
+        56
+      ],
+      "refH": 56,
+      "pixelBlock": 21.61,
+      "blocksPerPixel": 1
+    },
+    "spearbearer_idle": {
+      "file": "sprites/spearbearer_idle.png",
+      "category": "unit",
+      "w": 38,
+      "h": 56,
+      "anchor": [
+        14,
+        56
+      ],
+      "refH": 56,
+      "pixelBlock": 21.2,
+      "blocksPerPixel": 1
+    },
+    "wanderer_idle": {
+      "file": "sprites/wanderer_idle.png",
+      "category": "unit",
+      "w": 32,
+      "h": 56,
+      "anchor": [
+        13,
+        56
+      ],
+      "refH": 56,
+      "pixelBlock": 20.91,
       "blocksPerPixel": 1
     },
     "tree_spirit": {
       "file": "sprites/tree_spirit.png",
       "category": "tree",
-      "w": 200,
-      "h": 255,
+      "w": 199,
+      "h": 214,
       "anchor": [
-        97,
-        255
+        99,
+        214
       ],
-      "refH": 255,
-      "pixelBlock": 4.97,
+      "refH": 214,
+      "pixelBlock": 4.39,
       "blocksPerPixel": 1
     },
     "tree_pine": {
       "file": "sprites/tree_pine.png",
       "category": "tree",
       "w": 200,
-      "h": 437,
+      "h": 273,
       "anchor": [
         100,
-        437
+        273
       ],
-      "refH": 437,
-      "pixelBlock": 2.95,
+      "refH": 273,
+      "pixelBlock": 3.48,
+      "blocksPerPixel": 1
+    },
+    "tree_orange": {
+      "file": "sprites/tree_orange.png",
+      "category": "tree",
+      "w": 200,
+      "h": 213,
+      "anchor": [
+        99,
+        213
+      ],
+      "refH": 213,
+      "pixelBlock": 4.3,
       "blocksPerPixel": 1
     },
     "stump": {
       "file": "sprites/stump.png",
       "category": "tree",
-      "w": 221,
-      "h": 153,
+      "w": 181,
+      "h": 164,
       "anchor": [
-        132,
-        153
+        96,
+        164
       ],
-      "refH": 153,
-      "pixelBlock": 5.4,
+      "refH": 164,
+      "pixelBlock": 3.15,
       "blocksPerPixel": 1
     },
     "woodpile": {
       "file": "sprites/woodpile.png",
       "category": "building",
-      "w": 232,
-      "h": 211,
-      "anchor": [
-        106,
-        211
-      ],
-      "refH": 211,
-      "pixelBlock": 3.1,
-      "blocksPerPixel": 1
-    },
-    "lodge": {
-      "file": "sprites/lodge.png",
-      "category": "building",
       "w": 200,
-      "h": 257,
-      "anchor": [
-        101,
-        257
-      ],
-      "refH": 257,
-      "pixelBlock": 4.6,
-      "blocksPerPixel": 1
-    },
-    "lodge_half": {
-      "file": "sprites/lodge_half.png",
-      "category": "building",
-      "w": 200,
-      "h": 255,
-      "anchor": [
-        110,
-        255
-      ],
-      "refH": 255,
-      "pixelBlock": 4.63,
-      "blocksPerPixel": 1
-    },
-    "lodge_foundation": {
-      "file": "sprites/lodge_foundation.png",
-      "category": "building",
-      "w": 200,
-      "h": 135,
-      "anchor": [
-        100,
-        135
-      ],
-      "refH": 135,
-      "pixelBlock": 4.5,
-      "blocksPerPixel": 1
-    },
-    "lodge_burning": {
-      "file": "sprites/lodge_burning.png",
-      "category": "building",
-      "w": 200,
-      "h": 251,
+      "h": 199,
       "anchor": [
         97,
-        251
+        199
       ],
-      "refH": 251,
-      "pixelBlock": 4.76,
+      "refH": 199,
+      "pixelBlock": 3.3,
       "blocksPerPixel": 1
-    },
-    "spear_lodge": {
-      "file": "sprites/spear_lodge.png",
-      "category": "building",
-      "w": 224,
-      "h": 148,
-      "anchor": [
-        65,
-        148
-      ],
-      "refH": 148,
-      "pixelBlock": 6.5,
-      "blocksPerPixel": 1
-    },
-    "spirit_circle": {
-      "file": "sprites/spirit_circle.png",
-      "category": "building",
-      "w": 183,
-      "h": 208,
-      "anchor": [
-        93,
-        208
-      ],
-      "refH": 208,
-      "pixelBlock": 5.9,
-      "blocksPerPixel": 1
-    },
-    "kin_idle": {
-      "file": "sprites/kin_idle.png",
-      "category": "unit",
-      "w": 21,
-      "h": 58,
-      "anchor": [
-        10,
-        58
-      ],
-      "refH": 58,
-      "pixelBlock": 5.35,
-      "blocksPerPixel": 4
-    },
-    "spiritcaller_idle": {
-      "file": "sprites/spiritcaller_idle.png",
-      "category": "unit",
-      "w": 34,
-      "h": 61,
-      "anchor": [
-        17,
-        61
-      ],
-      "refH": 61,
-      "pixelBlock": 3.7,
-      "blocksPerPixel": 6
-    },
-    "spearbearer_idle": {
-      "file": "sprites/spearbearer_idle.png",
-      "category": "unit",
-      "w": 31,
-      "h": 50,
-      "anchor": [
-        16,
-        50
-      ],
-      "refH": 50,
-      "pixelBlock": 8.15,
-      "blocksPerPixel": 3
     }
   },
   "views": {
-    "lodge_s": {
+    "spirit_circle": {
       "category": "building",
-      "w": 188,
-      "h": 237,
+      "w": 218,
+      "h": 252,
       "anchor": [
-        95,
-        232
+        109,
+        202
       ],
       "rawPerPx": 4.82,
       "canvasPx": 260,
-      "pixelBlock": 3,
+      "pixelBlock": 3.05,
+      "blocksPerPixel": 1,
+      "worldScale": 1,
+      "leanDeg": null,
+      "views": {
+        "front": {
+          "file": "sprites/spirit_circle_front.png",
+          "baseRun": 60
+        }
+      },
+      "mirrored": {},
+      "tribePixels": 616,
+      "tribeCaughtFar": [
+        {
+          "rgb": [
+            152,
+            32,
+            24
+          ],
+          "n": 17
+        },
+        {
+          "rgb": [
+            144,
+            32,
+            24
+          ],
+          "n": 15
+        },
+        {
+          "rgb": [
+            152,
+            32,
+            16
+          ],
+          "n": 14
+        },
+        {
+          "rgb": [
+            128,
+            24,
+            24
+          ],
+          "n": 13
+        },
+        {
+          "rgb": [
+            128,
+            24,
+            16
+          ],
+          "n": 10
+        },
+        {
+          "rgb": [
+            136,
+            24,
+            24
+          ],
+          "n": 8
+        },
+        {
+          "rgb": [
+            136,
+            24,
+            16
+          ],
+          "n": 6
+        },
+        {
+          "rgb": [
+            144,
+            32,
+            16
+          ],
+          "n": 5
+        }
+      ]
+    },
+    "lodge_s": {
+      "category": "building",
+      "w": 207,
+      "h": 217,
+      "anchor": [
+        104,
+        197
+      ],
+      "rawPerPx": 4.82,
+      "canvasPx": 260,
+      "pixelBlock": 6.2,
       "blocksPerPixel": 1,
       "worldScale": 1,
       "leanDeg": null,
       "views": {
         "front": {
           "file": "sprites/lodge_s_front.png",
-          "baseRun": 66
-        },
-        "right": {
-          "file": "sprites/lodge_s_right.png",
-          "baseRun": 59
-        },
-        "back": {
-          "file": "sprites/lodge_s_back.png",
-          "baseRun": 61
+          "baseRun": 105
         }
       },
-      "mirrored": {
-        "left": "right"
-      },
-      "tribePixels": 4958,
+      "mirrored": {},
+      "tribePixels": 1976,
       "tribeCaughtFar": [
         {
           "rgb": [
             152,
-            48,
-            32
+            16,
+            16
+          ],
+          "n": 11
+        },
+        {
+          "rgb": [
+            152,
+            16,
+            8
+          ],
+          "n": 10
+        },
+        {
+          "rgb": [
+            160,
+            8,
+            8
           ],
           "n": 8
         },
         {
           "rgb": [
-            224,
-            88,
+            144,
+            16,
+            16
+          ],
+          "n": 7
+        },
+        {
+          "rgb": [
+            136,
+            16,
+            16
+          ],
+          "n": 7
+        },
+        {
+          "rgb": [
+            136,
+            16,
+            8
+          ],
+          "n": 4
+        },
+        {
+          "rgb": [
+            144,
+            8,
+            8
+          ],
+          "n": 4
+        },
+        {
+          "rgb": [
+            128,
+            16,
+            16
+          ],
+          "n": 4
+        }
+      ]
+    },
+    "lodge_m": {
+      "category": "building",
+      "w": 256,
+      "h": 231,
+      "anchor": [
+        128,
+        220
+      ],
+      "rawPerPx": 4.82,
+      "canvasPx": 260,
+      "pixelBlock": 6.2,
+      "blocksPerPixel": 1,
+      "worldScale": 1,
+      "leanDeg": null,
+      "views": {
+        "front": {
+          "file": "sprites/lodge_m_front.png",
+          "baseRun": 84
+        }
+      },
+      "mirrored": {},
+      "tribePixels": 2205,
+      "tribeCaughtFar": [
+        {
+          "rgb": [
+            160,
+            8,
+            8
+          ],
+          "n": 12
+        },
+        {
+          "rgb": [
+            128,
+            8,
+            8
+          ],
+          "n": 6
+        },
+        {
+          "rgb": [
+            152,
+            8,
+            8
+          ],
+          "n": 6
+        },
+        {
+          "rgb": [
+            152,
+            16,
+            8
+          ],
+          "n": 6
+        },
+        {
+          "rgb": [
+            144,
+            8,
+            8
+          ],
+          "n": 6
+        },
+        {
+          "rgb": [
+            144,
+            16,
+            8
+          ],
+          "n": 6
+        },
+        {
+          "rgb": [
+            136,
+            8,
+            8
+          ],
+          "n": 6
+        },
+        {
+          "rgb": [
+            128,
+            24,
+            8
+          ],
+          "n": 5
+        }
+      ]
+    },
+    "lodge_l": {
+      "category": "building",
+      "w": 254,
+      "h": 239,
+      "anchor": [
+        127,
+        224
+      ],
+      "rawPerPx": 4.82,
+      "canvasPx": 260,
+      "pixelBlock": 5.9,
+      "blocksPerPixel": 1,
+      "worldScale": 1,
+      "leanDeg": null,
+      "views": {
+        "front": {
+          "file": "sprites/lodge_l_front.png",
+          "baseRun": 86
+        }
+      },
+      "mirrored": {},
+      "tribePixels": 1785,
+      "tribeCaughtFar": [
+        {
+          "rgb": [
+            160,
+            8,
+            8
+          ],
+          "n": 9
+        },
+        {
+          "rgb": [
+            152,
+            16,
+            8
+          ],
+          "n": 9
+        },
+        {
+          "rgb": [
+            144,
+            16,
+            8
+          ],
+          "n": 6
+        },
+        {
+          "rgb": [
+            152,
+            24,
+            8
+          ],
+          "n": 6
+        },
+        {
+          "rgb": [
+            152,
+            16,
+            16
+          ],
+          "n": 6
+        },
+        {
+          "rgb": [
+            152,
+            8,
+            8
+          ],
+          "n": 6
+        },
+        {
+          "rgb": [
+            136,
+            24,
+            8
+          ],
+          "n": 5
+        },
+        {
+          "rgb": [
+            136,
+            16,
+            8
+          ],
+          "n": 4
+        }
+      ]
+    },
+    "lodge_site": {
+      "category": "building",
+      "w": 242,
+      "h": 189,
+      "anchor": [
+        121,
+        186
+      ],
+      "rawPerPx": 4.82,
+      "canvasPx": 260,
+      "pixelBlock": 8.8,
+      "blocksPerPixel": 1,
+      "worldScale": 1,
+      "leanDeg": null,
+      "views": {
+        "front": {
+          "file": "sprites/lodge_site_front.png",
+          "baseRun": 84
+        }
+      },
+      "mirrored": {},
+      "tribePixels": 124,
+      "tribeCaughtFar": [
+        {
+          "rgb": [
+            160,
+            8,
+            8
+          ],
+          "n": 3
+        },
+        {
+          "rgb": [
+            136,
+            48,
+            32
+          ],
+          "n": 2
+        },
+        {
+          "rgb": [
+            128,
+            16,
+            8
+          ],
+          "n": 2
+        },
+        {
+          "rgb": [
+            136,
+            16,
+            24
+          ],
+          "n": 1
+        },
+        {
+          "rgb": [
+            136,
+            48,
+            24
+          ],
+          "n": 1
+        },
+        {
+          "rgb": [
+            152,
+            24,
+            16
+          ],
+          "n": 1
+        },
+        {
+          "rgb": [
+            240,
+            80,
             56
+          ],
+          "n": 1
+        },
+        {
+          "rgb": [
+            144,
+            8,
+            8
+          ],
+          "n": 1
+        }
+      ]
+    },
+    "lodge_s_frame": {
+      "category": "building",
+      "w": 213,
+      "h": 212,
+      "anchor": [
+        107,
+        209
+      ],
+      "rawPerPx": 5.65,
+      "canvasPx": 221.95,
+      "pixelBlock": 5.65,
+      "blocksPerPixel": 1,
+      "worldScale": 1,
+      "leanDeg": null,
+      "views": {
+        "front": {
+          "file": "sprites/lodge_s_frame_front.png",
+          "baseRun": 79
+        }
+      },
+      "mirrored": {},
+      "tribePixels": 654,
+      "tribeCaughtFar": [
+        {
+          "rgb": [
+            160,
+            8,
+            8
+          ],
+          "n": 5
+        },
+        {
+          "rgb": [
+            136,
+            8,
+            8
+          ],
+          "n": 4
+        },
+        {
+          "rgb": [
+            128,
+            16,
+            8
+          ],
+          "n": 4
+        },
+        {
+          "rgb": [
+            152,
+            16,
+            8
+          ],
+          "n": 3
+        },
+        {
+          "rgb": [
+            136,
+            16,
+            8
+          ],
+          "n": 3
+        },
+        {
+          "rgb": [
+            128,
+            8,
+            8
+          ],
+          "n": 3
+        },
+        {
+          "rgb": [
+            128,
+            32,
+            8
+          ],
+          "n": 3
+        },
+        {
+          "rgb": [
+            128,
+            32,
+            16
+          ],
+          "n": 3
+        }
+      ]
+    },
+    "lodge_m_frame": {
+      "category": "building",
+      "w": 277,
+      "h": 265,
+      "anchor": [
+        139,
+        262
+      ],
+      "rawPerPx": 4.8,
+      "canvasPx": 261.25,
+      "pixelBlock": 4.8,
+      "blocksPerPixel": 1,
+      "worldScale": 1,
+      "leanDeg": null,
+      "views": {
+        "front": {
+          "file": "sprites/lodge_m_frame_front.png",
+          "baseRun": 96
+        }
+      },
+      "mirrored": {},
+      "tribePixels": 1052,
+      "tribeCaughtFar": [
+        {
+          "rgb": [
+            152,
+            8,
+            8
+          ],
+          "n": 13
+        },
+        {
+          "rgb": [
+            160,
+            8,
+            8
+          ],
+          "n": 9
+        },
+        {
+          "rgb": [
+            136,
+            24,
+            8
+          ],
+          "n": 8
+        },
+        {
+          "rgb": [
+            136,
+            24,
+            0
+          ],
+          "n": 7
+        },
+        {
+          "rgb": [
+            152,
+            16,
+            8
+          ],
+          "n": 6
+        },
+        {
+          "rgb": [
+            128,
+            24,
+            8
+          ],
+          "n": 6
+        },
+        {
+          "rgb": [
+            128,
+            24,
+            0
+          ],
+          "n": 6
+        },
+        {
+          "rgb": [
+            128,
+            32,
+            8
+          ],
+          "n": 6
+        }
+      ]
+    },
+    "lodge_l_frame": {
+      "category": "building",
+      "w": 254,
+      "h": 255,
+      "anchor": [
+        127,
+        252
+      ],
+      "rawPerPx": 4.82,
+      "canvasPx": 260,
+      "pixelBlock": 8.8,
+      "blocksPerPixel": 1,
+      "worldScale": 1,
+      "leanDeg": null,
+      "views": {
+        "front": {
+          "file": "sprites/lodge_l_frame_front.png",
+          "baseRun": 82
+        }
+      },
+      "mirrored": {},
+      "tribePixels": 756,
+      "tribeCaughtFar": [
+        {
+          "rgb": [
+            160,
+            8,
+            8
+          ],
+          "n": 10
+        },
+        {
+          "rgb": [
+            136,
+            8,
+            8
+          ],
+          "n": 4
+        },
+        {
+          "rgb": [
+            128,
+            16,
+            8
+          ],
+          "n": 4
+        },
+        {
+          "rgb": [
+            144,
+            8,
+            8
+          ],
+          "n": 4
+        },
+        {
+          "rgb": [
+            152,
+            8,
+            8
+          ],
+          "n": 3
+        },
+        {
+          "rgb": [
+            128,
+            24,
+            8
+          ],
+          "n": 3
+        },
+        {
+          "rgb": [
+            128,
+            8,
+            0
+          ],
+          "n": 2
+        },
+        {
+          "rgb": [
+            128,
+            8,
+            8
+          ],
+          "n": 2
+        }
+      ]
+    },
+    "lodge_s_charred": {
+      "category": "building",
+      "w": 215,
+      "h": 218,
+      "anchor": [
+        108,
+        206
+      ],
+      "rawPerPx": 4.82,
+      "canvasPx": 260,
+      "pixelBlock": 6.85,
+      "blocksPerPixel": 1,
+      "worldScale": 1,
+      "leanDeg": null,
+      "views": {
+        "front": {
+          "file": "sprites/lodge_s_charred_front.png",
+          "baseRun": 63
+        }
+      },
+      "mirrored": {},
+      "tribePixels": 1147,
+      "tribeCaughtFar": [
+        {
+          "rgb": [
+            136,
+            40,
+            24
+          ],
+          "n": 12
+        },
+        {
+          "rgb": [
+            128,
+            32,
+            16
+          ],
+          "n": 12
+        },
+        {
+          "rgb": [
+            128,
+            40,
+            24
+          ],
+          "n": 10
+        },
+        {
+          "rgb": [
+            128,
+            40,
+            16
+          ],
+          "n": 9
+        },
+        {
+          "rgb": [
+            136,
+            32,
+            16
+          ],
+          "n": 8
+        },
+        {
+          "rgb": [
+            144,
+            40,
+            32
+          ],
+          "n": 7
+        },
+        {
+          "rgb": [
+            144,
+            40,
+            16
+          ],
+          "n": 7
+        },
+        {
+          "rgb": [
+            152,
+            40,
+            16
+          ],
+          "n": 6
+        }
+      ]
+    },
+    "lodge_m_charred": {
+      "category": "building",
+      "w": 270,
+      "h": 245,
+      "anchor": [
+        135,
+        236
+      ],
+      "rawPerPx": 4.8,
+      "canvasPx": 261.25,
+      "pixelBlock": 4.8,
+      "blocksPerPixel": 1,
+      "worldScale": 1,
+      "leanDeg": null,
+      "views": {
+        "front": {
+          "file": "sprites/lodge_m_charred_front.png",
+          "baseRun": 71
+        }
+      },
+      "mirrored": {},
+      "tribePixels": 1783,
+      "tribeCaughtFar": [
+        {
+          "rgb": [
+            128,
+            40,
+            24
+          ],
+          "n": 13
+        },
+        {
+          "rgb": [
+            128,
+            32,
+            16
+          ],
+          "n": 13
+        },
+        {
+          "rgb": [
+            160,
+            56,
+            40
+          ],
+          "n": 12
+        },
+        {
+          "rgb": [
+            136,
+            40,
+            24
+          ],
+          "n": 12
+        },
+        {
+          "rgb": [
+            128,
+            24,
+            8
+          ],
+          "n": 11
+        },
+        {
+          "rgb": [
+            152,
+            8,
+            8
+          ],
+          "n": 10
+        },
+        {
+          "rgb": [
+            144,
+            8,
+            8
+          ],
+          "n": 9
+        },
+        {
+          "rgb": [
+            160,
+            8,
+            8
+          ],
+          "n": 8
+        }
+      ]
+    },
+    "lodge_l_charred": {
+      "category": "building",
+      "w": 252,
+      "h": 246,
+      "anchor": [
+        126,
+        243
+      ],
+      "rawPerPx": 4.82,
+      "canvasPx": 260,
+      "pixelBlock": 6.5,
+      "blocksPerPixel": 1,
+      "worldScale": 1,
+      "leanDeg": null,
+      "views": {
+        "front": {
+          "file": "sprites/lodge_l_charred_front.png",
+          "baseRun": 70
+        }
+      },
+      "mirrored": {},
+      "tribePixels": 1208,
+      "tribeCaughtFar": [
+        {
+          "rgb": [
+            128,
+            32,
+            16
+          ],
+          "n": 10
+        },
+        {
+          "rgb": [
+            128,
+            40,
+            24
+          ],
+          "n": 9
+        },
+        {
+          "rgb": [
+            160,
+            8,
+            8
+          ],
+          "n": 7
+        },
+        {
+          "rgb": [
+            136,
+            40,
+            32
+          ],
+          "n": 7
+        },
+        {
+          "rgb": [
+            144,
+            24,
+            8
+          ],
+          "n": 6
+        },
+        {
+          "rgb": [
+            152,
+            8,
+            8
+          ],
+          "n": 6
+        },
+        {
+          "rgb": [
+            152,
+            16,
+            8
+          ],
+          "n": 5
+        },
+        {
+          "rgb": [
+            144,
+            32,
+            16
+          ],
+          "n": 5
+        }
+      ]
+    },
+    "spear_lodge": {
+      "category": "building",
+      "w": 358,
+      "h": 164,
+      "anchor": [
+        179,
+        156
+      ],
+      "rawPerPx": 4.82,
+      "canvasPx": 368,
+      "pixelBlock": 8.75,
+      "blocksPerPixel": 1,
+      "worldScale": 1,
+      "leanDeg": null,
+      "views": {
+        "front": {
+          "file": "sprites/spear_lodge_front.png",
+          "baseRun": 131
+        }
+      },
+      "mirrored": {},
+      "tribePixels": 2129,
+      "tribeCaughtFar": [
+        {
+          "rgb": [
+            160,
+            8,
+            8
+          ],
+          "n": 37
+        },
+        {
+          "rgb": [
+            152,
+            8,
+            8
+          ],
+          "n": 23
+        },
+        {
+          "rgb": [
+            144,
+            8,
+            8
+          ],
+          "n": 20
+        },
+        {
+          "rgb": [
+            128,
+            8,
+            8
+          ],
+          "n": 16
+        },
+        {
+          "rgb": [
+            144,
+            8,
+            0
+          ],
+          "n": 15
+        },
+        {
+          "rgb": [
+            136,
+            8,
+            0
+          ],
+          "n": 15
+        },
+        {
+          "rgb": [
+            136,
+            8,
+            8
+          ],
+          "n": 14
+        },
+        {
+          "rgb": [
+            160,
+            8,
+            0
+          ],
+          "n": 13
+        }
+      ]
+    },
+    "spear_lodge_site": {
+      "category": "building",
+      "w": 359,
+      "h": 176,
+      "anchor": [
+        180,
+        166
+      ],
+      "rawPerPx": 4.82,
+      "canvasPx": 368,
+      "pixelBlock": 8.8,
+      "blocksPerPixel": 1,
+      "worldScale": 1,
+      "leanDeg": null,
+      "views": {
+        "front": {
+          "file": "sprites/spear_lodge_site_front.png",
+          "baseRun": 123
+        }
+      },
+      "mirrored": {},
+      "tribePixels": 189,
+      "tribeCaughtFar": [
+        {
+          "rgb": [
+            128,
+            40,
+            24
+          ],
+          "n": 2
+        },
+        {
+          "rgb": [
+            128,
+            48,
+            32
+          ],
+          "n": 2
+        },
+        {
+          "rgb": [
+            152,
+            32,
+            8
+          ],
+          "n": 2
+        },
+        {
+          "rgb": [
+            152,
+            24,
+            8
+          ],
+          "n": 2
+        },
+        {
+          "rgb": [
+            136,
+            24,
+            8
+          ],
+          "n": 2
+        },
+        {
+          "rgb": [
+            128,
+            40,
+            32
+          ],
+          "n": 2
+        },
+        {
+          "rgb": [
+            136,
+            32,
+            40
+          ],
+          "n": 2
+        },
+        {
+          "rgb": [
+            136,
+            32,
+            8
+          ],
+          "n": 1
+        }
+      ]
+    },
+    "spear_lodge_frame": {
+      "category": "building",
+      "w": 366,
+      "h": 177,
+      "anchor": [
+        183,
+        176
+      ],
+      "rawPerPx": 4.82,
+      "canvasPx": 368,
+      "pixelBlock": 8.8,
+      "blocksPerPixel": 1,
+      "worldScale": 1,
+      "leanDeg": null,
+      "views": {
+        "front": {
+          "file": "sprites/spear_lodge_frame_front.png",
+          "baseRun": 113
+        }
+      },
+      "mirrored": {},
+      "tribePixels": 684,
+      "tribeCaughtFar": [
+        {
+          "rgb": [
+            152,
+            16,
+            8
+          ],
+          "n": 12
+        },
+        {
+          "rgb": [
+            144,
+            16,
+            8
+          ],
+          "n": 7
+        },
+        {
+          "rgb": [
+            144,
+            8,
+            0
+          ],
+          "n": 7
+        },
+        {
+          "rgb": [
+            128,
+            16,
+            8
+          ],
+          "n": 6
+        },
+        {
+          "rgb": [
+            144,
+            24,
+            8
+          ],
+          "n": 6
+        },
+        {
+          "rgb": [
+            160,
+            8,
+            8
+          ],
+          "n": 5
+        },
+        {
+          "rgb": [
+            152,
+            8,
+            0
+          ],
+          "n": 5
+        },
+        {
+          "rgb": [
+            136,
+            8,
+            8
+          ],
+          "n": 4
+        }
+      ]
+    },
+    "spear_lodge_charred": {
+      "category": "building",
+      "w": 360,
+      "h": 171,
+      "anchor": [
+        180,
+        162
+      ],
+      "rawPerPx": 4.82,
+      "canvasPx": 368,
+      "pixelBlock": 8.75,
+      "blocksPerPixel": 1,
+      "worldScale": 1,
+      "leanDeg": null,
+      "views": {
+        "front": {
+          "file": "sprites/spear_lodge_charred_front.png",
+          "baseRun": 113
+        }
+      },
+      "mirrored": {},
+      "tribePixels": 940,
+      "tribeCaughtFar": [
+        {
+          "rgb": [
+            128,
+            32,
+            16
+          ],
+          "n": 10
+        },
+        {
+          "rgb": [
+            144,
+            8,
+            0
+          ],
+          "n": 9
+        },
+        {
+          "rgb": [
+            152,
+            32,
+            8
+          ],
+          "n": 9
+        },
+        {
+          "rgb": [
+            152,
+            8,
+            8
+          ],
+          "n": 7
+        },
+        {
+          "rgb": [
+            136,
+            24,
+            8
+          ],
+          "n": 7
+        },
+        {
+          "rgb": [
+            144,
+            24,
+            8
           ],
           "n": 7
         },
@@ -275,197 +1478,7 @@
             48,
             32
           ],
-          "n": 6
-        },
-        {
-          "rgb": [
-            152,
-            24,
-            16
-          ],
-          "n": 6
-        },
-        {
-          "rgb": [
-            152,
-            56,
-            40
-          ],
-          "n": 5
-        },
-        {
-          "rgb": [
-            152,
-            56,
-            32
-          ],
-          "n": 4
-        },
-        {
-          "rgb": [
-            144,
-            48,
-            32
-          ],
-          "n": 4
-        },
-        {
-          "rgb": [
-            128,
-            24,
-            16
-          ],
-          "n": 4
-        }
-      ]
-    },
-    "lodge_m": {
-      "category": "building",
-      "w": 239,
-      "h": 241,
-      "anchor": [
-        118,
-        235
-      ],
-      "rawPerPx": 4.82,
-      "canvasPx": 260,
-      "pixelBlock": 8.75,
-      "blocksPerPixel": 1,
-      "worldScale": 1.2,
-      "leanDeg": null,
-      "views": {
-        "front": {
-          "file": "sprites/lodge_m_front.png",
-          "baseRun": 70
-        },
-        "right": {
-          "file": "sprites/lodge_m_right.png",
-          "baseRun": 77
-        },
-        "back": {
-          "file": "sprites/lodge_m_back.png",
-          "baseRun": 70
-        }
-      },
-      "mirrored": {
-        "left": "right"
-      },
-      "tribePixels": 8035,
-      "tribeCaughtFar": [
-        {
-          "rgb": [
-            152,
-            24,
-            16
-          ],
-          "n": 42
-        },
-        {
-          "rgb": [
-            144,
-            24,
-            16
-          ],
-          "n": 28
-        },
-        {
-          "rgb": [
-            128,
-            24,
-            16
-          ],
-          "n": 22
-        },
-        {
-          "rgb": [
-            136,
-            24,
-            16
-          ],
-          "n": 20
-        },
-        {
-          "rgb": [
-            152,
-            48,
-            32
-          ],
-          "n": 13
-        },
-        {
-          "rgb": [
-            136,
-            48,
-            32
-          ],
-          "n": 12
-        },
-        {
-          "rgb": [
-            152,
-            56,
-            32
-          ],
-          "n": 12
-        },
-        {
-          "rgb": [
-            144,
-            16,
-            16
-          ],
-          "n": 12
-        }
-      ]
-    },
-    "lodge_l": {
-      "category": "building",
-      "w": 265,
-      "h": 247,
-      "anchor": [
-        127,
-        241
-      ],
-      "rawPerPx": 4.82,
-      "canvasPx": 260,
-      "pixelBlock": 8.75,
-      "blocksPerPixel": 1,
-      "worldScale": 1.45,
-      "leanDeg": null,
-      "views": {
-        "front": {
-          "file": "sprites/lodge_l_front.png",
-          "baseRun": 91
-        },
-        "right": {
-          "file": "sprites/lodge_l_right.png",
-          "baseRun": 65
-        },
-        "back": {
-          "file": "sprites/lodge_l_back.png",
-          "baseRun": 84
-        }
-      },
-      "mirrored": {
-        "left": "right"
-      },
-      "tribePixels": 8132,
-      "tribeCaughtFar": [
-        {
-          "rgb": [
-            152,
-            16,
-            8
-          ],
-          "n": 37
-        },
-        {
-          "rgb": [
-            152,
-            48,
-            24
-          ],
-          "n": 22
+          "n": 7
         },
         {
           "rgb": [
@@ -473,136 +1486,7 @@
             16,
             8
           ],
-          "n": 22
-        },
-        {
-          "rgb": [
-            144,
-            40,
-            24
-          ],
-          "n": 16
-        },
-        {
-          "rgb": [
-            128,
-            40,
-            24
-          ],
-          "n": 13
-        },
-        {
-          "rgb": [
-            128,
-            32,
-            16
-          ],
-          "n": 13
-        },
-        {
-          "rgb": [
-            136,
-            40,
-            24
-          ],
-          "n": 13
-        },
-        {
-          "rgb": [
-            136,
-            32,
-            16
-          ],
-          "n": 13
-        }
-      ]
-    },
-    "spirit_circle_v2": {
-      "category": "building",
-      "w": 228,
-      "h": 261,
-      "anchor": [
-        116,
-        195
-      ],
-      "rawPerPx": 4.8,
-      "canvasPx": 261.25,
-      "pixelBlock": 4.8,
-      "blocksPerPixel": 1,
-      "worldScale": 1,
-      "leanDeg": 50,
-      "views": {
-        "front": {
-          "file": "sprites/spirit_circle_v2_front.png",
-          "baseRun": 98
-        }
-      },
-      "mirrored": {},
-      "tribePixels": 947,
-      "tribeCaughtFar": [
-        {
-          "rgb": [
-            136,
-            8,
-            16
-          ],
-          "n": 12
-        },
-        {
-          "rgb": [
-            144,
-            8,
-            16
-          ],
-          "n": 11
-        },
-        {
-          "rgb": [
-            152,
-            8,
-            16
-          ],
-          "n": 10
-        },
-        {
-          "rgb": [
-            128,
-            8,
-            8
-          ],
-          "n": 8
-        },
-        {
-          "rgb": [
-            160,
-            8,
-            8
-          ],
-          "n": 6
-        },
-        {
-          "rgb": [
-            128,
-            8,
-            16
-          ],
-          "n": 5
-        },
-        {
-          "rgb": [
-            152,
-            8,
-            8
-          ],
-          "n": 5
-        },
-        {
-          "rgb": [
-            136,
-            8,
-            8
-          ],
-          "n": 5
+          "n": 7
         }
       ]
     }
@@ -612,63 +1496,63 @@
       "file": "anims/kin_walk.png",
       "category": "unit",
       "fps": 8,
-      "frameW": 36,
-      "frameH": 58,
+      "frameW": 33,
+      "frameH": 62,
       "anchor": [
-        19,
-        58
+        20,
+        62
       ],
-      "refH": 58,
+      "refH": 62,
       "pixelBlock": 8.7,
       "blocksPerPixel": 1,
       "frames": [
         {
           "x": 0,
           "y": 0,
-          "w": 36,
-          "h": 58
+          "w": 33,
+          "h": 62
         },
         {
-          "x": 36,
+          "x": 33,
           "y": 0,
-          "w": 36,
-          "h": 58
+          "w": 33,
+          "h": 62
         },
         {
-          "x": 72,
+          "x": 66,
           "y": 0,
-          "w": 36,
-          "h": 58
+          "w": 33,
+          "h": 62
         },
         {
-          "x": 108,
+          "x": 99,
           "y": 0,
-          "w": 36,
-          "h": 58
+          "w": 33,
+          "h": 62
         },
         {
-          "x": 144,
+          "x": 132,
           "y": 0,
-          "w": 36,
-          "h": 58
+          "w": 33,
+          "h": 62
         },
         {
-          "x": 180,
+          "x": 165,
           "y": 0,
-          "w": 36,
-          "h": 58
+          "w": 33,
+          "h": 62
         },
         {
-          "x": 216,
+          "x": 198,
           "y": 0,
-          "w": 36,
-          "h": 58
+          "w": 33,
+          "h": 62
         },
         {
-          "x": 252,
+          "x": 231,
           "y": 0,
-          "w": 36,
-          "h": 58
+          "w": 33,
+          "h": 62
         }
       ]
     },
@@ -676,63 +1560,63 @@
       "file": "anims/kin_carry.png",
       "category": "unit",
       "fps": 8,
-      "frameW": 39,
-      "frameH": 56,
+      "frameW": 36,
+      "frameH": 57,
       "anchor": [
-        17,
-        56
+        19,
+        57
       ],
       "refH": 56,
-      "pixelBlock": 1,
-      "blocksPerPixel": 8,
+      "pixelBlock": 8.32,
+      "blocksPerPixel": 1,
       "frames": [
         {
           "x": 0,
           "y": 0,
-          "w": 39,
-          "h": 56
+          "w": 36,
+          "h": 57
         },
         {
-          "x": 39,
+          "x": 36,
           "y": 0,
-          "w": 39,
-          "h": 56
+          "w": 36,
+          "h": 57
         },
         {
-          "x": 78,
+          "x": 72,
           "y": 0,
-          "w": 39,
-          "h": 56
+          "w": 36,
+          "h": 57
         },
         {
-          "x": 117,
+          "x": 108,
           "y": 0,
-          "w": 39,
-          "h": 56
+          "w": 36,
+          "h": 57
         },
         {
-          "x": 156,
+          "x": 144,
           "y": 0,
-          "w": 39,
-          "h": 56
+          "w": 36,
+          "h": 57
         },
         {
-          "x": 195,
+          "x": 180,
           "y": 0,
-          "w": 39,
-          "h": 56
+          "w": 36,
+          "h": 57
         },
         {
-          "x": 234,
+          "x": 216,
           "y": 0,
-          "w": 39,
-          "h": 56
+          "w": 36,
+          "h": 57
         },
         {
-          "x": 273,
+          "x": 252,
           "y": 0,
-          "w": 39,
-          "h": 56
+          "w": 36,
+          "h": 57
         }
       ]
     },
@@ -740,63 +1624,63 @@
       "file": "anims/kin_chop.png",
       "category": "unit",
       "fps": 8,
-      "frameW": 47,
-      "frameH": 61,
+      "frameW": 34,
+      "frameH": 57,
       "anchor": [
-        23,
-        61
+        15,
+        57
       ],
-      "refH": 54,
-      "pixelBlock": 8.8,
+      "refH": 56,
+      "pixelBlock": 8.21,
       "blocksPerPixel": 1,
       "frames": [
         {
           "x": 0,
           "y": 0,
-          "w": 47,
-          "h": 61
+          "w": 34,
+          "h": 57
         },
         {
-          "x": 47,
+          "x": 34,
           "y": 0,
-          "w": 47,
-          "h": 61
+          "w": 34,
+          "h": 57
         },
         {
-          "x": 94,
+          "x": 68,
           "y": 0,
-          "w": 47,
-          "h": 61
+          "w": 34,
+          "h": 57
         },
         {
-          "x": 141,
+          "x": 102,
           "y": 0,
-          "w": 47,
-          "h": 61
+          "w": 34,
+          "h": 57
         },
         {
-          "x": 188,
+          "x": 136,
           "y": 0,
-          "w": 47,
-          "h": 61
+          "w": 34,
+          "h": 57
         },
         {
-          "x": 235,
+          "x": 170,
           "y": 0,
-          "w": 47,
-          "h": 61
+          "w": 34,
+          "h": 57
         },
         {
-          "x": 282,
+          "x": 204,
           "y": 0,
-          "w": 47,
-          "h": 61
+          "w": 34,
+          "h": 57
         },
         {
-          "x": 329,
+          "x": 238,
           "y": 0,
-          "w": 47,
-          "h": 61
+          "w": 34,
+          "h": 57
         }
       ]
     },
@@ -804,127 +1688,127 @@
       "file": "anims/kin_pray.png",
       "category": "unit",
       "fps": 8,
-      "frameW": 32,
-      "frameH": 57,
+      "frameW": 40,
+      "frameH": 56,
       "anchor": [
-        14,
-        57
+        21,
+        56
       ],
-      "refH": 57,
-      "pixelBlock": 9,
+      "refH": 56,
+      "pixelBlock": 8.73,
       "blocksPerPixel": 1,
       "frames": [
         {
           "x": 0,
           "y": 0,
-          "w": 32,
-          "h": 57
+          "w": 40,
+          "h": 56
         },
         {
-          "x": 32,
+          "x": 40,
           "y": 0,
-          "w": 32,
-          "h": 57
+          "w": 40,
+          "h": 56
         },
         {
-          "x": 64,
+          "x": 80,
           "y": 0,
-          "w": 32,
-          "h": 57
+          "w": 40,
+          "h": 56
         },
         {
-          "x": 96,
+          "x": 120,
           "y": 0,
-          "w": 32,
-          "h": 57
-        },
-        {
-          "x": 128,
-          "y": 0,
-          "w": 32,
-          "h": 57
+          "w": 40,
+          "h": 56
         },
         {
           "x": 160,
           "y": 0,
-          "w": 32,
-          "h": 57
+          "w": 40,
+          "h": 56
         },
         {
-          "x": 192,
+          "x": 200,
           "y": 0,
-          "w": 32,
-          "h": 57
+          "w": 40,
+          "h": 56
         },
         {
-          "x": 224,
+          "x": 240,
           "y": 0,
-          "w": 32,
-          "h": 57
+          "w": 40,
+          "h": 56
+        },
+        {
+          "x": 280,
+          "y": 0,
+          "w": 40,
+          "h": 56
         }
       ]
     },
-    "wanderer_walk_back": {
-      "file": "anims/wanderer_walk_back.png",
+    "kin_death": {
+      "file": "anims/kin_death.png",
       "category": "unit",
       "fps": 8,
-      "frameW": 25,
-      "frameH": 63,
+      "frameW": 39,
+      "frameH": 57,
       "anchor": [
-        12,
-        63
+        17,
+        57
       ],
-      "refH": 62,
-      "pixelBlock": 8.8,
+      "refH": 57,
+      "pixelBlock": 8.73,
       "blocksPerPixel": 1,
       "frames": [
         {
           "x": 0,
           "y": 0,
-          "w": 25,
-          "h": 63
+          "w": 39,
+          "h": 57
         },
         {
-          "x": 25,
+          "x": 39,
           "y": 0,
-          "w": 25,
-          "h": 63
+          "w": 39,
+          "h": 57
         },
         {
-          "x": 50,
+          "x": 78,
           "y": 0,
-          "w": 25,
-          "h": 63
+          "w": 39,
+          "h": 57
         },
         {
-          "x": 75,
+          "x": 117,
           "y": 0,
-          "w": 25,
-          "h": 63
+          "w": 39,
+          "h": 57
         },
         {
-          "x": 100,
+          "x": 156,
           "y": 0,
-          "w": 25,
-          "h": 63
+          "w": 39,
+          "h": 57
         },
         {
-          "x": 125,
+          "x": 195,
           "y": 0,
-          "w": 25,
-          "h": 63
+          "w": 39,
+          "h": 57
         },
         {
-          "x": 150,
+          "x": 234,
           "y": 0,
-          "w": 25,
-          "h": 63
+          "w": 39,
+          "h": 57
         },
         {
-          "x": 175,
+          "x": 273,
           "y": 0,
-          "w": 25,
-          "h": 63
+          "w": 39,
+          "h": 57
         }
       ]
     },
@@ -932,63 +1816,63 @@
       "file": "anims/spiritcaller_walk.png",
       "category": "unit",
       "fps": 8,
-      "frameW": 32,
-      "frameH": 55,
+      "frameW": 45,
+      "frameH": 57,
       "anchor": [
-        15,
-        55
+        21,
+        57
       ],
-      "refH": 55,
-      "pixelBlock": 8.75,
+      "refH": 56,
+      "pixelBlock": 6.88,
       "blocksPerPixel": 1,
       "frames": [
         {
           "x": 0,
           "y": 0,
-          "w": 32,
-          "h": 55
+          "w": 45,
+          "h": 57
         },
         {
-          "x": 32,
+          "x": 45,
           "y": 0,
-          "w": 32,
-          "h": 55
+          "w": 45,
+          "h": 57
         },
         {
-          "x": 64,
+          "x": 90,
           "y": 0,
-          "w": 32,
-          "h": 55
+          "w": 45,
+          "h": 57
         },
         {
-          "x": 96,
+          "x": 135,
           "y": 0,
-          "w": 32,
-          "h": 55
+          "w": 45,
+          "h": 57
         },
         {
-          "x": 128,
+          "x": 180,
           "y": 0,
-          "w": 32,
-          "h": 55
+          "w": 45,
+          "h": 57
         },
         {
-          "x": 160,
+          "x": 225,
           "y": 0,
-          "w": 32,
-          "h": 55
+          "w": 45,
+          "h": 57
         },
         {
-          "x": 192,
+          "x": 270,
           "y": 0,
-          "w": 32,
-          "h": 55
+          "w": 45,
+          "h": 57
         },
         {
-          "x": 224,
+          "x": 315,
           "y": 0,
-          "w": 32,
-          "h": 55
+          "w": 45,
+          "h": 57
         }
       ]
     },
@@ -996,63 +1880,63 @@
       "file": "anims/spiritcaller_cast.png",
       "category": "unit",
       "fps": 8,
-      "frameW": 37,
-      "frameH": 66,
+      "frameW": 48,
+      "frameH": 68,
       "anchor": [
-        15,
-        66
+        16,
+        68
       ],
-      "refH": 56,
-      "pixelBlock": 8.7,
+      "refH": 57,
+      "pixelBlock": 7.23,
       "blocksPerPixel": 1,
       "frames": [
         {
           "x": 0,
           "y": 0,
-          "w": 37,
-          "h": 66
+          "w": 48,
+          "h": 68
         },
         {
-          "x": 37,
+          "x": 48,
           "y": 0,
-          "w": 37,
-          "h": 66
+          "w": 48,
+          "h": 68
         },
         {
-          "x": 74,
+          "x": 96,
           "y": 0,
-          "w": 37,
-          "h": 66
+          "w": 48,
+          "h": 68
         },
         {
-          "x": 111,
+          "x": 144,
           "y": 0,
-          "w": 37,
-          "h": 66
+          "w": 48,
+          "h": 68
         },
         {
-          "x": 148,
+          "x": 192,
           "y": 0,
-          "w": 37,
-          "h": 66
+          "w": 48,
+          "h": 68
         },
         {
-          "x": 185,
+          "x": 240,
           "y": 0,
-          "w": 37,
-          "h": 66
+          "w": 48,
+          "h": 68
         },
         {
-          "x": 222,
+          "x": 288,
           "y": 0,
-          "w": 37,
-          "h": 66
+          "w": 48,
+          "h": 68
         },
         {
-          "x": 259,
+          "x": 336,
           "y": 0,
-          "w": 37,
-          "h": 66
+          "w": 48,
+          "h": 68
         }
       ]
     },
@@ -1060,63 +1944,63 @@
       "file": "anims/spiritcaller_death.png",
       "category": "unit",
       "fps": 8,
-      "frameW": 73,
-      "frameH": 64,
+      "frameW": 52,
+      "frameH": 57,
       "anchor": [
-        35,
-        64
+        19,
+        57
       ],
-      "refH": 64,
-      "pixelBlock": 6.2,
+      "refH": 57,
+      "pixelBlock": 6.93,
       "blocksPerPixel": 1,
       "frames": [
         {
           "x": 0,
           "y": 0,
-          "w": 73,
-          "h": 64
+          "w": 52,
+          "h": 57
         },
         {
-          "x": 73,
+          "x": 52,
           "y": 0,
-          "w": 73,
-          "h": 64
+          "w": 52,
+          "h": 57
         },
         {
-          "x": 146,
+          "x": 104,
           "y": 0,
-          "w": 73,
-          "h": 64
+          "w": 52,
+          "h": 57
         },
         {
-          "x": 219,
+          "x": 156,
           "y": 0,
-          "w": 73,
-          "h": 64
+          "w": 52,
+          "h": 57
         },
         {
-          "x": 292,
+          "x": 208,
           "y": 0,
-          "w": 73,
-          "h": 64
+          "w": 52,
+          "h": 57
         },
         {
-          "x": 365,
+          "x": 260,
           "y": 0,
-          "w": 73,
-          "h": 64
+          "w": 52,
+          "h": 57
         },
         {
-          "x": 438,
+          "x": 312,
           "y": 0,
-          "w": 73,
-          "h": 64
+          "w": 52,
+          "h": 57
         },
         {
-          "x": 511,
+          "x": 364,
           "y": 0,
-          "w": 73,
-          "h": 64
+          "w": 52,
+          "h": 57
         }
       ]
     },
@@ -1124,63 +2008,63 @@
       "file": "anims/spearbearer_walk.png",
       "category": "unit",
       "fps": 8,
-      "frameW": 36,
-      "frameH": 60,
+      "frameW": 35,
+      "frameH": 57,
       "anchor": [
-        17,
-        60
+        19,
+        57
       ],
-      "refH": 57,
-      "pixelBlock": 8.75,
+      "refH": 56,
+      "pixelBlock": 8.39,
       "blocksPerPixel": 1,
       "frames": [
         {
           "x": 0,
           "y": 0,
-          "w": 36,
-          "h": 60
+          "w": 35,
+          "h": 57
         },
         {
-          "x": 36,
+          "x": 35,
           "y": 0,
-          "w": 36,
-          "h": 60
+          "w": 35,
+          "h": 57
         },
         {
-          "x": 72,
+          "x": 70,
           "y": 0,
-          "w": 36,
-          "h": 60
+          "w": 35,
+          "h": 57
         },
         {
-          "x": 108,
+          "x": 105,
           "y": 0,
-          "w": 36,
-          "h": 60
+          "w": 35,
+          "h": 57
         },
         {
-          "x": 144,
+          "x": 140,
           "y": 0,
-          "w": 36,
-          "h": 60
+          "w": 35,
+          "h": 57
         },
         {
-          "x": 180,
+          "x": 175,
           "y": 0,
-          "w": 36,
-          "h": 60
+          "w": 35,
+          "h": 57
         },
         {
-          "x": 216,
+          "x": 210,
           "y": 0,
-          "w": 36,
-          "h": 60
+          "w": 35,
+          "h": 57
         },
         {
-          "x": 252,
+          "x": 245,
           "y": 0,
-          "w": 36,
-          "h": 60
+          "w": 35,
+          "h": 57
         }
       ]
     },
@@ -1188,39 +2072,39 @@
       "file": "anims/spearbearer_attack.png",
       "category": "unit",
       "fps": 8,
-      "frameW": 75,
-      "frameH": 60,
+      "frameW": 73,
+      "frameH": 58,
       "anchor": [
-        30,
-        60
+        31,
+        58
       ],
-      "refH": 59,
-      "pixelBlock": 8.8,
+      "refH": 57,
+      "pixelBlock": 8.85,
       "blocksPerPixel": 1,
       "frames": [
         {
           "x": 0,
           "y": 0,
-          "w": 75,
-          "h": 60
+          "w": 73,
+          "h": 58
         },
         {
-          "x": 75,
+          "x": 73,
           "y": 0,
-          "w": 75,
-          "h": 60
+          "w": 73,
+          "h": 58
         },
         {
-          "x": 150,
+          "x": 146,
           "y": 0,
-          "w": 75,
-          "h": 60
+          "w": 73,
+          "h": 58
         },
         {
-          "x": 225,
+          "x": 219,
           "y": 0,
-          "w": 75,
-          "h": 60
+          "w": 73,
+          "h": 58
         }
       ]
     },
@@ -1229,62 +2113,62 @@
       "category": "unit",
       "fps": 8,
       "frameW": 42,
-      "frameH": 54,
+      "frameH": 57,
       "anchor": [
-        24,
-        54
+        16,
+        57
       ],
-      "refH": 54,
-      "pixelBlock": 8.75,
+      "refH": 57,
+      "pixelBlock": 8,
       "blocksPerPixel": 1,
       "frames": [
         {
           "x": 0,
           "y": 0,
           "w": 42,
-          "h": 54
+          "h": 57
         },
         {
           "x": 42,
           "y": 0,
           "w": 42,
-          "h": 54
+          "h": 57
         },
         {
           "x": 84,
           "y": 0,
           "w": 42,
-          "h": 54
+          "h": 57
         },
         {
           "x": 126,
           "y": 0,
           "w": 42,
-          "h": 54
+          "h": 57
         },
         {
           "x": 168,
           "y": 0,
           "w": 42,
-          "h": 54
+          "h": 57
         },
         {
           "x": 210,
           "y": 0,
           "w": 42,
-          "h": 54
+          "h": 57
         },
         {
           "x": 252,
           "y": 0,
           "w": 42,
-          "h": 54
+          "h": 57
         },
         {
           "x": 294,
           "y": 0,
           "w": 42,
-          "h": 54
+          "h": 57
         }
       ]
     }

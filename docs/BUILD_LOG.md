@@ -472,3 +472,92 @@ All of them are the darker shading of the red band or the red totem panels, not 
 - **The detected grid didn't fit the target resolution.** At first each set used its own detected grid, so the medium and large lodges came out at 8.75 raw pixels per output pixel and the small at 6: blurrier, and at different world scales. Now all sets share one resolution.
 - **The ghost didn't turn.** Looking almost straight down keeps the last view, so pressing R changed the facing without changing the picture. Turning the ghost now forgets its last view.
 - **R already meant "reset world".** It now turns the ghost while the build tool is open, and resets the world otherwise.
+
+## Stage 5: the Spiritcaller, mana and first spells (2026-12-08)
+
+Prompt: [`prompts/stage-05-spiritcaller-and-spells.md`](prompts/stage-05-spiritcaller-and-spells.md)
+
+All 35 images were found in `art/raw/v3/`; nothing is missing.
+
+### Before and after
+
+| Before (stage 4c) | After (stage 5) |
+| --- | --- |
+| ![](screenshots/stage-05/before/1-close.png) | ![](screenshots/stage-05/after/1-close.png) |
+| ![](screenshots/stage-05/before/2-mid.png) | ![](screenshots/stage-05/after/2-mid.png) |
+| ![](screenshots/stage-05/before/3-high.png) | ![](screenshots/stage-05/after/3-high.png) |
+
+`?debug=stages`: each building's stages side by side (site, frame, finished, charred), one row per building, with a last spot that blinks between them:
+
+![](screenshots/stage-05/after/4-stages.png)
+
+### Land Bridge
+
+She casts toward open sea; the strip rolls out from the shore over about 2 seconds, then Kin walk out on it.
+
+| | |
+| --- | --- |
+| 1. Casting ![](screenshots/stage-05/bridge/1-cast.png) | 2. Rising from the shore ![](screenshots/stage-05/bridge/2-rising.png) |
+| 3. Rolling out ![](screenshots/stage-05/bridge/3-rolling.png) | 4. Kin walking on it ![](screenshots/stage-05/bridge/4-done.png) |
+
+### Spirit Bolt on a Wanderer
+
+| | |
+| --- | --- |
+| 1. Casting ![](screenshots/stage-05/bolt/1-cast.png) | 2. The orb in flight ![](screenshots/stage-05/bolt/2-orb.png) |
+| 3. Impact: flash, shockwave, light pulse ![](screenshots/stage-05/bolt/3-impact.png) | 4. The Wanderer thrown back, hurt ![](screenshots/stage-05/bolt/4-thrown.png) |
+
+**How the spell shots were made:** a console-only debug hook (`spirit.paused` and `spirit.advance(n)`) stops the sim clock and steps it by hand, so each shot lands on the right tick. The tribe's mana was set to full by hand first, so the shots didn't have to wait for it. Neither is part of normal play. The bolt sequence has one Wanderer in frame; the rest of its group had wandered just out of shot.
+
+### What was built
+
+- **Art (`art/manifest.json`, `tools/process-art.mjs`):**
+  - Every sprite now comes from `art/raw/v3/` (a new per-item `dir`). The terrain textures and icons are unchanged.
+  - The v1/v2 sprites and the 4c view sets are gone from the atlas; their raw files are kept.
+  - Each building has one view (front). Building facing stays in the sim, and the view-choice code (`buildingViews.ts`) stays, so more views can be added to the manifest later.
+  - Units come out about 56 px tall. A tighter grid tolerance for units (`UNIT_TOLERANCE` 0.06) stops the idle and pray sheets snapping to a coarser grid.
+  - Single-view buildings anchor on the centre of the lower half of their content (`lowerHalfCentre`), so side huts don't pull the anchor off the main structure.
+- **Camera and sizes:**
+  - The camera always looks at least 40° below the horizon: 40° fully zoomed in, easing to 75° zoomed out.
+  - Units and trees are billboards. Buildings lean back 55° and all face along the camera's view, so buildings nearly under the camera don't fan round toward it.
+  - Lodges fill a 3 × 3 cell footprint: 70%, 85% and 100% for sizes 1, 2 and 3. The Spear Lodge's footprint is 4 × 2.
+  - Every stage of a building is scaled so its main structure matches (`BUILDING_ART`: the structure's width and the depth of its base in each picture, measured by eye).
+  - A pad decal (packed earth, a ring of grey stones, a grass lip) lies under every lodge at every stage. The Spirit Circle stands on flagstones.
+  - The build ghost has a door arrow on the ground, and its green footprint covers the whole 3 × 3 cells.
+- **The Spiritcaller (`src/sim/spirit.ts`):**
+  - A Kin-type unit with `role` = caller and 300 HP. She starts beside the Spirit Circle and is selected and ordered like a Kin.
+  - The portrait button (bottom left) or H selects her and glides the camera to her.
+  - When she dies she plays her death animation, then comes back at the circle 30 seconds later with a cyan burst. The portrait shows the countdown.
+  - Health bars show over any damaged unit.
+- **Mana:**
+  - An integer in hundredths, capped at 1000. Income per second: 0.5, plus 0.1 per Kin, plus 0.3 per praying Kin.
+  - New `Pray` command and Pray button: the selected Kin, or every idle Kin if none are selected, walk to free spots around the circle and kneel there.
+  - The mana bar shows the amount, the cap and the income per second.
+- **Spells (`CastSpell`):**
+  - She walks into range, plays her cast animation, and the spell is released on the 4th frame. With too little mana it fizzles and costs nothing.
+  - The spell bar shows each spell's icon, cost and charges (how many casts the mana covers, up to the limit).
+  - Z picks Spirit Bolt and X picks Land Bridge (or click the buttons). A range ring follows her and a target marker follows the cursor: the bolt shows its blast radius, the bridge a dashed line. Left-click casts (Shift keeps the spell picked); Esc or right-click cancels.
+  - **Spirit Bolt:** costs 50, range 12, up to 4 charges. Up to 60 damage within 2 cells, less toward the edge, and units are thrown 2–3 cells away. Effects: a cyan orb, a flash, a light pulse on the ground, a shockwave ring, sparks and camera shake.
+  - **Land Bridge:** costs 120, range 15, up to 2 charges. A 2-wide strip from the shore toward the target rises over about 3 seconds to 2 steps above sea level. It never lowers land. Effects: a rumble, splashes, dust and camera shake. Kin can walk across it.
+- **Wanderers:**
+  - 24 Wanderers in groups of 3–6, at least 25 cells from the tribe. They wander slowly.
+  - If the Spiritcaller stays within 4 cells of one for 3 seconds, it joins the tribe. A progress ring shows over it, then a cyan sparkle, and the new Kin walks home.
+  - The debug HUD shows how many are left.
+- **Controls:** Shift+R resets the world; R only turns the build ghost. H, Z and X are in the help. Sculpting is unchanged.
+- **Tests (124 in all; 15 new in `tests/sim/spirit.test.ts`):**
+  - Mana: income, the cap, and prayer income.
+  - Spirit Bolt: exact damage at the centre and toward the edge, and throw distances.
+  - The cast flow: walking into range, the release frame, and a fizzle costing nothing.
+  - Land Bridge: on a lab map with two islands, the strip rises and Kin path across it.
+  - The Spiritcaller's death and respawn, and Wanderer conversion.
+  - Folding positions across cube faces.
+  - A 5,000-tick determinism run with prayer, a bridge, bolts and conversion.
+  - The earlier tests now count only ordinary Kin, not the Spiritcaller or Wanderers.
+
+### Problems
+
+- **The pray and idle sheets came out too small** (46 px against about 56 px for the rest), because the grid detection picked a coarser grid. A tighter tolerance for units fixed it.
+- **Off-centre anchors.** The Spear Lodge and the large lodge's side hut pulled the base centre off the main structure. Single-view sets now use the centre of the lower half.
+- **Old tests counted the new units.** The Spiritcaller and Wanderers are Kin-type entities, so the gather, housing and population code now filters to ordinary Kin.
+- **Buildings fanned round under the camera.** Seen from 75°, buildings below the screen centre turned toward the camera's position, and their pads slid off. They now face along the camera's view.
+- **Effects vanished in slow screenshots.** The headless browser runs at about 5 fps, slower than the flash's lifetime. While the debug pause is on, effects now step with the sim.

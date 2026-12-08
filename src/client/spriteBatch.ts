@@ -89,10 +89,15 @@ export interface SpriteExtra {
   tribe?: number;
   /** Lean-back angle for this grounded sprite (radians), instead of the default. */
   leanRad?: number;
+  /** Lie on the ground (lean back), rather than stand as a billboard facing the camera. */
+  grounded?: boolean;
 }
 
-/** How far grounded sprites (buildings, trees) lean back from the camera. */
-export const GROUNDED_LEAN_DEG = 30;
+/**
+ * How far grounded sprites (buildings) lean back from upright, away from the
+ * camera: the v3 art is drawn from about 55 degrees above.
+ */
+export const GROUNDED_LEAN_DEG = 55;
 /** Depth pull toward the camera per unit of sprite height, for grounded sprites. */
 export const GROUNDED_DEPTH_PULL = 0.6;
 
@@ -147,12 +152,18 @@ const spriteVertex = /* glsl */ `
     // turning only about the up axis, so the base stays planted.
     float grounded = step(3.5, iMisc.w) * uGrounded;
     if (grounded > 0.5) {
-      // Seen from high above, lean back further (up to ~55 degrees) so the
-      // sprite still shows most of its height instead of a squashed sliver.
-      float lean0 = iSize.z > 0.0 ? iSize.z : uBackLean;
-      float back = mix(lean0, max(lean0, 0.96), smoothstep(0.55, 0.95, elev));
-      tallAxis = normalize(up * cos(back) - f * sin(back));
-      right = normalize(cross(up, f));
+      // The art is drawn from high above: lean back by that angle, so the
+      // picture faces a camera looking down at it. (The camera never looks
+      // down less than 40 degrees, so the lean never shows as a tilted disc.)
+      float back = iSize.z > 0.0 ? iSize.z : uBackLean;
+      // Face along the camera's view, not toward its position: buildings
+      // nearly under the camera would otherwise fan round to face it.
+      vec3 away = uCamUp - up * dot(uCamUp, up);
+      float al = length(away);
+      vec3 g = al > 1e-3 ? -away / al : f;
+      tallAxis = normalize(up * cos(back) - g * sin(back));
+      right = normalize(cross(up, g));
+      f = g;
     }
     float flip = iMisc.y;
     float anchor = flip > 0.5 ? 1.0 - iMisc.x : iMisc.x;
@@ -169,7 +180,7 @@ const spriteVertex = /* glsl */ `
     vUp = up;
     vFacing = f;
     // Lit by the slope it stands on, like the terrain around it.
-    vNormal = grounded > 0.5 && dot(iNormal, iNormal) > 0.25 ? normalize(iNormal) : up;
+    vNormal = dot(iNormal, iNormal) > 0.25 ? normalize(iNormal) : up;
     vec4 pv = viewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * pv;
     if (grounded > 0.5) {
@@ -261,8 +272,8 @@ export class SpriteBatch extends Batch {
 
   /**
    * Adds one sprite standing at `pos` (world), `height` world units tall,
-   * keeping the frame's aspect ratio. Passing the ground normal makes it a
-   * grounded sprite (planted, leaned back, lit by the slope).
+   * keeping the frame's aspect ratio. The ground normal lights it like the
+   * slope it stands on; `extra.grounded` leans it back (buildings).
    */
   add(
     pos: THREE.Vector3, frame: SpriteFrame, height: number, flip = false, highlight = 0, ghost = 0,
@@ -281,7 +292,9 @@ export class SpriteBatch extends Batch {
     p[k * 3] = pos.x; p[k * 3 + 1] = pos.y; p[k * 3 + 2] = pos.z;
     s[k * 3] = (height * frame.w) / frame.h; s[k * 3 + 1] = height; s[k * 3 + 2] = extra?.leanRad ?? 0;
     uv[k * 4] = frame.u0; uv[k * 4 + 1] = frame.v0; uv[k * 4 + 2] = frame.u1; uv[k * 4 + 3] = frame.v1;
-    m[k * 4] = frame.anchorX; m[k * 4 + 1] = flip ? 1 : 0; m[k * 4 + 2] = highlight; m[k * 4 + 3] = ghost + (ground ? 4 : 0);
+    // Buildings lean back on the ground; units and trees are billboards (lit by the ground normal if given).
+    const grounded = extra?.grounded ?? false;
+    m[k * 4] = frame.anchorX; m[k * 4 + 1] = flip ? 1 : 0; m[k * 4 + 2] = highlight; m[k * 4 + 3] = ghost + (grounded ? 4 : 0);
   }
 }
 
@@ -293,26 +306,41 @@ export const DECAL_MARKER = 3;
 export const DECAL_FOOTPRINT = 4;
 /** Contact shadow right at the base of a building or tree. */
 export const DECAL_CONTACT = 5;
+/** Flagstones under the Spirit Circle. */
+export const DECAL_FLAGSTONE = 6;
+/** The build ghost's door arrow (points along the decal's axis). */
+export const DECAL_ARROW = 7;
+/** A Spirit Bolt's expanding shockwave ring (alpha fades it). */
+export const DECAL_SHOCK = 8;
+/** A soft cyan glow on the ground (the bolt's light pulse, a respawn). */
+export const DECAL_GLOW = 9;
+/** A thin ring (the blast radius under the spell cursor). */
+export const DECAL_RING = 10;
 
 const decalVertex = /* glsl */ `
   attribute vec2 corner;
   attribute vec4 iPos;  // xyz, radius
   attribute vec2 iKind; // kind, alpha
   attribute vec3 iNormal; // ground normal (zero: the sphere's normal)
+  attribute vec4 iAxis; // direction of the decal's local x (zero: any), and its stretch along it
   varying vec2 vLocal;
   varying vec2 vKind;
   varying vec3 vUp;
   varying vec3 vN;
+  varying float vAspect;
   void main() {
     vec3 up = dot(iNormal, iNormal) > 0.25 ? normalize(iNormal) : normalize(iPos.xyz);
-    vec3 t1 = normalize(cross(up, abs(up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+    vec3 ax = iAxis.xyz - up * dot(iAxis.xyz, up);
+    vec3 t1 = dot(ax, ax) > 1e-8 ? normalize(ax) : normalize(cross(up, abs(up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
     vec3 t2 = cross(up, t1);
     float r = iPos.w;
-    vec3 p = iPos.xyz + up * (0.04 + r * 0.12) + (t1 * corner.x + t2 * corner.y) * r;
+    float aspect = iAxis.w > 0.0 ? iAxis.w : 1.0;
+    vec3 p = iPos.xyz + up * (0.04 + r * 0.12) + (t1 * corner.x * aspect + t2 * corner.y) * r;
     vLocal = corner;
     vKind = iKind;
     vUp = normalize(iPos.xyz);
     vN = up;
+    vAspect = aspect;
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
   }`;
 
@@ -322,37 +350,102 @@ const decalFragment = /* glsl */ `
   varying vec2 vKind;
   varying vec3 vUp;
   varying vec3 vN;
+  varying float vAspect;
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  // Distance from the centre in "pad" terms: a circle, or for a stretched pad a rounded rectangle.
+  float padDist(vec2 q, float aspect) {
+    if (aspect <= 1.01) return length(q);
+    vec2 p = vec2(q.x * aspect, q.y);
+    vec2 d = abs(p) - vec2(aspect - 1.0, 0.0);
+    return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+  }
   void main() {
-    float r = length(vLocal);
-    if (r > 1.0) discard;
     float kind = vKind.x;
     vec4 c;
-    if (kind > 4.5) {
-      // Contact shadow: darkest right at the base.
-      c = vec4(0.03, 0.025, 0.02, (1.0 - smoothstep(0.3, 1.0, r)) * 0.6);
-    } else if (kind > 3.5) {
-      // Packed earth in chunky texels, a ring of small stones at the edge.
-      vec2 cell = floor(vLocal * 18.0);
+    if (kind > 3.5 && kind < 4.5) {
+      // Building pad: packed earth in chunky texels, ringed with flat grey
+      // stones and a lip of grass, like the pads drawn in the site art.
+      float r = padDist(vLocal, vAspect);
+      if (r > 1.0) discard;
+      vec2 px = vLocal * vec2(vAspect, 1.0);
+      vec2 cell = floor(px * 22.0);
       float n = hash(cell);
-      vec3 earth = mix(vec3(0.46, 0.32, 0.18), vec3(0.56, 0.4, 0.24), n);
-      float rc = length((cell + 0.5) / 18.0);
-      float stone = step(0.8, rc) * step(rc, 0.97) * step(0.45, hash(cell + 11.0));
-      vec3 rock = mix(vec3(0.4, 0.38, 0.33), vec3(0.52, 0.5, 0.44), hash(cell + 3.0));
+      vec3 earth = mix(vec3(0.55, 0.38, 0.22), vec3(0.64, 0.46, 0.28), n);
+      earth = mix(earth, vec3(0.47, 0.32, 0.18), step(0.86, hash(cell + 5.0)));
+      // Stones: flat ovals spaced around the rim.
+      float ang = vAspect > 1.01 ? (px.x + vAspect * 2.0) * 3.2 + (px.y > 0.0 ? 0.0 : 0.5) : atan(vLocal.y, vLocal.x) / 6.2831853 * 18.0;
+      float k = floor(ang + 0.5);
+      float along = (ang - k);
+      float rr = (r - 0.84) / 0.075;
+      float stone = step(along * along * 7.0 + rr * rr, 1.0);
+      vec3 rock = mix(vec3(0.5, 0.49, 0.46), vec3(0.66, 0.65, 0.6), hash(vec2(k, 3.0)));
+      rock *= 0.85 + 0.25 * step(0.0, -rr);
       vec3 col = mix(earth, rock, stone);
-      c = vec4(shade(col, vN, vUp), 1.0 - smoothstep(0.9, 1.0, r));
-    } else if (kind < 0.5) {
-      c = vec4(0.02, 0.03, 0.02, (1.0 - smoothstep(0.35, 1.0, r)) * 0.42);
-    } else if (kind < 1.5) {
-      float band = smoothstep(0.66, 0.74, r) * (1.0 - smoothstep(0.9, 0.98, r));
-      c = vec4(0.45, 1.0, 0.75, band * 0.95);
-    } else if (kind < 2.5) {
-      float band = smoothstep(0.7, 0.78, r) * (1.0 - smoothstep(0.9, 0.98, r));
-      c = vec4(1.0, 1.0, 1.0, band * 0.6);
+      col = mix(col, vec3(0.38, 0.5, 0.22), step(0.95, r) * (1.0 - stone));
+      c = vec4(shade(col, vN, vUp), 1.0 - smoothstep(0.97, 1.0, r));
+    } else if (kind > 5.5 && kind < 6.5) {
+      // Flagstones: irregular grey slabs with dark joints.
+      float r = length(vLocal);
+      if (r > 1.0) discard;
+      vec2 p = vLocal * 5.5;
+      vec2 g = floor(p);
+      float best = 9.0, second = 9.0;
+      vec2 id = vec2(0.0);
+      for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+          vec2 o = g + vec2(float(x), float(y));
+          vec2 q = o + vec2(hash(o), hash(o + 7.0)) * 0.8 + 0.1;
+          float d = length(p - q);
+          if (d < best) { second = best; best = d; id = o; }
+          else if (d < second) second = d;
+        }
+      }
+      float joint = smoothstep(0.05, 0.12, second - best);
+      vec3 slab = mix(vec3(0.46, 0.47, 0.47), vec3(0.62, 0.62, 0.58), hash(id));
+      slab = mix(slab, vec3(0.42, 0.5, 0.48), step(0.8, hash(id + 2.0)) * 0.5);
+      vec3 col = mix(vec3(0.2, 0.19, 0.17), slab, joint);
+      c = vec4(shade(col, vN, vUp), 1.0 - smoothstep(0.93, 1.0, r));
+    } else if (kind > 6.5 && kind < 7.5) {
+      // Door arrow: a chevron pointing along +x, with a short shaft.
+      vec2 q = vLocal;
+      float head = step(abs(q.y), (0.95 - q.x) * 0.9) * step(0.25, q.x) * step(q.x, 0.95);
+      float shaft = step(abs(q.y), 0.17) * step(-0.75, q.x) * step(q.x, 0.3);
+      float a = max(head, shaft);
+      if (a < 0.5) discard;
+      c = vec4(1.0, 0.92, 0.55, 0.95);
+    } else if (kind > 7.5 && kind < 8.5) {
+      float r = length(vLocal);
+      if (r > 1.0) discard;
+      float band = smoothstep(0.72, 0.86, r) * (1.0 - smoothstep(0.9, 1.0, r));
+      c = vec4(mix(vec3(0.5, 1.0, 1.0), vec3(0.2, 0.85, 0.95), r), band);
+    } else if (kind > 8.5 && kind < 9.5) {
+      float r = length(vLocal);
+      if (r > 1.0) discard;
+      c = vec4(0.45, 1.0, 0.98, pow(1.0 - r, 1.6) * 0.85);
+    } else if (kind > 9.5) {
+      float r = length(vLocal);
+      if (r > 1.0) discard;
+      float band = smoothstep(0.86, 0.92, r) * (1.0 - smoothstep(0.96, 1.0, r));
+      c = vec4(0.55, 1.0, 0.95, band * 0.9);
     } else {
-      float band = smoothstep(0.62, 0.72, r) * (1.0 - smoothstep(0.86, 0.96, r));
-      float dot = 1.0 - smoothstep(0.12, 0.2, r);
-      c = vec4(0.55, 1.0, 0.55, max(band, dot) * 0.95);
+      float r = length(vLocal);
+      if (r > 1.0) discard;
+      if (kind > 4.5) {
+        // Contact shadow: darkest right at the base.
+        c = vec4(0.03, 0.025, 0.02, (1.0 - smoothstep(0.3, 1.0, r)) * 0.6);
+      } else if (kind < 0.5) {
+        c = vec4(0.02, 0.03, 0.02, (1.0 - smoothstep(0.35, 1.0, r)) * 0.42);
+      } else if (kind < 1.5) {
+        float band = smoothstep(0.66, 0.74, r) * (1.0 - smoothstep(0.9, 0.98, r));
+        c = vec4(0.45, 1.0, 0.75, band * 0.95);
+      } else if (kind < 2.5) {
+        float band = smoothstep(0.7, 0.78, r) * (1.0 - smoothstep(0.9, 0.98, r));
+        c = vec4(1.0, 1.0, 1.0, band * 0.6);
+      } else {
+        float band = smoothstep(0.62, 0.72, r) * (1.0 - smoothstep(0.86, 0.96, r));
+        float dot = 1.0 - smoothstep(0.12, 0.2, r);
+        c = vec4(0.55, 1.0, 0.55, max(band, dot) * 0.95);
+      }
     }
     c.a *= vKind.y;
     if (c.a < 0.01) discard;
@@ -373,14 +466,20 @@ export class DecalBatch extends Batch {
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
     });
-    super(material, { iPos: 4, iKind: 2, iNormal: 3 }, [-1, -1, 1, -1, 1, 1, -1, 1], 512);
+    super(material, { iPos: 4, iKind: 2, iNormal: 3, iAxis: 4 }, [-1, -1, 1, -1, 1, 1, -1, 1], 512);
     this.mesh.renderOrder = 3;
   }
 
-  /** Adds a decal; `normal` tilts it to lie along sloped ground. */
-  add(pos: THREE.Vector3, radius: number, kind: number, alpha = 1, normal?: THREE.Vector3): void {
+  /**
+   * Adds a decal; `normal` tilts it to lie along sloped ground. `axis` turns
+   * its local x that way, and `aspect` stretches it along x (a long pad).
+   */
+  add(pos: THREE.Vector3, radius: number, kind: number, alpha = 1, normal?: THREE.Vector3, axis?: THREE.Vector3, aspect = 1): void {
     const k = this.reserve();
-    const p = this.attr('iPos'), m = this.attr('iKind'), nm = this.attr('iNormal');
+    const p = this.attr('iPos'), m = this.attr('iKind'), nm = this.attr('iNormal'), ax = this.attr('iAxis');
+    if (axis) { ax[k * 4] = axis.x; ax[k * 4 + 1] = axis.y; ax[k * 4 + 2] = axis.z; }
+    else { ax[k * 4] = 0; ax[k * 4 + 1] = 0; ax[k * 4 + 2] = 0; }
+    ax[k * 4 + 3] = aspect;
     p[k * 4] = pos.x; p[k * 4 + 1] = pos.y; p[k * 4 + 2] = pos.z; p[k * 4 + 3] = radius;
     m[k * 2] = kind; m[k * 2 + 1] = alpha;
     if (normal) { nm[k * 3] = normal.x; nm[k * 3 + 1] = normal.y; nm[k * 3 + 2] = normal.z; }

@@ -11,6 +11,10 @@ export const lighting = {
   uNightAmbient: { value: new THREE.Color(0.075, 0.09, 0.16) },
   uAtmoColor: { value: new THREE.Color(0.38, 0.62, 1.0) },
   uTime: { value: 0 },
+  /** A spell's light pulse: where on the planet (unit direction), how bright (0 off) and how wide (chord). */
+  uFlashDir: { value: new THREE.Vector3(1, 0, 0) },
+  uFlash: { value: 0 },
+  uFlashRadius: { value: 0.05 },
 };
 
 /** Lighting helpers shared by every lit shader (terrain, sprites). */
@@ -21,6 +25,9 @@ export const COMMON = /* glsl */ `
   uniform vec3 uNightAmbient;
   uniform vec3 uAtmoColor;
   uniform float uTime;
+  uniform vec3 uFlashDir;
+  uniform float uFlash;
+  uniform float uFlashRadius;
 
   float hash13(vec3 p) {
     p = fract(p * 0.1031);
@@ -49,7 +56,9 @@ export const COMMON = /* glsl */ `
     // Warm the light near sunrise and sunset.
     float low = 1.0 - smoothstep(0.0, 0.45, dot(up, uSunDir));
     vec3 sunCol = mix(uSunColor, vec3(1.0, 0.55, 0.3), low * day);
-    return albedo * (amb + sunCol * (diff * 0.95 + wrap) * day);
+    // A spell's cyan light pulse, falling off with distance on the planet.
+    float fl = uFlash * (1.0 - smoothstep(0.0, uFlashRadius, length(up - uFlashDir)));
+    return albedo * (amb + sunCol * (diff * 0.95 + wrap) * day + vec3(0.35, 1.0, 0.95) * fl);
   }
 `;
 

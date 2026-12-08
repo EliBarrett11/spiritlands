@@ -57,9 +57,34 @@ export interface Tree extends EntityBase {
   timer: number;
 }
 
+/** What a unit is: a working Kin, the tribe's Spiritcaller, or a wild Wanderer (tribe -1). */
+export const ROLE_KIN = 0;
+export const ROLE_CALLER = 1;
+export const ROLE_WANDERER = 2;
+
 export interface Kin extends EntityBase {
   kind: typeof KIND_KIN;
+  /** Tribe index, or -1 for a Wanderer. */
   tribe: number;
+  role: number;
+  /** Health left (see MAX_HP). */
+  hp: number;
+  /**
+   * Wanderers: ticks a Spiritcaller has stood close (conversion progress).
+   * Spiritcaller: ticks until she respawns while dead.
+   */
+  convert: number;
+  /** Spell being cast (SPELL_*, 0 for none), its target node and ticks into the cast (-1 while walking into range). */
+  spell: number;
+  spellNode: number;
+  castTimer: number;
+  /** While thrown: where the flight started and ends, in this face's 16.16 grid coordinates (may lie past its edges). */
+  throwX0: Fx;
+  throwY0: Fx;
+  throwX1: Fx;
+  throwY1: Fx;
+  /** Face the throw coordinates are measured on. */
+  throwFace: number;
   state: number;
   job: number;
   /** Tree being gathered from (GatherTree or automatic), or -1. */

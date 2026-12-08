@@ -36,7 +36,23 @@ A cube-sphere: 6 faces of `PLANET_N` × `PLANET_N` (64) integer height points. S
 - **Pathfinding** (`src/sim/pathfind.ts`) is A* with integer costs and ties broken on (f, h, node id). All units share a budget of expanded nodes per tick through a queue, so a crowd asking at once waits a few ticks instead of making one tick slow. Unreachable targets lead to the closest reachable point.
 - **Kin** (`src/sim/kin.ts`) are small state machines: idle, moving, chopping, carrying and wading. A tribe owns a Spirit Circle, a wood pile and a wood count. Player orders are the `MoveUnits` and `GatherTree` commands. Selection is client-only.
 - **Rendering** draws all sprites in one instanced draw call from an atlas packed at load. Interpolation, animation phase and facing are visual only.
-- **Lodges** (`src/sim/lodges.ts`) stand on a 2 × 2 cell footprint. A `PlaceBuilding` command starts a site. Builders level the footprint, haul 5 logs and build it, and the finished lodge then houses Kin. Lodges breed when 2 or more Kin are inside and grow after being full for a while. Housing (lodges plus the circle's 10) and a cap of 200 limit the population. Sculpting the ground under a lodge wrecks it, and the Spirit Circle's footprint can't be sculpted.
+- **Lodges** (`src/sim/lodges.ts`) reserve a 3 × 3 block of grid points around their centre (a 2 × 2 cell area between the points, kept at least 3 points apart from other buildings). The client draws them on a 3 × 3 cell pad. A `PlaceBuilding` command starts a site. Builders level the footprint, haul 5 logs and build it, and the finished lodge then houses Kin. Lodges breed when 2 or more Kin are inside and grow after being full for a while. Housing (lodges plus the circle's 10) and a cap of 200 limit the population. Sculpting the ground under a lodge wrecks it, and the Spirit Circle's footprint can't be sculpted.
+
+## The Spiritcaller, mana and spells
+
+All numbers are in `src/sim/spirit.ts`.
+
+- **The Spiritcaller** is a Kin-type unit with `role` = caller: 300 HP (Kin and Wanderers have 100). On death she lies dead for 1.6 s, then respawns at the Spirit Circle 30 s later at full health.
+- **Mana** is an integer in hundredths, capped at 1000 (100,000 hundredths). Income per second is 0.5, plus 0.1 per Kin, plus 0.3 per praying Kin, added each tick through a remainder so nothing is lost to rounding. Mana starts at 0.
+- **Prayer:** the `Pray` command sends Kin to free spots around the Spirit Circle, where they kneel until given another order.
+- **Casting:** `CastSpell` makes her walk into range, then play an 8-frame cast (2 ticks a frame). The spell is released on the 4th frame (tick 6), and mana is paid then. With too little mana it fizzles and costs nothing. Charges are how many casts the mana covers, up to each spell's limit.
+
+| Spell | Cost | Range (cells) | Charges | Effect |
+| --- | --- | --- | --- | --- |
+| Spirit Bolt | 50 | 12 | 4 | The orb flies for 5 ticks. Up to 60 damage within 2 cells, less toward the edge; units are thrown 2–3 cells away over 6 ticks. |
+| Land Bridge | 120 | 15 | 2 | A 2-wide strip from the shore toward the target rolls out over 2 s and rises to 2 steps above sea level (about 3 s in all). It never lowers land. |
+
+- **Wanderers** have no tribe. 24 are placed in groups of 3–6, at least 25 cells from any tribe. They wander at half speed. If a Spiritcaller stays within 4 cells of one for 3 s, it joins her tribe and walks home.
 
 ## Folder layout
 

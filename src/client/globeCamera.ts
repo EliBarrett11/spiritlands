@@ -1,6 +1,8 @@
 // Globe camera: drag to spin the planet like a globe (with inertia), scroll to
-// zoom from a whole-globe view down to a low view across the land. The camera
-// tilts toward the horizon as it zooms in and never goes inside the terrain.
+// zoom from a whole-globe view down to a close view of the land. The camera
+// always looks down steeply (the art is drawn from high above): about 75
+// degrees below the horizon zoomed out, easing to 40 degrees fully zoomed in.
+// It never goes inside the terrain.
 
 import * as THREE from 'three';
 import { PLANET_RADIUS } from './planetMesh';
@@ -12,7 +14,9 @@ export interface SurfaceProbe {
 
 const MIN_DIST = 4.5; // closest zoom, distance from the look-at point
 const MAX_DIST = 420; // whole-globe view
-const MAX_TILT = THREE.MathUtils.degToRad(68);
+/** How far below the horizon the camera looks: fully zoomed in, and zoomed out. */
+export const MIN_PITCH_DEG = 40;
+export const MAX_PITCH_DEG = 75;
 const CLEARANCE = 0.9; // minimum height of the camera above the ground
 
 const _q = new THREE.Quaternion();
@@ -64,15 +68,33 @@ export class GlobeCamera {
     this.targetHeight = this.probe.surfaceRadius(up);
   }
 
+  /** Glides the view to a direction over about half a second (H: jump to the Spiritcaller). */
+  flyTo(dir: THREE.Vector3): void {
+    const keep = this.frame.clone();
+    const targetHeight = this.targetHeight;
+    this.lookAtDirection(dir);
+    this.fly = this.frame.clone();
+    this.frame.copy(keep);
+    this.targetHeight = targetHeight;
+  }
+
+  private fly: THREE.Quaternion | null = null;
+
   /** 0 when fully zoomed out, 1 when fully zoomed in. */
   get zoomT(): number {
     const t = Math.log(this.dist / MIN_DIST) / Math.log(MAX_DIST / MIN_DIST);
     return 1 - THREE.MathUtils.clamp(t, 0, 1);
   }
 
+  /** Degrees below the horizon the camera looks at this zoom. */
+  get pitchDeg(): number {
+    const t = THREE.MathUtils.smoothstep(this.zoomT, 0.3, 1);
+    return MAX_PITCH_DEG + (MIN_PITCH_DEG - MAX_PITCH_DEG) * t;
+  }
+
+  /** Angle of the view away from straight down (radians). */
   get tilt(): number {
-    const t = this.zoomT;
-    return MAX_TILT * THREE.MathUtils.smoothstep(t, 0.25, 0.95);
+    return THREE.MathUtils.degToRad(90 - this.pitchDeg);
   }
 
   /** Arrow-key spin input, -1..1 on each axis (x: east, y: north). */
@@ -192,6 +214,13 @@ export class GlobeCamera {
     }
     this.pendingDX = 0;
     this.pendingDY = 0;
+    if (this.fly) {
+      if (this.dragging === 'rotate' || this.keySpin.lengthSq() > 0) this.fly = null;
+      else {
+        this.frame.slerp(this.fly, 1 - Math.exp(-dt * 7));
+        if (this.frame.angleTo(this.fly) < 1e-4) this.fly = null;
+      }
+    }
     if (this.keySpin.lengthSq() > 0 && this.dragging !== 'rotate') {
       // About 500 screen pixels per second, whatever the zoom.
       const k = rpp * 500 * dt;

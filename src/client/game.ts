@@ -19,9 +19,14 @@ import { EntityView, SPRITE_IDS } from './entityView';
 import { SelectionControl } from './selection';
 import { FloatingText } from './floatText';
 import { BuildTool, LodgeLabels } from './buildTool';
-import { KIND_KIN, KIND_LODGE } from '../sim/entities';
-import { KIN_HOME } from '../sim/kin';
+import { KIND_KIN, KIND_LODGE, ROLE_KIN, type Kin } from '../sim/entities';
+import { KIN_HOME, KIN_IDLE, KIN_MOVING, JOB_NONE } from '../sim/kin';
 import { housingOf } from '../sim/lodges';
+import { SPELL_BOLT, SPELL_BRIDGE, isActive, wandererCount } from '../sim/spirit';
+import { SpellTool } from './spellTool';
+import { SpellFx } from './spellFx';
+import { SpiritHud, UnitBarsOverlay } from './spiritHud';
+import { StagesDebug } from './stagesDebug';
 
 /** Seed from ?seed=123, otherwise a random one (client side only). */
 export function seedFromUrl(): number {
@@ -134,6 +139,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
     seed = s;
     match = createMatch(seed, { kinCount });
     entityView?.reset();
+    spellFx?.clear();
+    spells?.set(0);
     selection?.selected.clear();
     floats?.clear();
     labels?.clear();
@@ -164,6 +171,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
     if (controls) controls.targetDist = START_DIST;
   };
   let selection: SelectionControl | undefined;
+  let spellFx: SpellFx | undefined;
+  let spells: SpellTool | undefined;
   let floats: FloatingText | undefined;
   let labels: LodgeLabels | undefined;
   newWorld(seed);
@@ -183,8 +192,6 @@ export async function startGame(container: HTMLElement): Promise<void> {
   scene.add(dust.points);
 
   entityView = new EntityView(packed, match!.planet.n);
-  // ?buildings=old starts in the old (4b) building look.
-  entityView.buildingViews = new URLSearchParams(location.search).get('buildings') !== 'old';
   scene.add(entityView.sprites.mesh, entityView.decals.mesh);
   const issue = (cmd: CommandPayload) => {
     queue.push({ ...cmd, tick: match.tick + INPUT_DELAY, player: LOCAL_PLAYER } as Command);
@@ -193,7 +200,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     renderer.domElement, camera,
     () => ({ match, view, entities: entityView! }),
     LOCAL_PLAYER,
-    () => sculpt!.tool === null && !build?.active && !spaceHeld,
+    () => sculpt!.tool === null && !build?.active && !spells?.active && !spaceHeld,
     issue,
   );
   scene.add(selection.pathLines);
@@ -201,7 +208,65 @@ export async function startGame(container: HTMLElement): Promise<void> {
   // Created after selection, so a right-click that closes the tool isn't also a move order.
   const build: BuildTool = new BuildTool(renderer.domElement, camera, () => ({ match, view }), issue, () => spaceHeld);
   scene.add(build.footprint);
-  sculpt.onChange(() => { if (sculpt!.tool && build.active) build.set(null); });
+  // The spell tool: also after selection, so its clicks aren't selections or orders.
+  spells = new SpellTool(
+    renderer.domElement, () => ({ match, view, entities: entityView! }),
+    (x, y) => selection!.groundAt(x, y), issue, () => spaceHeld,
+  );
+  scene.add(spells.ring, spells.line);
+  spellFx = new SpellFx(() => ({ match, view, entities: entityView! }), dust, floats);
+  scene.add(spellFx.glow.points);
+  const closeOthers = (keep: 'sculpt' | 'build' | 'spell') => {
+    if (keep !== 'sculpt' && sculpt!.tool) sculpt!.setTool(null);
+    if (keep !== 'build' && build.active) build.set(null);
+    if (keep !== 'spell' && spells!.active) spells!.set(0);
+  };
+  sculpt.onChange(() => { if (sculpt!.tool) closeOthers('sculpt'); });
+  spells.onChange(() => { if (spells!.active) closeOthers('spell'); });
+  /** The local tribe's Spiritcaller, if she is about. */
+  const caller = (): Kin | null => {
+    const t = match.tribes[LOCAL_PLAYER];
+    const e = t ? match.entities.byId.get(t.caller) : undefined;
+    return e && e.kind === KIND_KIN ? e : null;
+  };
+  /** H or the portrait: select her and glide the camera to her. */
+  const focusCaller = () => {
+    const c = caller();
+    if (!c) return;
+    if (isActive(c)) {
+      selection!.selected.clear();
+      selection!.selected.add(c.id);
+    }
+    controls!.flyTo(entityView!.dirOf(match, c, 1, new THREE.Vector3()));
+  };
+  const pickSpell = (spell: number) => {
+    build.set(null);
+    sculpt!.setTool(null);
+    spells!.toggle(spell);
+  };
+  /** Pray: the selected Kin, or if none are selected, every idle Kin. */
+  const pray = () => {
+    let units = [...selection!.selected].filter((id) => {
+      const e = match.entities.byId.get(id);
+      return e && e.kind === KIND_KIN && e.role === ROLE_KIN;
+    });
+    if (units.length === 0) {
+      units = match.entities.list.filter((e) => e.kind === KIND_KIN && e.role === ROLE_KIN && e.tribe === LOCAL_PLAYER &&
+        (e.state === KIN_IDLE || (e.state === KIN_MOVING && e.job === JOB_NONE))).map((e) => e.id);
+    }
+    if (units.length > 0) issue({ type: 'Pray', units });
+  };
+  const spiritHud = new SpiritHud(document.body, { focus: focusCaller, pickSpell, pray });
+  const unitBars = new UnitBarsOverlay(document.body);
+  const stagesDebug = new URLSearchParams(location.search).get('debug') === 'stages' ? new StagesDebug(document.body) : null;
+  if (stagesDebug) {
+    camera.updateMatrixWorld();
+    controls.update(0);
+    camera.updateMatrixWorld();
+    const at = stagesDebug.place(villageDir(match!, view!), camera, view!, entityView.cell);
+    controls.lookAtDirection(at);
+    controls.targetDist = 58;
+  }
   labels = new LodgeLabels(document.body);
   const mouse = { x: 0, y: 0 };
   window.addEventListener('pointermove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
@@ -237,24 +302,25 @@ export async function startGame(container: HTMLElement): Promise<void> {
       case '3': sculpt!.setTool('flatten'); break;
       case 'b': case 'B':
         sculpt!.setTool(null);
+        spells!.set(0);
         build.toggle();
         break;
+      case 'z': case 'Z': pickSpell(SPELL_BOLT); break;
+      case 'x': case 'X': pickSpell(SPELL_BRIDGE); break;
+      case 'h': case 'H': focusCaller(); break;
       case 'Escape':
-        if (build.active) build.set(null);
+        if (spells!.active) spells!.set(0);
+        else if (build.active) build.set(null);
         else if (sculpt!.tool) sculpt!.setTool(null);
         else selection!.selected.clear();
         break;
       case 'p': case 'P': selection!.showPaths = !selection!.showPaths; break;
-      case 'g': case 'G':
-        // Old (4b) and new (4c) building look, for comparing.
-        entityView!.buildingViews = !entityView!.buildingViews;
-        break;
       case '[': sculpt!.setSize(sculpt!.sizeIndex - 1); break;
       case ']': sculpt!.setSize(sculpt!.sizeIndex + 1); break;
       case 'r': case 'R':
-        // With the build tool open, R turns the ghost; otherwise it resets the world.
-        if (build.active) build.rotate();
-        else newWorld(seed, true);
+        // Shift+R resets the world; R alone only turns the build ghost.
+        if (e.shiftKey) newWorld(seed, true);
+        else if (build.active) build.rotate();
         break;
       case 'n': case 'N': {
         const s = randomSeed();
@@ -283,6 +349,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     dust.setPixelScale(h * renderer.getPixelRatio(), camera.fov);
+    spellFx!.setPixelScale(h * renderer.getPixelRatio(), camera.fov);
   };
   window.addEventListener('resize', onResize);
   onResize();
@@ -301,6 +368,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     if (next !== ratio) {
       renderer.setPixelRatio(next);
       dust.setPixelScale(container.clientHeight * next, camera.fov);
+      spellFx!.setPixelScale(container.clientHeight * next, camera.fov);
       slowTime = 0;
       fastTime = 0;
     }
@@ -314,6 +382,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
   const shake = new THREE.Vector3();
 
   let tickMs = 0;
+  /** Debug (console): stop the sim clock; `advance(n)` then steps it by hand. */
+  let paused = false;
   const simTick = () => {
     // Input goes through the command queue, stamped INPUT_DELAY ticks ahead.
     sculpt!.issueCommands(match.tick, queue);
@@ -323,6 +393,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     checksum = step(match, applied);
     tickMs += (performance.now() - t0 - tickMs) * 0.2;
     for (const ev of match.events) {
+      spellFx!.onEvent(ev);
       if (ev.type === 'wood') {
         const pile = match.entities.byId.get(ev.pile);
         if (pile) {
@@ -377,7 +448,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   const frame = (now: number) => {
     const dt = Math.min((now - last) / 1000, 0.25);
     last = now;
-    acc += dt * 1000 * speed;
+    acc += paused ? 0 : dt * 1000 * speed;
     let steps = 0;
     const maxSteps = Math.ceil(5 * speed);
     while (acc >= TICK_MS && steps < maxSteps) {
@@ -387,6 +458,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
     }
     if (steps === maxSteps) acc = 0; // fell far behind (tab was hidden): don't spiral
     const alpha = acc / TICK_MS;
+    // Effects run on real time; while paused, `advance` steps them with the sim.
+    const fxDt = paused ? 0 : dt;
 
     view.update(dt);
     controls!.update(dt);
@@ -396,7 +469,9 @@ export async function startGame(container: HTMLElement): Promise<void> {
     // Kin that went inside a lodge can't be ordered from the map: drop them from the selection.
     for (const id of selection!.selected) {
       const k = match.entities.byId.get(id);
-      if (k && k.kind === KIND_KIN && k.state === KIN_HOME) selection!.selected.delete(id);
+      if (!k || (k.kind === KIND_KIN && (k.state === KIN_HOME || !isActive(k) || k.tribe !== LOCAL_PLAYER))) {
+        selection!.selected.delete(id);
+      }
     }
     const r = renderer.domElement.getBoundingClientRect();
     const hoverLodge = build.active || sculpt!.tool ? -1 : LodgeLabels.pick(entityView!.screen, mouse.x - r.left, mouse.y - r.top);
@@ -404,6 +479,9 @@ export async function startGame(container: HTMLElement): Promise<void> {
       selected: selection!.selected, hoverId: selection!.hoverId, targetTree: selection!.targetTree,
       ghost: build.ghost(), hoverLodge,
     });
+    if (stagesDebug) stagesDebug.draw(view, entityView!, camera, (now - startTime) / 1000);
+    spells!.update(alpha);
+    spellFx!.update(fxDt, alpha);
     for (const hit of entityView!.chopHits) dust.burst(hit, hit, 4, 2, 0.8);
     // Burning lodges: flames and smoke.
     for (const f of entityView!.fires) {
@@ -415,12 +493,20 @@ export async function startGame(container: HTMLElement): Promise<void> {
     selection!.update(dt, alpha);
     entityView!.finish();
     entityView!.sprites.setCamera(camera);
-    floats!.update(dt, camera, w, h);
-    dust.update(dt);
+    floats!.update(fxDt, camera, w, h);
+    dust.update(fxDt);
+    unitBars.update(entityView!.bars, w, h, (now - startTime) / 1000);
+    spiritHud.update(match, spells!.spell);
 
     // A gentle rumble while the land moves under our brush.
     if (hud.shake && sculpt!.sinceChange < 0.15 && sculpt!.tool !== 'flatten') {
       const amp = THREE.MathUtils.clamp(controls!.dist * 0.0012, 0.004, 0.12);
+      shake.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(amp);
+      camera.position.add(shake);
+    }
+    // Spells shake the camera too (a bolt's blast, a bridge's rumble).
+    if (hud.shake && spellFx!.shake > 0) {
+      const amp = THREE.MathUtils.clamp(controls!.dist * 0.004, 0.02, 0.5) * spellFx!.shake;
       shake.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(amp);
       camera.position.add(shake);
     }
@@ -450,7 +536,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
       selected: selection!.selected.size,
       showPaths: selection!.showPaths,
       speed,
-      buildingLook: entityView!.buildingViews ? 'new (4c views)' : 'old (4b)',
+      wanderers: wandererCount(match),
     });
     const counts = EntityView.kinCounts(match);
     let lodges = 0, building = 0;
@@ -461,7 +547,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     }
     tribeHud.update({
       wood: match.tribes[0]?.wood ?? 0, kin: counts.total, housing: housingOf(match, 0),
-      busy: counts.busy, idle: counts.idle, home: counts.home, lodges, building,
+      busy: counts.busy, idle: counts.idle, home: counts.home, praying: counts.praying, lodges, building,
     });
     requestAnimationFrame(frame);
   };
@@ -473,6 +559,15 @@ export async function startGame(container: HTMLElement): Promise<void> {
       get match() { return match; }, get view() { return view; }, get queue() { return queue; },
       get sunPhase() { return sunPhase; }, set sunPhase(v: number) { sunPhase = v; },
       camera, controls, sculpt, scene, renderer, PLANET_RADIUS, selection, entityView, issue, build,
+      spells, spellFx, focusCaller,
+      get paused() { return paused; }, set paused(v: boolean) { paused = v; acc = 0; },
+      advance(n: number) {
+        for (let k = 0; k < n; k++) {
+          simTick();
+          spellFx!.update(TICK_MS / 1000, 0);
+          dust.update(TICK_MS / 1000);
+        }
+      },
     },
   });
 }

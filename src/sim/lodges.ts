@@ -12,11 +12,11 @@ import { bfs } from './graph';
 import { chord2 } from './topology';
 import { nodeHeight } from './pathfind';
 import {
-  type Kin, type Lodge, KIND_KIN, KIND_LODGE, KIND_TREE, KIND_WOODPILE,
+  type Kin, type Lodge, KIND_KIN, ROLE_KIN, KIND_LODGE, KIND_TREE, KIND_WOODPILE,
   addEntity, nodeCoords, removeEntity,
 } from './entities';
 import {
-  type Tribe, type World, KIN_HOME, JOB_BUILD, JOB_GATHER, JOB_HOME, JOB_NONE, KIN_WADING,
+  type Tribe, type World, KIN_HOME, JOB_BUILD, JOB_GATHER, JOB_HOME, JOB_NONE, KIN_DYING, KIN_THROWN, KIN_WADING,
   assignBuilder, exitLodge, releaseBuilder, spawnKinAt, startAutoGather,
 } from './kin';
 import type { PlayerId } from './commands';
@@ -249,7 +249,7 @@ export function housingOf(w: World, tribe: number): number {
 
 export function populationOf(w: World, tribe: number): number {
   let n = 0;
-  for (const e of w.entities.list) if (e.kind === KIND_KIN && e.tribe === tribe && !e.dead) n++;
+  for (const e of w.entities.list) if (e.kind === KIND_KIN && e.tribe === tribe && !e.dead && e.role === ROLE_KIN) n++;
   return n;
 }
 
@@ -366,7 +366,8 @@ function nearestFreeKin(w: World, site: Lodge): Kin | null {
   let best: Kin | null = null;
   let bestD = 0;
   for (const e of w.entities.list) {
-    if (e.kind !== KIND_KIN || e.dead || e.tribe !== site.tribe || e.state === KIN_WADING) continue;
+    if (e.kind !== KIND_KIN || e.dead || e.tribe !== site.tribe || e.state === KIN_WADING || e.role !== ROLE_KIN) continue;
+    if (e.state === KIN_THROWN || e.state === KIN_DYING) continue;
     let free = false;
     if (e.state === KIN_HOME) {
       const home = lodgeById(w, e.lodge);
@@ -389,7 +390,7 @@ function callGatherers(w: World): void {
   for (const tribe of w.tribes) {
     let pop = 0, gatherers = 0;
     for (const e of w.entities.list) {
-      if (e.kind !== KIND_KIN || e.tribe !== tribe.id) continue;
+      if (e.kind !== KIND_KIN || e.tribe !== tribe.id || e.role !== ROLE_KIN) continue;
       pop++;
       if (e.job === JOB_GATHER) gatherers++;
     }

@@ -15,7 +15,7 @@ import {
 } from '../sim/lodges';
 import { TICK_RATE } from '../sim/state';
 import { HEIGHT_SCALE, PLANET_RADIUS, type GridLocation, type PlanetView } from './planetMesh';
-import type { ScreenSprite } from './entityView';
+import { positionDir, type ScreenSprite } from './entityView';
 
 const REASONS: Record<number, string> = {
   [SPOT_EDGE]: "Can't build here",
@@ -55,14 +55,15 @@ export class BuildTool {
     private issue: (cmd: CommandPayload) => void,
     private spaceHeld: () => boolean,
   ) {
-    // The 2 x 2 cell footprint: 3 x 3 points, 8 triangles, following the ground.
-    this.fpPos = new Float32Array(9 * 3);
+    // The 3 x 3 cell footprint the lodge stands on (its pad): 4 x 4 points
+    // half a step either side of the grid points, 18 triangles, following the ground.
+    this.fpPos = new Float32Array(16 * 3);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(this.fpPos, 3).setUsage(THREE.DynamicDrawUsage));
     const index: number[] = [];
-    for (let j = 0; j < 2; j++) {
-      for (let i = 0; i < 2; i++) {
-        const a = j * 3 + i, b = a + 1, c = a + 3, d = a + 4;
+    for (let j = 0; j < 3; j++) {
+      for (let i = 0; i < 3; i++) {
+        const a = j * 4 + i, b = a + 1, c = a + 4, d = a + 5;
         index.push(a, b, d, a, d, c);
       }
     }
@@ -196,9 +197,12 @@ export class BuildTool {
     this.fpMat.color.setHex(this.ok ? 0x50ff70 : 0xff4a3a);
     const d = new THREE.Vector3();
     let k = 0;
-    for (let dj = -LODGE_HALF; dj <= LODGE_HALF; dj++) {
-      for (let di = -LODGE_HALF; di <= LODGE_HALF; di++) {
-        view.dirOf({ face: this.hover.face, i: this.hover.i + di, j: this.hover.j + dj }, d);
+    const n = match.planet.n;
+    for (let dj = 0; dj < 4; dj++) {
+      for (let di = 0; di < 4; di++) {
+        const x = Math.min(n - 1, Math.max(0, this.hover.i + (di - 1.5) * LODGE_HALF));
+        const y = Math.min(n - 1, Math.max(0, this.hover.j + (dj - 1.5) * LODGE_HALF));
+        positionDir(n, this.hover.face, Math.round(x * 65536), Math.round(y * 65536), d);
         const r = PLANET_RADIUS + Math.max(0, view.heightAt(d)) * HEIGHT_SCALE + 0.08;
         this.fpPos[k++] = d.x * r;
         this.fpPos[k++] = d.y * r;

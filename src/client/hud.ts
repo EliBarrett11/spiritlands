@@ -16,7 +16,7 @@ export interface HudInfo {
   selected: number;
   showPaths: boolean;
   speed: number;
-  buildingLook: string;
+  wanderers: number;
 }
 
 export class DebugHud {
@@ -80,13 +80,14 @@ export class DebugHud {
       `paths    ${info.pathNodes} nodes (${info.pathQueue} waiting)\n` +
       `selected ${info.selected}${info.showPaths ? '  (paths shown)' : ''}\n` +
       `speed    x${info.speed}\n` +
-      `look     ${info.buildingLook}  (G toggles)\n` +
+      `wanderers ${info.wanderers} left\n` +
       `\n` +
       `click/drag: select Kin  dbl-click: all on screen\n` +
       `right-click: move / chop tree  P: show paths\n` +
       `1/2/3 raise/lower/flatten  Esc camera\n` +
       `B build lodge (shift-click: several, R turns it)\n` +
-      `[ ] brush size  R reset  N new seed\n` +
+      `H Spiritcaller  Z Spirit Bolt  X Land Bridge\n` +
+      `[ ] brush size  Shift+R reset  N new seed\n` +
       `spin: middle-drag, Space+drag or arrow keys\n` +
       `right-drag: turn  wheel: zoom`;
   }
@@ -99,6 +100,7 @@ export interface TribeInfo {
   busy: number;
   idle: number;
   home: number;
+  praying: number;
   lodges: number;
   building: number;
 }
@@ -122,6 +124,7 @@ export class TribeHud {
     const text =
       `Kin     ${t.kin} / housing ${t.housing}\n` +
       `        ${t.busy} busy, ${t.idle} idle, ${t.home} home\n` +
+      (t.praying ? `        ${t.praying} praying\n` : '') +
       `Wood    ${t.wood}\n` +
       `Lodges  ${t.lodges}${t.building ? `  (+${t.building} building)` : ''}`;
     if (this.el.textContent !== text) this.el.textContent = text;

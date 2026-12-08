@@ -11,6 +11,7 @@ import {
 } from './pathfind';
 import {
   type Building, type EntityStore, type Kin, type Lodge, type Tree, KIND_CIRCLE, KIND_KIN, KIND_LODGE, KIND_TREE,
+  ROLE_CALLER, ROLE_KIN, ROLE_WANDERER,
   addEntity, nearestNode, nodeCoords, nodeFace, placeAtNode,
 } from './entities';
 import {
@@ -22,6 +23,10 @@ import {
   startingLodgeSpot,
 } from './lodges';
 import { TREE_FULL, generateTrees, takeLog, goodTreeSpot, removeSunkTrees } from './trees';
+import {
+  type SpellEffect, MANA_START, MAX_HP, casterArrived, isActive, isWorker, spawnCaller, startPraying, updateBody,
+  updateCaster, updateConversion, updateWandererIdle,
+} from './spirit';
 import type { PlayerId } from './commands';
 
 /** Kin in a new tribe. */
@@ -57,12 +62,24 @@ export const KIN_WADING = 4;
 export const KIN_HOME = 5;
 /** Working at a building site: levelling, waiting for wood, or building. */
 export const KIN_BUILDING = 6;
+/** Kneeling in prayer at the Spirit Circle. */
+export const KIN_PRAYING = 7;
+/** The Spiritcaller casting a spell. */
+export const KIN_CASTING = 8;
+/** Flying through the air (thrown by a Spirit Bolt). */
+export const KIN_THROWN = 9;
+/** Playing the death animation; then removed (or, for the Spiritcaller, dead until she respawns). */
+export const KIN_DYING = 10;
+/** The Spiritcaller, dead and hidden, waiting to respawn. */
+export const KIN_DEAD = 11;
 
 export const JOB_NONE = 0;
 export const JOB_MOVE = 1;
 export const JOB_GATHER = 2;
 export const JOB_BUILD = 3;
 export const JOB_HOME = 4;
+/** Sent to pray at the Spirit Circle (stays until given another order). */
+export const JOB_PRAY = 5;
 
 /** Builder steps. */
 export const TASK_NONE = 0;
@@ -90,6 +107,11 @@ export interface Tribe {
   woodUsed: number;
   /** Logs lost when their pile sank under water, in total. */
   woodLost: number;
+  /** Mana in hundredths, and the income carried over between ticks (hundredths x ticks per second). */
+  mana: number;
+  manaAcc: number;
+  /** Entity id of the tribe's Spiritcaller (-1 for none). */
+  caller: number;
 }
 
 /** Things that happened during a tick, for the renderer. Not part of the checksum. */
@@ -101,7 +123,15 @@ export type SimEvent =
   | { type: 'placeFailed'; player: PlayerId }
   | { type: 'sitePlaced' | 'siteCancelled' | 'siteWood' | 'lodgeDone' | 'lodgeGrow' | 'lodgeWrecked' | 'lodgeGone';
     lodge: number; node: number }
-  | { type: 'birth'; lodge: number; unit: number; node: number };
+  | { type: 'birth'; lodge: number; unit: number; node: number }
+  | { type: 'castStart'; unit: number; spell: number; node: number }
+  | { type: 'spellRelease'; unit: number; spell: number; node: number; from: number }
+  | { type: 'fizzle'; unit: number; node: number }
+  | { type: 'boltHit' | 'splash' | 'bridgeDone'; node: number }
+  | { type: 'hit'; unit: number; damage: number }
+  | { type: 'landed' | 'respawn'; unit: number; node: number }
+  | { type: 'death'; unit: number; role: number; node: number }
+  | { type: 'converted'; unit: number; tribe: number; node: number };
 
 export interface World {
   graph: Graph;
@@ -115,6 +145,8 @@ export interface World {
   lastChanged: number[];
   /** Unique points sculpting may not change (under the Spirit Circle and wood pile). */
   locked: Uint8Array;
+  /** Spells under way (bolts in flight, bridges rising). */
+  effects: SpellEffect[];
 }
 
 // --- small helpers
@@ -124,13 +156,13 @@ function h(w: World, u: number): number {
 }
 
 /** Squared chord length of `tenths` / 10 typical grid steps (a typical step is 4/5 of the longest). */
-function stepsChord2(graph: Graph, tenths: number): number {
+export function stepsChord2(graph: Graph, tenths: number): number {
   const c = idiv(graph.maxStepChord * 4 * tenths, 50);
   return c * c;
 }
 
 /** True if node `a` is within `tenths` / 10 typical grid steps of node `b`. */
-function within(graph: Graph, a: number, b: number, tenths: number): boolean {
+export function within(graph: Graph, a: number, b: number, tenths: number): boolean {
   return chord2(graph.topo, a, b) <= stepsChord2(graph, tenths);
 }
 
@@ -205,11 +237,13 @@ export function findHomeSpot(graph: Graph, heights: Int32Array): number {
   return top;
 }
 
-/** A new idle Kin standing near node `u`. */
-export function spawnKinAt(w: World, tribe: number, u: number): Kin {
+/** A new idle unit (a Kin unless `role` says otherwise) standing near node `u`. */
+export function spawnKinAt(w: World, tribe: number, u: number, role = ROLE_KIN): Kin {
   const kin = addEntity<Kin>(w.entities, {
     kind: KIND_KIN, face: 0, x: 0, y: 0, node: u, dead: 0,
-    tribe, state: KIN_IDLE, job: JOB_NONE, jobTree: -1, jobNode: -1, carrying: 0,
+    tribe, role, hp: MAX_HP[role]!, convert: 0, spell: 0, spellNode: -1, castTimer: -1,
+    throwX0: 0, throwY0: 0, throwX1: 0, throwY1: 0, throwFace: 0,
+    state: KIN_IDLE, job: JOB_NONE, jobTree: -1, jobNode: -1, carrying: 0,
     timer: rngRange(w.rng, 5, IDLE_MAX), path: [], pathIdx: 0, atNode: -1, pathPending: 0,
     goalNode: -1, goalMode: PATH_GOAL, stopShort: 0,
     lodge: -1, site: -1, task: TASK_NONE, prevJob: JOB_NONE, prevTree: -1,
@@ -236,6 +270,7 @@ export function placeTribeAndTrees(w: World, player: PlayerId, kinCount: number)
   placeAtNode(graph, circle, home);
   const tribe: Tribe = {
     id: w.tribes.length, player, homeNode: home, circle: circle.id, wood: 0, woodUsed: 0, woodLost: 0,
+    mana: MANA_START, manaAcc: 0, caller: -1,
   };
   w.tribes.push(tribe);
 
@@ -279,6 +314,7 @@ export function placeTribeAndTrees(w: World, player: PlayerId, kinCount: number)
   });
   if (spots.length === 0) spots.push(home);
   for (let k = 0; k < kinCount; k++) spawnKinAt(w, tribe.id, spots[k % spots.length]!);
+  spawnCaller(w, tribe);
   return tribe;
 }
 
@@ -288,7 +324,7 @@ export function placeTribeAndTrees(w: World, player: PlayerId, kinCount: number)
  * Queues a path search. The unit stops until it gets the path, unless
  * `keepWalking` (a re-plan of the same trip), when it carries on along the old one.
  */
-function requestPath(w: World, kin: Kin, goal: number, mode: number, stopShort: number, keepWalking = false): void {
+export function requestPath(w: World, kin: Kin, goal: number, mode: number, stopShort: number, keepWalking = false): void {
   kin.goalNode = goal;
   kin.goalMode = mode;
   kin.stopShort = stopShort;
@@ -333,8 +369,9 @@ export function runPaths(w: World): void {
 function speedOf(w: World, kin: Kin): number {
   const here = h(w, kin.node);
   // Wading: a steady three-quarter pace, whatever the sea floor does.
-  if (here <= 0) return (KIN_SPEED * 3) >> 2;
-  let speed = KIN_SPEED;
+  const base = kin.role === ROLE_WANDERER ? KIN_SPEED >> 1 : KIN_SPEED;
+  if (here <= 0) return (base * 3) >> 2;
+  let speed = base;
   if (kin.pathIdx < kin.path.length) {
     const rise = Math.min(MAX_CLIMB, h(w, kin.path[kin.pathIdx]!) - here);
     if (rise > 0) speed = idiv(speed * 16, 16 + rise);
@@ -499,8 +536,17 @@ function startWade(w: World, kin: Kin): void {
   requestPath(w, kin, kin.node, PATH_TO_LAND, 0);
 }
 
-/** Back on land after wading: carry on with whatever the unit was doing. */
-function resume(w: World, kin: Kin): void {
+/** Back on land after wading (or landing): carry on with whatever the unit was doing. */
+export function resume(w: World, kin: Kin): void {
+  if (kin.job === JOB_PRAY && kin.jobNode >= 0) {
+    kin.state = KIN_MOVING;
+    requestPath(w, kin, kin.jobNode, PATH_GOAL, 0);
+    return;
+  }
+  if (kin.role === ROLE_CALLER && kin.spell) {
+    kin.state = KIN_IDLE; // updateCaster walks her on
+    return;
+  }
   if (kin.job === JOB_BUILD) {
     builderNext(w, kin);
     return;
@@ -633,6 +679,11 @@ function updateIdle(w: World, kin: Kin, needs: TribeNeeds): void {
 }
 
 function arriveMoving(w: World, kin: Kin): void {
+  if (kin.role === ROLE_CALLER && casterArrived(w, kin)) return;
+  if (kin.job === JOB_PRAY) {
+    startPraying(kin);
+    return;
+  }
   if (kin.job === JOB_BUILD) {
     builderArrive(w, kin);
     return;
@@ -719,11 +770,11 @@ function arriveWading(w: World, kin: Kin): void {
   if (--kin.timer <= 0) startWade(w, kin);
 }
 
-/** Updates every Kin in id order, then runs the pathfinder. */
+/** Updates every unit in id order, then runs the pathfinder. */
 export function updateKin(w: World): void {
   const needs: TribeNeeds[] = w.tribes.map(() => ({ pop: 0, gatherers: 0, incoming: new Map() }));
   for (const e of w.entities.list) {
-    if (e.kind !== KIND_KIN) continue;
+    if (e.kind !== KIND_KIN || e.role !== ROLE_KIN) continue;
     const n = needs[e.tribe]!;
     n.pop++;
     if (e.job === JOB_GATHER) n.gatherers++;
@@ -731,9 +782,18 @@ export function updateKin(w: World): void {
   }
   for (const e of w.entities.list) {
     if (e.kind !== KIND_KIN || e.dead || e.state === KIN_HOME) continue;
+    if (updateBody(w, e)) continue;
+    if (e.role === ROLE_WANDERER) {
+      updateConversion(w, e);
+      if (e.role !== ROLE_WANDERER) continue; // just converted
+    }
     if (e.state !== KIN_WADING && h(w, e.node) <= 0) startWade(w, e);
+    if (e.role === ROLE_CALLER && updateCaster(w, e)) continue;
     switch (e.state) {
-      case KIN_IDLE: updateIdle(w, e, needs[e.tribe]!); break;
+      case KIN_IDLE:
+        if (e.role === ROLE_KIN) updateIdle(w, e, needs[e.tribe]!);
+        else if (e.role === ROLE_WANDERER) updateWandererIdle(w, e);
+        break;
       case KIN_BUILDING: updateBuilding(w, e); break;
       case KIN_MOVING: if (walk(w, e)) arriveMoving(w, e); break;
       case KIN_CHOPPING: updateChopping(w, e); break;
@@ -750,8 +810,8 @@ function isInt(v: unknown): v is number {
   return typeof v === 'number' && (v | 0) === v;
 }
 
-/** The player's own living Kin among `units`, without repeats, in the order given. */
-function ownUnits(w: World, player: PlayerId, units: unknown): Kin[] {
+/** The player's own living units among `units` (Kin and the Spiritcaller), without repeats, in the order given. */
+export function ownUnits(w: World, player: PlayerId, units: unknown): Kin[] {
   if (!Array.isArray(units) || units.length > MAX_ORDER_UNITS) return [];
   const out: Kin[] = [];
   const seen = new Set<number>();
@@ -759,8 +819,8 @@ function ownUnits(w: World, player: PlayerId, units: unknown): Kin[] {
     if (!isInt(id) || seen.has(id)) continue;
     seen.add(id);
     const e = w.entities.byId.get(id);
-    if (!e || e.kind !== KIND_KIN || e.dead) continue;
-    if (w.tribes[e.tribe]?.player !== player) continue;
+    if (!e || e.kind !== KIND_KIN || e.dead || !isActive(e)) continue;
+    if (e.tribe < 0 || w.tribes[e.tribe]?.player !== player) continue;
     if (e.state === KIN_HOME) {
       const lodge = lodgeById(w, e.lodge);
       if (lodge) exitLodge(w, e, lodge, false);
@@ -792,6 +852,8 @@ export function orderMove(w: World, player: PlayerId, units: unknown, face: unkn
     unit.site = -1;
     unit.task = TASK_NONE;
     unit.jobNode = spots.length > 0 ? spots[k % spots.length]! : target;
+    unit.spell = 0;
+    unit.castTimer = -1;
     unit.state = KIN_MOVING;
     requestPath(w, unit, unit.jobNode, PATH_GOAL, 0);
   }
@@ -800,7 +862,7 @@ export function orderMove(w: World, player: PlayerId, units: unknown, face: unkn
 /** GatherTree: the units chop that tree (or the nearest one with logs, if it has none left). */
 export function orderGather(w: World, player: PlayerId, units: unknown, tree: unknown): void {
   if (!isInt(tree)) return;
-  const kin = ownUnits(w, player, units);
+  const kin = ownUnits(w, player, units).filter(isWorker);
   const clicked = treeById(w, tree);
   if (!clicked || kin.length === 0) return;
   const t = clicked.growth === TREE_FULL && clicked.logs > 0

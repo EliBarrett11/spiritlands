@@ -26,7 +26,11 @@ export type CommandPayload =
    * pointing along `facing` (0 to 3, see Lodge.facing; out of range or
    * missing means the default, toward the Spirit Circle).
    */
-  | { type: 'PlaceBuilding'; building: string; face: number; i: number; j: number; facing?: number };
+  | { type: 'PlaceBuilding'; building: string; face: number; i: number; j: number; facing?: number }
+  /** Send the given Kin to pray at the Spirit Circle. */
+  | { type: 'Pray'; units: number[] }
+  /** The player's Spiritcaller casts a spell ('spirit_bolt' or 'land_bridge') at a grid point. */
+  | { type: 'CastSpell'; spell: string; face: number; i: number; j: number };
 
 export type Command = CommandPayload & {
   /** The tick on which this command is applied. */

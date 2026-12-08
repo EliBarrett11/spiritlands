@@ -4,7 +4,7 @@ import { CommandQueue, type Command } from '../../src/sim/commands';
 import { createRng, rngInt } from '../../src/sim/rng';
 import { nodeHeight } from '../../src/sim/pathfind';
 import { type Graph } from '../../src/sim/graph';
-import { KIND_KIN, KIND_LODGE, type Kin, type Lodge } from '../../src/sim/entities';
+import { KIND_KIN, KIND_LODGE, ROLE_KIN, type Kin, type Lodge } from '../../src/sim/entities';
 import {
   BREED_TICKS, BUILD_WORK, GROW_COST, GROW_TICKS, LODGE_BUILD, LODGE_COST, LODGE_HAUL, LODGE_LEVEL,
   POPULATION_CAP, SPOT_BLOCKED, SPOT_OK, SPOT_STEEP, SPOT_WATER, WRECK_TICKS, capacityOf, checkLodgeSpot,
@@ -16,7 +16,7 @@ import { JOB_BUILD, JOB_GATHER, KIN_HOME, type SimEvent } from '../../src/sim/ki
 const N = 64;
 
 function kinOf(s: MatchState): Kin[] {
-  return s.entities.list.filter((e): e is Kin => e.kind === KIND_KIN);
+  return s.entities.list.filter((e): e is Kin => e.kind === KIND_KIN && e.role === ROLE_KIN);
 }
 function lodgesOf(s: MatchState): Lodge[] {
   return s.entities.list.filter((e): e is Lodge => e.kind === KIND_LODGE);

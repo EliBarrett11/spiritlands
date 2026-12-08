@@ -27,6 +27,8 @@ export const BUILDING_WIDTH = 200; // buildings are scaled to this many pixels w
 export const TEXTURE_SIZE = 256;
 export const ICON_SIZE = 128;
 export const ANIM_FPS = 8;
+/** How far a unit's height may land from UNIT_HEIGHT on the art's own grid before even cells are used instead. */
+export const UNIT_TOLERANCE = 0.06;
 
 /** Distance from pure magenta (255, 0, 255) below which a pixel is background. */
 const KEY_TOLERANCE = 110;
@@ -570,7 +572,7 @@ function blocksFor(spanPx, grid, targetPx) {
  * Turns a keyed image into crisp pixel art about `targetPx` tall (or wide,
  * with `byWidth`): one colour per k x k art pixels, k a whole number.
  */
-export function toPixelArt(img, targetPx, { byWidth = false } = {}) {
+export function toPixelArt(img, targetPx, { byWidth = false, tolerance = 0.2 } = {}) {
   const grid = detectGrid(img);
   const b = contentBounds(img);
   const span = b ? (byWidth ? b.w : b.h) : img.h;
@@ -579,7 +581,7 @@ export function toPixelArt(img, targetPx, { byWidth = false } = {}) {
   // If the grid's whole steps miss the target size by a lot, sample even
   // cells of the right size instead (still one colour per cell, so crisp).
   const got = (byWidth ? contentBounds(out.img)?.w : contentBounds(out.img)?.h) ?? 0;
-  if (Math.abs(got - targetPx) > targetPx * 0.2) {
+  if (Math.abs(got - targetPx) > targetPx * tolerance) {
     const cell = span / targetPx;
     return { img: pixelDownsample(img, evenCuts(img.w, cell), evenCuts(img.h, cell)), grid: { ...grid, size: cell }, k: 1 };
   }
@@ -944,9 +946,11 @@ export async function processArt({ raw, out, manifest }) {
       await processViews(item, raw, out, atlas, report);
       continue;
     }
-    const name = findRawFile(item.file, files, item.id);
+    const itemDir = item.dir ? join(raw, item.dir) : raw;
+    const itemFiles = item.dir ? (existsSync(itemDir) ? readdirSync(itemDir) : []) : files;
+    const name = findRawFile(item.file, itemFiles, item.id);
     if (!name) {
-      warn(`${item.id}: file "${item.file}" not found in ${raw}${item.kind === 'texture' ? ' (using a placeholder texture)' : ''}`);
+      warn(`${item.id}: file "${item.file}" not found in ${itemDir}${item.kind === 'texture' ? ' (using a placeholder texture)' : ''}`);
       atlas.missing.push({ id: item.id, file: item.file, kind: item.kind });
       if (item.kind === 'texture') {
         const file = `textures/${item.id}.png`;
@@ -955,7 +959,7 @@ export async function processArt({ raw, out, manifest }) {
       }
       continue;
     }
-    const src = join(raw, name);
+    const src = join(itemDir, name);
     try {
       const img = await loadImage(src);
       if (item.kind === 'texture') {
@@ -986,7 +990,8 @@ export async function processArt({ raw, out, manifest }) {
         keyMagenta(img);
         const cat = item.category;
         const target = cat === 'unit' ? UNIT_HEIGHT : cat === 'tree' ? TREE_WIDTH : BUILDING_WIDTH;
-        const px = toPixelArt(img, target, { byWidth: cat !== 'unit' });
+        // Units must all come out the same height, so they get a tight tolerance.
+        const px = toPixelArt(img, target, { byWidth: cat !== 'unit', tolerance: cat === 'unit' ? UNIT_TOLERANCE : 0.2 });
         const anim = await buildAnimation([px.img], () => 1);
         const file = `sprites/${item.id}.png`;
         await savePng(anim.frames[0], join(out, file));
@@ -1019,7 +1024,7 @@ export async function processArt({ raw, out, manifest }) {
         const rh = refHeight(frames);
         let k = blocksFor(rh, grid, UNIT_HEIGHT);
         let xs = mergeCuts(grid.xs, k), ys = mergeCuts(grid.ys, k);
-        if (Math.abs(rh / (grid.size * k) - UNIT_HEIGHT) > UNIT_HEIGHT * 0.2) {
+        if (Math.abs(rh / (grid.size * k) - UNIT_HEIGHT) > UNIT_HEIGHT * UNIT_TOLERANCE) {
           // The grid's whole steps miss the unit height: even cells instead.
           const cell = rh / UNIT_HEIGHT;
           xs = evenCuts(img.w, cell); ys = evenCuts(img.h, cell); k = 1;
@@ -1145,6 +1150,19 @@ export function findBase(img) {
   return { y: b.y + b.h - 1, x: b.x + b.w / 2, run: 0 };
 }
 
+/** Horizontal centre of the content bounds of the lower half of the content. */
+export function lowerHalfCentre(img) {
+  const b = contentBounds(img);
+  if (!b) return null;
+  let x0 = img.w, x1 = -1;
+  for (let y = b.y + (b.h >> 1); y < b.y + b.h; y++) {
+    for (let x = b.x; x < b.x + b.w; x++) {
+      if (img.data[(y * img.w + x) * 4 + 3] > 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
+    }
+  }
+  return x1 < 0 ? null : (x0 + x1) / 2;
+}
+
 async function processViews(item, raw, out, atlas, report) {
   const dir = join(raw, item.dir ?? '');
   const files = existsSync(dir) ? readdirSync(dir) : [];
@@ -1177,7 +1195,7 @@ async function processViews(item, raw, out, atlas, report) {
     // raw canvas), so world sizes compare between buildings. The front
     // view's grid is used when its whole steps land near that cell size;
     // otherwise even cells of that size.
-    const target = canvasW / VIEW_CANVAS_PX;
+    const target = canvasW / (item.canvasPx ?? VIEW_CANVAS_PX);
     let k = Math.max(1, Math.round(target / Math.max(1, grid.size)));
     let cell = grid.size * k;
     const useGrid = grid.size > 1.5 && Math.abs(cell - target) <= target * 0.2;
@@ -1202,7 +1220,11 @@ async function processViews(item, raw, out, atlas, report) {
     for (const [view, img] of Object.entries(small)) {
       const b = findBase(img);
       if (!b) throw new Error(`${view} view is empty`);
-      const bx = Math.round(b.x + 0.5); // base centre as a pixel edge
+      // A building with one view centres on its lower half (smoke and tall
+      // tops ignored); with several views, on the base so views line up.
+      const single = Object.keys(small).length === 1;
+      const lower = single ? lowerHalfCentre(img) : null;
+      const bx = Math.round((lower ?? b.x) + 0.5); // base centre as a pixel edge
       const by = b.y + 1; // bottom edge of the base row
       bases[view] = { x: bx, y: by, run: b.run, img };
       const cb = contentBounds(img);

@@ -1,5 +1,5 @@
 {
-  "$comment": "Processed by tools/process-art.mjs (npm run art). Files are matched loosely: case, spaces, underscores, dashes, apostrophes and a leading id prefix are ignored.",
+  "$comment": "Processed by tools/process-art.mjs (npm run art). Files are matched loosely: case, spaces, underscores, dashes, apostrophes and a leading id prefix are ignored. Items with \"dir\" are read from that folder of art/raw/. Sprites since stage 5 come from art/raw/v3/; the v1 and v2 raw files are kept but not processed.",
   "items": [
     {
       "id": "tex_grass",
@@ -27,193 +27,6 @@
       "kind": "texture"
     },
     {
-      "id": "tree_orange",
-      "file": "Bushy Orange Tree with Charms.png",
-      "kind": "sprite",
-      "category": "tree"
-    },
-    {
-      "id": "tree_spirit",
-      "file": "Mystic Beaded Spirit Tree.png",
-      "kind": "sprite",
-      "category": "tree"
-    },
-    {
-      "id": "tree_pine",
-      "file": "Ornamented Twisted Evergreen Tree.png",
-      "kind": "sprite",
-      "category": "tree"
-    },
-    {
-      "id": "stump",
-      "file": "Ornate Mossy Stump and Stacked Logs.png",
-      "kind": "sprite",
-      "category": "tree"
-    },
-    {
-      "id": "woodpile",
-      "file": "Braided Turquoise-Adorned Log Bundle.png",
-      "kind": "sprite",
-      "category": "building"
-    },
-    {
-      "id": "lodge",
-      "file": "Pixel Art Tribal Lodge on Magenta.png",
-      "kind": "sprite",
-      "category": "building"
-    },
-    {
-      "id": "lodge_half",
-      "file": "Half-Built Tribal Lodge Frame.png",
-      "kind": "sprite",
-      "category": "building"
-    },
-    {
-      "id": "lodge_foundation",
-      "file": "Roped Stone Ring Foundation.png",
-      "kind": "sprite",
-      "category": "building"
-    },
-    {
-      "id": "lodge_burning",
-      "file": "Burning Tribal Lodge in Flames.png",
-      "kind": "sprite",
-      "category": "building"
-    },
-    {
-      "id": "spear_lodge",
-      "file": "Pixel Art Tribal Longhouse with Skull Ridge.png",
-      "kind": "sprite",
-      "category": "building"
-    },
-    {
-      "id": "spirit_circle",
-      "file": "Totem Shrine with Turquoise Spirit Flames.png",
-      "kind": "sprite",
-      "category": "building"
-    },
-    {
-      "id": "kin_idle",
-      "file": "Tribal Warrior in Ceremonial Attire.png",
-      "kind": "sprite",
-      "category": "unit"
-    },
-    {
-      "id": "kin_walk",
-      "file": "Eight-Frame Tribal Villager Walk Cycle.png",
-      "kind": "sheet",
-      "category": "unit",
-      "frames": 8,
-      "mode": "gaps"
-    },
-    {
-      "id": "kin_carry",
-      "file": "Pixel Woodsman Walking with Logs.png",
-      "kind": "sheet",
-      "category": "unit",
-      "frames": 8,
-      "mode": "gaps"
-    },
-    {
-      "id": "kin_chop",
-      "file": "Tribal Warrior Axe Swing Sprite Sheet.png",
-      "kind": "sheet",
-      "category": "unit",
-      "frames": 8,
-      "mode": "grid",
-      "cols": 8,
-      "rows": 1
-    },
-    {
-      "id": "kin_pray",
-      "file": "Pixel Art Ritual Prayer Animation Sheet.png",
-      "kind": "sheet",
-      "category": "unit",
-      "frames": 8,
-      "mode": "grid",
-      "cols": 8,
-      "rows": 1,
-      "scaleRef": "max"
-    },
-    {
-      "id": "wanderer_walk_back",
-      "file": "Tribal Wanderer Walking Cycle Sprite Sheet.png",
-      "kind": "sheet",
-      "category": "unit",
-      "frames": 8,
-      "mode": "gaps"
-    },
-    {
-      "id": "spiritcaller_idle",
-      "file": "Masked Shaman Elder with Turquoise Staff.png",
-      "kind": "sprite",
-      "category": "unit"
-    },
-    {
-      "id": "spiritcaller_walk",
-      "file": "Pixel-Art Shaman Walking Cycle.png",
-      "kind": "sheet",
-      "category": "unit",
-      "frames": 8,
-      "mode": "gaps"
-    },
-    {
-      "id": "spiritcaller_cast",
-      "file": "Pixel Shaman Staff-Casting Animation.png",
-      "kind": "sheet",
-      "category": "unit",
-      "frames": 8,
-      "mode": "grid",
-      "cols": 8,
-      "rows": 1
-    },
-    {
-      "id": "spiritcaller_death",
-      "file": "Pixel-Art Shaman's Final Collapse.png",
-      "kind": "sheet",
-      "category": "unit",
-      "frames": 8,
-      "mode": "grid",
-      "cols": 8,
-      "rows": 1,
-      "scaleRef": "max"
-    },
-    {
-      "id": "spearbearer_idle",
-      "file": "Tribal Warrior with Spear and Shield.png",
-      "kind": "sprite",
-      "category": "unit"
-    },
-    {
-      "id": "spearbearer_walk",
-      "file": "Tribal Warrior Walking Cycle Sprite Sheet.png",
-      "kind": "sheet",
-      "category": "unit",
-      "frames": 8,
-      "mode": "gaps"
-    },
-    {
-      "id": "spearbearer_attack",
-      "file": "Tribal Warrior Spear Thrust Sprite Sheet (1).png",
-      "kind": "sheet",
-      "category": "unit",
-      "frames": 4,
-      "mode": "grid",
-      "cols": 2,
-      "rows": 2
-    },
-    {
-      "id": "spearbearer_death",
-      "file": "Tribal Warrior Falling Sprite Sheet.png",
-      "kind": "sheet",
-      "category": "unit",
-      "frames": 8,
-      "mode": "grid",
-      "cols": 8,
-      "rows": 1,
-      "scaleRef": "max"
-    },
-    {
       "id": "icon_spirit_bolt",
       "file": "Turquoise Spirit Orb in Aztec Frame.png",
       "kind": "icon"
@@ -229,65 +42,348 @@
       "kind": "icon"
     },
     {
+      "id": "kin_idle",
+      "file": "kin_idle.png",
+      "dir": "v3",
+      "kind": "sprite",
+      "category": "unit"
+    },
+    {
+      "id": "kin_walk",
+      "file": "kin_walk.png",
+      "dir": "v3",
+      "kind": "sheet",
+      "category": "unit",
+      "frames": 8,
+      "mode": "gaps"
+    },
+    {
+      "id": "kin_carry",
+      "file": "kin_carry.png",
+      "dir": "v3",
+      "kind": "sheet",
+      "category": "unit",
+      "frames": 8,
+      "mode": "gaps"
+    },
+    {
+      "id": "kin_chop",
+      "file": "kin_chop.png",
+      "dir": "v3",
+      "kind": "sheet",
+      "category": "unit",
+      "frames": 8,
+      "mode": "gaps"
+    },
+    {
+      "id": "kin_pray",
+      "file": "kin_pray.png",
+      "dir": "v3",
+      "kind": "sheet",
+      "category": "unit",
+      "frames": 8,
+      "mode": "gaps",
+      "scaleRef": "max"
+    },
+    {
+      "id": "kin_death",
+      "file": "kin_death.png",
+      "dir": "v3",
+      "kind": "sheet",
+      "category": "unit",
+      "frames": 8,
+      "mode": "grid",
+      "cols": 8,
+      "rows": 1,
+      "scaleRef": "max"
+    },
+    {
+      "id": "spiritcaller_idle",
+      "file": "spiritcaller_idle.png",
+      "dir": "v3",
+      "kind": "sprite",
+      "category": "unit"
+    },
+    {
+      "id": "spiritcaller_walk",
+      "file": "spiritcaller_walk.png",
+      "dir": "v3",
+      "kind": "sheet",
+      "category": "unit",
+      "frames": 8,
+      "mode": "gaps"
+    },
+    {
+      "id": "spiritcaller_cast",
+      "file": "spiritcaller_cast.png",
+      "dir": "v3",
+      "kind": "sheet",
+      "category": "unit",
+      "frames": 8,
+      "mode": "grid",
+      "cols": 8,
+      "rows": 1,
+      "scaleRef": "median"
+    },
+    {
+      "id": "spiritcaller_death",
+      "file": "spiritcaller_death.png",
+      "dir": "v3",
+      "kind": "sheet",
+      "category": "unit",
+      "frames": 8,
+      "mode": "grid",
+      "cols": 8,
+      "rows": 1,
+      "scaleRef": "max"
+    },
+    {
+      "id": "spearbearer_idle",
+      "file": "spearbearer_idle.png",
+      "dir": "v3",
+      "kind": "sprite",
+      "category": "unit"
+    },
+    {
+      "id": "spearbearer_walk",
+      "file": "spearbearer_walk.png",
+      "dir": "v3",
+      "kind": "sheet",
+      "category": "unit",
+      "frames": 8,
+      "mode": "gaps"
+    },
+    {
+      "id": "spearbearer_attack",
+      "file": "spearbearer_attack.png",
+      "dir": "v3",
+      "kind": "sheet",
+      "category": "unit",
+      "frames": 4,
+      "mode": "gaps"
+    },
+    {
+      "id": "spearbearer_death",
+      "file": "spearbearer_death.png",
+      "dir": "v3",
+      "kind": "sheet",
+      "category": "unit",
+      "frames": 8,
+      "mode": "grid",
+      "cols": 8,
+      "rows": 1,
+      "scaleRef": "max"
+    },
+    {
+      "id": "wanderer_idle",
+      "file": "wanderer_idle.png",
+      "dir": "v3",
+      "kind": "sprite",
+      "category": "unit"
+    },
+    {
+      "id": "tree_spirit",
+      "file": "tree_spirit.png",
+      "dir": "v3",
+      "kind": "sprite",
+      "category": "tree"
+    },
+    {
+      "id": "tree_pine",
+      "file": "tree_pine.png",
+      "dir": "v3",
+      "kind": "sprite",
+      "category": "tree"
+    },
+    {
+      "id": "tree_orange",
+      "file": "tree_orange.png",
+      "dir": "v3",
+      "kind": "sprite",
+      "category": "tree"
+    },
+    {
+      "id": "stump",
+      "file": "stump.png",
+      "dir": "v3",
+      "kind": "sprite",
+      "category": "tree"
+    },
+    {
+      "id": "woodpile",
+      "file": "woodpile.png",
+      "dir": "v3",
+      "kind": "sprite",
+      "category": "building"
+    },
+    {
+      "id": "spirit_circle",
+      "kind": "views",
+      "category": "building",
+      "dir": "v3",
+      "views": {
+        "front": "spirit_circle.png"
+      },
+      "mirrored": {},
+      "tribeColour": true
+    },
+    {
       "id": "lodge_s",
       "kind": "views",
       "category": "building",
-      "dir": "buildings-v2",
+      "dir": "v3",
       "views": {
-        "front": "lodge_s_front.png",
-        "right": "lodge_s_right.png",
-        "back": "lodge_s_back.png"
+        "front": "lodge_s.png"
       },
-      "mirrored": {
-        "left": "right"
-      },
-      "worldScale": 1.0,
+      "mirrored": {},
       "tribeColour": true
     },
     {
       "id": "lodge_m",
       "kind": "views",
       "category": "building",
-      "dir": "buildings-v2",
+      "dir": "v3",
       "views": {
-        "front": "lodge_m_front.png",
-        "right": "lodge_m_right.png",
-        "back": "lodge_m_back.png"
+        "front": "lodge_m.png"
       },
-      "mirrored": {
-        "left": "right"
-      },
-      "worldScale": 1.2,
+      "mirrored": {},
       "tribeColour": true
     },
     {
       "id": "lodge_l",
       "kind": "views",
       "category": "building",
-      "dir": "buildings-v2",
+      "dir": "v3",
       "views": {
-        "front": "lodge_l_front.png",
-        "right": "lodge_l_right.png",
-        "back": "lodge_l_back.png"
+        "front": "lodge_l.png"
       },
-      "mirrored": {
-        "left": "right"
-      },
-      "worldScale": 1.45,
+      "mirrored": {},
       "tribeColour": true
     },
     {
-      "id": "spirit_circle_v2",
+      "id": "lodge_site",
       "kind": "views",
       "category": "building",
-      "dir": "buildings-v2",
+      "dir": "v3",
       "views": {
-        "front": "spirit_circle_front.png"
+        "front": "lodge_site.png"
       },
       "mirrored": {},
-      "worldScale": 1.0,
+      "tribeColour": true
+    },
+    {
+      "id": "lodge_s_frame",
+      "kind": "views",
+      "category": "building",
+      "dir": "v3",
+      "views": {
+        "front": "lodge_s_frame.png"
+      },
+      "mirrored": {},
+      "tribeColour": true
+    },
+    {
+      "id": "lodge_m_frame",
+      "kind": "views",
+      "category": "building",
+      "dir": "v3",
+      "views": {
+        "front": "lodge_m_frame.png"
+      },
+      "mirrored": {},
+      "tribeColour": true
+    },
+    {
+      "id": "lodge_l_frame",
+      "kind": "views",
+      "category": "building",
+      "dir": "v3",
+      "views": {
+        "front": "lodge_l_frame.png"
+      },
+      "mirrored": {},
+      "tribeColour": true
+    },
+    {
+      "id": "lodge_s_charred",
+      "kind": "views",
+      "category": "building",
+      "dir": "v3",
+      "views": {
+        "front": "lodge_s_charred.png"
+      },
+      "mirrored": {},
+      "tribeColour": true
+    },
+    {
+      "id": "lodge_m_charred",
+      "kind": "views",
+      "category": "building",
+      "dir": "v3",
+      "views": {
+        "front": "lodge_m_charred.png"
+      },
+      "mirrored": {},
+      "tribeColour": true
+    },
+    {
+      "id": "lodge_l_charred",
+      "kind": "views",
+      "category": "building",
+      "dir": "v3",
+      "views": {
+        "front": "lodge_l_charred.png"
+      },
+      "mirrored": {},
+      "tribeColour": true
+    },
+    {
+      "id": "spear_lodge",
+      "kind": "views",
+      "category": "building",
+      "dir": "v3",
+      "views": {
+        "front": "spear_lodge.png"
+      },
+      "mirrored": {},
       "tribeColour": true,
-      "leanDeg": 50
+      "canvasPx": 368
+    },
+    {
+      "id": "spear_lodge_site",
+      "kind": "views",
+      "category": "building",
+      "dir": "v3",
+      "views": {
+        "front": "spear_lodge_site.png"
+      },
+      "mirrored": {},
+      "tribeColour": true,
+      "canvasPx": 368
+    },
+    {
+      "id": "spear_lodge_frame",
+      "kind": "views",
+      "category": "building",
+      "dir": "v3",
+      "views": {
+        "front": "spear_lodge_frame.png"
+      },
+      "mirrored": {},
+      "tribeColour": true,
+      "canvasPx": 368
+    },
+    {
+      "id": "spear_lodge_charred",
+      "kind": "views",
+      "category": "building",
+      "dir": "v3",
+      "views": {
+        "front": "spear_lodge_charred.png"
+      },
+      "mirrored": {},
+      "tribeColour": true,
+      "canvasPx": 368
     }
   ]
 }

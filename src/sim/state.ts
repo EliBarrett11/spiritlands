@@ -13,6 +13,7 @@ import {
   type SimEvent, type Tribe, KIN_START, onTerrainChanged, orderGather, orderMove, placeTribeAndTrees, updateKin,
 } from './kin';
 import { updateTrees } from './trees';
+import { type SpellEffect, WANDERER_COUNT, orderCast, orderPray, placeWanderers, updateEffects, updateMana } from './spirit';
 
 /** Simulation ticks per second. The renderer interpolates between ticks. */
 export const TICK_RATE = 10;
@@ -43,12 +44,16 @@ export interface MatchState {
   events: SimEvent[];
   /** Unique points sculpting may not change (the Spirit Circle and the wood pile). */
   locked: Uint8Array;
+  /** Spells under way. */
+  effects: SpellEffect[];
 }
 
 export interface MatchOptions {
   planetN?: number;
   /** Kin in the starting tribe (default KIN_START). */
   kinCount?: number;
+  /** Wanderers placed around the world (default WANDERER_COUNT). */
+  wanderers?: number;
 }
 
 export function createMatch(seed: number, options: number | MatchOptions = {}): MatchState {
@@ -73,8 +78,10 @@ export function createMatch(seed: number, options: number | MatchOptions = {}): 
     pathfinder: createPathfinder(graph.topo.uniqueCount),
     events: [],
     locked: new Uint8Array(graph.topo.uniqueCount),
+    effects: [],
   };
   placeTribeAndTrees(state, 0, Math.max(0, Math.min(5000, (opts.kinCount ?? KIN_START) | 0)));
+  placeWanderers(state, Math.max(0, Math.min(1000, (opts.wanderers ?? WANDERER_COUNT) | 0)));
   return state;
 }
 
@@ -100,6 +107,12 @@ function applyCommand(state: MatchState, cmd: Command): void {
     case 'PlaceBuilding':
       orderPlace(state, cmd.player, cmd.building, cmd.face, cmd.i, cmd.j, cmd.facing);
       break;
+    case 'Pray':
+      orderPray(state, cmd.player, cmd.units);
+      break;
+    case 'CastSpell':
+      orderCast(state, cmd.player, cmd.spell, cmd.face, cmd.i, cmd.j);
+      break;
   }
   state.commandsApplied++;
 }
@@ -117,10 +130,12 @@ export function step(state: MatchState, commandsForThisTick: readonly Command[])
     }
     applyCommand(state, cmd);
   }
+  updateEffects(state);
   const levelStart = terrainHooks(state);
   updateTrees(state.entities);
   updateKin(state);
   updateLodges(state);
+  updateMana(state);
   // Levelling building sites changes the ground too.
   terrainHooks(state, levelStart);
   compactEntities(state.entities);
@@ -151,6 +166,8 @@ export function checksumState(state: MatchState): number {
       h.u32(e.species).u32(e.logs).u32(e.growth).u32(e.timer);
     } else if (e.kind === KIND_KIN) {
       h.u32(e.tribe).u32(e.state).u32(e.job).u32(e.jobTree).u32(e.jobNode).u32(e.carrying).u32(e.timer);
+      h.u32(e.role).u32(e.hp).u32(e.convert).u32(e.spell).u32(e.spellNode).u32(e.castTimer);
+      h.u32(e.throwFace).u32(e.throwX0).u32(e.throwY0).u32(e.throwX1).u32(e.throwY1);
       h.u32(e.pathIdx).u32(e.atNode).u32(e.pathPending).u32(e.goalNode).u32(e.goalMode).u32(e.stopShort);
       h.array(e.path);
       h.u32(e.lodge).u32(e.site).u32(e.task).u32(e.prevJob).u32(e.prevTree);
@@ -166,7 +183,10 @@ export function checksumState(state: MatchState): number {
   }
   for (const t of state.tribes) {
     h.u32(t.id).u32(t.player).u32(t.homeNode).u32(t.circle).u32(t.wood).u32(t.woodUsed).u32(t.woodLost);
+    h.u32(t.mana).u32(t.manaAcc).u32(t.caller);
   }
+  h.u32(state.effects.length);
+  for (const fx of state.effects) h.u32(fx.spell).u32(fx.tribe).u32(fx.node).u32(fx.timer).array(fx.nodes).array(fx.order);
   const pf = state.pathfinder;
   h.array(pf.queue).u32(pf.active).u32(pf.searches).u32(pf.expanded).u32(pf.start).u32(pf.goal).u32(pf.mode);
   h.u32(pf.best).u32(pf.heapN.length);

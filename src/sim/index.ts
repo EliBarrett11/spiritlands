@@ -11,3 +11,4 @@ export * from './entities';
 export * from './pathfind';
 export * from './trees';
 export * from './kin';
+export * from './spirit';

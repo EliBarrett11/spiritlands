@@ -8,7 +8,7 @@ import { MAX_NEIGHBOURS, aliasOnFace, getGraph, type Graph } from '../../src/sim
 import {
   createPathfinder, runPathfinder, nodeHeight, PATH_GOAL, SEARCH_NODE_CAP,
 } from '../../src/sim/pathfind';
-import { KIND_KIN, KIND_TREE, KIND_WOODPILE, type Kin, type Tree, nodeFace } from '../../src/sim/entities';
+import { KIND_KIN, KIND_TREE, KIND_WOODPILE, ROLE_KIN, type Kin, type Tree, nodeFace } from '../../src/sim/entities';
 import { PILE_MAX, START_PILES } from '../../src/sim/woodpiles';
 import {
   LOGS_PER_TREE, STUMP_TICKS, GROW_STEP_TICKS, TREE_FULL, takeLog, updateTrees,
@@ -18,7 +18,7 @@ import { KIN_WADING, KIN_START, JOB_GATHER, type SimEvent } from '../../src/sim/
 const N = 64;
 
 function kinOf(state: MatchState): Kin[] {
-  return state.entities.list.filter((e): e is Kin => e.kind === KIND_KIN);
+  return state.entities.list.filter((e): e is Kin => e.kind === KIND_KIN && e.role === ROLE_KIN);
 }
 function treesOf(state: MatchState): Tree[] {
   return state.entities.list.filter((e): e is Tree => e.kind === KIND_TREE);
