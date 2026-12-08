@@ -22,11 +22,14 @@ export const TREE_HEIGHT_MILLI = 1500;
 export const CIRCLE_WIDTH_MILLI = 3000;
 /** Width of one wood pile. */
 export const WOODPILE_WIDTH_MILLI = 1300;
+/** Width of a size 1 lodge (its footprint is 2 x 2 cells). Bigger sizes scale up a step each. */
+export const LODGE_WIDTH_MILLI = 2300;
 
 export const KIND_TREE = 1;
 export const KIND_KIN = 2;
 export const KIND_CIRCLE = 3;
 export const KIND_WOODPILE = 4;
+export const KIND_LODGE = 5;
 
 export interface EntityBase {
   id: number;
@@ -78,6 +81,15 @@ export interface Kin extends EntityBase {
   goalMode: number;
   /** 1 to stop one node short of the goal (next to a tree or the wood pile). */
   stopShort: number;
+  /** Lodge the Kin is inside (state KIN_HOME), or -1. */
+  lodge: number;
+  /** Lodge being built (JOB_BUILD) or walked home to (JOB_HOME), or -1. */
+  site: number;
+  /** Builder's current step (TASK_*). */
+  task: number;
+  /** What a builder was doing before it was called to a site, to go back to after. */
+  prevJob: number;
+  prevTree: number;
 }
 
 export interface Building extends EntityBase {
@@ -85,7 +97,41 @@ export interface Building extends EntityBase {
   tribe: number;
 }
 
-export type Entity = Tree | Kin | Building;
+export interface Lodge extends EntityBase {
+  kind: typeof KIND_LODGE;
+  tribe: number;
+  /** Centre grid point of the footprint (on `face`). */
+  gi: number;
+  gj: number;
+  /** 0 while under construction, 1 when finished. */
+  built: number;
+  /** Construction step: LODGE_LEVEL, LODGE_HAUL or LODGE_BUILD. */
+  phase: number;
+  /** Height the footprint is levelled to. */
+  levelTarget: number;
+  levelTimer: number;
+  /** Wood brought to the site so far. */
+  delivered: number;
+  /** Building work done (see BUILD_WORK). */
+  progress: number;
+  /** Expected ground height of each footprint node; sculpting too far from it wrecks the lodge. */
+  ground: number[];
+  /** 1 to 3 when built. */
+  size: number;
+  /** Kin living inside. */
+  occupants: number;
+  breedTimer: number;
+  /** Ticks the lodge has been full. */
+  fullTimer: number;
+  /** Ticks left burning after being wrecked (0 if not wrecked). */
+  wreck: number;
+  /** Node Kin go in and out by. */
+  door: number;
+  /** Builders working at the site this tick (counted during the Kin update). */
+  workers: number;
+}
+
+export type Entity = Tree | Kin | Building | Lodge;
 
 export interface EntityStore {
   nextId: number;

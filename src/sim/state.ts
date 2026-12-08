@@ -6,7 +6,8 @@ import { type Rng, createRng, rngNextU32 } from './rng';
 import { type Planet, generatePlanet, PLANET_N } from './planet';
 import { applySculpt } from './sculpt';
 import { type Graph, getGraph } from './graph';
-import { type EntityStore, createEntityStore, compactEntities, KIND_KIN, KIND_TREE } from './entities';
+import { type EntityStore, createEntityStore, compactEntities, KIND_KIN, KIND_LODGE, KIND_TREE } from './entities';
+import { orderPlace, updateLodges } from './lodges';
 import { type Pathfinder, createPathfinder } from './pathfind';
 import {
   type SimEvent, type Tribe, KIN_START, onTerrainChanged, orderGather, orderMove, placeTribeAndTrees, updateKin,
@@ -40,6 +41,8 @@ export interface MatchState {
   pathfinder: Pathfinder;
   /** What happened during the last step, for the renderer. Not part of the state. */
   events: SimEvent[];
+  /** Unique points sculpting may not change (the Spirit Circle and the wood pile). */
+  locked: Uint8Array;
 }
 
 export interface MatchOptions {
@@ -69,6 +72,7 @@ export function createMatch(seed: number, options: number | MatchOptions = {}): 
     tribes: [],
     pathfinder: createPathfinder(graph.topo.uniqueCount),
     events: [],
+    locked: new Uint8Array(graph.topo.uniqueCount),
   };
   placeTribeAndTrees(state, 0, Math.max(0, Math.min(5000, (opts.kinCount ?? KIN_START) | 0)));
   return state;
@@ -79,19 +83,22 @@ function applyCommand(state: MatchState, cmd: Command): void {
     case 'noop':
       break;
     case 'RaiseLand':
-      applySculpt(state.planet, 'raise', cmd, state.lastChanged);
+      applySculpt(state.planet, 'raise', cmd, state.lastChanged, state.locked);
       break;
     case 'LowerLand':
-      applySculpt(state.planet, 'lower', cmd, state.lastChanged);
+      applySculpt(state.planet, 'lower', cmd, state.lastChanged, state.locked);
       break;
     case 'FlattenLand':
-      applySculpt(state.planet, 'flatten', cmd, state.lastChanged);
+      applySculpt(state.planet, 'flatten', cmd, state.lastChanged, state.locked);
       break;
     case 'MoveUnits':
       orderMove(state, cmd.player, cmd.units, cmd.face, cmd.i, cmd.j);
       break;
     case 'GatherTree':
       orderGather(state, cmd.player, cmd.units, cmd.tree);
+      break;
+    case 'PlaceBuilding':
+      orderPlace(state, cmd.player, cmd.building, cmd.face, cmd.i, cmd.j);
       break;
   }
   state.commandsApplied++;
@@ -110,16 +117,26 @@ export function step(state: MatchState, commandsForThisTick: readonly Command[])
     }
     applyCommand(state, cmd);
   }
-  if (state.lastChanged.length > 0) {
-    const changed = new Uint8Array(state.graph.topo.uniqueCount);
-    for (const g of state.lastChanged) changed[state.graph.topo.uniqueOf[g]!] = 1;
-    onTerrainChanged(state, changed);
-  }
+  const levelStart = terrainHooks(state);
   updateTrees(state.entities);
   updateKin(state);
+  updateLodges(state);
+  // Levelling building sites changes the ground too.
+  terrainHooks(state, levelStart);
   compactEntities(state.entities);
   state.tick++;
   return checksumState(state);
+}
+
+/** Runs the terrain-change hooks for heights changed since `from` in lastChanged. */
+function terrainHooks(state: MatchState, from = 0): number {
+  if (state.lastChanged.length > from) {
+    const changed = new Uint8Array(state.graph.topo.uniqueCount);
+    for (let k = from; k < state.lastChanged.length; k++) changed[state.graph.topo.uniqueOf[state.lastChanged[k]!]!] = 1;
+
+    onTerrainChanged(state, changed);
+  }
+  return state.lastChanged.length;
 }
 
 /** 32-bit FNV-1a over all sim state. */
@@ -136,12 +153,17 @@ export function checksumState(state: MatchState): number {
       h.u32(e.tribe).u32(e.state).u32(e.job).u32(e.jobTree).u32(e.jobNode).u32(e.carrying).u32(e.timer);
       h.u32(e.pathIdx).u32(e.atNode).u32(e.pathPending).u32(e.goalNode).u32(e.goalMode).u32(e.stopShort);
       h.array(e.path);
+      h.u32(e.lodge).u32(e.site).u32(e.task).u32(e.prevJob).u32(e.prevTree);
+    } else if (e.kind === KIND_LODGE) {
+      h.u32(e.tribe).u32(e.gi).u32(e.gj).u32(e.built).u32(e.phase).u32(e.levelTarget).u32(e.levelTimer);
+      h.u32(e.delivered).u32(e.progress).u32(e.size).u32(e.occupants).u32(e.breedTimer).u32(e.fullTimer);
+      h.u32(e.wreck).u32(e.door).u32(e.workers).array(e.ground);
     } else {
       h.u32(e.tribe);
     }
   }
   for (const t of state.tribes) {
-    h.u32(t.id).u32(t.player).u32(t.homeNode).u32(t.circle).u32(t.pile).u32(t.pileNode).u32(t.wood);
+    h.u32(t.id).u32(t.player).u32(t.homeNode).u32(t.circle).u32(t.pile).u32(t.pileNode).u32(t.wood).u32(t.woodUsed);
   }
   const pf = state.pathfinder;
   h.array(pf.queue).u32(pf.active).u32(pf.searches).u32(pf.expanded).u32(pf.start).u32(pf.goal).u32(pf.mode);

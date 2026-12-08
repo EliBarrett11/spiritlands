@@ -1,5 +1,6 @@
 // The tribe and its Kin: placement at the start of a match, the Kin state
-// machine, walking along paths, and the MoveUnits / GatherTree orders.
+// machine (gathering, building, going home), walking along paths, and the
+// MoveUnits / GatherTree orders.
 
 import { type Fx, FX_ONE, idiv, isqrt } from './fixed';
 import { type Rng, rngInt, rngRange } from './rng';
@@ -9,9 +10,13 @@ import {
   type Pathfinder, MAX_CLIMB, PATH_GOAL, PATH_TO_LAND, enqueuePath, nodeHeight, restartActive, runPathfinder,
 } from './pathfind';
 import {
-  type Building, type EntityStore, type Kin, type Tree, KIND_CIRCLE, KIND_KIN, KIND_TREE, KIND_WOODPILE,
-  addEntity, nearestNode, nodeCoords, nodeFace, placeAtNode,
+  type Building, type EntityStore, type Kin, type Lodge, type Tree, KIND_CIRCLE, KIND_KIN, KIND_LODGE, KIND_TREE,
+  KIND_WOODPILE, addEntity, nearestNode, nodeCoords, nodeFace, placeAtNode,
 } from './entities';
+import {
+  LODGE_BUILD, LODGE_COST, LODGE_HAUL, LODGE_LEVEL, capacityOf, checkLodgeGround, createLodge, lodgeById,
+  startingLodgeSpot,
+} from './lodges';
 import { TREE_FULL, generateTrees, takeLog, goodTreeSpot, removeSunkTrees } from './trees';
 import type { PlayerId } from './commands';
 
@@ -21,8 +26,10 @@ export const KIN_START = 10;
 export const KIN_SPEED: Fx = 9175;
 /** Ticks of chopping per log (3 seconds). */
 export const CHOP_TICKS = 30;
-/** Kin with nothing to do that never gather by themselves, so some are always seen wandering. */
-export const MIN_IDLE_KIN = 2;
+/** Most Kin chopping (or heading to chop) one tree. */
+export const MAX_CHOPPERS = 2;
+/** Builders fetching logs look for trees this many steps from the site. */
+export const BUILDER_TREE_RADIUS = 14;
 /** Idle Kin look for trees this many steps from home. */
 export const AUTO_GATHER_RADIUS = 10;
 /** After a tree is used up, gatherers look for another this many steps away. */
@@ -42,10 +49,23 @@ export const KIN_MOVING = 1;
 export const KIN_CHOPPING = 2;
 export const KIN_CARRYING = 3;
 export const KIN_WADING = 4;
+/** Inside a lodge (hidden). */
+export const KIN_HOME = 5;
+/** Working at a building site: levelling, waiting for wood, or building. */
+export const KIN_BUILDING = 6;
 
 export const JOB_NONE = 0;
 export const JOB_MOVE = 1;
 export const JOB_GATHER = 2;
+export const JOB_BUILD = 3;
+export const JOB_HOME = 4;
+
+/** Builder steps. */
+export const TASK_NONE = 0;
+export const TASK_TO_SITE = 1;
+export const TASK_FETCH_PILE = 2;
+export const TASK_FETCH_TREE = 3;
+export const TASK_DELIVER = 4;
 
 export interface Tribe {
   id: number;
@@ -56,13 +76,19 @@ export interface Tribe {
   pile: number;
   pileNode: number;
   wood: number;
+  /** Wood taken from the pile for building and growing, in total. */
+  woodUsed: number;
 }
 
 /** Things that happened during a tick, for the renderer. Not part of the checksum. */
 export type SimEvent =
   | { type: 'log'; unit: number; tree: number }
   | { type: 'wood'; unit: number; tribe: number }
-  | { type: 'treeSunk'; tree: number };
+  | { type: 'treeSunk'; tree: number }
+  | { type: 'placeFailed'; player: PlayerId }
+  | { type: 'sitePlaced' | 'siteCancelled' | 'siteWood' | 'lodgeDone' | 'lodgeGrow' | 'lodgeWrecked' | 'lodgeGone';
+    lodge: number; node: number }
+  | { type: 'birth'; lodge: number; unit: number; node: number };
 
 export interface World {
   graph: Graph;
@@ -72,6 +98,10 @@ export interface World {
   tribes: Tribe[];
   pathfinder: Pathfinder;
   events: SimEvent[];
+  /** Grid indices whose height changed this tick (sculpting and levelling). */
+  lastChanged: number[];
+  /** Unique points sculpting may not change (under the Spirit Circle and wood pile). */
+  locked: Uint8Array;
 }
 
 // --- small helpers
@@ -162,12 +192,14 @@ export function findHomeSpot(graph: Graph, heights: Int32Array): number {
   return top;
 }
 
-function spawnKin(w: World, tribe: number, u: number): Kin {
+/** A new idle Kin standing near node `u`. */
+export function spawnKinAt(w: World, tribe: number, u: number): Kin {
   const kin = addEntity<Kin>(w.entities, {
     kind: KIND_KIN, face: 0, x: 0, y: 0, node: u, dead: 0,
     tribe, state: KIN_IDLE, job: JOB_NONE, jobTree: -1, jobNode: -1, carrying: 0,
     timer: rngRange(w.rng, 5, IDLE_MAX), path: [], pathIdx: 0, atNode: -1, pathPending: 0,
     goalNode: -1, goalMode: PATH_GOAL, stopShort: 0,
+    lodge: -1, site: -1, task: TASK_NONE, prevJob: JOB_NONE, prevTree: -1,
   });
   const j = (FX_ONE * 3) / 10;
   placeAtNode(w.graph, kin, u, rngRange(w.rng, -j, j), rngRange(w.rng, -j, j));
@@ -203,12 +235,27 @@ export function placeTribeAndTrees(w: World, player: PlayerId, kinCount: number)
   });
   placeAtNode(graph, pile, pileNode);
   const tribe: Tribe = {
-    id: w.tribes.length, player, homeNode: home, circle: circle.id, pile: pile.id, pileNode, wood: 0,
+    id: w.tribes.length, player, homeNode: home, circle: circle.id, pile: pile.id, pileNode, wood: 0, woodUsed: 0,
   };
   w.tribes.push(tribe);
 
-  // Keep the village clear of trees, and seed two forests a short walk away.
+  // Sculpting can't touch the ground under the circle and the pile.
+  const circleR2 = stepsChord2(graph, 25);
+  bfs(graph, home, 3, (u) => {
+    if (chord2(graph.topo, home, u) <= circleR2) w.locked[u] = 1;
+    return true;
+  });
+  bfs(graph, pileNode, 1, (u) => { w.locked[u] = 1; return true; });
+
+  // A finished lodge to start with, so breeding is visible from the start.
   const blocked = new Uint8Array(graph.topo.uniqueCount);
+  const spot = startingLodgeSpot(w, home);
+  if (spot) {
+    const lodge = createLodge(w, tribe, spot[0], spot[1], spot[2], true);
+    bfs(graph, lodge.node, 2, (u) => { blocked[u] = 1; return true; });
+  }
+
+  // Keep the village clear of trees, and seed two forests a short walk away.
   bfs(graph, home, 4, (u) => { blocked[u] = 1; return true; });
   bfs(graph, pileNode, 2, (u) => { blocked[u] = 1; return true; });
   const ring: number[] = [];
@@ -228,7 +275,7 @@ export function placeTribeAndTrees(w: World, player: PlayerId, kinCount: number)
     return true;
   });
   if (spots.length === 0) spots.push(home);
-  for (let k = 0; k < kinCount; k++) spawnKin(w, tribe.id, spots[k % spots.length]!);
+  for (let k = 0; k < kinCount; k++) spawnKinAt(w, tribe.id, spots[k % spots.length]!);
   return tribe;
 }
 
@@ -347,25 +394,29 @@ function walk(w: World, kin: Kin): boolean {
 
 // --- jobs
 
-/** The nearest tree with logs to `from` within `steps`, preferring trees not already claimed. */
+/** Kin (other than `self`) working a tree: chopping it, heading to it or bringing its logs. */
+function choppersOf(w: World, tree: number, self: Kin | null): number {
+  let n = 0;
+  for (const e of w.entities.list) if (e.kind === KIND_KIN && e !== self && e.jobTree === tree) n++;
+  return n;
+}
+
+/** The nearest tree with logs to `from` within `steps` that has room for another chopper. */
 function findTree(w: World, from: number, steps: number, self: Kin | null): Tree | null {
   const claims = new Map<number, number>();
   for (const e of w.entities.list) {
-    if (e.kind !== KIND_KIN || e === self || e.job !== JOB_GATHER || e.carrying) continue;
+    if (e.kind !== KIND_KIN || e === self || e.jobTree < 0) continue;
     claims.set(e.jobTree, (claims.get(e.jobTree) ?? 0) + 1);
   }
   const max = stepsChord2(w.graph, steps * 10);
   let best: Tree | null = null;
-  let bestFree = false;
   let bestD = 0;
   for (const e of w.entities.list) {
-    if (e.kind !== KIND_TREE || !usable(e)) continue;
+    if (e.kind !== KIND_TREE || !usable(e) || (claims.get(e.id) ?? 0) >= MAX_CHOPPERS) continue;
     const d = chord2(w.graph.topo, from, e.node);
     if (d > max) continue;
-    const free = e.logs > (claims.get(e.id) ?? 0);
-    if (!best || (free && !bestFree) || (free === bestFree && d < bestD)) {
+    if (!best || d < bestD) {
       best = e;
-      bestFree = free;
       bestD = d;
     }
   }
@@ -377,6 +428,8 @@ function goIdle(w: World, kin: Kin): void {
   kin.job = JOB_NONE;
   kin.jobTree = -1;
   kin.jobNode = -1;
+  kin.site = -1;
+  kin.task = TASK_NONE;
   kin.timer = rngRange(w.rng, IDLE_MIN, IDLE_MAX);
   kin.path = [];
   kin.pathIdx = 0;
@@ -391,6 +444,8 @@ function startGather(w: World, kin: Kin, t: Tree): void {
   kin.job = JOB_GATHER;
   kin.jobTree = t.id;
   kin.jobNode = -1;
+  kin.site = -1;
+  kin.task = TASK_NONE;
   if (kin.carrying) {
     goDeliver(w, kin);
     return;
@@ -419,6 +474,14 @@ function startWade(w: World, kin: Kin): void {
 
 /** Back on land after wading: carry on with whatever the unit was doing. */
 function resume(w: World, kin: Kin): void {
+  if (kin.job === JOB_BUILD) {
+    builderNext(w, kin);
+    return;
+  }
+  if (kin.job === JOB_HOME) {
+    goHome(w, kin, lodgeById(w, kin.site));
+    return;
+  }
   if (kin.carrying && kin.job !== JOB_MOVE) {
     goDeliver(w, kin);
     return;
@@ -452,7 +515,60 @@ function wander(w: World, kin: Kin, tribe: Tribe): void {
   requestPath(w, kin, target, PATH_GOAL, 0);
 }
 
-function updateIdle(w: World, kin: Kin, free: number[]): void {
+/** Per-tribe counts for idle decisions, kept up to date during the Kin update. */
+interface TribeNeeds {
+  pop: number;
+  gatherers: number;
+  /** Kin walking home to each lodge (by lodge id). */
+  incoming: Map<number, number>;
+}
+
+function wantedGatherers(pop: number): number {
+  return Math.max(2, idiv(pop * GATHER_SHARE, 100));
+}
+
+/** Share of the tribe (per cent) wanted gathering wood. Mirrors lodges.GATHER_PERCENT. */
+const GATHER_SHARE = 40;
+
+/** The nearest standing lodge of the tribe with room for one more. */
+function lodgeWithRoom(w: World, kin: Kin, needs: TribeNeeds): Lodge | null {
+  let best: Lodge | null = null;
+  let bestD = 0;
+  for (const e of w.entities.list) {
+    if (e.kind !== KIND_LODGE || e.dead || e.tribe !== kin.tribe) continue;
+    if (e.occupants + (needs.incoming.get(e.id) ?? 0) >= capacityOf(e)) continue;
+    const d = chord2(w.graph.topo, kin.node, e.node);
+    if (!best || d < bestD) {
+      best = e;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+function goHome(w: World, kin: Kin, lodge: Lodge | null): void {
+  if (!lodge || capacityOf(lodge) === 0) {
+    goIdle(w, kin);
+    return;
+  }
+  kin.job = JOB_HOME;
+  kin.site = lodge.id;
+  kin.jobTree = -1;
+  kin.jobNode = -1;
+  kin.state = KIN_MOVING;
+  requestPath(w, kin, lodge.door, PATH_GOAL, 0);
+}
+
+/** An idle Kin starts gathering near home, if there is a tree. Returns whether it did. */
+export function startAutoGather(w: World, kin: Kin): boolean {
+  const tribe = w.tribes[kin.tribe]!;
+  const t = findTree(w, tribe.homeNode, AUTO_GATHER_RADIUS, kin);
+  if (!t) return false;
+  startGather(w, kin, t);
+  return true;
+}
+
+function updateIdle(w: World, kin: Kin, needs: TribeNeeds): void {
   if (--kin.timer > 0) return;
   kin.timer = rngRange(w.rng, IDLE_MIN, IDLE_MAX);
   if (kin.carrying) {
@@ -460,13 +576,29 @@ function updateIdle(w: World, kin: Kin, free: number[]): void {
     return;
   }
   const tribe = w.tribes[kin.tribe]!;
-  const atHome = within(w.graph, kin.node, tribe.homeNode, HOME_RADIUS * 10);
-  // Kin the player sent somewhere (jobNode set) wait there instead of gathering.
-  if (atHome && kin.jobNode < 0 && free[kin.tribe]! > MIN_IDLE_KIN) {
-    const t = findTree(w, tribe.homeNode, AUTO_GATHER_RADIUS, kin);
-    if (t) {
-      free[kin.tribe]!--;
-      startGather(w, kin, t);
+  // Kin the player sent somewhere (jobNode set) wait there.
+  if (kin.jobNode < 0 && within(w.graph, kin.node, tribe.homeNode, HOME_RADIUS * 10)) {
+    // The tribe needs gatherers first; then Kin rest at home; the homeless gather anyway.
+    if (needs.gatherers < wantedGatherers(needs.pop) && startAutoGather(w, kin)) {
+      needs.gatherers++;
+      return;
+    }
+    const lodge = lodgeWithRoom(w, kin, needs);
+    if (lodge) {
+      needs.incoming.set(lodge.id, (needs.incoming.get(lodge.id) ?? 0) + 1);
+      goHome(w, kin, lodge);
+      return;
+    }
+    if (startAutoGather(w, kin)) {
+      needs.gatherers++;
+      return;
+    }
+  } else if (kin.jobNode < 0) {
+    // Away from home: walk back if there's a lodge with room.
+    const lodge = lodgeWithRoom(w, kin, needs);
+    if (lodge) {
+      needs.incoming.set(lodge.id, (needs.incoming.get(lodge.id) ?? 0) + 1);
+      goHome(w, kin, lodge);
       return;
     }
   }
@@ -474,6 +606,16 @@ function updateIdle(w: World, kin: Kin, free: number[]): void {
 }
 
 function arriveMoving(w: World, kin: Kin): void {
+  if (kin.job === JOB_BUILD) {
+    builderArrive(w, kin);
+    return;
+  }
+  if (kin.job === JOB_HOME) {
+    const lodge = lodgeById(w, kin.site);
+    if (lodge && lodge.occupants < capacityOf(lodge) && nearNode(w, kin, lodge.door)) enterLodge(w, kin, lodge);
+    else goIdle(w, kin);
+    return;
+  }
   if (kin.job === JOB_GATHER) {
     const t = treeById(w, kin.jobTree);
     if (usable(t) && nearNode(w, kin, t.node)) {
@@ -503,13 +645,25 @@ function updateChopping(w: World, kin: Kin): void {
   if (takeLog(t)) {
     kin.carrying = 1;
     w.events.push({ type: 'log', unit: kin.id, tree: t.id });
-    goDeliver(w, kin);
+    if (kin.job === JOB_BUILD) {
+      kin.jobTree = -1;
+      builderNext(w, kin);
+    } else {
+      goDeliver(w, kin);
+    }
+  } else if (kin.job === JOB_BUILD) {
+    kin.jobTree = -1;
+    builderNext(w, kin);
   } else {
     nextTreeOrIdle(w, kin);
   }
 }
 
 function arriveCarrying(w: World, kin: Kin): void {
+  if (kin.job === JOB_BUILD) {
+    builderArrive(w, kin);
+    return;
+  }
   const tribe = w.tribes[kin.tribe]!;
   if (!nearNode(w, kin, tribe.pileNode)) {
     // Could not reach the pile: wait, then try again.
@@ -522,7 +676,7 @@ function arriveCarrying(w: World, kin: Kin): void {
   w.events.push({ type: 'wood', unit: kin.id, tribe: tribe.id });
   if (kin.job === JOB_GATHER) {
     const t = treeById(w, kin.jobTree);
-    if (usable(t)) startGather(w, kin, t);
+    if (usable(t) && choppersOf(w, t.id, kin) < MAX_CHOPPERS) startGather(w, kin, t);
     else nextTreeOrIdle(w, kin);
   } else {
     goIdle(w, kin);
@@ -540,15 +694,20 @@ function arriveWading(w: World, kin: Kin): void {
 
 /** Updates every Kin in id order, then runs the pathfinder. */
 export function updateKin(w: World): void {
-  const free = w.tribes.map(() => 0);
+  const needs: TribeNeeds[] = w.tribes.map(() => ({ pop: 0, gatherers: 0, incoming: new Map() }));
   for (const e of w.entities.list) {
-    if (e.kind === KIND_KIN && e.job === JOB_NONE && !e.carrying) free[e.tribe]!++;
+    if (e.kind !== KIND_KIN) continue;
+    const n = needs[e.tribe]!;
+    n.pop++;
+    if (e.job === JOB_GATHER) n.gatherers++;
+    if (e.job === JOB_HOME) n.incoming.set(e.site, (n.incoming.get(e.site) ?? 0) + 1);
   }
   for (const e of w.entities.list) {
-    if (e.kind !== KIND_KIN || e.dead) continue;
+    if (e.kind !== KIND_KIN || e.dead || e.state === KIN_HOME) continue;
     if (e.state !== KIN_WADING && h(w, e.node) <= 0) startWade(w, e);
     switch (e.state) {
-      case KIN_IDLE: updateIdle(w, e, free); break;
+      case KIN_IDLE: updateIdle(w, e, needs[e.tribe]!); break;
+      case KIN_BUILDING: updateBuilding(w, e); break;
       case KIN_MOVING: if (walk(w, e)) arriveMoving(w, e); break;
       case KIN_CHOPPING: updateChopping(w, e); break;
       case KIN_CARRYING: if (walk(w, e)) arriveCarrying(w, e); break;
@@ -575,6 +734,10 @@ function ownUnits(w: World, player: PlayerId, units: unknown): Kin[] {
     const e = w.entities.byId.get(id);
     if (!e || e.kind !== KIND_KIN || e.dead) continue;
     if (w.tribes[e.tribe]?.player !== player) continue;
+    if (e.state === KIN_HOME) {
+      const lodge = lodgeById(w, e.lodge);
+      if (lodge) exitLodge(w, e, lodge, false);
+    }
     out.push(e);
   }
   return out;
@@ -599,6 +762,8 @@ export function orderMove(w: World, player: PlayerId, units: unknown, face: unkn
     const unit = kin[k]!;
     unit.job = JOB_MOVE;
     unit.jobTree = -1;
+    unit.site = -1;
+    unit.task = TASK_NONE;
     unit.jobNode = spots.length > 0 ? spots[k % spots.length]! : target;
     unit.state = KIN_MOVING;
     requestPath(w, unit, unit.jobNode, PATH_GOAL, 0);
@@ -615,7 +780,11 @@ export function orderGather(w: World, player: PlayerId, units: unknown, tree: un
     ? clicked
     : findTree(w, clicked.node, NEXT_TREE_RADIUS, null);
   if (!t) return;
-  for (const unit of kin) startGather(w, unit, t);
+  // At most MAX_CHOPPERS per tree: the rest go to the nearest free trees.
+  for (const unit of kin) {
+    const target = choppersOf(w, t.id, unit) < MAX_CHOPPERS ? t : findTree(w, t.node, NEXT_TREE_RADIUS, unit);
+    if (target) startGather(w, unit, target);
+  }
 }
 
 /**
@@ -626,6 +795,7 @@ export function onTerrainChanged(w: World, changed: Uint8Array): void {
   for (const id of removeSunkTrees(w.entities, w.graph, w.heights, changed)) {
     w.events.push({ type: 'treeSunk', tree: id });
   }
+  checkLodgeGround(w, changed);
   restartActive(w.pathfinder);
   for (const e of w.entities.list) {
     if (e.kind !== KIND_KIN || e.dead || e.pathPending) continue;
@@ -635,5 +805,188 @@ export function onTerrainChanged(w: World, changed: Uint8Array): void {
         break;
       }
     }
+  }
+}
+
+// --- lodges: living in them and building them
+
+function enterLodge(w: World, kin: Kin, lodge: Lodge): void {
+  kin.state = KIN_HOME;
+  kin.job = JOB_NONE;
+  kin.lodge = lodge.id;
+  kin.site = -1;
+  kin.path = [];
+  kin.pathIdx = 0;
+  placeAtNode(w.graph, kin, lodge.node);
+  lodge.occupants++;
+}
+
+/**
+ * Brings a Kin out of its lodge by the door. When the lodge was wrecked
+ * (`scatter`), it lands somewhere on the footprint instead.
+ */
+export function exitLodge(w: World, kin: Kin, lodge: Lodge, scatter: boolean): void {
+  if (kin.lodge !== lodge.id) return;
+  kin.lodge = -1;
+  if (lodge.occupants > 0) lodge.occupants--;
+  const j = (FX_ONE * 4) / 10;
+  if (scatter) placeAtNode(w.graph, kin, lodge.node, rngRange(w.rng, -FX_ONE, FX_ONE), rngRange(w.rng, -FX_ONE, FX_ONE));
+  else placeAtNode(w.graph, kin, lodge.door, rngRange(w.rng, -j, j), rngRange(w.rng, -j, j));
+  goIdle(w, kin);
+  kin.timer = rngRange(w.rng, 5, IDLE_MIN);
+}
+
+/** Calls a Kin to a building site, remembering what it was doing. */
+export function assignBuilder(w: World, kin: Kin, site: Lodge): void {
+  if (kin.state === KIN_HOME) {
+    const home = lodgeById(w, kin.lodge);
+    if (home) exitLodge(w, kin, home, false);
+  }
+  kin.prevJob = kin.job === JOB_GATHER ? JOB_GATHER : JOB_NONE;
+  kin.prevTree = kin.job === JOB_GATHER ? kin.jobTree : -1;
+  kin.job = JOB_BUILD;
+  kin.site = site.id;
+  kin.jobTree = -1;
+  kin.jobNode = -1;
+  kin.task = TASK_NONE;
+  builderNext(w, kin);
+}
+
+/** A builder's site is finished or gone: back to what it was doing before. */
+export function releaseBuilder(w: World, kin: Kin): void {
+  const prevTree = treeById(w, kin.prevTree);
+  const wasGathering = kin.prevJob === JOB_GATHER;
+  kin.prevJob = JOB_NONE;
+  kin.prevTree = -1;
+  goIdle(w, kin);
+  if (kin.carrying) {
+    goDeliver(w, kin); // a log meant for the site goes to the pile
+    return;
+  }
+  if (wasGathering) {
+    if (usable(prevTree) && choppersOf(w, prevTree.id, kin) < MAX_CHOPPERS) startGather(w, kin, prevTree);
+    else if (!startAutoGather(w, kin)) goIdle(w, kin);
+  }
+}
+
+/** Logs on their way to a site: builders fetching or carrying for it (other than `self`). */
+function woodInTransit(w: World, site: Lodge, self: Kin): number {
+  let n = 0;
+  for (const e of w.entities.list) {
+    if (e.kind !== KIND_KIN || e === self || e.job !== JOB_BUILD || e.site !== site.id) continue;
+    if (e.carrying || e.task === TASK_FETCH_PILE || e.task === TASK_FETCH_TREE) n++;
+  }
+  return n;
+}
+
+/** Decides a builder's next step from the state of its site. */
+export function builderNext(w: World, kin: Kin): void {
+  const site = lodgeById(w, kin.site);
+  if (!site || site.built || site.wreck) {
+    releaseBuilder(w, kin);
+    return;
+  }
+  const tribe = w.tribes[kin.tribe]!;
+  if (kin.carrying) {
+    kin.task = TASK_DELIVER;
+    kin.state = KIN_CARRYING;
+    requestPath(w, kin, site.node, PATH_GOAL, 1);
+    return;
+  }
+  if (site.phase === LODGE_HAUL && site.delivered + woodInTransit(w, site, kin) < LODGE_COST) {
+    if (tribe.wood > 0) {
+      kin.task = TASK_FETCH_PILE;
+      kin.state = KIN_MOVING;
+      requestPath(w, kin, tribe.pileNode, PATH_GOAL, 1);
+      return;
+    }
+    // The pile is empty: chop a tree and bring the log straight here.
+    const t = findTree(w, site.node, BUILDER_TREE_RADIUS, kin);
+    if (t) {
+      kin.task = TASK_FETCH_TREE;
+      kin.jobTree = t.id;
+      kin.state = KIN_MOVING;
+      requestPath(w, kin, t.node, PATH_GOAL, 1);
+      return;
+    }
+  }
+  // Level, build, or wait for wood at the site.
+  kin.task = TASK_TO_SITE;
+  if (nearSite(w, kin, site)) {
+    kin.state = KIN_BUILDING;
+    kin.timer = 10;
+    kin.path = [];
+    kin.pathIdx = 0;
+  } else {
+    kin.state = KIN_MOVING;
+    requestPath(w, kin, site.node, PATH_GOAL, 1);
+  }
+}
+
+function nearSite(w: World, kin: Kin, site: Lodge): boolean {
+  return within(w.graph, kin.node, site.node, 25);
+}
+
+/** A builder reached the end of its path. */
+function builderArrive(w: World, kin: Kin): void {
+  const site = lodgeById(w, kin.site);
+  if (!site || site.built || site.wreck) {
+    releaseBuilder(w, kin);
+    return;
+  }
+  const tribe = w.tribes[kin.tribe]!;
+  switch (kin.task) {
+    case TASK_FETCH_PILE:
+      if (nearNode(w, kin, tribe.pileNode) && tribe.wood > 0) {
+        tribe.wood--;
+        tribe.woodUsed++;
+        kin.carrying = 1;
+      }
+      builderNext(w, kin);
+      return;
+    case TASK_FETCH_TREE: {
+      const t = treeById(w, kin.jobTree);
+      if (usable(t) && nearNode(w, kin, t.node)) {
+        kin.state = KIN_CHOPPING;
+        kin.timer = CHOP_TICKS;
+      } else {
+        kin.jobTree = -1;
+        builderNext(w, kin);
+      }
+      return;
+    }
+    case TASK_DELIVER:
+      if (kin.carrying && nearSite(w, kin, site)) {
+        kin.carrying = 0;
+        if (site.delivered < LODGE_COST) {
+          site.delivered++;
+          w.events.push({ type: 'siteWood', lodge: site.id, node: site.node });
+        } else {
+          tribe.wood++; // more than the site needs: back to the tribe's store
+          tribe.woodUsed--;
+        }
+      }
+      builderNext(w, kin);
+      return;
+    default:
+      builderNext(w, kin);
+  }
+}
+
+/** At the site: level, build, or (while wood is short) go and fetch some. */
+function updateBuilding(w: World, kin: Kin): void {
+  const site = lodgeById(w, kin.site);
+  if (!site || site.built || site.wreck || kin.job !== JOB_BUILD) {
+    releaseBuilder(w, kin);
+    return;
+  }
+  if (site.phase === LODGE_LEVEL || site.phase === LODGE_BUILD) {
+    site.workers++;
+    return;
+  }
+  // Hauling: check now and then whether more wood needs fetching.
+  if (--kin.timer <= 0) {
+    kin.timer = 10;
+    if (site.delivered + woodInTransit(w, site, kin) < LODGE_COST) builderNext(w, kin);
   }
 }

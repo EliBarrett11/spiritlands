@@ -18,6 +18,10 @@ import { packAtlas } from './spriteAtlas';
 import { EntityView, SPRITE_IDS } from './entityView';
 import { SelectionControl } from './selection';
 import { FloatingText } from './floatText';
+import { BuildTool, LodgeLabels } from './buildTool';
+import { KIND_KIN, KIND_LODGE } from '../sim/entities';
+import { KIN_HOME } from '../sim/kin';
+import { housingOf } from '../sim/lodges';
 
 /** Seed from ?seed=123, otherwise a random one (client side only). */
 export function seedFromUrl(): number {
@@ -38,6 +42,13 @@ function kinFromUrl(): number | undefined {
   return Number.isFinite(n) ? Math.max(0, Math.min(2000, n)) : undefined;
 }
 
+/** Sim speed from ?speed=4 (a debug option: ticks run that many times faster). */
+function speedFromUrl(): number {
+  const raw = new URLSearchParams(location.search).get('speed');
+  const n = raw === null ? NaN : Number.parseFloat(raw);
+  return Number.isFinite(n) ? Math.max(0.25, Math.min(16, n)) : 1;
+}
+
 function setUrlSeed(seed: number): void {
   const url = new URL(location.href);
   url.searchParams.set('seed', String(seed));
@@ -56,6 +67,16 @@ export function sunDirection(tick: number, out: THREE.Vector3, phase = 0): THREE
 
 /** Camera distance when a world starts: close enough to see the village. */
 const START_DIST = 55;
+
+/** Where the camera starts: between the Spirit Circle and the starting lodge. */
+function villageDir(match: MatchState, view: PlanetView): THREE.Vector3 {
+  const home = match.tribes[0];
+  if (!home) return view.landmarkDirection();
+  const d = view.dirOf(locOfNode(match, home.homeNode));
+  const lodge = match.entities.list.find((e) => e.kind === KIND_LODGE && e.tribe === 0);
+  if (lodge) d.add(view.dirOf(locOfNode(match, lodge.node))).normalize();
+  return d;
+}
 
 /** Grid location of a graph node (its first alias). */
 function locOfNode(match: MatchState, u: number): { face: number; i: number; j: number } {
@@ -106,6 +127,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   let entityView: EntityView | undefined;
   const LOCAL_PLAYER = 0;
   const kinCount = kinFromUrl();
+  const speed = speedFromUrl();
 
   /** Builds the world for a seed. With keepView, the camera and sun stay put (used by reset). */
   const newWorld = (s: number, keepView = false) => {
@@ -114,6 +136,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     entityView?.reset();
     selection?.selected.clear();
     floats?.clear();
+    labels?.clear();
     queue = new CommandQueue();
     checksum = checksumState(match);
     land = landPerMille(match.planet);
@@ -127,8 +150,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     if (controls) controls.probe = view;
     if (keepView) return;
     // Start looking at our village.
-    const home = match.tribes[0];
-    const landmark = home ? view.dirOf(locOfNode(match, home.homeNode)) : view.landmarkDirection();
+    const landmark = villageDir(match, view);
     // Start in late morning over the first view.
     const probe = new THREE.Vector3();
     let best = -2;
@@ -143,11 +165,11 @@ export async function startGame(container: HTMLElement): Promise<void> {
   };
   let selection: SelectionControl | undefined;
   let floats: FloatingText | undefined;
+  let labels: LodgeLabels | undefined;
   newWorld(seed);
   controls = new GlobeCamera(camera, renderer.domElement, view!);
   {
-    const home = match!.tribes[0];
-    controls.lookAtDirection(home ? view!.dirOf(locOfNode(match!, home.homeNode)) : view!.landmarkDirection());
+    controls.lookAtDirection(villageDir(match!, view!));
     controls.dist = 200;
     controls.targetDist = START_DIST;
   }
@@ -169,15 +191,22 @@ export async function startGame(container: HTMLElement): Promise<void> {
     renderer.domElement, camera,
     () => ({ match, view, entities: entityView! }),
     LOCAL_PLAYER,
-    () => sculpt!.tool === null && !spaceHeld,
+    () => sculpt!.tool === null && !build?.active && !spaceHeld,
     issue,
   );
   scene.add(selection.pathLines);
   floats = new FloatingText(document.body);
+  // Created after selection, so a right-click that closes the tool isn't also a move order.
+  const build: BuildTool = new BuildTool(renderer.domElement, camera, () => ({ match, view }), issue, () => spaceHeld);
+  scene.add(build.footprint);
+  sculpt.onChange(() => { if (sculpt!.tool && build.active) build.set(null); });
+  labels = new LodgeLabels(document.body);
+  const mouse = { x: 0, y: 0 };
+  window.addEventListener('pointermove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
 
   const hud = new DebugHud(document.body);
   const tribeHud = new TribeHud(document.body);
-  createToolbar(document.body, sculpt);
+  createToolbar(document.body, sculpt, build);
   const arrows = new Set<string>();
   const syncArrows = () => {
     controls!.keySpin.set(
@@ -204,8 +233,13 @@ export async function startGame(container: HTMLElement): Promise<void> {
       case '1': sculpt!.setTool('raise'); break;
       case '2': sculpt!.setTool('lower'); break;
       case '3': sculpt!.setTool('flatten'); break;
+      case 'b': case 'B':
+        sculpt!.setTool(null);
+        build.toggle();
+        break;
       case 'Escape':
-        if (sculpt!.tool) sculpt!.setTool(null);
+        if (build.active) build.set(null);
+        else if (sculpt!.tool) sculpt!.setTool(null);
         else selection!.selected.clear();
         break;
       case 'p': case 'P': selection!.showPaths = !selection!.showPaths; break;
@@ -292,6 +326,26 @@ export async function startGame(container: HTMLElement): Promise<void> {
           const up = p.clone().normalize();
           dust.burst(p.addScaledVector(up, entityView!.cell * 0.3), up, 10, 2, 1.3);
         }
+      } else if (ev.type === 'placeFailed') {
+        if (ev.player === LOCAL_PLAYER) build.showNote("Can't build here");
+      } else if (ev.type === 'birth') {
+        const kid = match.entities.byId.get(ev.unit);
+        if (kid) {
+          const p = entityView!.worldPos(match, view, kid, 1);
+          const up = p.clone().normalize();
+          dust.burst(p.addScaledVector(up, entityView!.cell * 0.4), up, 18, 5, 0.9);
+          floats!.spawn(p.clone().addScaledVector(up, entityView!.cell * 0.5), 'new Kin');
+        }
+      } else if (ev.type === 'lodgeGone' || ev.type === 'siteCancelled' || ev.type === 'sitePlaced' ||
+                 ev.type === 'lodgeDone' || ev.type === 'lodgeGrow') {
+        const centre = view.dirOf(locOfNode(match, ev.node));
+        const big = ev.type === 'lodgeGone' ? 1 : 0.5;
+        dust.spawn(view, centre, entityView!.cell * 1.6 * big, ev.type === 'lodgeGone' ? 40 : 14);
+        if (ev.type === 'lodgeGrow' || ev.type === 'lodgeDone') {
+          const p = centre.clone().multiplyScalar(view.surfaceRadius(centre) + entityView!.cell * 1.2);
+          dust.burst(p, centre, 24, 5, 1.2);
+          if (ev.type === 'lodgeGrow') floats!.spawn(p, 'lodge grew');
+        }
       }
     }
     if (match.lastChanged.length > 0) {
@@ -313,24 +367,41 @@ export async function startGame(container: HTMLElement): Promise<void> {
   const frame = (now: number) => {
     const dt = Math.min((now - last) / 1000, 0.25);
     last = now;
-    acc += dt * 1000;
+    acc += dt * 1000 * speed;
     let steps = 0;
-    while (acc >= TICK_MS && steps < 5) {
+    const maxSteps = Math.ceil(5 * speed);
+    while (acc >= TICK_MS && steps < maxSteps) {
       simTick();
       acc -= TICK_MS;
       steps++;
     }
-    if (steps === 5) acc = 0; // fell far behind (tab was hidden): don't spiral
+    if (steps === maxSteps) acc = 0; // fell far behind (tab was hidden): don't spiral
     const alpha = acc / TICK_MS;
 
     view.update(dt);
     controls!.update(dt);
     sculpt!.update(dt, controls!.dist);
+    build.update(dt);
     const w = container.clientWidth, h = container.clientHeight;
+    // Kin that went inside a lodge can't be ordered from the map: drop them from the selection.
+    for (const id of selection!.selected) {
+      const k = match.entities.byId.get(id);
+      if (k && k.kind === KIND_KIN && k.state === KIN_HOME) selection!.selected.delete(id);
+    }
+    const r = renderer.domElement.getBoundingClientRect();
+    const hoverLodge = build.active || sculpt!.tool ? -1 : LodgeLabels.pick(entityView!.screen, mouse.x - r.left, mouse.y - r.top);
     entityView!.update(match, view, camera, alpha, (now - startTime) / 1000, w, h, {
       selected: selection!.selected, hoverId: selection!.hoverId, targetTree: selection!.targetTree,
+      ghost: build.ghost(), hoverLodge,
     });
     for (const hit of entityView!.chopHits) dust.burst(hit, hit, 4, 2, 0.8);
+    // Burning lodges: flames and smoke.
+    for (const f of entityView!.fires) {
+      const up = f.pos.clone().normalize();
+      if (Math.random() < dt * 30) dust.burst(f.pos.clone().addScaledVector(up, f.width * 0.25), up, 2, 3, 0.5);
+      if (Math.random() < dt * 10) dust.burst(f.pos.clone().addScaledVector(up, f.width * 0.6), up, 1, 4, 0.4);
+    }
+    labels!.update(match, entityView!.screen, hoverLodge, mouse);
     selection!.update(dt, alpha);
     entityView!.finish();
     entityView!.sprites.setCamera(camera);
@@ -368,9 +439,19 @@ export async function startGame(container: HTMLElement): Promise<void> {
       pathQueue: match.pathfinder.queue.length + (match.pathfinder.active >= 0 ? 1 : 0),
       selected: selection!.selected.size,
       showPaths: selection!.showPaths,
+      speed,
     });
     const counts = EntityView.kinCounts(match);
-    tribeHud.update(match.tribes[0]?.wood ?? 0, counts.total, counts.busy, counts.idle);
+    let lodges = 0, building = 0;
+    for (const e of match.entities.list) {
+      if (e.kind !== KIND_LODGE || e.tribe !== 0 || e.wreck) continue;
+      if (e.built) lodges++;
+      else building++;
+    }
+    tribeHud.update({
+      wood: match.tribes[0]?.wood ?? 0, kin: counts.total, housing: housingOf(match, 0),
+      busy: counts.busy, idle: counts.idle, home: counts.home, lodges, building,
+    });
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
@@ -380,7 +461,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     spirit: {
       get match() { return match; }, get view() { return view; }, get queue() { return queue; },
       get sunPhase() { return sunPhase; }, set sunPhase(v: number) { sunPhase = v; },
-      camera, controls, sculpt, scene, renderer, PLANET_RADIUS, selection, entityView, issue,
+      camera, controls, sculpt, scene, renderer, PLANET_RADIUS, selection, entityView, issue, build,
     },
   });
 }

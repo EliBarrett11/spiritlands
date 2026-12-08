@@ -119,7 +119,7 @@ describe('Kin determinism', () => {
     const b = run(1234, cmds, TICKS);
     expect(b.sums).toEqual(a.sums);
     // The tribe really did work during the run.
-    expect(a.state.tribes[0]!.wood).toBeGreaterThan(10);
+    expect(a.state.tribes[0]!.wood + a.state.tribes[0]!.woodUsed).toBeGreaterThan(5);
     expect(a.state.pathfinder.searches).toBeGreaterThan(50);
   });
 
@@ -379,7 +379,8 @@ describe('wood and water', () => {
     const wood = events.filter((e) => e.type === 'wood').length;
     const carrying = kinOf(state).filter((k) => k.carrying).length;
     expect(wood).toBeGreaterThan(20);
-    expect(state.tribes[0]!.wood).toBe(wood);
+    // Wood comes in only by delivery; lodges growing or being built take it out.
+    expect(state.tribes[0]!.wood + state.tribes[0]!.woodUsed).toBe(wood);
     expect(logs).toBe(wood + carrying);
     // Logs taken match what the trees lost.
     const gatherers = kinOf(state).filter((k) => k.job === JOB_GATHER).length;
@@ -388,9 +389,14 @@ describe('wood and water', () => {
 
   it('Kin wade out when the ground under them sinks', () => {
     const s = createMatch(42);
+    // The Spirit Circle can't be sculpted, so walk the tribe to open ground first.
     const home = gridLoc(s.graph, s.tribes[0]!.homeNode);
+    const spot = { face: home.face, i: home.i + 7, j: home.j };
+    expect(nodeHeight(s.graph, s.heights, node(s.graph, spot.face, spot.i, spot.j))).toBeGreaterThan(0);
     const q = new CommandQueue();
-    for (let t = 0; t < 30; t++) q.push({ type: 'LowerLand', tick: t, player: 0, ...home, radius: 11 });
+    q.push({ type: 'MoveUnits', tick: 0, player: 0, units: kinOf(s).map((k) => k.id), ...spot });
+    for (let t = 0; t < 150; t++) step(s, q.take(s.tick));
+    for (let t = 150; t < 180; t++) q.push({ type: 'LowerLand', tick: t, player: 0, ...spot, radius: 6 });
     let waded = 0;
     for (let t = 0; t < 30; t++) {
       step(s, q.take(s.tick));

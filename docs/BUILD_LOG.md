@@ -218,3 +218,90 @@ Prompt: [`prompts/stage-03-kin-and-trees.md`](prompts/stage-03-kin-and-trees.md)
 - **Many Kin choose the same tree** when the player sends a group to it. They spread out once its 3 logs are gone. Spreading a group over nearby trees straight away could come later.
 - **When lodges arrive,** revisit `MIN_IDLE_KIN` and auto-gathering, as the prompt notes.
 
+
+## Stage 4: lodges and population (2026-12-08)
+
+Prompt: [`prompts/stage-04-lodges-and-population.md`](prompts/stage-04-lodges-and-population.md)
+
+### What was built
+
+- **Lodges (`src/sim/lodges.ts`):**
+  - **Footprint:** a 2 × 2 cell footprint, which is the 3 × 3 grid points around a centre point on one face.
+  - **Placement:** `checkLodgeSpot` checks a spot. It must be on land, with at most 12 height units between the highest and lowest point (`LODGE_MAX_SLOPE`). It must be clear of other lodges, sites, the wood pile and its neighbours, the locked circle ground, and trees. The client's ghost and the sim use the same function. The sim checks again when `PlaceBuilding` is applied; a refusal raises a `placeFailed` event, and the client shows "Can't build here".
+  - **Construction** goes through three phases:
+    1. *Level:* every 4 ticks each footprint point moves 1 toward the average height, written through the same `lastChanged` path as sculpting, so the mesh, trees and wading all react.
+    2. *Haul:* builders bring 5 logs.
+    3. *Build:* 240 work points; each builder at the site adds 1 per tick.
+  - **Living:** sizes 1, 2 and 3 house 5, 8 and 12. Breeding happens every 400, 300 or 200 ticks with 2 or more inside. A lodge full for 600 ticks grows a size for 3 wood. The population cap is 200.
+  - **Wrecking:** a lodge whose footprint moves more than 6 height units, or goes under water, burns for 30 ticks and then collapses. Its Kin spill out across the footprint. A site is cancelled, and its delivered wood is lost.
+- **Kin (`src/sim/kin.ts`):**
+  - **New states and jobs:** `KIN_HOME` (inside a lodge, hidden) and `KIN_BUILDING`, plus the `JOB_BUILD` and `JOB_HOME` jobs.
+  - **Builders** follow small tasks: go to the site, fetch from the pile, fetch from a tree, deliver. When the pile is empty, a builder chops the nearest tree near the site and carries the log straight there. A log that turns out not to be needed goes back to the pile.
+  - **Assignment:** sites are staffed round robin, oldest site first, up to 4 builders each. The nearest free Kin is picked: idle, gathering without a log, walking home, or resting in a lodge that keeps someone inside. When the site is finished or gone, builders return to the tree they were gathering from, or go idle.
+  - **Idle policy** (this replaces stage 3's "keep 2 idle" rule):
+    - If fewer than 40% of the tribe (at least 2) are gathering, an idle Kin near home starts gathering.
+    - Otherwise it walks home to the nearest lodge with room.
+    - With no room anywhere, it gathers, or wanders if no tree is near.
+    - Lodges also send one resting Kin out per tick when gatherers are short, always keeping 1 inside.
+  - **Tree crowding:** at most 2 Kin work one tree (`MAX_CHOPPERS`), counting everyone with that tree as their target. A group order gives each Kin in turn the ordered tree, or the nearest tree with room.
+- **Sculpting:**
+  - The Spirit Circle's footprint (points within 2.5 steps of its centre) and the wood pile with its neighbours are locked. `applySculpt` leaves locked points unchanged, and placement treats them as taken.
+  - The step order is now: commands → terrain hooks (trees, lodges) → trees → Kin → lodges → terrain hooks again for the levelling done this tick → compact.
+- **Client:**
+  - **Build tool (`src/client/buildTool.ts`):**
+    - Opened with B or the new "Lodge, 5 wood" button.
+    - Shows a ghost lodge sprite, see-through and tinted green or red, over a green or red footprint that follows the ground.
+    - Left-click places a lodge, Shift-click places several, and Esc or right-click leaves the tool.
+    - Lodge labels show a progress bar with its phase over sites, and the number inside over lodges. The hover tooltip shows size, occupants and the next birth or why it can't happen.
+  - **Lodge sprites by stage:** foundation, half and finished, scaled 1 / 1.2 / 1.4 by size, with `lodge_burning` while wrecked.
+  - **Effects:**
+    - The particle system has new flame, smoke and sparkle kinds.
+    - Births sparkle at the door and float "new Kin"; growth sparkles and floats "lodge grew".
+    - Sites, finished lodges, cancellations and collapses each get a dust puff.
+  - **Kin:** builders hammer (the chop animation) while levelling or building. Kin inside lodges are hidden and dropped from the selection.
+  - **Shadows** are tilted to the ground slope, using a normal worked out from three height samples per sprite.
+  - **HUD:** the HUD shows "Kin N / housing M" (with busy / idle / home), wood, and lodges built and under construction. `?speed=4` runs the sim faster and shows in the debug HUD.
+  - **Opening view:** the camera opens between the circle and the starting lodge.
+- **Tests (`tests/sim/lodges.test.ts`, 17 tests):**
+  - **Start:** the starting village.
+  - **Construction:** construction with wood (exactly 5 used, level footprint, foundation → half → done, at most 4 builders, builders released). Construction with the pile kept empty (builders chop at least 5 logs). Cancelling a site by sculpting.
+  - **Placement:** water, steep, tree, circle, lodge and site overlaps, an unknown building and malformed input, checked both by `checkLodgeSpot` and through the sim.
+  - **Breeding and growth:** breeding only with 2 or more inside and on schedule. The housing and population-cap limits. 1 always stays home. Growth after 600 full ticks for exactly 3 wood, and none without wood.
+  - **Wrecking:** by raising and by sinking (Kin freed, then on land). The circle's footprint stays put under 60 strokes of all three brushes.
+  - **Crowding:** at most 2 per tree.
+  - **Determinism:** 5,000-tick replay with placing, sculpting, moves and gathers; two separate sims.
+  - **Performance:** 200 Kin and 25 lodges.
+
+  The stage 3 tests changed in two places:
+  - Wood now adds up as `wood + woodUsed`.
+  - The wading test walks the Kin off the (now locked) circle before sinking the ground.
+
+### Decisions
+
+- **The Spirit Circle gives 10 housing** (`CIRCLE_HOUSING`). The prompt starts the tribe with 10 Kin and one size 1 lodge (5 beds) and wants breeding visible from the start. If housing were only the lodge, 10 Kin would already be over the limit and nothing would ever be born. With the circle's 10, the village starts at 10 / 15 and grows from there.
+- **The wood pile is locked against sculpting too,** like the circle, so the pile can't sink.
+- **Breeding is limited by the tribe's total housing,** not by the breeding lodge's own capacity. A full lodge can still have a baby when there's room elsewhere. The baby walks out and looks for a bed.
+- **Wood for a site leaves the pile when a builder picks it up**, so two builders never count the same log. `tribe.woodUsed` keeps the books: every log delivered to the pile is in either `wood` or `woodUsed`.
+- **Levelling only happens with a builder present,** and moving the ground under a site by levelling doesn't count as damage (its recorded ground heights move with it).
+- **Wrecking compares against each footprint point's height when the lodge was last levelled,** not against the neighbours. Sculpting farther away never wrecks a lodge.
+- **Orders bring Kin out.** Selecting and ordering Kin works as before. Kin inside a lodge aren't on the map, so they drop out of the selection.
+- **Kin sent somewhere by the player stay there** (as in stage 3) and don't go home on their own. Gatherers keep gathering. So a player who orders everyone around all the time won't see breeding: births need Kin resting at home.
+- **The sprite lean is mirrored on the CPU** for picking and labels, so labels sit above the lodge from any angle.
+
+### Measurements (Node, this machine)
+
+- Default world: about 0.3–0.4 ms per tick.
+- 200 Kin and 25 lodges: 0.48 ms per tick on average (the limit is 5 ms).
+- Left alone, seed 42 grows from 10 to 22 Kin (its housing) in about 6 minutes, and the starting lodge grows to size 3.
+
+### Problems
+
+- **Nested breadth-first search.** `startingLodgeSpot` called `checkLodgeSpot` inside a `bfs`, and `checkLodgeSpot` runs its own `bfs` (`bfs` isn't re-entrant). The blocked-node set is now computed once before the search.
+- **The hovered lodge looked see-through.** Lodges are pale, and the full Kin highlight washed them out, so lodges use a lighter highlight.
+
+### Follow-up
+
+- Lodges don't block walking: Kin walk through them. Paths around buildings can come with more buildings.
+- A wrecked lodge's builders and the Kin who were walking home go idle and pick something else. Nothing tells the player beyond the fire and the HUD counts.
+- Gatherers never go home by themselves. If the player wants more breeding, they need fewer gatherers. A later stage could balance this with a job panel.
+- The 60 fps target still can't be measured here (software rendering).

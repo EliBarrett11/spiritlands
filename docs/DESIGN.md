@@ -36,6 +36,7 @@ A cube-sphere: 6 faces of `PLANET_N` × `PLANET_N` (64) integer height points. S
 - **Pathfinding** (`src/sim/pathfind.ts`) is A* with integer costs and ties broken on (f, h, node id). All units share a budget of expanded nodes per tick through a queue, so a crowd asking at once waits a few ticks instead of making one tick slow. Unreachable targets lead to the closest reachable point.
 - **Kin** (`src/sim/kin.ts`) are small state machines: idle, moving, chopping, carrying and wading. A tribe owns a Spirit Circle, a wood pile and a wood count. Player orders are the `MoveUnits` and `GatherTree` commands. Selection is client-only.
 - **Rendering** draws all sprites in one instanced draw call from an atlas packed at load. Interpolation, animation phase and facing are visual only.
+- **Lodges** (`src/sim/lodges.ts`) stand on a 2 × 2 cell footprint. A `PlaceBuilding` command starts a site. Builders level the footprint, haul 5 logs and build it, and the finished lodge then houses Kin. Lodges breed when 2 or more Kin are inside and grow after being full for a while. Housing (lodges plus the circle's 10) and a cap of 200 limit the population. Sculpting the ground under a lodge wrecks it, and the Spirit Circle's footprint can't be sculpted.
 
 ## Folder layout
 

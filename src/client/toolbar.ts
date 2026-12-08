@@ -1,6 +1,8 @@
-// Bottom tool bar: camera / raise / lower / flatten, and the brush size.
+// Bottom tool bar: camera / raise / lower / flatten, the brush size, and building.
 
 import { BRUSH_SIZES, TOOL_COLORS, type SculptTool, type Tool } from './sculptTool';
+import type { BuildTool } from './buildTool';
+import { LODGE_COST } from '../sim/lodges';
 
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 
@@ -9,6 +11,7 @@ const ICONS: Record<string, string> = {
   camera: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="currentColor" d="M6 1h4v1h1v4h2v1h1v5h-1v2h-1v1H5v-1H4v-1H3v-2H2V8h1V7h2V2h1z"/></svg>`,
   raise: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="currentColor" d="M7 2h2v1h1v1h1v1h1v1h1v1H3V6h1V5h1V4h1V3h1zM6 8h4v6H6z"/><path fill="currentColor" opacity=".5" d="M1 14h14v1H1z"/></svg>`,
   lower: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="currentColor" d="M6 1h4v6h3v1h-1v1h-1v1h-1v1H9v1H7v-1H6V10H5V9H4V8H3V7h3z"/><path fill="currentColor" opacity=".5" d="M1 14h14v1H1z"/></svg>`,
+  lodge: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="currentColor" d="M7 1h2v1h1v1h1v1h1v1h1v1h1v1h1v1H1V7h1V6h1V5h1V4h1V3h1V2h1z"/><path fill="currentColor" opacity=".6" d="M3 9h10v5H9v-3H7v3H3z"/></svg>`,
   flatten: `<svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="currentColor" d="M1 9h14v2H1z"/><path fill="currentColor" opacity=".55" d="M3 6h2v2H3zm8-2h2v4h-2zM6 12h4v2H6z"/></svg>`,
 };
 
@@ -19,7 +22,7 @@ const TOOLS: { tool: Tool; key: string; name: string; icon: string }[] = [
   { tool: 'flatten', key: '3', name: 'Flatten', icon: ICONS.flatten! },
 ];
 
-export function createToolbar(parent: HTMLElement, sculpt: SculptTool): void {
+export function createToolbar(parent: HTMLElement, sculpt: SculptTool, build: BuildTool): void {
   const style = document.createElement('style');
   style.textContent = `
     .tb { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 6px; align-items: stretch;
@@ -38,6 +41,7 @@ export function createToolbar(parent: HTMLElement, sculpt: SculptTool): void {
     .tb .dots i { display: block; border-radius: 50%; background: #50606a; cursor: pointer; }
     .tb .dots i.on { background: #cfeeea; }
     .tb .sizelabel { text-align: center; font-size: 10px; opacity: .7; margin-top: 2px; }
+    .tb .cost { color: #ffc878; }
   `;
   document.head.appendChild(style);
 
@@ -52,7 +56,7 @@ export function createToolbar(parent: HTMLElement, sculpt: SculptTool): void {
     b.title = `${t.name} (${t.key})`;
     b.innerHTML = `${t.icon}<div>${t.name}</div><div class="k">${t.key}</div>`;
     b.style.setProperty('--c', t.tool ? hex(TOOL_COLORS[t.tool]) : '#8fd9cf');
-    b.addEventListener('click', () => sculpt.setTool(t.tool));
+    b.addEventListener('click', () => { build.set(null); sculpt.setTool(t.tool); });
     bar.appendChild(b);
     return { b, t };
   });
@@ -89,13 +93,26 @@ export function createToolbar(parent: HTMLElement, sculpt: SculptTool): void {
   sizeBox.append(size, label);
   sizeBox.style.alignSelf = 'center';
   bar.appendChild(sizeBox);
+
+  const sep2 = document.createElement('div');
+  sep2.className = 'sep';
+  bar.appendChild(sep2);
+  const lodgeBtn = document.createElement('button');
+  lodgeBtn.title = `Build a lodge (B): costs ${LODGE_COST} wood. Shift-click to place several, Esc or right-click to stop.`;
+  lodgeBtn.innerHTML = `${ICONS.lodge}<div>Lodge</div><div class="k"><span class="cost">${LODGE_COST} wood</span> B</div>`;
+  lodgeBtn.style.setProperty('--c', '#ffc878');
+  lodgeBtn.style.width = '72px';
+  lodgeBtn.addEventListener('click', () => { sculpt.setTool(null); build.toggle(); });
+  bar.appendChild(lodgeBtn);
   parent.appendChild(bar);
 
   const refresh = () => {
-    for (const { b, t } of buttons) b.classList.toggle('on', t.tool === sculpt.tool);
+    for (const { b, t } of buttons) b.classList.toggle('on', t.tool === sculpt.tool && !build.active);
+    lodgeBtn.classList.toggle('on', build.active);
     dotEls.forEach((d, k) => d.classList.toggle('on', k === sculpt.sizeIndex));
     label.textContent = `brush ${sculpt.radius}`;
   };
   sculpt.onChange(refresh);
+  build.onChange(refresh);
   refresh();
 }

@@ -80,11 +80,12 @@ const spriteVertex = /* glsl */ `
   attribute vec3 iPos;
   attribute vec2 iSize;
   attribute vec4 iUv;
-  attribute vec3 iMisc; // anchor x, flip, highlight
+  attribute vec4 iMisc; // anchor x, flip, highlight, ghost (0 none, 1 valid, 2 invalid)
   uniform float uLean;
   uniform vec3 uCamUp;
   varying vec2 vUv;
   varying float vHighlight;
+  varying float vGhost;
   varying vec3 vUp;
   varying vec3 vFacing;
   void main() {
@@ -115,6 +116,7 @@ const spriteVertex = /* glsl */ `
     float u = flip > 0.5 ? 1.0 - corner.x : corner.x;
     vUv = vec2(mix(iUv.x, iUv.z, u), mix(iUv.y, iUv.w, corner.y));
     vHighlight = iMisc.z;
+    vGhost = iMisc.w;
     vUp = up;
     vFacing = f;
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
@@ -125,16 +127,23 @@ const spriteFragment = /* glsl */ `
   uniform sampler2D uMap;
   varying vec2 vUv;
   varying float vHighlight;
+  varying float vGhost;
   varying vec3 vUp;
   varying vec3 vFacing;
   void main() {
     vec4 c = texture2D(uMap, vUv);
     if (c.a < 0.5) discard;
+    // Build ghosts are see-through: a pixel checkerboard, tinted green or red.
+    if (vGhost > 0.5 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) > 0.5) discard;
     vec3 rgb = c.rgb / c.a;
     // Lit like the ground beneath (mostly by the surface normal), so sprites
     // follow the day-night cycle. A touch of the facing direction adds shape.
     vec3 lit = shade(rgb, normalize(vUp * 0.8 + vFacing * 0.2), vUp);
     lit = mix(lit, vec3(1.0, 0.97, 0.85), vHighlight * 0.3) + vHighlight * 0.05;
+    if (vGhost > 0.5) {
+      vec3 tint = vGhost < 1.5 ? vec3(0.35, 1.0, 0.45) : vec3(1.0, 0.3, 0.25);
+      lit = mix(rgb, tint, 0.55);
+    }
     gl_FragColor = vec4(lit, 1.0);
     #include <colorspace_fragment>
   }`;
@@ -152,7 +161,7 @@ export class SpriteBatch extends Batch {
       fragmentShader: spriteFragment,
       side: THREE.DoubleSide,
     });
-    super(material, { iPos: 3, iSize: 2, iUv: 4, iMisc: 3 }, [0, 0, 1, 0, 1, 1, 0, 1], 512);
+    super(material, { iPos: 3, iSize: 2, iUv: 4, iMisc: 4 }, [0, 0, 1, 0, 1, 1, 0, 1], 512);
     this.mesh.renderOrder = 2;
   }
 
@@ -166,13 +175,13 @@ export class SpriteBatch extends Batch {
    * Adds one sprite standing at `pos` (world), `height` world units tall,
    * keeping the frame's aspect ratio.
    */
-  add(pos: THREE.Vector3, frame: SpriteFrame, height: number, flip = false, highlight = 0): void {
+  add(pos: THREE.Vector3, frame: SpriteFrame, height: number, flip = false, highlight = 0, ghost = 0): void {
     const k = this.reserve();
     const p = this.attr('iPos'), s = this.attr('iSize'), uv = this.attr('iUv'), m = this.attr('iMisc');
     p[k * 3] = pos.x; p[k * 3 + 1] = pos.y; p[k * 3 + 2] = pos.z;
     s[k * 2] = (height * frame.w) / frame.h; s[k * 2 + 1] = height;
     uv[k * 4] = frame.u0; uv[k * 4 + 1] = frame.v0; uv[k * 4 + 2] = frame.u1; uv[k * 4 + 3] = frame.v1;
-    m[k * 3] = frame.anchorX; m[k * 3 + 1] = flip ? 1 : 0; m[k * 3 + 2] = highlight;
+    m[k * 4] = frame.anchorX; m[k * 4 + 1] = flip ? 1 : 0; m[k * 4 + 2] = highlight; m[k * 4 + 3] = ghost;
   }
 }
 
@@ -185,10 +194,11 @@ const decalVertex = /* glsl */ `
   attribute vec2 corner;
   attribute vec4 iPos;  // xyz, radius
   attribute vec2 iKind; // kind, alpha
+  attribute vec3 iNormal; // ground normal (zero: the sphere's normal)
   varying vec2 vLocal;
   varying vec2 vKind;
   void main() {
-    vec3 up = normalize(iPos.xyz);
+    vec3 up = dot(iNormal, iNormal) > 0.25 ? normalize(iNormal) : normalize(iPos.xyz);
     vec3 t1 = normalize(cross(up, abs(up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
     vec3 t2 = cross(up, t1);
     float r = iPos.w;
@@ -237,14 +247,17 @@ export class DecalBatch extends Batch {
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
     });
-    super(material, { iPos: 4, iKind: 2 }, [-1, -1, 1, -1, 1, 1, -1, 1], 512);
+    super(material, { iPos: 4, iKind: 2, iNormal: 3 }, [-1, -1, 1, -1, 1, 1, -1, 1], 512);
     this.mesh.renderOrder = 3;
   }
 
-  add(pos: THREE.Vector3, radius: number, kind: number, alpha = 1): void {
+  /** Adds a decal; `normal` tilts it to lie along sloped ground. */
+  add(pos: THREE.Vector3, radius: number, kind: number, alpha = 1, normal?: THREE.Vector3): void {
     const k = this.reserve();
-    const p = this.attr('iPos'), m = this.attr('iKind');
+    const p = this.attr('iPos'), m = this.attr('iKind'), nm = this.attr('iNormal');
     p[k * 4] = pos.x; p[k * 4 + 1] = pos.y; p[k * 4 + 2] = pos.z; p[k * 4 + 3] = radius;
     m[k * 2] = kind; m[k * 2 + 1] = alpha;
+    if (normal) { nm[k * 3] = normal.x; nm[k * 3 + 1] = normal.y; nm[k * 3 + 2] = normal.z; }
+    else { nm[k * 3] = 0; nm[k * 3 + 1] = 0; nm[k * 3 + 2] = 0; }
   }
 }

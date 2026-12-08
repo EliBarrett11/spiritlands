@@ -54,10 +54,12 @@ export function falloff(d2: number, r2: number): number {
 }
 
 /**
- * Applies one tick of a sculpt brush. Pushes the grid index of every point
+ * Applies one tick of a sculpt brush. Unique points flagged in `locked` are left alone. Pushes the grid index of every point
  * whose height changed (all aliases) onto `changed`.
  */
-export function applySculpt(planet: Planet, mode: SculptMode, b: BrushTarget, changed: number[]): void {
+export function applySculpt(
+  planet: Planet, mode: SculptMode, b: BrushTarget, changed: number[], locked?: Uint8Array,
+): void {
   if (!isValidBrush(planet, b)) return;
   const topo = getTopology(planet.n);
   const heights = planet.heights;
@@ -68,6 +70,7 @@ export function applySculpt(planet: Planet, mode: SculptMode, b: BrushTarget, ch
   for (let u = 0; u < topo.uniqueCount; u++) {
     const d2 = chord2(topo, centre, u);
     if (d2 >= r2) continue;
+    if (locked && locked[u]) continue; // e.g. under the Spirit Circle
     const g0 = topo.aliasList[topo.aliasStart[u]!]!;
     const h = heights[g0]!;
     let next = h;

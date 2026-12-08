@@ -20,7 +20,9 @@ export type CommandPayload =
   /** Walk the given units to a grid point (each to its own spot around it). */
   | { type: 'MoveUnits'; units: number[]; face: number; i: number; j: number }
   /** Send the given units to chop a tree and carry its logs home. */
-  | { type: 'GatherTree'; units: number[]; tree: number };
+  | { type: 'GatherTree'; units: number[]; tree: number }
+  /** Place a building site (e.g. 'lodge') centred on a grid point. */
+  | { type: 'PlaceBuilding'; building: string; face: number; i: number; j: number };
 
 export type Command = CommandPayload & {
   /** The tick on which this command is applied. */

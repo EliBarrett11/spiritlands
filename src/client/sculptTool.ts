@@ -192,7 +192,11 @@ const _Y = new THREE.Vector3(0, 1, 0);
 // ---------------------------------------------------------------------------
 // Dust puffs
 
-const DUST_MAX = 512;
+const DUST_MAX = 1024;
+/** Particle size range (base, random extra) by tint. */
+const SIZES = [[0.2, 0.25], [0.2, 0.25], [0.07, 0.06], [0.1, 0.12], [0.25, 0.3], [0.06, 0.06]];
+/** Pull toward the ground by tint (negative rises: flames and smoke). */
+const GRAVITY = [0.8, 0.8, 9, -2.5, -0.9, -0.3];
 
 export class DustPuffs {
   readonly points: THREE.Points;
@@ -247,8 +251,11 @@ export class DustPuffs {
           vec3 spray = vec3(0.85, 0.95, 1.0);
           vec3 chip = vec3(0.86, 0.55, 0.26);
           vec3 col = vTint < 1.5 ? mix(dust, spray, vTint) : chip;
-          // Chips are small solid flecks rather than soft puffs.
-          if (vTint > 1.5) a = vAlpha;
+          // Chips, flames and sparkles are solid flecks rather than soft puffs.
+          if (vTint > 1.5 && vTint < 3.5) a = vAlpha;
+          if (vTint > 2.5 && vTint < 3.5) col = mix(vec3(1.0, 0.85, 0.3), vec3(1.0, 0.32, 0.08), 1.0 - vAlpha);
+          if (vTint > 3.5 && vTint < 4.5) col = vec3(0.24, 0.22, 0.21);
+          if (vTint > 4.5) { col = vec3(1.0, 0.97, 0.7); a = vAlpha; }
           gl_FragColor = vec4(col, a);
           #include <colorspace_fragment>
         }`,
@@ -293,7 +300,8 @@ export class DustPuffs {
   }
 
   /**
-   * A burst of small particles from a point (wood chips: tint 2; splash: tint 1).
+   * A burst of small particles from a point (dust 0, splash 1, wood chips 2,
+   * fire 3, smoke 4, sparkle 5).
    * `up` is the surface normal there.
    */
   burst(at: THREE.Vector3, up: THREE.Vector3, count: number, tint: number, speed = 1): void {
@@ -312,8 +320,8 @@ export class DustPuffs {
         n.y * rise + (t1.y * Math.cos(a) + t2.y * Math.sin(a)) * out,
         n.z * rise + (t1.z * Math.cos(a) + t2.z * Math.sin(a)) * out,
       ], p * 3);
-      this.maxLife[p] = this.life[p] = 0.45 + Math.random() * 0.4;
-      this.size[p] = tint > 1.5 ? 0.07 + Math.random() * 0.06 : 0.2 + Math.random() * 0.25;
+      this.maxLife[p] = this.life[p] = (tint === 4 ? 1.4 : 0.45) + Math.random() * 0.4;
+      this.size[p] = SIZES[tint]![0]! + Math.random() * SIZES[tint]![1]!;
       this.tint[p] = tint;
     }
   }
@@ -330,7 +338,7 @@ export class DustPuffs {
       const drag = Math.exp(-dt * 2.5);
       const x = this.pos[o]!, y = this.pos[o + 1]!, z = this.pos[o + 2]!;
       const inv = 1 / Math.hypot(x, y, z);
-      const grav = this.tint[p]! > 1.5 ? 9 : 0.8;
+      const grav = GRAVITY[this.tint[p]!] ?? 0.8;
       this.vel[o] = this.vel[o]! * drag - x * inv * grav * dt;
       this.vel[o + 1] = this.vel[o + 1]! * drag - y * inv * grav * dt;
       this.vel[o + 2] = this.vel[o + 2]! * drag - z * inv * grav * dt;
@@ -339,7 +347,7 @@ export class DustPuffs {
       this.pos[o + 2] = z + this.vel[o + 2]! * dt;
       const t = this.life[p]! / this.maxLife[p]!;
       this.alpha[p] = Math.max(0, Math.min(1, t * 1.6)) * 0.75;
-      if (this.tint[p]! < 1.5) this.size[p]! += dt * 0.5;
+      if (this.tint[p]! < 1.5 || this.tint[p] === 4) this.size[p]! += dt * 0.5;
     }
     const geo = this.points.geometry;
     geo.getAttribute('position').needsUpdate = true;

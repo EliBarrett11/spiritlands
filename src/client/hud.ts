@@ -15,6 +15,7 @@ export interface HudInfo {
   pathQueue: number;
   selected: number;
   showPaths: boolean;
+  speed: number;
 }
 
 export class DebugHud {
@@ -77,17 +78,30 @@ export class DebugHud {
       `sim tick ${info.tickMs.toFixed(2)} ms\n` +
       `paths    ${info.pathNodes} nodes (${info.pathQueue} waiting)\n` +
       `selected ${info.selected}${info.showPaths ? '  (paths shown)' : ''}\n` +
+      `speed    x${info.speed}\n` +
       `\n` +
       `click/drag: select Kin  dbl-click: all on screen\n` +
       `right-click: move / chop tree  P: show paths\n` +
       `1/2/3 raise/lower/flatten  Esc camera\n` +
+      `B build lodge (shift-click: several)\n` +
       `[ ] brush size  R reset  N new seed\n` +
       `spin: middle-drag, Space+drag or arrow keys\n` +
       `right-drag: turn  wheel: zoom`;
   }
 }
 
-/** Top-right tribe panel: wood and Kin counts. */
+export interface TribeInfo {
+  wood: number;
+  kin: number;
+  housing: number;
+  busy: number;
+  idle: number;
+  home: number;
+  lodges: number;
+  building: number;
+}
+
+/** Top-right tribe panel: Kin and housing, wood, and lodges. */
 export class TribeHud {
   private el: HTMLDivElement;
 
@@ -102,8 +116,12 @@ export class TribeHud {
     parent.appendChild(this.el);
   }
 
-  update(wood: number, kin: number, busy: number, idle: number): void {
-    const text = `Wood  ${wood}\nKin   ${kin}  (${busy} busy, ${idle} idle)`;
+  update(t: TribeInfo): void {
+    const text =
+      `Kin     ${t.kin} / housing ${t.housing}\n` +
+      `        ${t.busy} busy, ${t.idle} idle, ${t.home} home\n` +
+      `Wood    ${t.wood}\n` +
+      `Lodges  ${t.lodges}${t.building ? `  (+${t.building} building)` : ''}`;
     if (this.el.textContent !== text) this.el.textContent = text;
   }
 }
