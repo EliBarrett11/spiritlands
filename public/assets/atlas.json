@@ -7,197 +7,841 @@
     "tex_grass": {
       "file": "textures/tex_grass.png",
       "size": 256,
-      "placeholder": true
+      "placeholder": false,
+      "seamBlended": false
     },
     "tex_sand": {
       "file": "textures/tex_sand.png",
       "size": 256,
-      "placeholder": true
+      "placeholder": false,
+      "seamBlended": false
     },
     "tex_earth": {
       "file": "textures/tex_earth.png",
       "size": 256,
-      "placeholder": true
+      "placeholder": false,
+      "seamBlended": false
     },
     "tex_rock": {
       "file": "textures/tex_rock.png",
       "size": 256,
-      "placeholder": true
+      "placeholder": false,
+      "seamBlended": false
     },
     "tex_snow": {
       "file": "textures/tex_snow.png",
       "size": 256,
-      "placeholder": true
+      "placeholder": false,
+      "seamBlended": false
     }
   },
-  "sprites": {},
-  "animations": {},
-  "icons": {},
-  "missing": [
-    {
-      "id": "tex_grass",
-      "file": "Seamless Pixel Art Meadow Tile.png",
-      "kind": "texture"
+  "sprites": {
+    "tree_orange": {
+      "file": "sprites/tree_orange.png",
+      "category": "tree",
+      "w": 200,
+      "h": 232,
+      "anchor": [
+        97,
+        232
+      ]
     },
-    {
-      "id": "tex_sand",
-      "file": "Seamless Pixel Art Sandy Beach Texture.png",
-      "kind": "texture"
+    "tree_spirit": {
+      "file": "sprites/tree_spirit.png",
+      "category": "tree",
+      "w": 200,
+      "h": 255,
+      "anchor": [
+        96,
+        255
+      ]
     },
-    {
-      "id": "tex_earth",
-      "file": "Seamless Cracked Earth Pixel Texture.png",
-      "kind": "texture"
+    "tree_pine": {
+      "file": "sprites/tree_pine.png",
+      "category": "tree",
+      "w": 199,
+      "h": 437,
+      "anchor": [
+        100,
+        437
+      ]
     },
-    {
-      "id": "tex_rock",
-      "file": "Cracked Mossy Stone Tile Texture.png",
-      "kind": "texture"
+    "stump": {
+      "file": "sprites/stump.png",
+      "category": "tree",
+      "w": 200,
+      "h": 139,
+      "anchor": [
+        119,
+        139
+      ]
     },
-    {
-      "id": "tex_snow",
-      "file": "Pixel Art Snowdrift Texture.png",
-      "kind": "texture"
+    "woodpile": {
+      "file": "sprites/woodpile.png",
+      "category": "building",
+      "w": 200,
+      "h": 179,
+      "anchor": [
+        92,
+        179
+      ]
     },
-    {
-      "id": "tree_orange",
-      "file": "Bushy Orange Tree with Charms.png",
-      "kind": "sprite"
+    "lodge": {
+      "file": "sprites/lodge.png",
+      "category": "building",
+      "w": 200,
+      "h": 257,
+      "anchor": [
+        101,
+        257
+      ]
     },
-    {
-      "id": "tree_spirit",
-      "file": "Mystic Beaded Spirit Tree.png",
-      "kind": "sprite"
+    "lodge_half": {
+      "file": "sprites/lodge_half.png",
+      "category": "building",
+      "w": 200,
+      "h": 255,
+      "anchor": [
+        110,
+        255
+      ]
     },
-    {
-      "id": "tree_pine",
-      "file": "Ornamented Twisted Evergreen Tree.png",
-      "kind": "sprite"
+    "lodge_foundation": {
+      "file": "sprites/lodge_foundation.png",
+      "category": "building",
+      "w": 200,
+      "h": 136,
+      "anchor": [
+        101,
+        136
+      ]
     },
-    {
-      "id": "stump",
-      "file": "Ornate Mossy Stump and Stacked Logs.png",
-      "kind": "sprite"
+    "lodge_burning": {
+      "file": "sprites/lodge_burning.png",
+      "category": "building",
+      "w": 201,
+      "h": 251,
+      "anchor": [
+        98,
+        251
+      ]
     },
-    {
-      "id": "woodpile",
-      "file": "Braided Turquoise-Adorned Log Bundle.png",
-      "kind": "sprite"
+    "spear_lodge": {
+      "file": "sprites/spear_lodge.png",
+      "category": "building",
+      "w": 200,
+      "h": 133,
+      "anchor": [
+        58,
+        133
+      ]
     },
-    {
-      "id": "lodge",
-      "file": "Pixel Art Tribal Lodge on Magenta.png",
-      "kind": "sprite"
+    "spirit_circle": {
+      "file": "sprites/spirit_circle.png",
+      "category": "building",
+      "w": 200,
+      "h": 241,
+      "anchor": [
+        100,
+        241
+      ]
     },
-    {
-      "id": "lodge_half",
-      "file": "Half-Built Tribal Lodge Frame.png",
-      "kind": "sprite"
+    "kin_idle": {
+      "file": "sprites/kin_idle.png",
+      "category": "unit",
+      "w": 34,
+      "h": 96,
+      "anchor": [
+        16,
+        96
+      ]
     },
-    {
-      "id": "lodge_foundation",
-      "file": "Roped Stone Ring Foundation.png",
-      "kind": "sprite"
+    "spiritcaller_idle": {
+      "file": "sprites/spiritcaller_idle.png",
+      "category": "unit",
+      "w": 54,
+      "h": 96,
+      "anchor": [
+        27,
+        96
+      ]
     },
-    {
-      "id": "lodge_burning",
-      "file": "Burning Tribal Lodge in Flames.png",
-      "kind": "sprite"
-    },
-    {
-      "id": "spear_lodge",
-      "file": "Pixel Art Tribal Longhouse with Skull Ridge.png",
-      "kind": "sprite"
-    },
-    {
-      "id": "spirit_circle",
-      "file": "Totem Shrine with Turquoise Spirit Flames.png",
-      "kind": "sprite"
-    },
-    {
-      "id": "kin_idle",
-      "file": "Tribal Warrior in Ceremonial Attire.png",
-      "kind": "sprite"
-    },
-    {
-      "id": "kin_walk",
-      "file": "Eight-Frame Tribal Villager Walk Cycle.png",
-      "kind": "sheet"
-    },
-    {
-      "id": "kin_carry",
-      "file": "Pixel Woodsman Walking with Logs.png",
-      "kind": "sheet"
-    },
-    {
-      "id": "kin_chop",
-      "file": "Tribal Warrior Axe Swing Sprite Sheet.png",
-      "kind": "sheet"
-    },
-    {
-      "id": "kin_pray",
-      "file": "Pixel Art Ritual Prayer Animation Sheet.png",
-      "kind": "sheet"
-    },
-    {
-      "id": "wanderer_walk_back",
-      "file": "Tribal Wanderer Walking Cycle Sprite Sheet.png",
-      "kind": "sheet"
-    },
-    {
-      "id": "spiritcaller_idle",
-      "file": "Masked Shaman Elder with Turquoise Staff.png",
-      "kind": "sprite"
-    },
-    {
-      "id": "spiritcaller_walk",
-      "file": "Pixel-Art Shaman Walking Cycle.png",
-      "kind": "sheet"
-    },
-    {
-      "id": "spiritcaller_cast",
-      "file": "Pixel Shaman Staff-Casting Animation.png",
-      "kind": "sheet"
-    },
-    {
-      "id": "spiritcaller_death",
-      "file": "Pixel-Art Shaman's Final Collapse.png",
-      "kind": "sheet"
-    },
-    {
-      "id": "spearbearer_idle",
-      "file": "Tribal Warrior with Spear and Shield.png",
-      "kind": "sprite"
-    },
-    {
-      "id": "spearbearer_walk",
-      "file": "Tribal Warrior Walking Cycle Sprite Sheet.png",
-      "kind": "sheet"
-    },
-    {
-      "id": "spearbearer_attack",
-      "file": "Tribal Warrior Spear Thrust Sprite Sheet (1).png",
-      "kind": "sheet"
-    },
-    {
-      "id": "spearbearer_death",
-      "file": "Tribal Warrior Falling Sprite Sheet.png",
-      "kind": "sheet"
-    },
-    {
-      "id": "icon_spirit_bolt",
-      "file": "Turquoise Spirit Orb in Aztec Frame.png",
-      "kind": "icon"
-    },
-    {
-      "id": "icon_land_bridge",
-      "file": "Winding Land Bridge Spell.png",
-      "kind": "icon"
-    },
-    {
-      "id": "icon_wood",
-      "file": "Enchanted Log Pile Icon.png",
-      "kind": "icon"
+    "spearbearer_idle": {
+      "file": "sprites/spearbearer_idle.png",
+      "category": "unit",
+      "w": 59,
+      "h": 96,
+      "anchor": [
+        29,
+        96
+      ]
     }
-  ]
+  },
+  "animations": {
+    "kin_walk": {
+      "file": "anims/kin_walk.png",
+      "category": "unit",
+      "fps": 8,
+      "frameW": 58,
+      "frameH": 96,
+      "anchor": [
+        31,
+        96
+      ],
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 58,
+          "h": 96
+        },
+        {
+          "x": 58,
+          "y": 0,
+          "w": 58,
+          "h": 96
+        },
+        {
+          "x": 116,
+          "y": 0,
+          "w": 58,
+          "h": 96
+        },
+        {
+          "x": 174,
+          "y": 0,
+          "w": 58,
+          "h": 96
+        },
+        {
+          "x": 232,
+          "y": 0,
+          "w": 58,
+          "h": 96
+        },
+        {
+          "x": 290,
+          "y": 0,
+          "w": 58,
+          "h": 96
+        },
+        {
+          "x": 348,
+          "y": 0,
+          "w": 58,
+          "h": 96
+        },
+        {
+          "x": 406,
+          "y": 0,
+          "w": 58,
+          "h": 96
+        }
+      ]
+    },
+    "kin_carry": {
+      "file": "anims/kin_carry.png",
+      "category": "unit",
+      "fps": 8,
+      "frameW": 66,
+      "frameH": 97,
+      "anchor": [
+        28,
+        97
+      ],
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 66,
+          "h": 97
+        },
+        {
+          "x": 66,
+          "y": 0,
+          "w": 66,
+          "h": 97
+        },
+        {
+          "x": 132,
+          "y": 0,
+          "w": 66,
+          "h": 97
+        },
+        {
+          "x": 198,
+          "y": 0,
+          "w": 66,
+          "h": 97
+        },
+        {
+          "x": 264,
+          "y": 0,
+          "w": 66,
+          "h": 97
+        },
+        {
+          "x": 330,
+          "y": 0,
+          "w": 66,
+          "h": 97
+        },
+        {
+          "x": 396,
+          "y": 0,
+          "w": 66,
+          "h": 97
+        },
+        {
+          "x": 462,
+          "y": 0,
+          "w": 66,
+          "h": 97
+        }
+      ]
+    },
+    "kin_chop": {
+      "file": "anims/kin_chop.png",
+      "category": "unit",
+      "fps": 8,
+      "frameW": 85,
+      "frameH": 109,
+      "anchor": [
+        42,
+        109
+      ],
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 85,
+          "h": 109
+        },
+        {
+          "x": 85,
+          "y": 0,
+          "w": 85,
+          "h": 109
+        },
+        {
+          "x": 170,
+          "y": 0,
+          "w": 85,
+          "h": 109
+        },
+        {
+          "x": 255,
+          "y": 0,
+          "w": 85,
+          "h": 109
+        },
+        {
+          "x": 340,
+          "y": 0,
+          "w": 85,
+          "h": 109
+        },
+        {
+          "x": 425,
+          "y": 0,
+          "w": 85,
+          "h": 109
+        },
+        {
+          "x": 510,
+          "y": 0,
+          "w": 85,
+          "h": 109
+        },
+        {
+          "x": 595,
+          "y": 0,
+          "w": 85,
+          "h": 109
+        }
+      ]
+    },
+    "kin_pray": {
+      "file": "anims/kin_pray.png",
+      "category": "unit",
+      "fps": 8,
+      "frameW": 53,
+      "frameH": 96,
+      "anchor": [
+        23,
+        96
+      ],
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 53,
+          "h": 96
+        },
+        {
+          "x": 53,
+          "y": 0,
+          "w": 53,
+          "h": 96
+        },
+        {
+          "x": 106,
+          "y": 0,
+          "w": 53,
+          "h": 96
+        },
+        {
+          "x": 159,
+          "y": 0,
+          "w": 53,
+          "h": 96
+        },
+        {
+          "x": 212,
+          "y": 0,
+          "w": 53,
+          "h": 96
+        },
+        {
+          "x": 265,
+          "y": 0,
+          "w": 53,
+          "h": 96
+        },
+        {
+          "x": 318,
+          "y": 0,
+          "w": 53,
+          "h": 96
+        },
+        {
+          "x": 371,
+          "y": 0,
+          "w": 53,
+          "h": 96
+        }
+      ]
+    },
+    "wanderer_walk_back": {
+      "file": "anims/wanderer_walk_back.png",
+      "category": "unit",
+      "fps": 8,
+      "frameW": 36,
+      "frameH": 97,
+      "anchor": [
+        17,
+        97
+      ],
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 36,
+          "h": 97
+        },
+        {
+          "x": 36,
+          "y": 0,
+          "w": 36,
+          "h": 97
+        },
+        {
+          "x": 72,
+          "y": 0,
+          "w": 36,
+          "h": 97
+        },
+        {
+          "x": 108,
+          "y": 0,
+          "w": 36,
+          "h": 97
+        },
+        {
+          "x": 144,
+          "y": 0,
+          "w": 36,
+          "h": 97
+        },
+        {
+          "x": 180,
+          "y": 0,
+          "w": 36,
+          "h": 97
+        },
+        {
+          "x": 216,
+          "y": 0,
+          "w": 36,
+          "h": 97
+        },
+        {
+          "x": 252,
+          "y": 0,
+          "w": 36,
+          "h": 97
+        }
+      ]
+    },
+    "spiritcaller_walk": {
+      "file": "anims/spiritcaller_walk.png",
+      "category": "unit",
+      "fps": 8,
+      "frameW": 54,
+      "frameH": 97,
+      "anchor": [
+        27,
+        97
+      ],
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 54,
+          "h": 97
+        },
+        {
+          "x": 54,
+          "y": 0,
+          "w": 54,
+          "h": 97
+        },
+        {
+          "x": 108,
+          "y": 0,
+          "w": 54,
+          "h": 97
+        },
+        {
+          "x": 162,
+          "y": 0,
+          "w": 54,
+          "h": 97
+        },
+        {
+          "x": 216,
+          "y": 0,
+          "w": 54,
+          "h": 97
+        },
+        {
+          "x": 270,
+          "y": 0,
+          "w": 54,
+          "h": 97
+        },
+        {
+          "x": 324,
+          "y": 0,
+          "w": 54,
+          "h": 97
+        },
+        {
+          "x": 378,
+          "y": 0,
+          "w": 54,
+          "h": 97
+        }
+      ]
+    },
+    "spiritcaller_cast": {
+      "file": "anims/spiritcaller_cast.png",
+      "category": "unit",
+      "fps": 8,
+      "frameW": 60,
+      "frameH": 111,
+      "anchor": [
+        25,
+        111
+      ],
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 60,
+          "h": 111
+        },
+        {
+          "x": 60,
+          "y": 0,
+          "w": 60,
+          "h": 111
+        },
+        {
+          "x": 120,
+          "y": 0,
+          "w": 60,
+          "h": 111
+        },
+        {
+          "x": 180,
+          "y": 0,
+          "w": 60,
+          "h": 111
+        },
+        {
+          "x": 240,
+          "y": 0,
+          "w": 60,
+          "h": 111
+        },
+        {
+          "x": 300,
+          "y": 0,
+          "w": 60,
+          "h": 111
+        },
+        {
+          "x": 360,
+          "y": 0,
+          "w": 60,
+          "h": 111
+        },
+        {
+          "x": 420,
+          "y": 0,
+          "w": 60,
+          "h": 111
+        }
+      ]
+    },
+    "spiritcaller_death": {
+      "file": "anims/spiritcaller_death.png",
+      "category": "unit",
+      "fps": 8,
+      "frameW": 120,
+      "frameH": 96,
+      "anchor": [
+        58,
+        96
+      ],
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 120,
+          "h": 96
+        },
+        {
+          "x": 120,
+          "y": 0,
+          "w": 120,
+          "h": 96
+        },
+        {
+          "x": 240,
+          "y": 0,
+          "w": 120,
+          "h": 96
+        },
+        {
+          "x": 360,
+          "y": 0,
+          "w": 120,
+          "h": 96
+        },
+        {
+          "x": 480,
+          "y": 0,
+          "w": 120,
+          "h": 96
+        },
+        {
+          "x": 600,
+          "y": 0,
+          "w": 120,
+          "h": 96
+        },
+        {
+          "x": 720,
+          "y": 0,
+          "w": 120,
+          "h": 96
+        },
+        {
+          "x": 840,
+          "y": 0,
+          "w": 120,
+          "h": 96
+        }
+      ]
+    },
+    "spearbearer_walk": {
+      "file": "anims/spearbearer_walk.png",
+      "category": "unit",
+      "fps": 8,
+      "frameW": 60,
+      "frameH": 101,
+      "anchor": [
+        28,
+        101
+      ],
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 60,
+          "h": 101
+        },
+        {
+          "x": 60,
+          "y": 0,
+          "w": 60,
+          "h": 101
+        },
+        {
+          "x": 120,
+          "y": 0,
+          "w": 60,
+          "h": 101
+        },
+        {
+          "x": 180,
+          "y": 0,
+          "w": 60,
+          "h": 101
+        },
+        {
+          "x": 240,
+          "y": 0,
+          "w": 60,
+          "h": 101
+        },
+        {
+          "x": 300,
+          "y": 0,
+          "w": 60,
+          "h": 101
+        },
+        {
+          "x": 360,
+          "y": 0,
+          "w": 60,
+          "h": 101
+        },
+        {
+          "x": 420,
+          "y": 0,
+          "w": 60,
+          "h": 101
+        }
+      ]
+    },
+    "spearbearer_attack": {
+      "file": "anims/spearbearer_attack.png",
+      "category": "unit",
+      "fps": 8,
+      "frameW": 127,
+      "frameH": 98,
+      "anchor": [
+        50,
+        98
+      ],
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 127,
+          "h": 98
+        },
+        {
+          "x": 127,
+          "y": 0,
+          "w": 127,
+          "h": 98
+        },
+        {
+          "x": 254,
+          "y": 0,
+          "w": 127,
+          "h": 98
+        },
+        {
+          "x": 381,
+          "y": 0,
+          "w": 127,
+          "h": 98
+        }
+      ]
+    },
+    "spearbearer_death": {
+      "file": "anims/spearbearer_death.png",
+      "category": "unit",
+      "fps": 8,
+      "frameW": 69,
+      "frameH": 96,
+      "anchor": [
+        37,
+        96
+      ],
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 69,
+          "h": 96
+        },
+        {
+          "x": 69,
+          "y": 0,
+          "w": 69,
+          "h": 96
+        },
+        {
+          "x": 138,
+          "y": 0,
+          "w": 69,
+          "h": 96
+        },
+        {
+          "x": 207,
+          "y": 0,
+          "w": 69,
+          "h": 96
+        },
+        {
+          "x": 276,
+          "y": 0,
+          "w": 69,
+          "h": 96
+        },
+        {
+          "x": 345,
+          "y": 0,
+          "w": 69,
+          "h": 96
+        },
+        {
+          "x": 414,
+          "y": 0,
+          "w": 69,
+          "h": 96
+        },
+        {
+          "x": 483,
+          "y": 0,
+          "w": 69,
+          "h": 96
+        }
+      ]
+    }
+  },
+  "icons": {
+    "icon_spirit_bolt": {
+      "file": "icons/icon_spirit_bolt.png",
+      "w": 128,
+      "h": 128
+    },
+    "icon_land_bridge": {
+      "file": "icons/icon_land_bridge.png",
+      "w": 128,
+      "h": 128
+    },
+    "icon_wood": {
+      "file": "icons/icon_wood.png",
+      "w": 128,
+      "h": 128
+    }
+  },
+  "missing": []
 }

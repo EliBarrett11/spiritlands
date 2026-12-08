@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 // @ts-expect-error: plain JS module without type declarations
-import { processArt, normalizeName, findRawFile, countMagentaPixels, UNIT_HEIGHT } from '../../tools/process-art.mjs';
+import { processArt, normalizeName, findRawFile, countMagentaPixels, UNIT_HEIGHT, keyMagenta, splitByGrid, isMagentaShadow } from '../../tools/process-art.mjs';
 
 // Synthetic "AI pixel art on magenta" fixtures: chunky pixels, a magenta
 // background that drifts across the image, and pink-blended edge pixels.
@@ -209,5 +209,59 @@ describe('art pipeline', () => {
     const img = await load(atlas.icons.icon_wood.file);
     expect(img.w).toBe(128);
     expect(countMagentaPixels(img)).toBe(0);
+  });
+});
+
+describe('art pipeline: keying details', () => {
+  function rect(img: Img, x0: number, y0: number, w: number, h: number, c: number[]) {
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
+      const p = (y * img.w + x) * 4;
+      img.data[p] = c[0]!; img.data[p + 1] = c[1]!; img.data[p + 2] = c[2]!; img.data[p + 3] = 255;
+    }
+  }
+
+  it('keys out dark magenta drop shadows but keeps reds and pinks', () => {
+    expect(isMagentaShadow(112, 0, 112)).toBe(true);
+    expect(isMagentaShadow(60, 4, 58)).toBe(true);
+    expect(isMagentaShadow(150, 20, 40)).toBe(false); // dark red
+    expect(isMagentaShadow(230, 170, 180)).toBe(false); // pale pink
+    const img = magentaBg(60, 40);
+    rect(img, 10, 30, 40, 6, [110, 0, 110]); // shadow
+    rect(img, 20, 5, 20, 25, [180, 40, 40]); // red body
+    keyMagenta(img);
+    let shadow = 0, red = 0;
+    for (let p = 0; p < img.data.length; p += 4) {
+      if (!img.data[p + 3]) continue;
+      if (img.data[p + 1]! < 10 && Math.abs(img.data[p]! - img.data[p + 2]!) < 20) shadow++;
+      if (img.data[p]! > 150 && img.data[p + 2]! < 80) red++;
+    }
+    expect(shadow).toBe(0);
+    expect(red).toBeGreaterThan(300);
+  });
+
+  it('despills translucent smoke tinted by the magenta background', () => {
+    const img = magentaBg(40, 40);
+    rect(img, 10, 10, 20, 20, [120, 70, 124]); // grey smoke over magenta
+    keyMagenta(img);
+    const p = (20 * 40 + 20) * 4;
+    const r = img.data[p]!, g = img.data[p + 1]!, b = img.data[p + 2]!;
+    expect(Math.min(r, b) - g).toBeLessThan(15);
+  });
+
+  it('grid split keeps figures whole across cell lines and drops neighbour slivers', () => {
+    // 4 cells of 50 px. Each figure is a body plus a weapon that pokes 12 px
+    // into the next cell; the last figure's headdress pokes back into cell 2.
+    const img = { w: 200, h: 60, data: new Uint8ClampedArray(200 * 60 * 4) };
+    for (let k = 0; k < 4; k++) {
+      rect(img, k * 50 + 15, 10, 20, 45, [90, 120, 160]);
+      if (k < 3) rect(img, k * 50 + 35, 20, 27, 3, [200, 200, 210]); // weapon into next cell
+    }
+    rect(img, 145, 8, 21, 4, [200, 50, 40]); // headdress of figure 3, from x=145 (cell 2) to its body
+    const frames = splitByGrid(img, 4, 1, 4);
+    expect(frames.length).toBe(4);
+    // Figures 0-2 include their whole weapon (body 20 + weapon 27 = 47 px wide).
+    for (let k = 0; k < 3; k++) expect(frames[k]!.w).toBe(47);
+    // Figure 3 includes its headdress, which starts left of its cell.
+    expect(frames[3]!.w).toBe(185 - 145);
   });
 });

@@ -30,6 +30,9 @@ const KEY_TOLERANCE = 110;
 const FRINGE_REMOVE = 160;
 /** Edge pixels with at least this much magenta spill (min(r, b) - g) get cleaned. */
 const FRINGE_SPILL = 24;
+/** Magenta spill (min(r, b) - g) above which a magenta-hued pixel gets despilled, and the ramp to full strength. */
+const DESPILL_START = 28;
+const DESPILL_RAMP = 25;
 /** Opaque islands smaller than this fraction of the image area are treated as noise. */
 const SPECK_FRACTION = 0.00003;
 
@@ -130,6 +133,15 @@ function magentaDistance(r, g, b) {
 }
 
 /**
+ * Drop shadows painted on the magenta background come out as dark magenta
+ * (red and blue equal, almost no green). They are background too.
+ */
+export function isMagentaShadow(r, g, b) {
+  const lo = Math.min(r, b), hi = Math.max(r, b);
+  return lo > 24 && g <= lo * 0.18 && hi - lo <= hi * 0.2;
+}
+
+/**
  * Keys out the magenta background in place. Handles a background that drifts
  * between roughly (244, 22, 249) and (255, 0, 255), then cleans the pink
  * fringe on edge pixels and removes tiny stray specks.
@@ -140,7 +152,8 @@ export function keyMagenta(img) {
   const bg = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     const p = i * 4;
-    if (data[p + 3] < 8 || magentaDistance(data[p], data[p + 1], data[p + 2]) < KEY_TOLERANCE) bg[i] = 1;
+    if (data[p + 3] < 8 || magentaDistance(data[p], data[p + 1], data[p + 2]) < KEY_TOLERANCE
+        || isMagentaShadow(data[p], data[p + 1], data[p + 2])) bg[i] = 1;
   }
 
   // Distance (in pixels, up to 3) to the nearest background pixel.
@@ -205,9 +218,22 @@ export function keyMagenta(img) {
   data.set(fixed);
 
   for (let i = 0; i < n; i++) {
+    const p = i * 4;
     if (bg[i]) {
-      const p = i * 4;
       data[p] = data[p + 1] = data[p + 2] = data[p + 3] = 0;
+      continue;
+    }
+    // Despill: translucent art (smoke, glows, swoosh trails) has the magenta
+    // background baked into its colour. Remove the magenta part from pixels
+    // whose hue is clearly magenta; real reds, pinks and lavenders are not
+    // magenta-hued enough (red and blue far apart, or little spill) to change.
+    const r = data[p], g = data[p + 1], b = data[p + 2];
+    const lo = Math.min(r, b), hi = Math.max(r, b);
+    const spillAmt = lo - g;
+    if (spillAmt > DESPILL_START && hi - lo < hi * 0.3) {
+      const k = Math.min(1, (spillAmt - DESPILL_START) / DESPILL_RAMP);
+      data[p] = r - spillAmt * k;
+      data[p + 2] = b - spillAmt * k;
     }
   }
   removeSpecks(img, Math.max(6, Math.round(n * SPECK_FRACTION)));
@@ -330,22 +356,81 @@ export function splitByGaps(img, expected) {
   return segs.map((s) => crop(img, s.x0, 0, s.x1 - s.x0 + 1, img.h));
 }
 
-/** Cuts a sheet into equal cells, row-major. */
+/**
+ * Splits a sheet laid out as a grid of cols x rows cells, row-major.
+ *
+ * Figures in AI-made sheets are not always exactly inside their cell: a raised
+ * axe or a wide headdress can cross into the next one. So instead of cutting
+ * at the cell lines, each connected blob of pixels goes to the cell that holds
+ * its centre, and is kept whole. A blob much wider than a cell (two figures
+ * that touch) falls back to being cut at the cell lines.
+ */
 export function splitByGrid(img, cols, rows, count) {
-  const out = [];
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      if (out.length >= count) break;
-      const x0 = Math.round((c * img.w) / cols);
-      const x1 = Math.round(((c + 1) * img.w) / cols);
-      const y0 = Math.round((r * img.h) / rows);
-      const y1 = Math.round(((r + 1) * img.h) / rows);
-      out.push(crop(img, x0, y0, x1 - x0, y1 - y0));
+  const { w, h, data } = img;
+  const cw = w / cols, ch = h / rows;
+  const n = w * h;
+  const label = new Int32Array(n).fill(-1);
+  const stack = new Int32Array(n);
+  const comps = [];
+  for (let start = 0; start < n; start++) {
+    if (label[start] !== -1 || data[start * 4 + 3] === 0) continue;
+    const id = comps.length;
+    let sp = 0, sx = 0, sy = 0, cnt = 0, x0 = w, x1 = -1;
+    stack[sp++] = start;
+    label[start] = id;
+    while (sp > 0) {
+      const i = stack[--sp];
+      const x = i % w, y = (i / w) | 0;
+      sx += x; sy += y; cnt++;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+          const j = yy * w + xx;
+          if (label[j] !== -1 || data[j * 4 + 3] === 0) continue;
+          label[j] = id;
+          stack[sp++] = j;
+        }
+      }
     }
+    const cell = Math.min(rows - 1, Math.floor(sy / cnt / ch)) * cols + Math.min(cols - 1, Math.floor(sx / cnt / cw));
+    comps.push({ cell, split: x1 - x0 + 1 > cw * 1.4 });
+  }
+  const cellOf = (x, y) => Math.min(rows - 1, Math.floor(y / ch)) * cols + Math.min(cols - 1, Math.floor(x / cw));
+  const out = [];
+  for (let k = 0; k < count; k++) {
+    // Bounds of everything that belongs to cell k.
+    let bx0 = w, by0 = h, bx1 = -1, by1 = -1;
+    const owns = (x, y, i) => {
+      const c = comps[label[i]];
+      return c.split ? cellOf(x, y) === k : c.cell === k;
+    };
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        if (label[i] < 0 || !owns(x, y, i)) continue;
+        if (x < bx0) bx0 = x;
+        if (x > bx1) bx1 = x;
+        if (y < by0) by0 = y;
+        if (y > by1) by1 = y;
+      }
+    }
+    if (bx1 < 0) { out.push(makeImage(1, 1)); continue; }
+    const f = makeImage(bx1 - bx0 + 1, by1 - by0 + 1);
+    for (let y = by0; y <= by1; y++) {
+      for (let x = bx0; x <= bx1; x++) {
+        const i = y * w + x;
+        if (label[i] < 0 || !owns(x, y, i)) continue;
+        const s = i * 4, d = ((y - by0) * f.w + (x - bx0)) * 4;
+        f.data[d] = data[s]; f.data[d + 1] = data[s + 1]; f.data[d + 2] = data[s + 2]; f.data[d + 3] = data[s + 3];
+      }
+    }
+    out.push(f);
   }
   return out;
 }
-
 /**
  * Aligns frames on a shared bottom-centre anchor and scales them all by the
  * same factor. Frames are first placed on one full-resolution canvas size so

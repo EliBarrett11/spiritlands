@@ -113,8 +113,13 @@ Prompt: [`prompts/stage-02-sculpting.md`](prompts/stage-02-sculpting.md)
 
 ### Problems
 
-- **`art/raw/` is still empty,** so the placeholder textures stay and `?debug=sprites` still lists all 33 items as missing.
-- **Earlier deploy runs were cancelled.** The workflow's `cancel-in-progress: true` could cancel a deploy that was already running. It is now `false`, as GitHub's own Pages template recommends.
+- **The art arrived on `main` during this stage** (all 33 images). All 33 matched and processed, including the names that had been changed on upload (for example `Pixel-Art_Shaman_s_Final_Collapse.png`). The 5 real textures replace the placeholders. They were already seamless (seam ratio about 1.0), so no blending was applied. Checking `?debug=sprites` found 3 problems, all fixed in the pipeline:
+  - **Grid sheets bled between frames.** In `kin_pray`, `kin_chop` and `spiritcaller_death` the figures are not centred in equal cells, so each frame picked up slivers of its neighbours, and raised axes were cut off. Grid mode now assigns each connected blob to the cell that holds its centre and keeps it whole. A blob wider than 1.4 cells falls back to cell lines.
+  - **Purple drop shadows** under the feet of many sheets: shadows painted on magenta come out as dark magenta (red equals blue, no green). These are now keyed by hue (`isMagentaShadow`).
+  - **Translucent art had magenta baked in:** the burning lodge's smoke was purple and the axe-swing trail was pink. A despill step now removes the magenta part from clearly magenta-hued pixels. Reds, skin, pink masks and lavender spell glows are not affected. Afterwards, no opaque pixel in any output is magenta-hued.
+  - **Scale:** `kin_pray` is mostly kneeling, so its median frame height made the standing frames 135 px tall. It now scales by its tallest frame (`scaleRef: "max"`), like the death animations.
+  - **Jitter check:** in every animation the feet stay within 1 px of the shared anchor, and all frames share one baseline.
+- **Earlier deploy runs failed or were cancelled.** The first run failed because Pages was not enabled yet. The workflow's `cancel-in-progress: true` could cancel a deploy that was already running. It is now `false`, as GitHub's own Pages template recommends.
 - **The 60 fps target was not measured.** The headless browser renders in software at about 5–11 fps. Measured in that browser, the work added per frame is small: mesh rebuilds take a median of 0.2 ms (worst 1.8 ms, at most 6 patches) while painting with the largest brush.
 
 ### Follow-up

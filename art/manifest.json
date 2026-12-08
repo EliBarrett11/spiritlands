@@ -132,7 +132,8 @@
       "frames": 8,
       "mode": "grid",
       "cols": 8,
-      "rows": 1
+      "rows": 1,
+      "scaleRef": "max"
     },
     {
       "id": "wanderer_walk_back",
