@@ -75,19 +75,29 @@ abstract class Batch {
   }
 }
 
+/** How far grounded sprites (buildings, trees) lean back from the camera. */
+export const GROUNDED_LEAN_DEG = 30;
+/** Depth pull toward the camera per unit of sprite height, for grounded sprites. */
+export const GROUNDED_DEPTH_PULL = 0.6;
+
 const spriteVertex = /* glsl */ `
   attribute vec2 corner;
   attribute vec3 iPos;
   attribute vec2 iSize;
   attribute vec4 iUv;
-  attribute vec4 iMisc; // anchor x, flip, highlight, ghost (0 none, 1 valid, 2 invalid)
+  attribute vec4 iMisc; // anchor x, flip, highlight, ghost (0 none, 1 valid, 2 invalid) + 4 if grounded
+  attribute vec3 iNormal; // ground normal under the sprite (zero: the sphere's normal)
   uniform float uLean;
   uniform vec3 uCamUp;
+  uniform float uGrounded;  // 1: grounded sprites stand planted (stage 4b look); 0: the old look
+  uniform float uBackLean;  // grounded lean-back angle, radians
+  uniform float uDepthPull; // grounded depth pull toward the camera, per unit of height
   varying vec2 vUv;
   varying float vHighlight;
   varying float vGhost;
   varying vec3 vUp;
   varying vec3 vFacing;
+  varying vec3 vNormal;
   void main() {
     vec3 up = normalize(iPos);
     vec3 toCam = cameraPosition - iPos;
@@ -109,6 +119,17 @@ const spriteVertex = /* glsl */ `
     vec3 right = cross(tallAxis, view);
     float rl = length(right);
     right = rl > 1e-4 ? right / rl : normalize(cross(up, f));
+    // Grounded sprites (buildings, trees) never tip toward the screen: they
+    // stand on the ground and lean back from the camera by a fixed angle,
+    // turning only about the up axis, so the base stays planted.
+    float grounded = step(3.5, iMisc.w) * uGrounded;
+    if (grounded > 0.5) {
+      // Seen from high above, lean back further (up to ~55 degrees) so the
+      // sprite still shows most of its height instead of a squashed sliver.
+      float back = mix(uBackLean, max(uBackLean, 0.96), smoothstep(0.55, 0.95, elev));
+      tallAxis = normalize(up * cos(back) - f * sin(back));
+      right = normalize(cross(up, f));
+    }
     float flip = iMisc.y;
     float anchor = flip > 0.5 ? 1.0 - iMisc.x : iMisc.x;
     float lx = (corner.x - anchor) * iSize.x;
@@ -116,10 +137,22 @@ const spriteVertex = /* glsl */ `
     float u = flip > 0.5 ? 1.0 - corner.x : corner.x;
     vUv = vec2(mix(iUv.x, iUv.z, u), mix(iUv.y, iUv.w, corner.y));
     vHighlight = iMisc.z;
-    vGhost = iMisc.w;
+    vGhost = mod(iMisc.w, 4.0);
     vUp = up;
     vFacing = f;
-    gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+    // Lit by the slope it stands on, like the terrain around it.
+    vNormal = grounded > 0.5 && dot(iNormal, iNormal) > 0.25 ? normalize(iNormal) : up;
+    vec4 pv = viewMatrix * vec4(p, 1.0);
+    gl_Position = projectionMatrix * pv;
+    if (grounded > 0.5) {
+      // Depth only (not position) is pulled toward the camera with height:
+      // the base tests exactly against the ground, while the leaned-back top
+      // doesn't sink into the hillside behind it.
+      float d = length(pv.xyz);
+      float pull = corner.y * iSize.y * uDepthPull;
+      vec4 cq = projectionMatrix * vec4(pv.xyz * max(0.05, 1.0 - pull / d), 1.0);
+      gl_Position.z = cq.z / cq.w * gl_Position.w;
+    }
   }`;
 
 const spriteFragment = /* glsl */ `
@@ -130,15 +163,16 @@ const spriteFragment = /* glsl */ `
   varying float vGhost;
   varying vec3 vUp;
   varying vec3 vFacing;
+  varying vec3 vNormal;
   void main() {
     vec4 c = texture2D(uMap, vUv);
     if (c.a < 0.5) discard;
     // Build ghosts are see-through: a pixel checkerboard, tinted green or red.
     if (vGhost > 0.5 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) > 0.5) discard;
-    vec3 rgb = c.rgb / c.a;
+    vec3 rgb = c.rgb;
     // Lit like the ground beneath (mostly by the surface normal), so sprites
     // follow the day-night cycle. A touch of the facing direction adds shape.
-    vec3 lit = shade(rgb, normalize(vUp * 0.8 + vFacing * 0.2), vUp);
+    vec3 lit = shade(rgb, normalize(vNormal * 0.8 + vFacing * 0.2), vUp);
     lit = mix(lit, vec3(1.0, 0.97, 0.85), vHighlight * 0.3) + vHighlight * 0.05;
     if (vGhost > 0.5) {
       vec3 tint = vGhost < 1.5 ? vec3(0.35, 1.0, 0.45) : vec3(1.0, 0.3, 0.25);
@@ -156,13 +190,21 @@ export class SpriteBatch extends Batch {
         uMap: { value: texture },
         uLean: { value: 0.85 },
         uCamUp: { value: new THREE.Vector3(0, 1, 0) },
+        uGrounded: { value: 1 },
+        uBackLean: { value: THREE.MathUtils.degToRad(GROUNDED_LEAN_DEG) },
+        uDepthPull: { value: GROUNDED_DEPTH_PULL },
       },
       vertexShader: spriteVertex,
       fragmentShader: spriteFragment,
       side: THREE.DoubleSide,
     });
-    super(material, { iPos: 3, iSize: 2, iUv: 4, iMisc: 4 }, [0, 0, 1, 0, 1, 1, 0, 1], 512);
+    super(material, { iPos: 3, iSize: 2, iUv: 4, iMisc: 4, iNormal: 3 }, [0, 0, 1, 0, 1, 1, 0, 1], 512);
     this.mesh.renderOrder = 2;
+  }
+
+  /** Switches between the grounded look (buildings and trees planted) and the old one. */
+  setGrounded(on: boolean): void {
+    (this.mesh.material as THREE.ShaderMaterial).uniforms.uGrounded!.value = on ? 1 : 0;
   }
 
   /** Call once per frame with the camera, before rendering. */
@@ -173,15 +215,22 @@ export class SpriteBatch extends Batch {
 
   /**
    * Adds one sprite standing at `pos` (world), `height` world units tall,
-   * keeping the frame's aspect ratio.
+   * keeping the frame's aspect ratio. Passing the ground normal makes it a
+   * grounded sprite (planted, leaned back, lit by the slope).
    */
-  add(pos: THREE.Vector3, frame: SpriteFrame, height: number, flip = false, highlight = 0, ghost = 0): void {
+  add(
+    pos: THREE.Vector3, frame: SpriteFrame, height: number, flip = false, highlight = 0, ghost = 0,
+    ground?: THREE.Vector3,
+  ): void {
     const k = this.reserve();
     const p = this.attr('iPos'), s = this.attr('iSize'), uv = this.attr('iUv'), m = this.attr('iMisc');
+    const nm = this.attr('iNormal');
+    if (ground) { nm[k * 3] = ground.x; nm[k * 3 + 1] = ground.y; nm[k * 3 + 2] = ground.z; }
+    else { nm[k * 3] = 0; nm[k * 3 + 1] = 0; nm[k * 3 + 2] = 0; }
     p[k * 3] = pos.x; p[k * 3 + 1] = pos.y; p[k * 3 + 2] = pos.z;
     s[k * 2] = (height * frame.w) / frame.h; s[k * 2 + 1] = height;
     uv[k * 4] = frame.u0; uv[k * 4 + 1] = frame.v0; uv[k * 4 + 2] = frame.u1; uv[k * 4 + 3] = frame.v1;
-    m[k * 4] = frame.anchorX; m[k * 4 + 1] = flip ? 1 : 0; m[k * 4 + 2] = highlight; m[k * 4 + 3] = ghost;
+    m[k * 4] = frame.anchorX; m[k * 4 + 1] = flip ? 1 : 0; m[k * 4 + 2] = highlight; m[k * 4 + 3] = ghost + (ground ? 4 : 0);
   }
 }
 
@@ -189,6 +238,10 @@ export const DECAL_SHADOW = 0;
 export const DECAL_SELECT = 1;
 export const DECAL_HOVER = 2;
 export const DECAL_MARKER = 3;
+/** Bare earth under a building, with a soft stone rim. */
+export const DECAL_FOOTPRINT = 4;
+/** Contact shadow right at the base of a building or tree. */
+export const DECAL_CONTACT = 5;
 
 const decalVertex = /* glsl */ `
   attribute vec2 corner;
@@ -197,6 +250,8 @@ const decalVertex = /* glsl */ `
   attribute vec3 iNormal; // ground normal (zero: the sphere's normal)
   varying vec2 vLocal;
   varying vec2 vKind;
+  varying vec3 vUp;
+  varying vec3 vN;
   void main() {
     vec3 up = dot(iNormal, iNormal) > 0.25 ? normalize(iNormal) : normalize(iPos.xyz);
     vec3 t1 = normalize(cross(up, abs(up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
@@ -205,18 +260,37 @@ const decalVertex = /* glsl */ `
     vec3 p = iPos.xyz + up * (0.04 + r * 0.12) + (t1 * corner.x + t2 * corner.y) * r;
     vLocal = corner;
     vKind = iKind;
+    vUp = normalize(iPos.xyz);
+    vN = up;
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
   }`;
 
 const decalFragment = /* glsl */ `
+  ${COMMON}
   varying vec2 vLocal;
   varying vec2 vKind;
+  varying vec3 vUp;
+  varying vec3 vN;
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   void main() {
     float r = length(vLocal);
     if (r > 1.0) discard;
     float kind = vKind.x;
     vec4 c;
-    if (kind < 0.5) {
+    if (kind > 4.5) {
+      // Contact shadow: darkest right at the base.
+      c = vec4(0.03, 0.025, 0.02, (1.0 - smoothstep(0.3, 1.0, r)) * 0.6);
+    } else if (kind > 3.5) {
+      // Packed earth in chunky texels, a ring of small stones at the edge.
+      vec2 cell = floor(vLocal * 18.0);
+      float n = hash(cell);
+      vec3 earth = mix(vec3(0.46, 0.32, 0.18), vec3(0.56, 0.4, 0.24), n);
+      float rc = length((cell + 0.5) / 18.0);
+      float stone = step(0.8, rc) * step(rc, 0.97) * step(0.45, hash(cell + 11.0));
+      vec3 rock = mix(vec3(0.4, 0.38, 0.33), vec3(0.52, 0.5, 0.44), hash(cell + 3.0));
+      vec3 col = mix(earth, rock, stone);
+      c = vec4(shade(col, vN, vUp), 1.0 - smoothstep(0.9, 1.0, r));
+    } else if (kind < 0.5) {
       c = vec4(0.02, 0.03, 0.02, (1.0 - smoothstep(0.35, 1.0, r)) * 0.42);
     } else if (kind < 1.5) {
       float band = smoothstep(0.66, 0.74, r) * (1.0 - smoothstep(0.9, 0.98, r));
@@ -238,6 +312,7 @@ const decalFragment = /* glsl */ `
 export class DecalBatch extends Batch {
   constructor() {
     const material = new THREE.ShaderMaterial({
+      uniforms: { ...lighting },
       vertexShader: decalVertex,
       fragmentShader: decalFragment,
       side: THREE.DoubleSide,

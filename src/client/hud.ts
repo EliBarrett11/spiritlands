@@ -16,6 +16,7 @@ export interface HudInfo {
   selected: number;
   showPaths: boolean;
   speed: number;
+  grounded: boolean;
 }
 
 export class DebugHud {
@@ -79,6 +80,7 @@ export class DebugHud {
       `paths    ${info.pathNodes} nodes (${info.pathQueue} waiting)\n` +
       `selected ${info.selected}${info.showPaths ? '  (paths shown)' : ''}\n` +
       `speed    x${info.speed}\n` +
+      `look     ${info.grounded ? 'grounded (4b)' : 'old'}  (G toggles)\n` +
       `\n` +
       `click/drag: select Kin  dbl-click: all on screen\n` +
       `right-click: move / chop tree  P: show paths\n` +

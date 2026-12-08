@@ -93,8 +93,15 @@ export interface Kin extends EntityBase {
 }
 
 export interface Building extends EntityBase {
-  kind: typeof KIND_CIRCLE | typeof KIND_WOODPILE;
+  kind: typeof KIND_CIRCLE;
   tribe: number;
+}
+
+/** A small pile of logs (1 to PILE_MAX) near a tribe's base. */
+export interface WoodPile extends EntityBase {
+  kind: typeof KIND_WOODPILE;
+  tribe: number;
+  logs: number;
 }
 
 export interface Lodge extends EntityBase {
@@ -131,7 +138,7 @@ export interface Lodge extends EntityBase {
   workers: number;
 }
 
-export type Entity = Tree | Kin | Building | Lodge;
+export type Entity = Tree | Kin | Building | Lodge | WoodPile;
 
 export interface EntityStore {
   nextId: number;

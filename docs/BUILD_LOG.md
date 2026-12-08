@@ -305,3 +305,86 @@ Prompt: [`prompts/stage-04-lodges-and-population.md`](prompts/stage-04-lodges-an
 - A wrecked lodge's builders and the Kin who were walking home go idle and pick something else. Nothing tells the player beyond the fire and the HUD counts.
 - Gatherers never go home by themselves. If the player wants more breeding, they need fewer gatherers. A later stage could balance this with a job panel.
 - The 60 fps target still can't be measured here (software rendering).
+
+## Stage 4b: grounded buildings, crisp Kin and small wood piles (2026-12-08)
+
+Prompt: [`prompts/stage-04b-visual-fixes.md`](prompts/stage-04b-visual-fixes.md)
+
+### Before and after
+
+| Before | After |
+| --- | --- |
+| ![](screenshots/stage-04b/before/1-lodge-slope.png) | ![](screenshots/stage-04b/after/1-lodge-slope.png) |
+| ![](screenshots/stage-04b/before/2-walking-kin.png) | ![](screenshots/stage-04b/after/2-walking-kin.png) |
+| ![](screenshots/stage-04b/before/3-village-mid.png) | ![](screenshots/stage-04b/after/3-village-mid.png) |
+| ![](screenshots/stage-04b/before/4-village-top.png) | ![](screenshots/stage-04b/after/4-village-top.png) |
+
+The before shots come from the stage 4 build. The worlds differ a little: the starting trees now keep clear of the new wood piles.
+
+### Why the Kin were blurry, and the fix
+
+- **Cause:** the art pipeline shrank each sprite with a smooth (Mitchell) resize. The AI art draws every art pixel as a block of about 3–9 image pixels, with noise inside the blocks and blended edges. A smooth resize at a factor that isn't whole averages neighbouring blocks together, so every pixel came out a blend. The atlas then added linear mipmaps on top.
+- **Fix, in the pipeline (`tools/process-art.mjs`):**
+  - **Finding the block size:** `estimateBlockSize` finds each image's block size from a spectrum of colour edges, summed over 128 px windows so that a grid that drifts across the image still adds up. A comb of edges every p pixels also peaks at p/2, so double the period is preferred when its raw strength is nearly as high.
+  - **Finding the edges:** `detectGrid` places the actual cut lines on the strongest edges with a small dynamic program, because blocks vary by a pixel.
+  - **One colour per cell:** `pixelDownsample` takes the most common colour in the middle of each cell. A big cell with no clear main colour gets its average, still one flat colour.
+  - **Size:** the output size is a whole number of art pixels per output pixel. Kin end up 56–61 px tall (target 56); buildings and trees are 200 px wide. Where the grid's whole steps would miss the target by more than 20%, even cells of the right size are used instead.
+  - **Result:** every output pixel is one solid colour, with no blending between art pixels.
+- **Fix, in the atlas (`spriteAtlas.ts`):**
+  - **Padding:** 2 px around each frame, filled with the frame's own edge pixels.
+  - **Filtering:** nearest when magnified, nearest-mipmap when minified.
+  - **Fringes:** fully transparent texels carry a nearby opaque colour (kept in a raw `DataTexture`, because a canvas throws that colour away), so mipmaps never pull in black. Premultiplying is off, and sprites are alpha-tested only, so there are no dark or pink fringes.
+  - **Pixel snapping:** not done (it was optional). With nearest filtering, the sprites already read as crisp at every zoom tried.
+
+### Why the walk looked odd, and the fix
+
+- **The feet slid.** Walk frames played on the clock at a fixed 8 fps, while Kin move at sim speed, so the feet slid over the ground. Frames now follow the ground covered: one cycle (8 frames, two steps) per 28 art px walked (`WALK_CYCLE_PX`).
+  - The stride was measured from `kin_walk`: the widest stance spans 19 px, including a 5 px foot, so a step is about 14 px.
+  - At normal speed that works out to about 20 frames a second. That is brisk, but the feet stay planted.
+- **The facing flickered.** Kin flipped left and right on any sideways jitter, for example walking up the screen or turning a corner. They now turn only when their screen motion over a tick is at least 35% sideways (`FLIP_SIDEWAYS`).
+- **Corners were sharp.** Paths turn sharply at every grid node. The drawn position now eases toward the sim position (`CORNER_EASE`, 10 per second), which rounds the corners off. It snaps instead after a jump of more than 2 cells, such as leaving a lodge.
+- **Idle:** standing Kin use the idle sprite with a slow breath, a 1.8% stretch.
+- **Frame order:** checked in `?debug=sprites`. Both walk sheets run in order (contact, down, other contact, lift, pass), so no reordering was needed.
+
+### Grounded buildings
+
+- **Standing on the ground:**
+  - Grounded sprites (lodges, the circle and trees) no longer turn toward the screen when the view steepens. They stand on the ground and lean back from the camera by 30° (`GROUNDED_LEAN_DEG`), turning only about their up axis.
+  - From high above, the lean grows to about 55°, so they don't shrink to a sliver.
+  - Kin keep the old behaviour.
+- **Depth:**
+  - The base is pinned to the ground.
+  - Only the depth (not the position) is pulled toward the camera with height (`GROUNDED_DEPTH_PULL`). The base tests exactly against the terrain, and the leaned-back top doesn't sink into the hill behind it.
+- **Lodges on a slope:**
+  - A lodge stands at the lowest ground under its footprint, so on a slope no gap shows downhill.
+  - The bottom edge of the picture is the lodge's front wall, so the sprite stands 22% of its width in front of the centre, toward the camera.
+- **Decals:**
+  - A new footprint decal: chunky packed earth with a ring of small stones, lit like the terrain. Finished and burning lodges get one; sites keep their `lodge_foundation` sprite.
+  - A contact shadow (darkest right at the base) sits under lodges, the circle and trees, on top of the existing slope-tilted shadow.
+- **Lighting:** building and tree sprites are lit by the ground normal under them, like the terrain.
+- **G** switches between the old and new look; the debug HUD shows which is on.
+
+### Small wood piles (`src/sim/woodpiles.ts`)
+
+- **Piles and the tribe's wood:** wood lies in piles of at most 5 logs. The tribe's wood is the sum of its piles. The tribe starts with 2 full piles.
+- **Where logs go:** a log goes onto the nearest pile with room, or starts a new pile at the nearest free spot. Candidate spots lie 3–8 steps from home or within 4 of a lodge. A spot must be flat, dry, and not on or next to a lodge footprint, a door, another pile or a tree. Ties go to the lowest node id, so placement is deterministic.
+- **Taking logs:** builders and lodge growth take from the nearest piles. An empty pile disappears.
+- **Sinking:** a pile that sinks under water loses its logs (`woodLost`).
+- **Drawing:** a pile is drawn at about Kin height when full, and smaller with fewer logs.
+- **Bookkeeping:** every log is in one of `wood`, `woodUsed` or `woodLost`, and the checksum covers all three as well as each pile.
+
+### Tests
+
+- **`tests/sim/woodpiles.test.ts`:** the starting piles, conservation checked every tick, determinism, builders drawing from two piles, and a sunk pile.
+- **`tests/tools/art.test.ts`:** an image of 6 × 6 blocks becomes exact 1 px pixels with no blended colours. The unit-height check now allows a whole number of art pixels (±8 px).
+- **Determinism:** the stage 3 and 4 5,000-tick determinism tests still pass. 98 tests in all.
+
+### Problems
+
+- **Finding the block size.**
+  - A plain Fourier transform over the whole image found nothing, because the grid drifts across the image. Summing over windows fixed that.
+  - The dynamic program alone always picked the smallest block size.
+  - The windowed spectrum still locked onto harmonics: about 3 for 6-pixel art, and about 12 for some trees.
+  - The final version limits the range to 3–9 and prefers double the period when its raw strength is nearly as high. It falls back to even cells when the size would come out wrong.
+- **Canvas drops the colour of transparent pixels,** so the colour bleed needs a raw texture.
+- **The first footprint was far too big and sat behind the lodge.** Moving the sprite to the front of the footprint fixed it.

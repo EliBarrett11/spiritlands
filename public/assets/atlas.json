@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "unitHeight": 96,
+  "unitHeight": 56,
   "treeWidth": 200,
   "buildingWidth": 200,
   "textures": {
@@ -44,7 +44,10 @@
       "anchor": [
         97,
         232
-      ]
+      ],
+      "refH": 232,
+      "pixelBlock": 5.11,
+      "blocksPerPixel": 1
     },
     "tree_spirit": {
       "file": "sprites/tree_spirit.png",
@@ -52,39 +55,51 @@
       "w": 200,
       "h": 255,
       "anchor": [
-        96,
+        97,
         255
-      ]
+      ],
+      "refH": 255,
+      "pixelBlock": 4.97,
+      "blocksPerPixel": 1
     },
     "tree_pine": {
       "file": "sprites/tree_pine.png",
       "category": "tree",
-      "w": 199,
+      "w": 200,
       "h": 437,
       "anchor": [
         100,
         437
-      ]
+      ],
+      "refH": 437,
+      "pixelBlock": 2.95,
+      "blocksPerPixel": 1
     },
     "stump": {
       "file": "sprites/stump.png",
       "category": "tree",
-      "w": 200,
-      "h": 139,
+      "w": 221,
+      "h": 153,
       "anchor": [
-        119,
-        139
-      ]
+        132,
+        153
+      ],
+      "refH": 153,
+      "pixelBlock": 5.4,
+      "blocksPerPixel": 1
     },
     "woodpile": {
       "file": "sprites/woodpile.png",
       "category": "building",
-      "w": 200,
-      "h": 179,
+      "w": 232,
+      "h": 211,
       "anchor": [
-        92,
-        179
-      ]
+        106,
+        211
+      ],
+      "refH": 211,
+      "pixelBlock": 3.1,
+      "blocksPerPixel": 1
     },
     "lodge": {
       "file": "sprites/lodge.png",
@@ -94,7 +109,10 @@
       "anchor": [
         101,
         257
-      ]
+      ],
+      "refH": 257,
+      "pixelBlock": 4.6,
+      "blocksPerPixel": 1
     },
     "lodge_half": {
       "file": "sprites/lodge_half.png",
@@ -104,77 +122,101 @@
       "anchor": [
         110,
         255
-      ]
+      ],
+      "refH": 255,
+      "pixelBlock": 4.63,
+      "blocksPerPixel": 1
     },
     "lodge_foundation": {
       "file": "sprites/lodge_foundation.png",
       "category": "building",
       "w": 200,
-      "h": 136,
+      "h": 135,
       "anchor": [
-        101,
-        136
-      ]
+        100,
+        135
+      ],
+      "refH": 135,
+      "pixelBlock": 4.5,
+      "blocksPerPixel": 1
     },
     "lodge_burning": {
       "file": "sprites/lodge_burning.png",
       "category": "building",
-      "w": 201,
+      "w": 200,
       "h": 251,
       "anchor": [
-        98,
+        97,
         251
-      ]
+      ],
+      "refH": 251,
+      "pixelBlock": 4.76,
+      "blocksPerPixel": 1
     },
     "spear_lodge": {
       "file": "sprites/spear_lodge.png",
       "category": "building",
-      "w": 200,
-      "h": 133,
+      "w": 224,
+      "h": 148,
       "anchor": [
-        58,
-        133
-      ]
+        65,
+        148
+      ],
+      "refH": 148,
+      "pixelBlock": 6.5,
+      "blocksPerPixel": 1
     },
     "spirit_circle": {
       "file": "sprites/spirit_circle.png",
       "category": "building",
-      "w": 200,
-      "h": 241,
+      "w": 183,
+      "h": 208,
       "anchor": [
-        100,
-        241
-      ]
+        93,
+        208
+      ],
+      "refH": 208,
+      "pixelBlock": 5.9,
+      "blocksPerPixel": 1
     },
     "kin_idle": {
       "file": "sprites/kin_idle.png",
       "category": "unit",
-      "w": 34,
-      "h": 96,
+      "w": 21,
+      "h": 58,
       "anchor": [
-        16,
-        96
-      ]
+        10,
+        58
+      ],
+      "refH": 58,
+      "pixelBlock": 5.35,
+      "blocksPerPixel": 4
     },
     "spiritcaller_idle": {
       "file": "sprites/spiritcaller_idle.png",
       "category": "unit",
-      "w": 54,
-      "h": 96,
+      "w": 34,
+      "h": 61,
       "anchor": [
-        27,
-        96
-      ]
+        17,
+        61
+      ],
+      "refH": 61,
+      "pixelBlock": 3.7,
+      "blocksPerPixel": 6
     },
     "spearbearer_idle": {
       "file": "sprites/spearbearer_idle.png",
       "category": "unit",
-      "w": 59,
-      "h": 96,
+      "w": 31,
+      "h": 50,
       "anchor": [
-        29,
-        96
-      ]
+        16,
+        50
+      ],
+      "refH": 50,
+      "pixelBlock": 8.15,
+      "blocksPerPixel": 3
     }
   },
   "animations": {
@@ -182,60 +224,63 @@
       "file": "anims/kin_walk.png",
       "category": "unit",
       "fps": 8,
-      "frameW": 58,
-      "frameH": 96,
+      "frameW": 36,
+      "frameH": 58,
       "anchor": [
-        31,
-        96
+        19,
+        58
       ],
+      "refH": 58,
+      "pixelBlock": 8.7,
+      "blocksPerPixel": 1,
       "frames": [
         {
           "x": 0,
           "y": 0,
-          "w": 58,
-          "h": 96
+          "w": 36,
+          "h": 58
         },
         {
-          "x": 58,
+          "x": 36,
           "y": 0,
-          "w": 58,
-          "h": 96
+          "w": 36,
+          "h": 58
         },
         {
-          "x": 116,
+          "x": 72,
           "y": 0,
-          "w": 58,
-          "h": 96
+          "w": 36,
+          "h": 58
         },
         {
-          "x": 174,
+          "x": 108,
           "y": 0,
-          "w": 58,
-          "h": 96
+          "w": 36,
+          "h": 58
         },
         {
-          "x": 232,
+          "x": 144,
           "y": 0,
-          "w": 58,
-          "h": 96
+          "w": 36,
+          "h": 58
         },
         {
-          "x": 290,
+          "x": 180,
           "y": 0,
-          "w": 58,
-          "h": 96
+          "w": 36,
+          "h": 58
         },
         {
-          "x": 348,
+          "x": 216,
           "y": 0,
-          "w": 58,
-          "h": 96
+          "w": 36,
+          "h": 58
         },
         {
-          "x": 406,
+          "x": 252,
           "y": 0,
-          "w": 58,
-          "h": 96
+          "w": 36,
+          "h": 58
         }
       ]
     },
@@ -243,60 +288,63 @@
       "file": "anims/kin_carry.png",
       "category": "unit",
       "fps": 8,
-      "frameW": 66,
-      "frameH": 97,
+      "frameW": 39,
+      "frameH": 56,
       "anchor": [
-        28,
-        97
+        17,
+        56
       ],
+      "refH": 56,
+      "pixelBlock": 1,
+      "blocksPerPixel": 8,
       "frames": [
         {
           "x": 0,
           "y": 0,
-          "w": 66,
-          "h": 97
+          "w": 39,
+          "h": 56
         },
         {
-          "x": 66,
+          "x": 39,
           "y": 0,
-          "w": 66,
-          "h": 97
+          "w": 39,
+          "h": 56
         },
         {
-          "x": 132,
+          "x": 78,
           "y": 0,
-          "w": 66,
-          "h": 97
+          "w": 39,
+          "h": 56
         },
         {
-          "x": 198,
+          "x": 117,
           "y": 0,
-          "w": 66,
-          "h": 97
+          "w": 39,
+          "h": 56
         },
         {
-          "x": 264,
+          "x": 156,
           "y": 0,
-          "w": 66,
-          "h": 97
+          "w": 39,
+          "h": 56
         },
         {
-          "x": 330,
+          "x": 195,
           "y": 0,
-          "w": 66,
-          "h": 97
+          "w": 39,
+          "h": 56
         },
         {
-          "x": 396,
+          "x": 234,
           "y": 0,
-          "w": 66,
-          "h": 97
+          "w": 39,
+          "h": 56
         },
         {
-          "x": 462,
+          "x": 273,
           "y": 0,
-          "w": 66,
-          "h": 97
+          "w": 39,
+          "h": 56
         }
       ]
     },
@@ -304,60 +352,63 @@
       "file": "anims/kin_chop.png",
       "category": "unit",
       "fps": 8,
-      "frameW": 85,
-      "frameH": 109,
+      "frameW": 47,
+      "frameH": 61,
       "anchor": [
-        42,
-        109
+        23,
+        61
       ],
+      "refH": 54,
+      "pixelBlock": 8.8,
+      "blocksPerPixel": 1,
       "frames": [
         {
           "x": 0,
           "y": 0,
-          "w": 85,
-          "h": 109
+          "w": 47,
+          "h": 61
         },
         {
-          "x": 85,
+          "x": 47,
           "y": 0,
-          "w": 85,
-          "h": 109
+          "w": 47,
+          "h": 61
         },
         {
-          "x": 170,
+          "x": 94,
           "y": 0,
-          "w": 85,
-          "h": 109
+          "w": 47,
+          "h": 61
         },
         {
-          "x": 255,
+          "x": 141,
           "y": 0,
-          "w": 85,
-          "h": 109
+          "w": 47,
+          "h": 61
         },
         {
-          "x": 340,
+          "x": 188,
           "y": 0,
-          "w": 85,
-          "h": 109
+          "w": 47,
+          "h": 61
         },
         {
-          "x": 425,
+          "x": 235,
           "y": 0,
-          "w": 85,
-          "h": 109
+          "w": 47,
+          "h": 61
         },
         {
-          "x": 510,
+          "x": 282,
           "y": 0,
-          "w": 85,
-          "h": 109
+          "w": 47,
+          "h": 61
         },
         {
-          "x": 595,
+          "x": 329,
           "y": 0,
-          "w": 85,
-          "h": 109
+          "w": 47,
+          "h": 61
         }
       ]
     },
@@ -365,60 +416,63 @@
       "file": "anims/kin_pray.png",
       "category": "unit",
       "fps": 8,
-      "frameW": 53,
-      "frameH": 96,
+      "frameW": 32,
+      "frameH": 57,
       "anchor": [
-        23,
-        96
+        14,
+        57
       ],
+      "refH": 57,
+      "pixelBlock": 9,
+      "blocksPerPixel": 1,
       "frames": [
         {
           "x": 0,
           "y": 0,
-          "w": 53,
-          "h": 96
+          "w": 32,
+          "h": 57
         },
         {
-          "x": 53,
+          "x": 32,
           "y": 0,
-          "w": 53,
-          "h": 96
+          "w": 32,
+          "h": 57
         },
         {
-          "x": 106,
+          "x": 64,
           "y": 0,
-          "w": 53,
-          "h": 96
+          "w": 32,
+          "h": 57
         },
         {
-          "x": 159,
+          "x": 96,
           "y": 0,
-          "w": 53,
-          "h": 96
+          "w": 32,
+          "h": 57
         },
         {
-          "x": 212,
+          "x": 128,
           "y": 0,
-          "w": 53,
-          "h": 96
+          "w": 32,
+          "h": 57
         },
         {
-          "x": 265,
+          "x": 160,
           "y": 0,
-          "w": 53,
-          "h": 96
+          "w": 32,
+          "h": 57
         },
         {
-          "x": 318,
+          "x": 192,
           "y": 0,
-          "w": 53,
-          "h": 96
+          "w": 32,
+          "h": 57
         },
         {
-          "x": 371,
+          "x": 224,
           "y": 0,
-          "w": 53,
-          "h": 96
+          "w": 32,
+          "h": 57
         }
       ]
     },
@@ -426,60 +480,63 @@
       "file": "anims/wanderer_walk_back.png",
       "category": "unit",
       "fps": 8,
-      "frameW": 36,
-      "frameH": 97,
+      "frameW": 25,
+      "frameH": 63,
       "anchor": [
-        17,
-        97
+        12,
+        63
       ],
+      "refH": 62,
+      "pixelBlock": 8.8,
+      "blocksPerPixel": 1,
       "frames": [
         {
           "x": 0,
           "y": 0,
-          "w": 36,
-          "h": 97
+          "w": 25,
+          "h": 63
         },
         {
-          "x": 36,
+          "x": 25,
           "y": 0,
-          "w": 36,
-          "h": 97
+          "w": 25,
+          "h": 63
         },
         {
-          "x": 72,
+          "x": 50,
           "y": 0,
-          "w": 36,
-          "h": 97
+          "w": 25,
+          "h": 63
         },
         {
-          "x": 108,
+          "x": 75,
           "y": 0,
-          "w": 36,
-          "h": 97
+          "w": 25,
+          "h": 63
         },
         {
-          "x": 144,
+          "x": 100,
           "y": 0,
-          "w": 36,
-          "h": 97
+          "w": 25,
+          "h": 63
         },
         {
-          "x": 180,
+          "x": 125,
           "y": 0,
-          "w": 36,
-          "h": 97
+          "w": 25,
+          "h": 63
         },
         {
-          "x": 216,
+          "x": 150,
           "y": 0,
-          "w": 36,
-          "h": 97
+          "w": 25,
+          "h": 63
         },
         {
-          "x": 252,
+          "x": 175,
           "y": 0,
-          "w": 36,
-          "h": 97
+          "w": 25,
+          "h": 63
         }
       ]
     },
@@ -487,60 +544,63 @@
       "file": "anims/spiritcaller_walk.png",
       "category": "unit",
       "fps": 8,
-      "frameW": 54,
-      "frameH": 97,
+      "frameW": 32,
+      "frameH": 55,
       "anchor": [
-        27,
-        97
+        15,
+        55
       ],
+      "refH": 55,
+      "pixelBlock": 8.75,
+      "blocksPerPixel": 1,
       "frames": [
         {
           "x": 0,
           "y": 0,
-          "w": 54,
-          "h": 97
+          "w": 32,
+          "h": 55
         },
         {
-          "x": 54,
+          "x": 32,
           "y": 0,
-          "w": 54,
-          "h": 97
+          "w": 32,
+          "h": 55
         },
         {
-          "x": 108,
+          "x": 64,
           "y": 0,
-          "w": 54,
-          "h": 97
+          "w": 32,
+          "h": 55
         },
         {
-          "x": 162,
+          "x": 96,
           "y": 0,
-          "w": 54,
-          "h": 97
+          "w": 32,
+          "h": 55
         },
         {
-          "x": 216,
+          "x": 128,
           "y": 0,
-          "w": 54,
-          "h": 97
+          "w": 32,
+          "h": 55
         },
         {
-          "x": 270,
+          "x": 160,
           "y": 0,
-          "w": 54,
-          "h": 97
+          "w": 32,
+          "h": 55
         },
         {
-          "x": 324,
+          "x": 192,
           "y": 0,
-          "w": 54,
-          "h": 97
+          "w": 32,
+          "h": 55
         },
         {
-          "x": 378,
+          "x": 224,
           "y": 0,
-          "w": 54,
-          "h": 97
+          "w": 32,
+          "h": 55
         }
       ]
     },
@@ -548,60 +608,63 @@
       "file": "anims/spiritcaller_cast.png",
       "category": "unit",
       "fps": 8,
-      "frameW": 60,
-      "frameH": 111,
+      "frameW": 37,
+      "frameH": 66,
       "anchor": [
-        25,
-        111
+        15,
+        66
       ],
+      "refH": 56,
+      "pixelBlock": 8.7,
+      "blocksPerPixel": 1,
       "frames": [
         {
           "x": 0,
           "y": 0,
-          "w": 60,
-          "h": 111
+          "w": 37,
+          "h": 66
         },
         {
-          "x": 60,
+          "x": 37,
           "y": 0,
-          "w": 60,
-          "h": 111
+          "w": 37,
+          "h": 66
         },
         {
-          "x": 120,
+          "x": 74,
           "y": 0,
-          "w": 60,
-          "h": 111
+          "w": 37,
+          "h": 66
         },
         {
-          "x": 180,
+          "x": 111,
           "y": 0,
-          "w": 60,
-          "h": 111
+          "w": 37,
+          "h": 66
         },
         {
-          "x": 240,
+          "x": 148,
           "y": 0,
-          "w": 60,
-          "h": 111
+          "w": 37,
+          "h": 66
         },
         {
-          "x": 300,
+          "x": 185,
           "y": 0,
-          "w": 60,
-          "h": 111
+          "w": 37,
+          "h": 66
         },
         {
-          "x": 360,
+          "x": 222,
           "y": 0,
-          "w": 60,
-          "h": 111
+          "w": 37,
+          "h": 66
         },
         {
-          "x": 420,
+          "x": 259,
           "y": 0,
-          "w": 60,
-          "h": 111
+          "w": 37,
+          "h": 66
         }
       ]
     },
@@ -609,60 +672,63 @@
       "file": "anims/spiritcaller_death.png",
       "category": "unit",
       "fps": 8,
-      "frameW": 120,
-      "frameH": 96,
+      "frameW": 73,
+      "frameH": 64,
       "anchor": [
-        58,
-        96
+        35,
+        64
       ],
+      "refH": 64,
+      "pixelBlock": 6.2,
+      "blocksPerPixel": 1,
       "frames": [
         {
           "x": 0,
           "y": 0,
-          "w": 120,
-          "h": 96
+          "w": 73,
+          "h": 64
         },
         {
-          "x": 120,
+          "x": 73,
           "y": 0,
-          "w": 120,
-          "h": 96
+          "w": 73,
+          "h": 64
         },
         {
-          "x": 240,
+          "x": 146,
           "y": 0,
-          "w": 120,
-          "h": 96
+          "w": 73,
+          "h": 64
         },
         {
-          "x": 360,
+          "x": 219,
           "y": 0,
-          "w": 120,
-          "h": 96
+          "w": 73,
+          "h": 64
         },
         {
-          "x": 480,
+          "x": 292,
           "y": 0,
-          "w": 120,
-          "h": 96
+          "w": 73,
+          "h": 64
         },
         {
-          "x": 600,
+          "x": 365,
           "y": 0,
-          "w": 120,
-          "h": 96
+          "w": 73,
+          "h": 64
         },
         {
-          "x": 720,
+          "x": 438,
           "y": 0,
-          "w": 120,
-          "h": 96
+          "w": 73,
+          "h": 64
         },
         {
-          "x": 840,
+          "x": 511,
           "y": 0,
-          "w": 120,
-          "h": 96
+          "w": 73,
+          "h": 64
         }
       ]
     },
@@ -670,60 +736,63 @@
       "file": "anims/spearbearer_walk.png",
       "category": "unit",
       "fps": 8,
-      "frameW": 60,
-      "frameH": 101,
+      "frameW": 36,
+      "frameH": 60,
       "anchor": [
-        28,
-        101
+        17,
+        60
       ],
+      "refH": 57,
+      "pixelBlock": 8.75,
+      "blocksPerPixel": 1,
       "frames": [
         {
           "x": 0,
           "y": 0,
-          "w": 60,
-          "h": 101
+          "w": 36,
+          "h": 60
         },
         {
-          "x": 60,
+          "x": 36,
           "y": 0,
-          "w": 60,
-          "h": 101
+          "w": 36,
+          "h": 60
         },
         {
-          "x": 120,
+          "x": 72,
           "y": 0,
-          "w": 60,
-          "h": 101
+          "w": 36,
+          "h": 60
+        },
+        {
+          "x": 108,
+          "y": 0,
+          "w": 36,
+          "h": 60
+        },
+        {
+          "x": 144,
+          "y": 0,
+          "w": 36,
+          "h": 60
         },
         {
           "x": 180,
           "y": 0,
-          "w": 60,
-          "h": 101
+          "w": 36,
+          "h": 60
         },
         {
-          "x": 240,
+          "x": 216,
           "y": 0,
-          "w": 60,
-          "h": 101
+          "w": 36,
+          "h": 60
         },
         {
-          "x": 300,
+          "x": 252,
           "y": 0,
-          "w": 60,
-          "h": 101
-        },
-        {
-          "x": 360,
-          "y": 0,
-          "w": 60,
-          "h": 101
-        },
-        {
-          "x": 420,
-          "y": 0,
-          "w": 60,
-          "h": 101
+          "w": 36,
+          "h": 60
         }
       ]
     },
@@ -731,36 +800,39 @@
       "file": "anims/spearbearer_attack.png",
       "category": "unit",
       "fps": 8,
-      "frameW": 127,
-      "frameH": 98,
+      "frameW": 75,
+      "frameH": 60,
       "anchor": [
-        50,
-        98
+        30,
+        60
       ],
+      "refH": 59,
+      "pixelBlock": 8.8,
+      "blocksPerPixel": 1,
       "frames": [
         {
           "x": 0,
           "y": 0,
-          "w": 127,
-          "h": 98
+          "w": 75,
+          "h": 60
         },
         {
-          "x": 127,
+          "x": 75,
           "y": 0,
-          "w": 127,
-          "h": 98
+          "w": 75,
+          "h": 60
         },
         {
-          "x": 254,
+          "x": 150,
           "y": 0,
-          "w": 127,
-          "h": 98
+          "w": 75,
+          "h": 60
         },
         {
-          "x": 381,
+          "x": 225,
           "y": 0,
-          "w": 127,
-          "h": 98
+          "w": 75,
+          "h": 60
         }
       ]
     },
@@ -768,60 +840,63 @@
       "file": "anims/spearbearer_death.png",
       "category": "unit",
       "fps": 8,
-      "frameW": 69,
-      "frameH": 96,
+      "frameW": 42,
+      "frameH": 54,
       "anchor": [
-        37,
-        96
+        24,
+        54
       ],
+      "refH": 54,
+      "pixelBlock": 8.75,
+      "blocksPerPixel": 1,
       "frames": [
         {
           "x": 0,
           "y": 0,
-          "w": 69,
-          "h": 96
+          "w": 42,
+          "h": 54
         },
         {
-          "x": 69,
+          "x": 42,
           "y": 0,
-          "w": 69,
-          "h": 96
+          "w": 42,
+          "h": 54
         },
         {
-          "x": 138,
+          "x": 84,
           "y": 0,
-          "w": 69,
-          "h": 96
+          "w": 42,
+          "h": 54
         },
         {
-          "x": 207,
+          "x": 126,
           "y": 0,
-          "w": 69,
-          "h": 96
+          "w": 42,
+          "h": 54
         },
         {
-          "x": 276,
+          "x": 168,
           "y": 0,
-          "w": 69,
-          "h": 96
+          "w": 42,
+          "h": 54
         },
         {
-          "x": 345,
+          "x": 210,
           "y": 0,
-          "w": 69,
-          "h": 96
+          "w": 42,
+          "h": 54
         },
         {
-          "x": 414,
+          "x": 252,
           "y": 0,
-          "w": 69,
-          "h": 96
+          "w": 42,
+          "h": 54
         },
         {
-          "x": 483,
+          "x": 294,
           "y": 0,
-          "w": 69,
-          "h": 96
+          "w": 42,
+          "h": 54
         }
       ]
     }

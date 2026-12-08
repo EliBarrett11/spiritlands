@@ -10,6 +10,7 @@ import {
   POPULATION_CAP, SPOT_BLOCKED, SPOT_OK, SPOT_STEEP, SPOT_WATER, WRECK_TICKS, capacityOf, checkLodgeSpot,
   createLodge, footprintOf, housingOf,
 } from '../../src/sim/lodges';
+import { addWood, takeWoodNear } from '../../src/sim/woodpiles';
 import { JOB_BUILD, JOB_GATHER, KIN_HOME, type SimEvent } from '../../src/sim/kin';
 
 const N = 64;
@@ -56,6 +57,14 @@ function runFor(s: MatchState, q: CommandQueue, ticks: number, events: SimEvent[
   }
 }
 
+/** Sets the tribe's wood through its piles (adding piles near home, or taking logs away as used). */
+function setWood(s: MatchState, n: number): void {
+  const tribe = s.tribes[0]!;
+  if (tribe.wood < n) addWood(s, tribe, n - tribe.wood);
+  else tribe.woodUsed += takeWoodNear(s, 0, tribe.homeNode, tribe.wood - n);
+  expect(tribe.wood).toBe(n);
+}
+
 function place(q: CommandQueue, s: MatchState, spot: { face: number; i: number; j: number }, tick = s.tick): void {
   q.push({ type: 'PlaceBuilding', tick, player: 0, building: 'lodge', ...spot });
 }
@@ -76,7 +85,7 @@ describe('construction', () => {
   it('uses exactly 5 wood, levels the footprint and goes through 3 stages', () => {
     const s = createMatch(42);
     const tribe = s.tribes[0]!;
-    tribe.wood = 30;
+    setWood(s, 30);
     const spot = spotsNearHome(s)[0]!;
     const q = new CommandQueue();
     place(q, s, spot);
@@ -118,7 +127,6 @@ describe('construction', () => {
 
   it('is built with an empty pile: builders chop trees and bring the logs', () => {
     const s = createMatch(7);
-    const tribe = s.tribes[0]!;
     const q = new CommandQueue();
     place(q, s, spotsNearHome(s)[0]!);
     // Empty the pile every tick so builders must chop.
@@ -131,7 +139,7 @@ describe('construction', () => {
           if (k && k.job === JOB_BUILD) builderLogs++;
         }
       }
-      tribe.wood = 0;
+      setWood(s, 0);
     });
     const l = lodgesOf(s).find((x) => events.some((e) => e.type === 'sitePlaced' && e.lodge === x.id))!;
     expect(l).toBeDefined();
@@ -142,7 +150,7 @@ describe('construction', () => {
   it('a site is cancelled when its ground is sculpted, and its wood is lost', () => {
     const s = createMatch(42);
     const tribe = s.tribes[0]!;
-    tribe.wood = 20;
+    setWood(s, 20);
     const spot = spotsNearHome(s)[0]!;
     const q = new CommandQueue();
     place(q, s, spot);
@@ -274,7 +282,7 @@ describe('living and breeding', () => {
 
   it('keeps 1 inside an occupied lodge, and hides Kin inside', () => {
     const s = createMatch(42);
-    s.tribes[0]!.wood = 30;
+    setWood(s, 30);
     const q = new CommandQueue();
     place(q, s, spotsNearHome(s)[0]!);
     for (let t = 0; t < 1500; t++) {
@@ -297,13 +305,12 @@ describe('living and breeding', () => {
     // Keep the pile empty until the lodge has been full for the whole time.
     for (let t = 0; t < 3000 && lodge.fullTimer < GROW_TICKS; t++) {
       step(s, []);
-      tribe.woodUsed += tribe.wood;
-      tribe.wood = 0;
+      setWood(s, 0);
     }
     expect(lodge.fullTimer).toBe(GROW_TICKS);
     expect(lodge.size).toBe(1);
     expect(lodge.occupants).toBe(capacityOf(lodge));
-    tribe.wood = 10;
+    setWood(s, 10);
     const used = tribe.woodUsed;
     step(s, []);
     expect(lodge.size).toBe(2);

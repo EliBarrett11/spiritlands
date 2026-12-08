@@ -9,15 +9,16 @@ import * as THREE from 'three';
 import type { MatchState } from '../sim/state';
 import { FACES } from '../sim/planet';
 import {
-  type Entity, type Kin, type Lodge, KIN_HEIGHT_MILLI, TREE_HEIGHT_MILLI, CIRCLE_WIDTH_MILLI, WOODPILE_WIDTH_MILLI,
+  type Entity, type Kin, type Lodge, type WoodPile, KIN_HEIGHT_MILLI, TREE_HEIGHT_MILLI, CIRCLE_WIDTH_MILLI,
   LODGE_WIDTH_MILLI, KIND_CIRCLE, KIND_KIN, KIND_LODGE, KIND_TREE, KIND_WOODPILE, TREE_ORANGE, TREE_PINE,
 } from '../sim/entities';
 import { KIN_BUILDING, KIN_CHOPPING, KIN_HOME, KIN_IDLE, JOB_NONE, KIN_MOVING } from '../sim/kin';
 import { BUILD_WORK, LODGE_HAUL } from '../sim/lodges';
+import { PILE_MAX } from '../sim/woodpiles';
 import { TREE_FULL } from '../sim/trees';
 import { HEIGHT_SCALE, PLANET_RADIUS, type PlanetView } from './planetMesh';
 import type { PackedAtlas, SpriteFrame } from './spriteAtlas';
-import { DECAL_HOVER, DECAL_SELECT, DECAL_SHADOW, DecalBatch, SpriteBatch } from './spriteBatch';
+import { DECAL_CONTACT, DECAL_FOOTPRINT, DECAL_HOVER, DECAL_SELECT, DECAL_SHADOW, DecalBatch, SpriteBatch } from './spriteBatch';
 
 const TREE_SPRITES = ['tree_orange', 'tree_spirit', 'tree_pine'];
 /** Sprite height by growth (stump, two young stages, grown), relative to a grown tree. */
@@ -32,6 +33,8 @@ export const SPRITE_IDS = [
 ] as const;
 /** Lodge sprite width by size (a site counts as size 1). */
 const LODGE_SCALE = [1, 1, 1.2, 1.4];
+/** Wood pile height by logs (0..5), relative to a Kin. */
+const PILE_SCALE = [0.4, 0.45, 0.6, 0.72, 0.86, 1];
 
 /** Where a sprite ended up on screen this frame, for picking. */
 export interface ScreenSprite {
@@ -90,8 +93,16 @@ export class EntityView {
   private prev = new Map<number, THREE.Vector3>();
   private animOffset = new Map<number, number>();
   private facingLeft = new Map<number, boolean>();
+  /** Eased drawn direction of each Kin (rounded path corners). */
+  private smooth = new Map<number, THREE.Vector3>();
+  /** Where each Kin was drawn last frame, and the ground it has covered. */
+  private drawn = new Map<number, THREE.Vector3>();
+  private walked = new Map<number, number>();
+  private lastTime = -1;
   private lastFrame = new Map<number, number>();
   private kinPxScale: number;
+  /** Buildings and trees planted in the ground (stage 4b); false shows the old look (G key). */
+  grounded = true;
   private treePxScale: number;
 
   constructor(private atlas: PackedAtlas, n: number) {
@@ -120,6 +131,9 @@ export class EntityView {
     this.prev.clear();
     this.facingLeft.clear();
     this.lastFrame.clear();
+    this.smooth.clear();
+    this.drawn.clear();
+    this.walked.clear();
   }
 
   private offset(id: number): number {
@@ -155,6 +169,44 @@ export class EntityView {
     out.normalize();
     if (out.dot(dir) < 0) out.negate();
     return out;
+  }
+
+  /** Ground position under `dir`, lowered to the lowest ground within `r` around it. */
+  lowestGround(view: PlanetView, dir: THREE.Vector3, r: number, out: THREE.Vector3): THREE.Vector3 {
+    this.groundPos(view, dir, out);
+    let low = out.length();
+    const t1 = _n1.crossVectors(dir, Math.abs(dir.y) < 0.9 ? _Y : _X).normalize();
+    const t2 = _n2.crossVectors(dir, t1);
+    const step = r / PLANET_RADIUS;
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      _gd.copy(dir).addScaledVector(t1, Math.cos(a) * step).addScaledVector(t2, Math.sin(a) * step).normalize();
+      low = Math.min(low, this.groundPos(view, _gd, _g0).length());
+    }
+    return out.setLength(low);
+  }
+
+  /**
+   * Rounds off path corners: the drawn position eases toward the sim's
+   * (interpolated) position instead of following its sharp turns at every
+   * node. Also adds up the ground each Kin covers, for the walk frames.
+   */
+  private smoothKin(id: number, dir: THREE.Vector3, dt: number): void {
+    let s = this.smooth.get(id);
+    if (!s) {
+      this.smooth.set(id, dir.clone());
+      return;
+    }
+    const gap = s.distanceTo(dir) * PLANET_RADIUS;
+    if (gap > this.cell * 2) s.copy(dir); // jumped (new world, left a lodge): no easing
+    else s.lerp(dir, 1 - Math.exp(-dt * CORNER_EASE)).normalize();
+    const before = this.walked.get(id) ?? this.offset(id) * WALK_CYCLE_PX * this.kinPxScale;
+    const moved = (this.drawn.get(id)?.distanceTo(s) ?? 0) * PLANET_RADIUS;
+    this.walked.set(id, before + moved);
+    let d = this.drawn.get(id);
+    if (!d) this.drawn.set(id, (d = new THREE.Vector3()));
+    d.copy(s);
+    dir.copy(s);
   }
 
   /** Interpolated direction of an entity. */
@@ -214,11 +266,14 @@ export class EntityView {
     this.chopHits.length = 0;
     this.fires.length = 0;
     const kinH = (KIN_HEIGHT_MILLI / 1000) * cell;
+    const dt = this.lastTime < 0 ? 0 : Math.min(0.25, Math.max(0, time - this.lastTime));
+    this.lastTime = time;
 
     for (const e of match.entities.list) {
       this.dirOf(match, e, alpha, _dir);
       if (e.kind === KIND_KIN) {
         if (e.state === KIN_HOME) continue; // inside a lodge
+        this.smoothKin(e.id, _dir, dt);
         this.drawKin(match, view, e, camera, time, screenW, screenH, opts, kinH);
       } else if (e.kind === KIND_TREE) {
         this.groundPos(view, _dir, _pos);
@@ -232,18 +287,22 @@ export class EntityView {
           height = frame.h * this.treePxScale * YOUNG_SCALE[e.growth]!;
         }
         const hl = opts.targetTree === e.id ? 1 : 0;
-        sprites.add(_pos, frame, height, (e.id & 1) === 1 && e.species !== TREE_PINE, hl);
         const shadowR = cell * (e.growth === 0 ? 0.32 : 0.42 * YOUNG_SCALE[e.growth]!) * (e.species === TREE_ORANGE ? 1.1 : 1);
-        decals.add(_pos, shadowR, DECAL_SHADOW, 1, this.groundNormal(view, _dir, shadowR, _nrm));
+        const nrm = this.groundNormal(view, _dir, shadowR, _nrm);
+        sprites.add(_pos, frame, height, (e.id & 1) === 1 && e.species !== TREE_PINE, hl, 0, this.grounded ? nrm : undefined);
+        decals.add(_pos, shadowR, DECAL_SHADOW, 1, nrm);
+        if (this.grounded) decals.add(_pos, shadowR * 0.45, DECAL_CONTACT, 0.8, nrm);
         if (e.growth === TREE_FULL) this.addScreen(e, _pos, height, frame.w / frame.h, camera, screenW, screenH);
       } else if (e.kind === KIND_CIRCLE) {
         this.groundPos(view, _dir, _pos);
         const frame = atlas.get('spirit_circle').frames[0]!;
         const width = (CIRCLE_WIDTH_MILLI / 1000) * cell;
-        decals.add(_pos, width * 0.55, DECAL_SHADOW, 0.8);
-        sprites.add(_pos, frame, (width * frame.h) / frame.w);
+        const nrm = this.groundNormal(view, _dir, width * 0.4, _nrm);
+        if (this.grounded) decals.add(_pos, width * 0.4, DECAL_CONTACT, 0.6, nrm);
+        decals.add(_pos, width * 0.55, DECAL_SHADOW, 0.8, nrm);
+        sprites.add(_pos, frame, (width * frame.h) / frame.w, false, 0, 0, this.grounded ? nrm : undefined);
       } else if (e.kind === KIND_WOODPILE) {
-        this.drawWoodpile(match, view, e.tribe, _dir);
+        this.drawWoodpile(view, e, _dir);
       } else if (e.kind === KIND_LODGE) {
         this.drawLodge(view, e, camera, screenW, screenH, opts.hoverLodge === e.id);
       }
@@ -272,13 +331,28 @@ export class EntityView {
   private drawLodge(
     view: PlanetView, e: Lodge, camera: THREE.PerspectiveCamera, w: number, h: number, hover: boolean,
   ): void {
-    this.groundPos(view, _dir, _pos);
     const frame = this.atlas.get(EntityView.lodgeSprite(e)).frames[0]!;
     const width = this.lodgeWidth(e);
     const height = (width * frame.h) / frame.w;
-    this.decals.add(_pos, width * 0.55, DECAL_SHADOW, 0.9, this.groundNormal(view, _dir, width * 0.5, _nrm));
+    const nrm = this.groundNormal(view, _dir, width * 0.5, _nrm);
+    if (this.grounded) {
+      // Planted: the base sits at the lowest ground under the footprint, so
+      // on a slope no gap shows under the downhill side.
+      this.lowestGround(view, _dir, width * 0.35, _pos);
+      if (e.built || e.wreck) this.decals.add(_pos, width * 0.46, DECAL_FOOTPRINT, 1, nrm);
+      this.decals.add(_pos, width * 0.44, DECAL_CONTACT, 0.7, nrm);
+      // The bottom edge of the picture is the lodge's front wall, so the
+      // sprite stands at the front of the footprint (toward the camera).
+      _t1.subVectors(camera.position, _pos);
+      _top.copy(_pos).normalize();
+      _t1.addScaledVector(_top, -_t1.dot(_top));
+      if (_t1.lengthSq() > 1e-10) _pos.addScaledVector(_t1.normalize(), width * LODGE_FRONT);
+    } else {
+      this.groundPos(view, _dir, _pos);
+    }
+    this.decals.add(_pos, width * 0.55, DECAL_SHADOW, 0.9, nrm);
     // Lodges are pale already: a light touch of highlight is enough.
-    this.sprites.add(_pos, frame, height, false, hover ? 0.3 : 0);
+    this.sprites.add(_pos, frame, height, false, hover ? 0.3 : 0, 0, this.grounded ? nrm : undefined);
     if (e.wreck) this.fires.push({ pos: _pos.clone(), width });
     this.addScreen(e, _pos, height, frame.w / frame.h, camera, w, h);
   }
@@ -304,10 +378,15 @@ export class EntityView {
     // Facing: sprites look right; flip when moving (or chopping toward) left on screen.
     let left = this.facingLeft.get(e.id) ?? false;
     if (moving && prev) {
+      // Screen motion over the whole tick. Turn only when it is mostly
+      // sideways (hysteresis): walking up or down the screen with a little
+      // sideways wobble, or round a corner, mustn't flicker left-right.
       const ground = PLANET_RADIUS + Math.max(0, view.heightAt(dir)) * HEIGHT_SCALE;
-      const a = _top.copy(prev).multiplyScalar(ground).project(camera).x;
-      const b = _t1.copy(dir).multiplyScalar(ground).project(camera).x;
-      if (Math.abs(b - a) > 1e-5) left = b < a;
+      const a = _top.copy(prev).multiplyScalar(ground).project(camera);
+      const b = positionDir(match.planet.n, e.face, e.x, e.y, _t1).multiplyScalar(ground).project(camera);
+      const dx = (b.x - a.x) * (w / h), dy = b.y - a.y;
+      const turn = left ? dx > 0 : dx < 0;
+      if (turn && Math.abs(dx) > FLIP_SIDEWAYS * Math.hypot(dx, dy) && Math.abs(dx) > 1e-6) left = !left;
     } else if (e.state === KIN_CHOPPING) {
       const tree = match.entities.byId.get(e.jobTree);
       if (tree) {
@@ -325,11 +404,22 @@ export class EntityView {
     else setId = e.carrying ? 'kin_carry' : 'kin_idle';
     const set = atlas.get(setId);
     let frameIdx = 0;
-    if (set.frames.length > 1 && (moving || setId === 'kin_chop')) {
+    let height = 0;
+    if (moving && set.frames.length > 1) {
+      // Walk frames follow the ground covered, not the clock, so feet don't
+      // slide: one cycle (two steps) per WALK_CYCLE_PX art pixels walked.
+      const cycle = WALK_CYCLE_PX * this.kinPxScale;
+      const walked = this.walked.get(e.id) ?? this.offset(e.id) * cycle;
+      frameIdx = Math.floor((walked / cycle) * set.frames.length) % set.frames.length;
+    } else if (set.frames.length > 1 && setId === 'kin_chop') {
       frameIdx = Math.floor((time + this.offset(e.id)) * (set.fps || 8)) % set.frames.length;
     }
     const frame = set.frames[frameIdx]!;
-    const height = frame.h * this.kinPxScale;
+    height = frame.h * this.kinPxScale;
+    if (!moving && setId !== 'kin_chop') {
+      // Standing still: a slow breath (a pixel of squash and stretch).
+      height *= 1 + BREATH * Math.sin((time + this.offset(e.id) * 7) * BREATH_SPEED);
+    }
     const hover = opts.hoverId === e.id;
     this.sprites.add(base, frame, height, left, hover ? 1 : 0);
     this.decals.add(base, this.cell * 0.2, DECAL_SHADOW, 1, this.groundNormal(view, dir, this.cell * 0.2, _nrm));
@@ -355,26 +445,15 @@ export class EntityView {
     }
   }
 
-  private drawWoodpile(match: MatchState, view: PlanetView, tribeId: number, dir: THREE.Vector3): void {
-    const tribe = match.tribes[tribeId];
-    const wood = tribe ? tribe.wood : 0;
+  /** A small pile of logs: about Kin height when full, smaller in steps as it empties. */
+  private drawWoodpile(view: PlanetView, e: WoodPile, dir: THREE.Vector3): void {
     const frame = this.atlas.get('woodpile').frames[0]!;
-    const width = (WOODPILE_WIDTH_MILLI / 1000) * this.cell;
-    // The pile grows in steps: small, full, then a second and a third stack.
-    const scale = wood < 5 ? 0.55 : wood < 15 ? 0.8 : 1;
-    const copies = wood < 40 ? 1 : wood < 100 ? 2 : 3;
-    const t1 = new THREE.Vector3().crossVectors(dir, Math.abs(dir.y) < 0.9 ? _Y : _X).normalize();
-    const t2 = new THREE.Vector3().crossVectors(dir, t1);
-    const offsets = [[0, 0], [0.55, 0.35], [-0.45, 0.5]];
-    const d = new THREE.Vector3();
-    for (let k = copies - 1; k >= 0; k--) {
-      const [a, b] = offsets[k]!;
-      d.copy(dir).addScaledVector(t1, (a! * width) / PLANET_RADIUS).addScaledVector(t2, (b! * width) / PLANET_RADIUS).normalize();
-      const p = this.groundPos(view, d, new THREE.Vector3());
-      const wk = width * scale * (k === 0 ? 1 : 0.85);
-      this.decals.add(p, wk * 0.5, DECAL_SHADOW, 0.9);
-      this.sprites.add(p, frame, (wk * frame.h) / frame.w);
-    }
+    const full = (KIN_HEIGHT_MILLI / 1000) * this.cell;
+    const height = full * PILE_SCALE[Math.max(0, Math.min(PILE_MAX, e.logs))]!;
+    const p = this.groundPos(view, dir, _pos);
+    const width = (height * frame.w) / frame.h;
+    this.decals.add(p, width * 0.5, DECAL_SHADOW, 0.9, this.groundNormal(view, dir, width * 0.5, _nrm));
+    this.sprites.add(p, frame, height, (e.id & 1) === 1);
   }
 
   /** World position of an entity right now (for effects and markers). */
@@ -408,6 +487,21 @@ const _Y = new THREE.Vector3(0, 1, 0);
 const _n1 = new THREE.Vector3();
 const _n2 = new THREE.Vector3();
 const _g0 = new THREE.Vector3();
+/**
+ * Art pixels a Kin moves forward over one walk cycle (two steps), measured
+ * from kin_walk: the widest stance spans 19 px including a 5 px foot, so a
+ * step is about 14 px.
+ */
+const WALK_CYCLE_PX = 28;
+/** Kin face the other way only when moving at least this sideways on screen (share of their motion). */
+const FLIP_SIDEWAYS = 0.35;
+/** How quickly drawn Kin catch up with their path (per second); lower rounds corners more. */
+const CORNER_EASE = 10;
+/** Idle breathing: size of the stretch and its speed (radians per second). */
+const BREATH = 0.018;
+const BREATH_SPEED = 2.2;
+/** How far in front of a lodge's centre its front wall stands, as a share of its width. */
+const LODGE_FRONT = 0.22;
 const _ga = new THREE.Vector3();
 const _gb = new THREE.Vector3();
 const _gd = new THREE.Vector3();

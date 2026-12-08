@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 // @ts-expect-error: plain JS module without type declarations
-import { processArt, normalizeName, findRawFile, countMagentaPixels, UNIT_HEIGHT, keyMagenta, splitByGrid, isMagentaShadow } from '../../tools/process-art.mjs';
+import { processArt, normalizeName, findRawFile, countMagentaPixels, UNIT_HEIGHT, keyMagenta, splitByGrid, isMagentaShadow, detectGrid, pixelDownsample } from '../../tools/process-art.mjs';
 
 // Synthetic "AI pixel art on magenta" fixtures: chunky pixels, a magenta
 // background that drifts across the image, and pink-blended edge pixels.
@@ -154,7 +154,8 @@ describe('art pipeline', () => {
   it('scales units to the unit height with no magenta left', async () => {
     const s = atlas.sprites.kin_idle;
     const img = await load(s.file);
-    expect(Math.abs(s.h - UNIT_HEIGHT)).toBeLessThanOrEqual(3);
+    // A whole number of art pixels per screen pixel, so near (not exactly) the unit height.
+    expect(Math.abs(s.h - UNIT_HEIGHT)).toBeLessThanOrEqual(8);
     expect(countMagentaPixels(img)).toBe(0);
     // No pinkish pixels at all: the fixture colours have no magenta cast.
     let pink = 0;
@@ -263,5 +264,29 @@ describe('art pipeline: keying details', () => {
     for (let k = 0; k < 3; k++) expect(frames[k]!.w).toBe(47);
     // Figure 3 includes its headdress, which starts left of its cell.
     expect(frames[3]!.w).toBe(185 - 145);
+  });
+});
+
+describe('art pipeline: pixel grid', () => {
+  it('turns an image of 6x6 blocks into exact 1-px pixels with no blended colours', () => {
+    const W = 40, H = 30, B = 6;
+    const palette = [[200, 60, 40], [40, 120, 60], [230, 210, 150], [30, 30, 50], [90, 160, 220], [250, 250, 250]];
+    // Pseudo-random block colours, not a regular pattern.
+    const colourAt = (x: number, y: number) => palette[((x * 7919 + y * 104729) ^ (x * y)) % palette.length]!;
+    const img: Img = { w: W * B, h: H * B, data: new Uint8ClampedArray(W * B * H * B * 4) };
+    for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) {
+      const c = colourAt(Math.floor(x / B), Math.floor(y / B));
+      const p = (y * img.w + x) * 4;
+      img.data[p] = c[0]!; img.data[p + 1] = c[1]!; img.data[p + 2] = c[2]!; img.data[p + 3] = 255;
+    }
+    const grid = detectGrid(img);
+    expect(grid.size).toBeCloseTo(B, 0);
+    const out = pixelDownsample(img, grid.xs, grid.ys);
+    expect(out.w).toBe(W);
+    expect(out.h).toBe(H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const p = (y * W + x) * 4;
+      expect([out.data[p], out.data[p + 1], out.data[p + 2], out.data[p + 3]]).toEqual([...colourAt(x, y), 255]);
+    }
   });
 });

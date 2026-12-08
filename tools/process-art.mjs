@@ -17,7 +17,11 @@ import sharp from 'sharp';
 // ---------------------------------------------------------------------------
 // Constants
 
-export const UNIT_HEIGHT = 96; // units are scaled to this many pixels tall
+/**
+ * Units come out near this many pixels tall: a whole number of the source
+ * art's own pixel blocks, so the result is true 1:1 pixel art (see detectGrid).
+ */
+export const UNIT_HEIGHT = 56;
 export const TREE_WIDTH = 200; // trees are scaled to this many pixels wide
 export const BUILDING_WIDTH = 200; // buildings are scaled to this many pixels wide
 export const TEXTURE_SIZE = 256;
@@ -299,6 +303,290 @@ export function countMagentaPixels(img) {
 }
 
 // ---------------------------------------------------------------------------
+// Pixel grid: AI-made "pixel art" draws each art pixel as a block of several
+// image pixels (about 4 to 8), with noise inside the blocks and blended
+// edges. Smooth resizing smears those blocks together. Instead we find the
+// block size and offset, then take one colour per block.
+
+/** Edge energy along one axis: how much the image changes between neighbouring columns (axis 0) or rows (axis 1). */
+export function edgeEnergy(img, axis) {
+  const { w, h, data } = img;
+  const len = axis === 0 ? w - 1 : h - 1;
+  const e = new Float64Array(Math.max(0, len));
+  for (let y = 0; y < h - (axis === 1 ? 1 : 0); y++) {
+    for (let x = 0; x < w - (axis === 0 ? 1 : 0); x++) {
+      const p = (y * w + x) * 4;
+      const q = axis === 0 ? p + 4 : p + w * 4;
+      if (data[p + 3] === 0 && data[q + 3] === 0) continue;
+      const d = Math.abs(data[p] - data[q]) + Math.abs(data[p + 1] - data[q + 1]) + Math.abs(data[p + 2] - data[q + 2])
+        + Math.abs(data[p + 3] - data[q + 3]);
+      e[axis === 0 ? x : y] += d;
+    }
+  }
+  return e;
+}
+
+/**
+ * The best set of cuts along one axis with block widths between dMin and dMax:
+ * dynamic programming that puts cuts on strong edges. Every cut earns its
+ * edge energy minus the average energy, so cuts on flat colour cost score.
+ * Returns the cut positions (0 and the length included) and the score.
+ */
+export function bestCuts(e, dMin, dMax, lambdaK = 1) {
+  const L = e.length + 1; // pixels along the axis
+  let mean = 0;
+  for (const v of e) mean += v;
+  mean = (mean / Math.max(1, e.length)) * lambdaK;
+  const best = new Float64Array(L + 1).fill(-Infinity);
+  const from = new Int32Array(L + 1).fill(-1);
+  best[0] = 0;
+  for (let t = 1; t <= L; t++) {
+    const gain = t < L ? e[t - 1] - mean : 0;
+    let b = -Infinity, f = -1;
+    for (let d = dMin; d <= dMax; d++) {
+      const s = t - d;
+      if (s < 0) {
+        // A partial block at the start.
+        if (t <= dMax && 0 > b) { b = 0; f = 0; }
+        continue;
+      }
+      if (best[s] > b) { b = best[s]; f = s; }
+    }
+    if (f < 0) continue;
+    best[t] = b + gain;
+    from[t] = f;
+  }
+  // A partial block at the end is fine too.
+  let end = L, score = best[L];
+  for (let t = Math.max(1, L - dMax + 1); t < L; t++) if (best[t] > score) { score = best[t]; end = t; }
+  const cuts = [L];
+  if (end !== L) cuts.push(end);
+  for (let t = end; t > 0; t = from[t]) cuts.push(from[t]);
+  cuts.reverse();
+  return { cuts: cuts.filter((c, i) => i === 0 || c !== cuts[i - 1]), score };
+}
+
+/** Strength (0..1) of a period in an energy profile: the size of one Fourier coefficient. */
+function periodStrength(e, a0, a1, period) {
+  let re = 0, im = 0, sum = 0;
+  const k = (2 * Math.PI) / period;
+  for (let x = a0; x < a1; x++) {
+    const v = e[x];
+    if (v === 0) continue;
+    re += v * Math.cos(x * k);
+    im += v * Math.sin(x * k);
+    sum += v;
+  }
+  return sum > 0 ? Math.hypot(re, im) : 0;
+}
+
+const WINDOW = 128;
+const P_MIN = 3, P_MAX = 9, P_STEP = 0.05;
+
+/**
+ * Spectrum of block periods for one axis, summed over windows so that a grid
+ * that drifts across the image still adds up (each window has its own phase).
+ */
+function blockSpectrum(img, axis, out) {
+  const { w, h, data } = img;
+  const L = axis === 0 ? w : h, M = axis === 0 ? h : w;
+  const e = new Float64Array(WINDOW);
+  for (let b0 = 0; b0 < M; b0 += WINDOW) {
+    for (let a0 = 0; a0 + 16 < L; a0 += WINDOW) {
+      const len = Math.min(WINDOW, L - a0) - 1;
+      e.fill(0);
+      let sum = 0;
+      for (let bb = b0; bb < Math.min(M, b0 + WINDOW); bb++) {
+        for (let a = 0; a < len; a++) {
+          const x = axis === 0 ? a0 + a : bb, y = axis === 0 ? bb : a0 + a;
+          const p = (y * w + x) * 4, q = axis === 0 ? p + 4 : p + w * 4;
+          if (data[p + 3] === 0 || data[q + 3] === 0) continue; // inside the art only
+          const d = Math.abs(data[p] - data[q]) + Math.abs(data[p + 1] - data[q + 1]) + Math.abs(data[p + 2] - data[q + 2]);
+          e[a] += d;
+          sum += d;
+        }
+      }
+      if (sum === 0) continue;
+      for (let i = 0; i < out.length; i++) out[i] += periodStrength(e, 0, len, P_MIN + i * P_STEP);
+    }
+  }
+}
+
+/**
+ * The art pixel size (in image pixels) from both axes' spectra: the period
+ * that stands out most above its neighbourhood. 1 when there's no clear grid.
+ */
+export function estimateBlockSize(img) {
+  const n = Math.round((P_MAX - P_MIN) / P_STEP) + 1;
+  const spec = new Float64Array(n);
+  blockSpectrum(img, 0, spec);
+  blockSpectrum(img, 1, spec);
+  let best = -1, bestScore = 0;
+  const scores = new Float64Array(n);
+  const R = Math.round(1.0 / P_STEP);
+  for (let i = 0; i < n; i++) {
+    let base = 0, cnt = 0;
+    for (let j = Math.max(0, i - R); j <= Math.min(n - 1, i + R); j++) {
+      if (Math.abs(j - i) < R / 3) continue;
+      base += spec[j];
+      cnt++;
+    }
+    scores[i] = spec[i] / Math.max(1e-9, base / cnt);
+    if (scores[i] > bestScore) { bestScore = scores[i]; best = i; }
+  }
+  // A comb of edges every p pixels also peaks at p/2 (its harmonic): when
+  // the raw strength at double the period is nearly as high, that is the real size.
+  if (best >= 0) {
+    const p = P_MIN + best * P_STEP;
+    const j = Math.round((2 * p - P_MIN) / P_STEP);
+    if (j < n) {
+      let k = j;
+      for (let d = -4; d <= 4; d++) if (j + d >= 0 && j + d < n && spec[j + d] > spec[k]) k = j + d;
+      // Edges every 2p are as strong at 2p as at p; edges every p cancel out at 2p.
+      if (spec[k] >= 0.6 * spec[best] && scores[k] >= 1.05) { best = k; bestScore = Math.max(bestScore, 1.15); }
+    }
+  }
+  if (best < 0 || bestScore < 1.15) return { size: 1, prominence: bestScore };
+  return { size: P_MIN + best * P_STEP, prominence: bestScore };
+}
+
+/**
+ * Finds the pixel grid of an image: the column and row positions of the
+ * block edges (`xs`, `ys`, including 0 and the image size) and the block
+ * size. Block widths may vary by a pixel (an art pixel can be 5 or 6 image
+ * pixels wide), so the grid is a list of cuts placed on the actual edges
+ * rather than a fixed period.
+ */
+export function detectGrid(img) {
+  const { size } = estimateBlockSize(img);
+  if (size <= 1.5) {
+    const all = (n) => Array.from({ length: n + 1 }, (_, i) => i);
+    return { xs: all(img.w), ys: all(img.h), size: 1 };
+  }
+  const dMin = Math.max(1, Math.floor(size)), dMax = Math.max(dMin, Math.ceil(size));
+  const xs = bestCuts(edgeEnergy(img, 0), dMin, dMax).cuts;
+  const ys = bestCuts(edgeEnergy(img, 1), dMin, dMax).cuts;
+  return { xs, ys, size };
+}
+
+/** Keeps every k-th cut (k art pixels per output pixel), always keeping the last one. */
+export function mergeCuts(cuts, k) {
+  if (k <= 1) return cuts;
+  const out = [];
+  for (let i = 0; i < cuts.length; i += k) out.push(cuts[i]);
+  if (out[out.length - 1] !== cuts[cuts.length - 1]) out.push(cuts[cuts.length - 1]);
+  return out;
+}
+
+/** Cuts for a crop starting at `origin` of length `len` (shifted, clipped, ends added). */
+export function shiftCuts(cuts, origin, len) {
+  const out = [0];
+  for (const c of cuts) {
+    const v = c - origin;
+    if (v > 0 && v < len) out.push(v);
+  }
+  out.push(len);
+  return out;
+}
+
+/**
+ * Downsamples to one pixel per grid cell (cells between consecutive cuts in
+ * `xs` and `ys`). Each output pixel is the most common colour among the
+ * pixels in the middle of its cell, so noise and blended edges are ignored
+ * and no new colours are made up. A pixel is opaque when most of its cell is.
+ */
+export function pixelDownsample(img, xs, ys) {
+  const ow = xs.length - 1, oh = ys.length - 1;
+  const out = makeImage(Math.max(1, ow), Math.max(1, oh));
+  const counts = new Map();
+  const inner = (a, b) => {
+    const span = b - a;
+    const m = span >= 12 ? Math.floor(span / 8) : span >= 4 ? Math.floor(span / 4) : 0; // skip the blended border
+    return [a + m, b - m];
+  };
+  for (let Y = 0; Y < oh; Y++) {
+    const [y0, y1] = inner(ys[Y], ys[Y + 1]);
+    for (let X = 0; X < ow; X++) {
+      const [x0, x1] = inner(xs[X], xs[X + 1]);
+      counts.clear();
+      let opaque = 0, total = 0;
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+          const p = (y * img.w + x) * 4;
+          total++;
+          if (img.data[p + 3] < 128) continue;
+          opaque++;
+          const r = img.data[p], g = img.data[p + 1], b = img.data[p + 2];
+          const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+          let c = counts.get(key);
+          if (!c) counts.set(key, (c = { n: 0, r: 0, g: 0, b: 0 }));
+          c.n++; c.r += r; c.g += g; c.b += b;
+        }
+      }
+      if (opaque * 2 <= total) continue;
+      let best = null, bestKey = 0, sr = 0, sg = 0, sb = 0;
+      for (const [key, c] of counts) {
+        sr += c.r; sg += c.g; sb += c.b;
+        if (!best || c.n > best.n || (c.n === best.n && key < bestKey)) { best = c; bestKey = key; }
+      }
+      const o = (Y * out.w + X) * 4;
+      if (best.n * 4 < opaque) {
+        // A big cell with no clear main colour (several art pixels or
+        // dithering): use its average, still one flat colour.
+        out.data[o] = Math.round(sr / opaque);
+        out.data[o + 1] = Math.round(sg / opaque);
+        out.data[o + 2] = Math.round(sb / opaque);
+      } else {
+        out.data[o] = Math.round(best.r / best.n);
+        out.data[o + 1] = Math.round(best.g / best.n);
+        out.data[o + 2] = Math.round(best.b / best.n);
+      }
+      out.data[o + 3] = 255;
+    }
+  }
+  return out;
+}
+
+/** Cuts every `cell` pixels (rounded) from 0 to n. */
+export function evenCuts(n, cell) {
+  const c = [];
+  for (let i = 0; Math.round(i * cell) < n; i++) c.push(Math.round(i * cell));
+  c.push(n);
+  return [...new Set(c)];
+}
+
+/** Height in pixels of an image's content (0 if empty). */
+function contentHeight(img) {
+  const b = contentBounds(img);
+  return b ? b.h : 0;
+}
+
+/** Art pixels per output pixel so the content comes out near `targetPx`. */
+function blocksFor(spanPx, grid, targetPx) {
+  return Math.max(1, Math.round(spanPx / grid.size / targetPx));
+}
+
+/**
+ * Turns a keyed image into crisp pixel art about `targetPx` tall (or wide,
+ * with `byWidth`): one colour per k x k art pixels, k a whole number.
+ */
+export function toPixelArt(img, targetPx, { byWidth = false } = {}) {
+  const grid = detectGrid(img);
+  const b = contentBounds(img);
+  const span = b ? (byWidth ? b.w : b.h) : img.h;
+  const k = blocksFor(span, grid, targetPx);
+  const out = { img: pixelDownsample(img, mergeCuts(grid.xs, k), mergeCuts(grid.ys, k)), grid, k };
+  // If the grid's whole steps miss the target size by a lot, sample even
+  // cells of the right size instead (still one colour per cell, so crisp).
+  const got = (byWidth ? contentBounds(out.img)?.w : contentBounds(out.img)?.h) ?? 0;
+  if (Math.abs(got - targetPx) > targetPx * 0.2) {
+    const cell = span / targetPx;
+    return { img: pixelDownsample(img, evenCuts(img.w, cell), evenCuts(img.h, cell)), grid: { ...grid, size: cell }, k: 1 };
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
 // Frames and anchors
 
 /**
@@ -353,7 +641,7 @@ export function splitByGaps(img, expected) {
     segs.splice(best, 2, { x0: segs[best].x0, x1: segs[best + 1].x1 });
   }
   if (segs.length < expected) return null;
-  return segs.map((s) => crop(img, s.x0, 0, s.x1 - s.x0 + 1, img.h));
+  return segs.map((s) => Object.assign(crop(img, s.x0, 0, s.x1 - s.x0 + 1, img.h), { x0: s.x0, y0: 0 }));
 }
 
 /**
@@ -418,7 +706,7 @@ export function splitByGrid(img, cols, rows, count) {
       }
     }
     if (bx1 < 0) { out.push(makeImage(1, 1)); continue; }
-    const f = makeImage(bx1 - bx0 + 1, by1 - by0 + 1);
+    const f = Object.assign(makeImage(bx1 - bx0 + 1, by1 - by0 + 1), { x0: bx0, y0: by0 });
     for (let y = by0; y <= by1; y++) {
       for (let x = bx0; x <= bx1; x++) {
         const i = y * w + x;
@@ -626,6 +914,7 @@ function parseArgs(argv) {
   return args;
 }
 
+const round2 = (v) => Math.round(v * 100) / 100;
 const warn = (msg) => console.warn(`\x1b[33mWARNING\x1b[0m ${msg}`);
 
 export async function processArt({ raw, out, manifest }) {
@@ -691,12 +980,16 @@ export async function processArt({ raw, out, manifest }) {
       } else if (item.kind === 'sprite') {
         keyMagenta(img);
         const cat = item.category;
-        const anim = await buildAnimation([img], ([f]) =>
-          cat === 'unit' ? UNIT_HEIGHT / f.h : (cat === 'tree' ? TREE_WIDTH : BUILDING_WIDTH) / f.w);
+        const target = cat === 'unit' ? UNIT_HEIGHT : cat === 'tree' ? TREE_WIDTH : BUILDING_WIDTH;
+        const px = toPixelArt(img, target, { byWidth: cat !== 'unit' });
+        const anim = await buildAnimation([px.img], () => 1);
         const file = `sprites/${item.id}.png`;
         await savePng(anim.frames[0], join(out, file));
-        atlas.sprites[item.id] = { file, category: cat, w: anim.frameW, h: anim.frameH, anchor: anim.anchor };
-        report.push(`${item.id}: ${cat} sprite ${img.w}x${img.h} -> ${anim.frameW}x${anim.frameH}`);
+        atlas.sprites[item.id] = {
+          file, category: cat, w: anim.frameW, h: anim.frameH, anchor: anim.anchor,
+          refH: contentHeight(anim.frames[0]), pixelBlock: round2(px.grid.size), blocksPerPixel: px.k,
+        };
+        report.push(`${item.id}: ${cat} sprite ${img.w}x${img.h}, art pixels ${px.grid.size.toFixed(2)} px x${px.k} -> ${anim.frameW}x${anim.frameH}`);
       } else if (item.kind === 'sheet') {
         keyMagenta(img);
         let frames;
@@ -711,12 +1004,25 @@ export async function processArt({ raw, out, manifest }) {
         }
         const empty = frames.findIndex((f) => !contentBounds(f));
         if (empty >= 0) throw new Error(`frame ${empty} is empty`);
+        // One grid for the whole sheet, so every frame is sampled on the same art pixels.
+        const grid = detectGrid(img);
         const ref = item.scaleRef ?? 'median';
-        const anim = await buildAnimation(frames, (fs) => {
-          const hs = fs.map((f) => f.h).sort((a, b) => a - b);
-          const refH = ref === 'max' ? hs[hs.length - 1] : hs[hs.length >> 1];
-          return UNIT_HEIGHT / refH;
-        });
+        const refHeight = (fs) => {
+          const hs = fs.map(contentHeight).sort((a, b) => a - b);
+          return ref === 'max' ? hs[hs.length - 1] : hs[hs.length >> 1];
+        };
+        const rh = refHeight(frames);
+        let k = blocksFor(rh, grid, UNIT_HEIGHT);
+        let xs = mergeCuts(grid.xs, k), ys = mergeCuts(grid.ys, k);
+        if (Math.abs(rh / (grid.size * k) - UNIT_HEIGHT) > UNIT_HEIGHT * 0.2) {
+          // The grid's whole steps miss the unit height: even cells instead.
+          const cell = rh / UNIT_HEIGHT;
+          xs = evenCuts(img.w, cell); ys = evenCuts(img.h, cell); k = 1;
+          grid.size = cell;
+        }
+        const small = frames.map((f) =>
+          pixelDownsample(f, shiftCuts(xs, f.x0 ?? 0, f.w), shiftCuts(ys, f.y0 ?? 0, f.h)));
+        const anim = await buildAnimation(small, () => 1);
         const strip = makeImage(anim.frameW * anim.frames.length, anim.frameH);
         anim.frames.forEach((f, k) => blit(strip, f, k * anim.frameW, 0));
         const file = `anims/${item.id}.png`;
@@ -728,9 +1034,12 @@ export async function processArt({ raw, out, manifest }) {
           frameW: anim.frameW,
           frameH: anim.frameH,
           anchor: anim.anchor,
-          frames: anim.frames.map((_, k) => ({ x: k * anim.frameW, y: 0, w: anim.frameW, h: anim.frameH })),
+          refH: refHeight(anim.frames),
+          pixelBlock: round2(grid.size),
+          blocksPerPixel: k,
+          frames: anim.frames.map((_, n) => ({ x: n * anim.frameW, y: 0, w: anim.frameW, h: anim.frameH })),
         };
-        report.push(`${item.id}: ${frames.length}-frame ${item.mode} sheet ${img.w}x${img.h} -> ${anim.frameW}x${anim.frameH} per frame`);
+        report.push(`${item.id}: ${frames.length}-frame ${item.mode} sheet ${img.w}x${img.h}, art pixels ${grid.size.toFixed(2)} px x${k} -> ${anim.frameW}x${anim.frameH} per frame`);
       } else {
         warn(`${item.id}: unknown kind "${item.kind}"`);
       }

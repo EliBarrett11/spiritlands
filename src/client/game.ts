@@ -243,6 +243,11 @@ export async function startGame(container: HTMLElement): Promise<void> {
         else selection!.selected.clear();
         break;
       case 'p': case 'P': selection!.showPaths = !selection!.showPaths; break;
+      case 'g': case 'G':
+        // Old and new building look, for comparing.
+        entityView!.grounded = !entityView!.grounded;
+        entityView!.sprites.setGrounded(entityView!.grounded);
+        break;
       case '[': sculpt!.setSize(sculpt!.sizeIndex - 1); break;
       case ']': sculpt!.setSize(sculpt!.sizeIndex + 1); break;
       case 'r': case 'R': newWorld(seed, true); break;
@@ -314,7 +319,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     tickMs += (performance.now() - t0 - tickMs) * 0.2;
     for (const ev of match.events) {
       if (ev.type === 'wood') {
-        const pile = match.entities.byId.get(match.tribes[ev.tribe]!.pile);
+        const pile = match.entities.byId.get(ev.pile);
         if (pile) {
           const p = entityView!.worldPos(match, view, pile, 1);
           floats!.spawn(p.addScaledVector(p.clone().normalize(), entityView!.cell * 0.5), '+1');
@@ -440,6 +445,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
       selected: selection!.selected.size,
       showPaths: selection!.showPaths,
       speed,
+      grounded: entityView!.grounded,
     });
     const counts = EntityView.kinCounts(match);
     let lodges = 0, building = 0;

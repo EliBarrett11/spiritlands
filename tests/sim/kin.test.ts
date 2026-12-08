@@ -8,7 +8,8 @@ import { MAX_NEIGHBOURS, aliasOnFace, getGraph, type Graph } from '../../src/sim
 import {
   createPathfinder, runPathfinder, nodeHeight, PATH_GOAL, SEARCH_NODE_CAP,
 } from '../../src/sim/pathfind';
-import { KIND_KIN, KIND_TREE, type Kin, type Tree, nodeFace } from '../../src/sim/entities';
+import { KIND_KIN, KIND_TREE, KIND_WOODPILE, type Kin, type Tree, nodeFace } from '../../src/sim/entities';
+import { PILE_MAX, START_PILES } from '../../src/sim/woodpiles';
 import {
   LOGS_PER_TREE, STUMP_TICKS, GROW_STEP_TICKS, TREE_FULL, takeLog, updateTrees,
 } from '../../src/sim/trees';
@@ -88,7 +89,11 @@ describe('tribe setup', () => {
     // Every Kin and tree starts on land; the village sits on flattened ground.
     for (const e of [...kinOf(s), ...trees]) expect(nodeHeight(s.graph, s.heights, e.node)).toBeGreaterThan(0);
     const home = s.tribes[0]!.homeNode;
-    expect(nodeHeight(s.graph, s.heights, home)).toBe(nodeHeight(s.graph, s.heights, s.tribes[0]!.pileNode));
+    expect(nodeHeight(s.graph, s.heights, home)).toBeGreaterThan(0);
+    // Starting wood: 2 small piles of 5.
+    const piles = s.entities.list.filter((e) => e.kind === KIND_WOODPILE);
+    expect(piles.map((p) => (p as { logs: number }).logs)).toEqual([PILE_MAX, PILE_MAX]);
+    expect(s.tribes[0]!.wood).toBe(START_PILES * PILE_MAX);
     // Pines favour higher ground.
     const avg = (sp: number) => {
       const t = trees.filter((x) => x.species === sp);
@@ -119,7 +124,7 @@ describe('Kin determinism', () => {
     const b = run(1234, cmds, TICKS);
     expect(b.sums).toEqual(a.sums);
     // The tribe really did work during the run.
-    expect(a.state.tribes[0]!.wood + a.state.tribes[0]!.woodUsed).toBeGreaterThan(5);
+    expect(a.state.tribes[0]!.wood + a.state.tribes[0]!.woodUsed).toBeGreaterThan(START_PILES * PILE_MAX + 5);
     expect(a.state.pathfinder.searches).toBeGreaterThan(50);
   });
 
@@ -380,7 +385,8 @@ describe('wood and water', () => {
     const carrying = kinOf(state).filter((k) => k.carrying).length;
     expect(wood).toBeGreaterThan(20);
     // Wood comes in only by delivery; lodges growing or being built take it out.
-    expect(state.tribes[0]!.wood + state.tribes[0]!.woodUsed).toBe(wood);
+    const t = state.tribes[0]!;
+    expect(t.wood + t.woodUsed + t.woodLost - START_PILES * PILE_MAX).toBe(wood);
     expect(logs).toBe(wood + carrying);
     // Logs taken match what the trees lost.
     const gatherers = kinOf(state).filter((k) => k.job === JOB_GATHER).length;

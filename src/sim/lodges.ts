@@ -19,6 +19,7 @@ import {
   assignBuilder, exitLodge, releaseBuilder, spawnKinAt, startAutoGather,
 } from './kin';
 import type { PlayerId } from './commands';
+import { takeWoodNear } from './woodpiles';
 
 /** Footprint half-width in grid steps: 1 means 3 x 3 points, a 2 x 2 cell square. */
 export const LODGE_HALF = 1;
@@ -97,7 +98,7 @@ function blockedNodes(w: World): Set<number> {
   for (const e of w.entities.list) {
     if (e.dead) continue;
     if (e.kind === KIND_LODGE) for (const u of footprintOf(w, e)) out.add(u);
-    else if (e.kind === KIND_WOODPILE) bfs(w.graph, e.node, 1, (u) => { out.add(u); return true; });
+    else if (e.kind === KIND_WOODPILE) out.add(e.node);
   }
   return out;
 }
@@ -397,8 +398,7 @@ export function updateLodges(w: World): void {
     if (e.occupants >= capacityOf(e) && e.size < 3) {
       if (e.fullTimer < GROW_TICKS) e.fullTimer++;
       if (e.fullTimer >= GROW_TICKS && tribe.wood >= GROW_COST) {
-        tribe.wood -= GROW_COST;
-        tribe.woodUsed += GROW_COST;
+        tribe.woodUsed += takeWoodNear(w, tribe.id, e.node, GROW_COST);
         e.size++;
         e.fullTimer = 0;
         housing[e.tribe] = housingOf(w, e.tribe);

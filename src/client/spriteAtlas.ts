@@ -28,7 +28,9 @@ export interface PackedAtlas {
   get(id: string): SpriteSet;
 }
 
-const PAD = 6;
+// Space around each frame, filled with the frame's own edge pixels so that
+// sampling just past an edge (rounding, mipmaps) never picks up a neighbour.
+const PAD = 2;
 
 function loadImage(url: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -118,6 +120,12 @@ export async function packAtlas(atlas: Atlas | null, ids: readonly string[]): Pr
   for (const r of rects) {
     const src = r.item.rects[r.k]!;
     g.drawImage(r.item.img, src.x, src.y, src.w, src.h, r.x, r.y, r.w, r.h);
+    // Edge padding: stretch the outer rows and columns out by PAD pixels.
+    const img = r.item.img;
+    g.drawImage(img, src.x, src.y, src.w, 1, r.x, r.y - PAD, r.w, PAD);
+    g.drawImage(img, src.x, src.y + src.h - 1, src.w, 1, r.x, r.y + r.h, r.w, PAD);
+    g.drawImage(img, src.x, src.y, 1, src.h, r.x - PAD, r.y, PAD, r.h);
+    g.drawImage(img, src.x + src.w - 1, src.y, 1, src.h, r.x + r.w, r.y, PAD, r.h);
     sets.get(r.item.id)!.frames[r.k] = {
       u0: r.x / SIZE,
       u1: (r.x + r.w) / SIZE,
@@ -130,12 +138,16 @@ export async function packAtlas(atlas: Atlas | null, ids: readonly string[]): Pr
     };
   }
 
-  const texture = new THREE.CanvasTexture(canvas);
+  // Raw pixels (canvas would drop the colour of transparent texels), bottom row first.
+  const texture = new THREE.DataTexture(bleedColours(g, SIZE, height), SIZE, height);
   texture.colorSpace = THREE.SRGBColorSpace;
+  // Crisp pixels up close; far away, the nearest mipmap level (no blending
+  // between levels or texels, so no soft halo). Sprites are alpha-tested, not
+  // blended, and transparent texels carry their neighbours' colour, so there
+  // are no dark or pink fringes either.
   texture.magFilter = THREE.NearestFilter;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  // Premultiplied, so mipmaps don't pick up dark fringes from transparent pixels.
-  texture.premultiplyAlpha = true;
+  texture.minFilter = THREE.NearestMipmapNearestFilter;
+  texture.premultiplyAlpha = false;
   texture.generateMipmaps = true;
   texture.needsUpdate = true;
 
@@ -146,4 +158,33 @@ export async function packAtlas(atlas: Atlas | null, ids: readonly string[]): Pr
       return sets.get(id) ?? sets.values().next().value!;
     },
   };
+}
+
+/**
+ * Gives fully transparent texels the colour of a nearby opaque one (alpha
+ * stays 0), a few rings out from every sprite, so mipmap averages and edge
+ * samples never pull in black. Returns the pixels with rows flipped (texture v goes up).
+ */
+function bleedColours(g: CanvasRenderingContext2D, w: number, h: number): Uint8Array {
+  const d = g.getImageData(0, 0, w, h).data;
+  let edge: number[] = [];
+  const done = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) if (d[i * 4 + 3]! > 0) done[i] = 1;
+  for (let i = 0; i < w * h; i++) if (done[i]) edge.push(i);
+  for (let ring = 0; ring < 4 && edge.length; ring++) {
+    const next: number[] = [];
+    for (const i of edge) {
+      const x = i % w;
+      for (const j of [i - 1, i + 1, i - w, i + w]) {
+        if (j < 0 || j >= w * h || done[j] || (j === i - 1 && x === 0) || (j === i + 1 && x === w - 1)) continue;
+        done[j] = 1;
+        d[j * 4] = d[i * 4]!; d[j * 4 + 1] = d[i * 4 + 1]!; d[j * 4 + 2] = d[i * 4 + 2]!;
+        next.push(j);
+      }
+    }
+    edge = next;
+  }
+  const out = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) out.set(d.subarray(y * w * 4, (y + 1) * w * 4), (h - 1 - y) * w * 4);
+  return out;
 }

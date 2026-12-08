@@ -6,7 +6,7 @@ import { type Rng, createRng, rngNextU32 } from './rng';
 import { type Planet, generatePlanet, PLANET_N } from './planet';
 import { applySculpt } from './sculpt';
 import { type Graph, getGraph } from './graph';
-import { type EntityStore, createEntityStore, compactEntities, KIND_KIN, KIND_LODGE, KIND_TREE } from './entities';
+import { type EntityStore, createEntityStore, compactEntities, KIND_KIN, KIND_LODGE, KIND_TREE, KIND_WOODPILE } from './entities';
 import { orderPlace, updateLodges } from './lodges';
 import { type Pathfinder, createPathfinder } from './pathfind';
 import {
@@ -158,12 +158,14 @@ export function checksumState(state: MatchState): number {
       h.u32(e.tribe).u32(e.gi).u32(e.gj).u32(e.built).u32(e.phase).u32(e.levelTarget).u32(e.levelTimer);
       h.u32(e.delivered).u32(e.progress).u32(e.size).u32(e.occupants).u32(e.breedTimer).u32(e.fullTimer);
       h.u32(e.wreck).u32(e.door).u32(e.workers).array(e.ground);
+    } else if (e.kind === KIND_WOODPILE) {
+      h.u32(e.tribe).u32(e.logs);
     } else {
       h.u32(e.tribe);
     }
   }
   for (const t of state.tribes) {
-    h.u32(t.id).u32(t.player).u32(t.homeNode).u32(t.circle).u32(t.pile).u32(t.pileNode).u32(t.wood).u32(t.woodUsed);
+    h.u32(t.id).u32(t.player).u32(t.homeNode).u32(t.circle).u32(t.wood).u32(t.woodUsed).u32(t.woodLost);
   }
   const pf = state.pathfinder;
   h.array(pf.queue).u32(pf.active).u32(pf.searches).u32(pf.expanded).u32(pf.start).u32(pf.goal).u32(pf.mode);

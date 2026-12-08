@@ -11,8 +11,12 @@ import {
 } from './pathfind';
 import {
   type Building, type EntityStore, type Kin, type Lodge, type Tree, KIND_CIRCLE, KIND_KIN, KIND_LODGE, KIND_TREE,
-  KIND_WOODPILE, addEntity, nearestNode, nodeCoords, nodeFace, placeAtNode,
+  addEntity, nearestNode, nodeCoords, nodeFace, placeAtNode,
 } from './entities';
+import {
+  PILE_MAX, START_PILES, addWood, dropLog, dropTarget, nearestPileWithLogs, pileAt, pilesOf, removeSunkPiles,
+  takeFromPile,
+} from './woodpiles';
 import {
   LODGE_BUILD, LODGE_COST, LODGE_HAUL, LODGE_LEVEL, capacityOf, checkLodgeGround, createLodge, lodgeById,
   startingLodgeSpot,
@@ -66,24 +70,33 @@ export const TASK_TO_SITE = 1;
 export const TASK_FETCH_PILE = 2;
 export const TASK_FETCH_TREE = 3;
 export const TASK_DELIVER = 4;
+/** Taking a log the site didn't need back to a pile. */
+export const TASK_RETURN = 5;
+
+/** What a Kin is carrying: nothing, a log fresh from a tree, or a log taken from a pile. */
+export const CARRY_NONE = 0;
+export const CARRY_TREE = 1;
+export const CARRY_PILE = 2;
 
 export interface Tribe {
   id: number;
   player: PlayerId;
   homeNode: number;
-  /** Entity ids of the Spirit Circle and the wood pile. */
+  /** Entity id of the Spirit Circle. */
   circle: number;
-  pile: number;
-  pileNode: number;
+  /** Logs in all the tribe's piles (always the sum of the piles). */
   wood: number;
-  /** Wood taken from the pile for building and growing, in total. */
+  /** Wood taken from piles for building and growing, in total. */
   woodUsed: number;
+  /** Logs lost when their pile sank under water, in total. */
+  woodLost: number;
 }
 
 /** Things that happened during a tick, for the renderer. Not part of the checksum. */
 export type SimEvent =
   | { type: 'log'; unit: number; tree: number }
-  | { type: 'wood'; unit: number; tribe: number }
+  | { type: 'wood'; unit: number; tribe: number; pile: number }
+  | { type: 'pileSunk'; pile: number; node: number }
   | { type: 'treeSunk'; tree: number }
   | { type: 'placeFailed'; player: PlayerId }
   | { type: 'sitePlaced' | 'siteCancelled' | 'siteWood' | 'lodgeDone' | 'lodgeGrow' | 'lodgeWrecked' | 'lodgeGone';
@@ -217,35 +230,21 @@ export function placeTribeAndTrees(w: World, player: PlayerId, kinCount: number)
   const homeHeight = Math.max(6, h(w, home));
   flattenAround(w, home, 2, homeHeight);
 
-  // The wood pile: the first good node 3 steps out.
-  let pileNode = -1;
-  bfs(graph, home, 3, (u, depth) => {
-    if (pileNode < 0 && depth === 3 && h(w, u) > 2) pileNode = u;
-    return pileNode < 0;
-  });
-  if (pileNode < 0) pileNode = home;
-  flattenAround(w, pileNode, 1, homeHeight);
-
   const circle = addEntity<Building>(w.entities, {
     kind: KIND_CIRCLE, face: 0, x: 0, y: 0, node: home, dead: 0, tribe: w.tribes.length,
   });
   placeAtNode(graph, circle, home);
-  const pile = addEntity<Building>(w.entities, {
-    kind: KIND_WOODPILE, face: 0, x: 0, y: 0, node: pileNode, dead: 0, tribe: w.tribes.length,
-  });
-  placeAtNode(graph, pile, pileNode);
   const tribe: Tribe = {
-    id: w.tribes.length, player, homeNode: home, circle: circle.id, pile: pile.id, pileNode, wood: 0, woodUsed: 0,
+    id: w.tribes.length, player, homeNode: home, circle: circle.id, wood: 0, woodUsed: 0, woodLost: 0,
   };
   w.tribes.push(tribe);
 
-  // Sculpting can't touch the ground under the circle and the pile.
+  // Sculpting can't touch the ground under the circle.
   const circleR2 = stepsChord2(graph, 25);
   bfs(graph, home, 3, (u) => {
     if (chord2(graph.topo, home, u) <= circleR2) w.locked[u] = 1;
     return true;
   });
-  bfs(graph, pileNode, 1, (u) => { w.locked[u] = 1; return true; });
 
   // A finished lodge to start with, so breeding is visible from the start.
   const blocked = new Uint8Array(graph.topo.uniqueCount);
@@ -255,9 +254,13 @@ export function placeTribeAndTrees(w: World, player: PlayerId, kinCount: number)
     bfs(graph, lodge.node, 2, (u) => { blocked[u] = 1; return true; });
   }
 
+  // Starting wood: a few small piles near the circle.
+  addWood(w, tribe, START_PILES * PILE_MAX);
+  const piles = pilesOf(w, tribe.id).map((p) => p.node);
+  for (const u of piles) bfs(graph, u, 1, (v) => { blocked[v] = 1; return true; });
+
   // Keep the village clear of trees, and seed two forests a short walk away.
   bfs(graph, home, 4, (u) => { blocked[u] = 1; return true; });
-  bfs(graph, pileNode, 2, (u) => { blocked[u] = 1; return true; });
   const ring: number[] = [];
   bfs(graph, home, 9, (u, depth) => {
     if (depth >= 6 && goodTreeSpot(graph, w.heights, u)) ring.push(u);
@@ -271,7 +274,7 @@ export function placeTribeAndTrees(w: World, player: PlayerId, kinCount: number)
   const spots: number[] = [];
   bfs(graph, home, 14, (u, depth) => {
     if (h(w, u) <= 0) return false;
-    if (depth >= 2 && u !== pileNode) spots.push(u);
+    if (depth >= 2 && !piles.includes(u)) spots.push(u);
     return true;
   });
   if (spots.length === 0) spots.push(home);
@@ -435,9 +438,33 @@ function goIdle(w: World, kin: Kin): void {
   kin.pathIdx = 0;
 }
 
+/** Heads for the nearest pile with room, or a spot for a new pile. */
 function goDeliver(w: World, kin: Kin): void {
   kin.state = KIN_CARRYING;
-  requestPath(w, kin, w.tribes[kin.tribe]!.pileNode, PATH_GOAL, 1);
+  const target = dropTarget(w, w.tribes[kin.tribe]!, kin.node);
+  if (target < 0) {
+    // Nowhere to put it: wait, then look again.
+    kin.state = KIN_IDLE;
+    kin.timer = IDLE_MAX;
+    return;
+  }
+  requestPath(w, kin, target, PATH_GOAL, 1);
+}
+
+/**
+ * Drops the carried log at the end of a delivery path (the path's goal node).
+ * Returns false if it couldn't (the pile filled up or the spot was taken).
+ */
+function dropCarried(w: World, kin: Kin): boolean {
+  const tribe = w.tribes[kin.tribe]!;
+  const target = kin.goalNode;
+  if (target < 0 || !nearNode(w, kin, target)) return false;
+  const pile = dropLog(w, tribe, target);
+  if (!pile) return false;
+  if (kin.carrying === CARRY_PILE) tribe.woodUsed--; // a log taken for building, put back
+  else w.events.push({ type: 'wood', unit: kin.id, tribe: tribe.id, pile: pile.id });
+  kin.carrying = CARRY_NONE;
+  return true;
 }
 
 function startGather(w: World, kin: Kin, t: Tree): void {
@@ -643,7 +670,7 @@ function updateChopping(w: World, kin: Kin): void {
   }
   if (--kin.timer > 0) return;
   if (takeLog(t)) {
-    kin.carrying = 1;
+    kin.carrying = CARRY_TREE;
     w.events.push({ type: 'log', unit: kin.id, tree: t.id });
     if (kin.job === JOB_BUILD) {
       kin.jobTree = -1;
@@ -664,16 +691,16 @@ function arriveCarrying(w: World, kin: Kin): void {
     builderArrive(w, kin);
     return;
   }
-  const tribe = w.tribes[kin.tribe]!;
-  if (!nearNode(w, kin, tribe.pileNode)) {
-    // Could not reach the pile: wait, then try again.
-    kin.state = KIN_IDLE;
-    kin.timer = IDLE_MAX;
+  if (!dropCarried(w, kin)) {
+    if (kin.goalNode >= 0 && !nearNode(w, kin, kin.goalNode)) {
+      // Could not reach it: wait, then try again.
+      kin.state = KIN_IDLE;
+      kin.timer = IDLE_MAX;
+    } else {
+      goDeliver(w, kin); // the pile filled up meanwhile: find another
+    }
     return;
   }
-  tribe.wood++;
-  kin.carrying = 0;
-  w.events.push({ type: 'wood', unit: kin.id, tribe: tribe.id });
   if (kin.job === JOB_GATHER) {
     const t = treeById(w, kin.jobTree);
     if (usable(t) && choppersOf(w, t.id, kin) < MAX_CHOPPERS) startGather(w, kin, t);
@@ -796,6 +823,7 @@ export function onTerrainChanged(w: World, changed: Uint8Array): void {
     w.events.push({ type: 'treeSunk', tree: id });
   }
   checkLodgeGround(w, changed);
+  for (const p of removeSunkPiles(w, changed)) w.events.push({ type: 'pileSunk', pile: p.id, node: p.node });
   restartActive(w.pathfinder);
   for (const e of w.entities.list) {
     if (e.kind !== KIND_KIN || e.dead || e.pathPending) continue;
@@ -887,6 +915,10 @@ export function builderNext(w: World, kin: Kin): void {
     return;
   }
   const tribe = w.tribes[kin.tribe]!;
+  if (kin.carrying && kin.task === TASK_RETURN) {
+    returnLog(w, kin);
+    return;
+  }
   if (kin.carrying) {
     kin.task = TASK_DELIVER;
     kin.state = KIN_CARRYING;
@@ -894,10 +926,11 @@ export function builderNext(w: World, kin: Kin): void {
     return;
   }
   if (site.phase === LODGE_HAUL && site.delivered + woodInTransit(w, site, kin) < LODGE_COST) {
-    if (tribe.wood > 0) {
+    const pile = nearestPileWithLogs(w, tribe.id, site.node);
+    if (pile) {
       kin.task = TASK_FETCH_PILE;
       kin.state = KIN_MOVING;
-      requestPath(w, kin, tribe.pileNode, PATH_GOAL, 1);
+      requestPath(w, kin, pile.node, PATH_GOAL, 1);
       return;
     }
     // The pile is empty: chop a tree and bring the log straight here.
@@ -923,6 +956,18 @@ export function builderNext(w: World, kin: Kin): void {
   }
 }
 
+/** A builder takes a log the site didn't need to a pile. */
+function returnLog(w: World, kin: Kin): void {
+  const target = dropTarget(w, w.tribes[kin.tribe]!, kin.node);
+  kin.state = KIN_CARRYING;
+  if (target < 0) {
+    kin.state = KIN_BUILDING; // nowhere to put it: hold on to it at the site
+    kin.timer = 10;
+    return;
+  }
+  requestPath(w, kin, target, PATH_GOAL, 1);
+}
+
 function nearSite(w: World, kin: Kin, site: Lodge): boolean {
   return within(w.graph, kin.node, site.node, 25);
 }
@@ -936,12 +981,18 @@ function builderArrive(w: World, kin: Kin): void {
   }
   const tribe = w.tribes[kin.tribe]!;
   switch (kin.task) {
-    case TASK_FETCH_PILE:
-      if (nearNode(w, kin, tribe.pileNode) && tribe.wood > 0) {
-        tribe.wood--;
+    case TASK_FETCH_PILE: {
+      const pile = kin.goalNode >= 0 && nearNode(w, kin, kin.goalNode) ? pileAt(w, kin.goalNode) : null;
+      if (pile && pile.tribe === tribe.id && pile.logs > 0) {
+        takeFromPile(w, pile, 1);
         tribe.woodUsed++;
-        kin.carrying = 1;
+        kin.carrying = CARRY_PILE;
       }
+      builderNext(w, kin);
+      return;
+    }
+    case TASK_RETURN:
+      if (dropCarried(w, kin)) kin.task = TASK_NONE;
       builderNext(w, kin);
       return;
     case TASK_FETCH_TREE: {
@@ -957,13 +1008,12 @@ function builderArrive(w: World, kin: Kin): void {
     }
     case TASK_DELIVER:
       if (kin.carrying && nearSite(w, kin, site)) {
-        kin.carrying = 0;
         if (site.delivered < LODGE_COST) {
+          kin.carrying = CARRY_NONE;
           site.delivered++;
           w.events.push({ type: 'siteWood', lodge: site.id, node: site.node });
         } else {
-          tribe.wood++; // more than the site needs: back to the tribe's store
-          tribe.woodUsed--;
+          kin.task = TASK_RETURN; // more than the site needs: back to a pile
         }
       }
       builderNext(w, kin);
