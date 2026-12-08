@@ -4,6 +4,7 @@ import { type Command } from './commands';
 import { Fnv1a } from './checksum';
 import { type Rng, createRng, rngNextU32 } from './rng';
 import { type Planet, generatePlanet, PLANET_N } from './planet';
+import { applySculpt } from './sculpt';
 
 /** Simulation ticks per second. The renderer interpolates between ticks. */
 export const TICK_RATE = 10;
@@ -16,8 +17,13 @@ export interface MatchState {
   tick: number;
   rng: Rng;
   planet: Planet;
-  /** Total commands applied so far; a stand-in until real commands exist. */
+  /** Total commands applied so far. */
   commandsApplied: number;
+  /**
+   * Grid indices whose height changed during the last step (every alias of a
+   * shared point is listed). Output for the renderer, not part of the state.
+   */
+  lastChanged: number[];
 }
 
 export function createMatch(seed: number, planetN: number = PLANET_N): MatchState {
@@ -30,15 +36,25 @@ export function createMatch(seed: number, planetN: number = PLANET_N): MatchStat
     rng,
     planet: generatePlanet(terrainSeed, planetN),
     commandsApplied: 0,
+    lastChanged: [],
   };
 }
 
 function applyCommand(state: MatchState, cmd: Command): void {
   switch (cmd.type) {
     case 'noop':
-      state.commandsApplied++;
+      break;
+    case 'RaiseLand':
+      applySculpt(state.planet, 'raise', cmd, state.lastChanged);
+      break;
+    case 'LowerLand':
+      applySculpt(state.planet, 'lower', cmd, state.lastChanged);
+      break;
+    case 'FlattenLand':
+      applySculpt(state.planet, 'flatten', cmd, state.lastChanged);
       break;
   }
+  state.commandsApplied++;
 }
 
 /**
@@ -46,6 +62,7 @@ function applyCommand(state: MatchState, cmd: Command): void {
  * Returns the checksum of the state after the tick.
  */
 export function step(state: MatchState, commandsForThisTick: readonly Command[]): number {
+  state.lastChanged = [];
   for (const cmd of commandsForThisTick) {
     if (cmd.tick !== state.tick) {
       throw new Error(`command for tick ${cmd.tick} applied on tick ${state.tick}`);

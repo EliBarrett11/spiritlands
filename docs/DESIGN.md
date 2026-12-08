@@ -20,6 +20,7 @@ Every client runs the same simulation from the same commands, so the simulation 
 - **No floating point in sim state.** All sim values are integers. Fractional maths uses 16.16 fixed point (`src/sim/fixed.ts`): add, multiply, divide, square root and table-based sine and cosine. The sine table is baked into the source as integers (`tools/gen-sin-table.mjs`), because `Math.sin` can differ between engines.
 - **One seeded RNG.** The match state owns a single mulberry32 generator, created from the match seed (`src/sim/rng.ts`). Nothing else in the sim makes random numbers. Terrain noise is a pure integer hash seeded from that RNG.
 - **Commands.** Player input becomes command objects stamped with the tick they apply on. `step(state, commandsForThisTick)` applies them in a fixed order (by player, then by arrival).
+- **Input goes through commands, even in single player.** The client stamps each command `INPUT_DELAY` (2) ticks ahead, and the sim applies it on that tick. The client never edits sim state directly. Sculpting (`RaiseLand`, `LowerLand`, `FlattenLand`) is the first real command.
 - **Checksum.** After every tick the sim computes a 32-bit FNV-1a checksum over all sim state. Clients will compare these to detect desyncs.
 - **Purity.** `src/sim/` never imports Three.js or client code, and never uses the DOM, `Math.random`, `Date`, `performance`, timers or float typed arrays. A test (`tests/sim/forbidden.test.ts`) scans the folder and fails if any of these appear.
 - **Tests.** 1,000 ticks from one seed must give identical checksums every tick. A different seed must give different checksums.
@@ -32,7 +33,7 @@ A cube-sphere: 6 faces of `PLANET_N` × `PLANET_N` (64) integer height points. S
 
 | Path | Contents |
 | --- | --- |
-| `src/sim/` | Deterministic game rules: fixed-point maths, RNG, commands, checksum, planet, match state and `step()` |
+| `src/sim/` | Deterministic game rules: fixed-point maths, RNG, commands, checksum, planet, shared-point topology, sculpting, match state and `step()` |
 | `src/client/` | Rendering (Three.js), input, camera, HUD, debug views |
 | `tools/` | Node scripts: the art pipeline (`process-art.mjs`) and the sine table generator |
 | `art/raw/` | Original AI-generated art on magenta backgrounds |

@@ -1,94 +1,22 @@
-// Builds render meshes from the sim's integer planet heights.
+// Builds render meshes from the sim's integer planet heights, and keeps them
+// up to date as the sim changes them.
 //
-// The terrain is split into patches (TILE x TILE quads per patch, several per
-// cube face) so later stages can rebuild only the patch whose heights changed.
+// The terrain is split into patches (TILE x TILE quads, several per cube face).
+// When heights change, only the patches holding changed points or their
+// neighbours (whose normals depend on them) are rebuilt. Displayed heights ease
+// toward the sim's heights between ticks, so sculpting animates smoothly.
 
 import * as THREE from 'three';
 import { FACES, cubePoint, planetIndex, type Planet } from '../sim/planet';
+import { getTopology, type Topology } from '../sim/topology';
 
 export const PLANET_RADIUS = 100;
 /** World units per integer height step. */
 export const HEIGHT_SCALE = 0.06;
 /** Quads per patch edge. */
 export const TILE = 16;
-
-export interface PlanetGrid {
-  n: number;
-  /** Unit sphere direction per grid point (indexed like the sim heights), xyz. */
-  dirs: Float32Array;
-  /** Unique vertex id per grid point: shared edge points get one id. */
-  unique: Int32Array;
-  uniqueCount: number;
-}
-
-export function buildGrid(n: number): PlanetGrid {
-  const count = 6 * n * n;
-  const dirs = new Float32Array(count * 3);
-  const unique = new Int32Array(count);
-  const keyToId = new Map<number, number>();
-  const span = 2 * (n - 1) + 1;
-  for (let face = 0; face < 6; face++) {
-    for (let j = 0; j < n; j++) {
-      for (let i = 0; i < n; i++) {
-        const idx = planetIndex(n, face, i, j);
-        const [x, y, z] = cubePoint(n, face, i, j);
-        const len = Math.hypot(x, y, z);
-        dirs[idx * 3] = x / len;
-        dirs[idx * 3 + 1] = y / len;
-        dirs[idx * 3 + 2] = z / len;
-        const key = ((x + n - 1) * span + (y + n - 1)) * span + (z + n - 1);
-        let id = keyToId.get(key);
-        if (id === undefined) {
-          id = keyToId.size;
-          keyToId.set(key, id);
-        }
-        unique[idx] = id;
-      }
-    }
-  }
-  return { n, dirs, unique, uniqueCount: keyToId.size };
-}
-
-/** Radius of a grid point's surface. Underwater points sit at their true depth. */
-function radiusFor(h: number): number {
-  return PLANET_RADIUS + h * HEIGHT_SCALE;
-}
-
-/** Smooth vertex normals over the whole planet, shared across face edges. */
-export function computeNormals(grid: PlanetGrid, heights: Int32Array): Float32Array {
-  const { n, dirs, unique, uniqueCount } = grid;
-  const acc = new Float32Array(uniqueCount * 3);
-  const pos = (idx: number, out: THREE.Vector3) => {
-    const r = radiusFor(heights[idx]!);
-    return out.set(dirs[idx * 3]! * r, dirs[idx * 3 + 1]! * r, dirs[idx * 3 + 2]! * r);
-  };
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), d = new THREE.Vector3();
-  const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), fn = new THREE.Vector3();
-  const add = (idx: number, v: THREE.Vector3) => {
-    const u = unique[idx]! * 3;
-    acc[u] += v.x; acc[u + 1] += v.y; acc[u + 2] += v.z;
-  };
-  for (let face = 0; face < 6; face++) {
-    for (let j = 0; j < n - 1; j++) {
-      for (let i = 0; i < n - 1; i++) {
-        const i00 = planetIndex(n, face, i, j), i10 = planetIndex(n, face, i + 1, j);
-        const i01 = planetIndex(n, face, i, j + 1), i11 = planetIndex(n, face, i + 1, j + 1);
-        pos(i00, a); pos(i10, b); pos(i01, c); pos(i11, d);
-        // Triangle 1: 00, 10, 11. Triangle 2: 00, 11, 01. (u x v = outward)
-        fn.crossVectors(e1.subVectors(b, a), e2.subVectors(d, a));
-        add(i00, fn); add(i10, fn); add(i11, fn);
-        fn.crossVectors(e1.subVectors(d, a), e2.subVectors(c, a));
-        add(i00, fn); add(i11, fn); add(i01, fn);
-      }
-    }
-  }
-  for (let u = 0; u < uniqueCount; u++) {
-    const x = acc[u * 3]!, y = acc[u * 3 + 1]!, z = acc[u * 3 + 2]!;
-    const l = Math.hypot(x, y, z) || 1;
-    acc[u * 3] = x / l; acc[u * 3 + 1] = y / l; acc[u * 3 + 2] = z / l;
-  }
-  return acc;
-}
+/** How quickly displayed heights catch up with the sim (per second). */
+const EASE_RATE = 16;
 
 export interface PatchInfo {
   face: number;
@@ -99,12 +27,32 @@ export interface PatchInfo {
   mesh: THREE.Mesh;
 }
 
+export interface GridLocation {
+  face: number;
+  i: number;
+  j: number;
+}
+
 export class PlanetView {
   readonly group = new THREE.Group();
   readonly patches: PatchInfo[] = [];
-  readonly grid: PlanetGrid;
+  readonly patchMeshes: THREE.Mesh[] = [];
+  readonly topo: Topology;
+  readonly n: number;
+  /** Unit direction per grid point (float, for rendering), xyz interleaved. */
+  readonly dirs: Float32Array;
+  /** Heights currently shown, per grid index. They ease toward the sim's heights. */
+  readonly shown: Float32Array;
+  /** Normal per unique point, xyz interleaved. */
   private normals: Float32Array;
+  private readonly tilesPerFace: number;
+  private readonly animating = new Set<number>();
   water: THREE.Mesh;
+  private waterDepth: THREE.BufferAttribute;
+  /** Milliseconds spent rebuilding meshes in the last update. */
+  lastRebuildMs = 0;
+  /** Patches rebuilt in the last update. */
+  lastRebuildPatches = 0;
 
   constructor(
     readonly planet: Planet,
@@ -112,11 +60,31 @@ export class PlanetView {
     waterMaterial: THREE.Material,
   ) {
     const n = planet.n;
-    this.grid = buildGrid(n);
-    this.normals = computeNormals(this.grid, planet.heights);
+    this.n = n;
+    this.topo = getTopology(n);
+    this.tilesPerFace = Math.ceil((n - 1) / TILE);
+    const count = 6 * n * n;
+    this.dirs = new Float32Array(count * 3);
     for (let face = 0; face < 6; face++) {
-      for (let j0 = 0; j0 < n - 1; j0 += TILE) {
-        for (let i0 = 0; i0 < n - 1; i0 += TILE) {
+      for (let j = 0; j < n; j++) {
+        for (let i = 0; i < n; i++) {
+          const idx = planetIndex(n, face, i, j);
+          const [x, y, z] = cubePoint(n, face, i, j);
+          const len = Math.hypot(x, y, z);
+          this.dirs[idx * 3] = x / len;
+          this.dirs[idx * 3 + 1] = y / len;
+          this.dirs[idx * 3 + 2] = z / len;
+        }
+      }
+    }
+    this.shown = Float32Array.from(planet.heights);
+    this.normals = new Float32Array(this.topo.uniqueCount * 3);
+    for (let u = 0; u < this.topo.uniqueCount; u++) this.computeNormal(u);
+
+    for (let face = 0; face < 6; face++) {
+      for (let tj = 0; tj < this.tilesPerFace; tj++) {
+        for (let ti = 0; ti < this.tilesPerFace; ti++) {
+          const i0 = ti * TILE, j0 = tj * TILE;
           const i1 = Math.min(n - 1, i0 + TILE);
           const j1 = Math.min(n - 1, j0 + TILE);
           const geo = new THREE.BufferGeometry();
@@ -124,28 +92,89 @@ export class PlanetView {
           const patch: PatchInfo = { face, i0, j0, i1, j1, mesh };
           this.fillPatch(patch, true);
           this.patches.push(patch);
+          this.patchMeshes.push(mesh);
           this.group.add(mesh);
         }
       }
     }
-    this.water = new THREE.Mesh(this.buildWaterGeometry(), waterMaterial);
+    const { geometry, depth } = this.buildWaterGeometry();
+    this.waterDepth = depth;
+    this.water = new THREE.Mesh(geometry, waterMaterial);
     this.water.renderOrder = 1;
     this.group.add(this.water);
   }
 
-  /** Rebuilds one patch's vertex data from the current heights. */
+  private radiusAt(g: number): number {
+    return PLANET_RADIUS + this.shown[g]! * HEIGHT_SCALE;
+  }
+
+  private posInto(g: number, out: THREE.Vector3): THREE.Vector3 {
+    const r = this.radiusAt(g);
+    return out.set(this.dirs[g * 3]! * r, this.dirs[g * 3 + 1]! * r, this.dirs[g * 3 + 2]! * r);
+  }
+
+  /**
+   * Smooth normal of one unique point: the sum of the face normals of every
+   * triangle that touches it, on every face it appears on. Because shared
+   * points use one normal, there are no lighting seams at face edges.
+   */
+  private computeNormal(u: number): void {
+    const { n, topo } = this;
+    const a = _a, b = _b, c = _c, acc = _acc.set(0, 0, 0);
+    for (let k = topo.aliasStart[u]!; k < topo.aliasStart[u + 1]!; k++) {
+      const g = topo.aliasList[k]!;
+      const face = Math.floor(g / (n * n));
+      const rem = g - face * n * n;
+      const j = Math.floor(rem / n);
+      const i = rem - j * n;
+      for (let qj = j - 1; qj <= j; qj++) {
+        if (qj < 0 || qj > n - 2) continue;
+        for (let qi = i - 1; qi <= i; qi++) {
+          if (qi < 0 || qi > n - 2) continue;
+          const i00 = planetIndex(n, face, qi, qj), i10 = i00 + 1;
+          const i01 = i00 + n, i11 = i01 + 1;
+          // Triangles 00-10-11 and 00-11-01 (u x v points outward).
+          if (g === i00 || g === i10 || g === i11) {
+            this.posInto(i00, a); this.posInto(i10, b); this.posInto(i11, c);
+            acc.add(_fn.crossVectors(_e1.subVectors(b, a), _e2.subVectors(c, a)));
+          }
+          if (g === i00 || g === i11 || g === i01) {
+            this.posInto(i00, a); this.posInto(i11, b); this.posInto(i01, c);
+            acc.add(_fn.crossVectors(_e1.subVectors(b, a), _e2.subVectors(c, a)));
+          }
+        }
+      }
+    }
+    acc.normalize();
+    this.normals[u * 3] = acc.x;
+    this.normals[u * 3 + 1] = acc.y;
+    this.normals[u * 3 + 2] = acc.z;
+  }
+
+  /** Writes one patch's vertex data from the displayed heights. */
   fillPatch(p: PatchInfo, first = false): void {
-    const { n, dirs, unique } = this.grid;
-    const heights = this.planet.heights;
+    const { n, dirs } = this;
+    const unique = this.topo.uniqueOf;
     const w = p.i1 - p.i0 + 1;
     const h = p.j1 - p.j0 + 1;
-    const pos = new Float32Array(w * h * 3);
-    const nor = new Float32Array(w * h * 3);
+    const geo = p.mesh.geometry as THREE.BufferGeometry;
+    let posAttr = geo.getAttribute('position') as THREE.BufferAttribute | undefined;
+    let norAttr = geo.getAttribute('normal') as THREE.BufferAttribute | undefined;
+    if (!posAttr || !norAttr) {
+      posAttr = new THREE.BufferAttribute(new Float32Array(w * h * 3), 3);
+      norAttr = new THREE.BufferAttribute(new Float32Array(w * h * 3), 3);
+      posAttr.setUsage(THREE.DynamicDrawUsage);
+      norAttr.setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute('position', posAttr);
+      geo.setAttribute('normal', norAttr);
+    }
+    const pos = posAttr.array as Float32Array;
+    const nor = norAttr.array as Float32Array;
     let k = 0;
     for (let j = p.j0; j <= p.j1; j++) {
       for (let i = p.i0; i <= p.i1; i++) {
         const idx = planetIndex(n, p.face, i, j);
-        const r = radiusFor(heights[idx]!);
+        const r = this.radiusAt(idx);
         pos[k] = dirs[idx * 3]! * r;
         pos[k + 1] = dirs[idx * 3 + 1]! * r;
         pos[k + 2] = dirs[idx * 3 + 2]! * r;
@@ -156,9 +185,8 @@ export class PlanetView {
         k += 3;
       }
     }
-    const geo = p.mesh.geometry as THREE.BufferGeometry;
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    posAttr.needsUpdate = true;
+    norAttr.needsUpdate = true;
     if (first) {
       const idx: number[] = [];
       for (let j = 0; j < h - 1; j++) {
@@ -170,12 +198,22 @@ export class PlanetView {
       geo.setIndex(idx);
     }
     geo.computeBoundingSphere();
+    geo.computeBoundingBox();
   }
 
-  /** Water: a sphere at sea level on the same grid, carrying depth per vertex. */
-  private buildWaterGeometry(): THREE.BufferGeometry {
-    const { n, dirs } = this.grid;
-    const heights = this.planet.heights;
+  /** Index of every patch that contains grid point (face, i, j) as a vertex. */
+  private patchesOf(face: number, i: number, j: number, out: Set<number>): void {
+    const T = this.tilesPerFace;
+    const ti = Math.min(Math.floor(i / TILE), T - 1);
+    const tj = Math.min(Math.floor(j / TILE), T - 1);
+    const tiLo = i % TILE === 0 && i > 0 ? ti - 1 : ti;
+    const tjLo = j % TILE === 0 && j > 0 ? tj - 1 : tj;
+    for (let a = tiLo; a <= ti; a++) for (let b = tjLo; b <= tj; b++) out.add((face * T + b) * T + a);
+  }
+
+  /** Water: a sphere at sea level on the same grid, carrying the depth per vertex. */
+  private buildWaterGeometry(): { geometry: THREE.BufferGeometry; depth: THREE.BufferAttribute } {
+    const { n, dirs } = this;
     const count = 6 * n * n;
     const pos = new Float32Array(count * 3);
     const depth = new Float32Array(count);
@@ -183,33 +221,107 @@ export class PlanetView {
       pos[idx * 3] = dirs[idx * 3]! * PLANET_RADIUS;
       pos[idx * 3 + 1] = dirs[idx * 3 + 1]! * PLANET_RADIUS;
       pos[idx * 3 + 2] = dirs[idx * 3 + 2]! * PLANET_RADIUS;
-      depth[idx] = -heights[idx]!;
+      depth[idx] = -this.shown[idx]!;
     }
+    // Every quad is included, because sculpting can turn any land into sea.
+    // The shader discards water that is above the ground.
     const index: number[] = [];
     for (let face = 0; face < 6; face++) {
       for (let j = 0; j < n - 1; j++) {
         for (let i = 0; i < n - 1; i++) {
-          const a = planetIndex(n, face, i, j), b = planetIndex(n, face, i + 1, j);
-          const c = planetIndex(n, face, i, j + 1), d = planetIndex(n, face, i + 1, j + 1);
-          // Skip quads that are entirely well above the water.
-          if (depth[a]! < -6 && depth[b]! < -6 && depth[c]! < -6 && depth[d]! < -6) continue;
+          const a = planetIndex(n, face, i, j), b = a + 1;
+          const c = a + n, d = c + 1;
           index.push(a, b, d, a, d, c);
         }
       }
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('normal', new THREE.BufferAttribute(pos.slice().map((v) => v / PLANET_RADIUS), 3));
-    geo.setAttribute('depth', new THREE.BufferAttribute(depth, 1));
-    geo.setIndex(index);
-    geo.computeBoundingSphere();
-    return geo;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(pos.map((v) => v / PLANET_RADIUS), 3));
+    const depthAttr = new THREE.BufferAttribute(depth, 1);
+    depthAttr.setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute('depth', depthAttr);
+    geometry.setIndex(index);
+    geometry.computeBoundingSphere();
+    return { geometry, depth: depthAttr };
   }
 
-  /** Terrain height (in integer height units, interpolated) under a direction. */
-  heightAt(dir: THREE.Vector3): number {
-    const n = this.planet.n;
-    const H = n - 1;
+  /** Tells the view which grid points the sim changed this tick. */
+  markChanged(indices: readonly number[]): void {
+    for (const g of indices) this.animating.add(g);
+  }
+
+  /** Snaps every displayed height to the sim and rebuilds everything. */
+  resetAll(): void {
+    this.shown.set(this.planet.heights);
+    this.animating.clear();
+    for (let u = 0; u < this.topo.uniqueCount; u++) this.computeNormal(u);
+    for (const p of this.patches) this.fillPatch(p);
+    const depth = this.waterDepth.array as Float32Array;
+    for (let g = 0; g < depth.length; g++) depth[g] = -this.shown[g]!;
+    this.waterDepth.needsUpdate = true;
+  }
+
+  /** Eases displayed heights toward the sim and rebuilds the patches that moved. */
+  update(dt: number): void {
+    if (this.animating.size === 0) {
+      this.lastRebuildMs = 0;
+      this.lastRebuildPatches = 0;
+      return;
+    }
+    const t0 = performance.now();
+    const { n, topo } = this;
+    const heights = this.planet.heights;
+    const k = 1 - Math.exp(-dt * EASE_RATE);
+    const dirtyUnique = new Set<number>();
+    const depth = this.waterDepth.array as Float32Array;
+    for (const g of this.animating) {
+      const target = heights[g]!;
+      let s = this.shown[g]!;
+      s += (target - s) * k;
+      if (Math.abs(target - s) < 0.02) {
+        s = target;
+        this.animating.delete(g);
+      }
+      this.shown[g] = s;
+      depth[g] = -s;
+      // This point and its 1-ring neighbours need new normals. Neighbours on
+      // other faces are covered because every alias of a changed point is listed.
+      const face = Math.floor(g / (n * n));
+      const rem = g - face * n * n;
+      const j = Math.floor(rem / n);
+      const i = rem - j * n;
+      for (let dj = -1; dj <= 1; dj++) {
+        const jj = j + dj;
+        if (jj < 0 || jj >= n) continue;
+        for (let di = -1; di <= 1; di++) {
+          const ii = i + di;
+          if (ii < 0 || ii >= n) continue;
+          dirtyUnique.add(topo.uniqueOf[planetIndex(n, face, ii, jj)]!);
+        }
+      }
+    }
+    this.waterDepth.needsUpdate = true;
+
+    const dirtyPatches = new Set<number>();
+    for (const u of dirtyUnique) {
+      this.computeNormal(u);
+      for (let a = topo.aliasStart[u]!; a < topo.aliasStart[u + 1]!; a++) {
+        const g = topo.aliasList[a]!;
+        const face = Math.floor(g / (n * n));
+        const rem = g - face * n * n;
+        const j = Math.floor(rem / n);
+        this.patchesOf(face, rem - j * n, j, dirtyPatches);
+      }
+    }
+    for (const p of dirtyPatches) this.fillPatch(this.patches[p]!);
+    this.lastRebuildPatches = dirtyPatches.size;
+    this.lastRebuildMs = performance.now() - t0;
+  }
+
+  /** The grid location nearest to a direction, plus fractional coordinates. */
+  locate(dir: THREE.Vector3): GridLocation & { fi: number; fj: number } {
+    const H = this.n - 1;
     const ax = Math.abs(dir.x), ay = Math.abs(dir.y), az = Math.abs(dir.z);
     let face: number;
     if (ax >= ay && ax >= az) face = dir.x > 0 ? 0 : 1;
@@ -222,9 +334,17 @@ export class PlanetView {
     const b = (dir.x * f.v[0] + dir.y * f.v[1] + dir.z * f.v[2]) * s;
     const fi = Math.min(H, Math.max(0, (a + H) / 2));
     const fj = Math.min(H, Math.max(0, (b + H) / 2));
+    return { face, fi, fj, i: Math.round(fi), j: Math.round(fj) };
+  }
+
+  /** Displayed terrain height (height units, interpolated) under a direction. */
+  heightAt(dir: THREE.Vector3): number {
+    const n = this.n;
+    const H = n - 1;
+    const { face, fi, fj } = this.locate(dir);
     const i0 = Math.min(H - 1, Math.floor(fi)), j0 = Math.min(H - 1, Math.floor(fj));
     const ti = fi - i0, tj = fj - j0;
-    const hs = this.planet.heights;
+    const hs = this.shown;
     const h00 = hs[planetIndex(n, face, i0, j0)]!, h10 = hs[planetIndex(n, face, i0 + 1, j0)]!;
     const h01 = hs[planetIndex(n, face, i0, j0 + 1)]!, h11 = hs[planetIndex(n, face, i0 + 1, j0 + 1)]!;
     // Match the mesh triangulation (00-10-11, 00-11-01).
@@ -237,9 +357,23 @@ export class PlanetView {
     return PLANET_RADIUS + Math.max(0, this.heightAt(dir)) * HEIGHT_SCALE;
   }
 
-  /** A direction over a sizeable piece of land, to point the camera at first. */
+  /** Unit direction of a grid point. */
+  dirOf(loc: GridLocation, out = new THREE.Vector3()): THREE.Vector3 {
+    const g = planetIndex(this.n, loc.face, loc.i, loc.j);
+    return out.set(this.dirs[g * 3]!, this.dirs[g * 3 + 1]!, this.dirs[g * 3 + 2]!);
+  }
+
+  /** Chord length of one grid step at a grid point (matches the sim's brush measure). */
+  stepChord(loc: GridLocation): number {
+    const ni = loc.i < this.n - 1 ? loc.i + 1 : loc.i - 1;
+    const a = this.dirOf(loc, new THREE.Vector3());
+    const b = this.dirOf({ face: loc.face, i: ni, j: loc.j }, new THREE.Vector3());
+    return a.distanceTo(b);
+  }
+
+  /** A direction over a sizeable piece of lowland, to point the camera at first. */
   landmarkDirection(): THREE.Vector3 {
-    const n = this.planet.n;
+    const n = this.n;
     const hs = this.planet.heights;
     let best = -1, bestScore = -1;
     const R = 6;
@@ -257,9 +391,8 @@ export class PlanetView {
         }
       }
     }
-    const d = this.grid.dirs;
     if (best < 0) return new THREE.Vector3(0, 0, 1);
-    return new THREE.Vector3(d[best * 3]!, d[best * 3 + 1]!, d[best * 3 + 2]!);
+    return new THREE.Vector3(this.dirs[best * 3]!, this.dirs[best * 3 + 1]!, this.dirs[best * 3 + 2]!);
   }
 
   dispose(): void {
@@ -267,3 +400,11 @@ export class PlanetView {
     this.water.geometry.dispose();
   }
 }
+
+const _a = new THREE.Vector3();
+const _b = new THREE.Vector3();
+const _c = new THREE.Vector3();
+const _acc = new THREE.Vector3();
+const _fn = new THREE.Vector3();
+const _e1 = new THREE.Vector3();
+const _e2 = new THREE.Vector3();

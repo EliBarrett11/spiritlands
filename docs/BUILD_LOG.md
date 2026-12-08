@@ -72,3 +72,54 @@ Prompt: [`prompts/stage-01-setup-and-planet.md`](prompts/stage-01-setup-and-plan
 - Check the frame rate on a real mid-range laptop.
 - Terrain detail is limited by the 64-point grid (about 2.5 world units per cell). Later stages may want N = 96 or 128, which is a single constant (`PLANET_N`).
 - When the land is reshaped, call `computeNormals` for the affected area and `fillPatch` on the touched patches (plus their neighbours, for normals). Rebuild the water depth attribute too.
+
+## Stage 2: sculpting the land (2026-12-08)
+
+Prompt: [`prompts/stage-02-sculpting.md`](prompts/stage-02-sculpting.md)
+
+### What was built
+
+- **Sculpt commands (`src/sim/commands.ts`, `src/sim/sculpt.ts`):** `RaiseLand`, `LowerLand` and `FlattenLand`. Each carries `face, i, j, radius` and the issuing `player`.
+  - Raise and lower move heights by up to `RAISE_STEP` (4) per tick. The falloff is an integer smoothstep bell from the centre to the brush edge.
+  - Flatten moves every point in the brush `FLATTEN_STEP` (1) per tick toward the centre point's height.
+  - Heights are clamped to `SCULPT_MIN`/`SCULPT_MAX` (−60 to 120, the same as generation).
+  - Malformed commands (out-of-range face, i, j or radius, or non-integers) are ignored.
+- **Shared-point topology (`src/sim/topology.ts`):** gives every physical grid point a unique id, with the list of its aliases (1, 2 or 3 grid indices) and a fixed-point direction. The brush edits unique points and writes each result to all aliases, so faces cannot disagree.
+- **Change reporting:** `state.lastChanged` lists every grid index (every alias) whose height changed during the last `step()`. It is output for the renderer and not part of the checksum.
+- **Input path:**
+  - While the left button is held with a tool, the client pushes one command per tick into the `CommandQueue`, stamped `INPUT_DELAY` (2) ticks ahead, for the grid point under the cursor.
+  - The sim applies it on that tick. The client never writes heights.
+- **Rendering:**
+  - The cursor is raycast against the terrain patches, falling back to the sea-level sphere.
+  - The brush ring is a ground-hugging ribbon: green for raise, red for lower, white for flatten. It is sized with the same chord measure as the sim's brush.
+  - `PlanetView` eases displayed heights toward the sim's heights between ticks. Each frame it recomputes normals only for changed points and their 1-ring, rebuilds only the patches containing those, and updates the water depth attribute.
+  - The water mesh now covers every quad, so new seas appear anywhere.
+  - Dust puffs show at the brush when our commands change land, pale spray underwater. There is a gentle camera rumble while raising or lowering, with an on/off button in the HUD.
+- **Controls:**
+  - `1`/`2`/`3`/`Esc` choose a tool, `[`/`]` cycle 4 brush sizes (radius 2, 4, 7, 11), and `R` resets to the seed.
+  - With a tool selected, left-drag sculpts. Middle-drag or Space plus left-drag spins the camera. Right-drag and the wheel work as before.
+  - A tool bar at the bottom has placeholder pixel icons and the brush size.
+  - The HUD adds tool, brush, land % and rebuild time (milliseconds and patch count).
+
+### Decisions
+
+- **The brush is measured on the sphere, not on a face.** The radius in grid points is converted to a chord length using the grid step at the brush centre. Every unique point within it is then tested using exact integer squared distances between 16.16 directions (below 2^36, so exact as doubles). This makes edges and corners free of special cases. It scans all ~24.6k unique points per command, which costs about 0.6 ms per tick with the largest brush, including the checksum.
+- **One normal per unique point** is computed from every triangle that touches it on every face. So partial rebuilds produce the same normals as a full rebuild, and there are no lighting seams at patch or face edges.
+- **Easing, not tick interpolation.** Displayed heights chase the sim's heights with exponential easing (rate 16/s). This stays smooth however many ticks run in a frame, and settles exactly on the integer height.
+- **Determinism tests:**
+  - The two-sim test feeds the second sim its commands in a different arrival order across players. The queue's player-then-arrival sort must make them agree.
+  - The replay test scripts strokes that wander across faces, with a second player sculpting at the same time.
+- **Reset (`R`)** rebuilds the match from the same seed but keeps the camera and sun where they are.
+
+### Problems
+
+- **`art/raw/` is still empty,** so the placeholder textures stay and `?debug=sprites` still lists all 33 items as missing.
+- **Earlier deploy runs were cancelled.** The workflow's `cancel-in-progress: true` could cancel a deploy that was already running. It is now `false`, as GitHub's own Pages template recommends.
+- **The 60 fps target was not measured.** The headless browser renders in software at about 5–11 fps. Measured in that browser, the work added per frame is small: mesh rebuilds take a median of 0.2 ms (worst 1.8 ms, at most 6 patches) while painting with the largest brush.
+
+### Follow-up
+
+- Brush strength might want tuning once there is gameplay. `RAISE_STEP = 4` raises a radius-11 brush from the sea floor to a peak in about 4 seconds.
+- Holding raise for a long time makes flat-topped mesas at the height cap. A later stage could soften the cap.
+- The brush scan is O(unique points) per command. If many players sculpt at once with bigger grids, add a spatial prefilter (for example, per-face bounding boxes).
+- Online play will need commands to be serialised and to arrive in the same order on every client. The queue already sorts by player and then by arrival.

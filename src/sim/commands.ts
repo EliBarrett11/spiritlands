@@ -3,8 +3,20 @@
 
 export type PlayerId = number;
 
-/** No gameplay commands exist yet; `noop` exercises the plumbing. */
-export type CommandPayload = { type: 'noop' };
+/** A brush aimed at one grid point of the planet. */
+export interface BrushTarget {
+  face: number;
+  i: number;
+  j: number;
+  /** Brush radius in grid points. */
+  radius: number;
+}
+
+export type CommandPayload =
+  | { type: 'noop' }
+  | ({ type: 'RaiseLand' } & BrushTarget)
+  | ({ type: 'LowerLand' } & BrushTarget)
+  | ({ type: 'FlattenLand' } & BrushTarget);
 
 export type Command = CommandPayload & {
   /** The tick on which this command is applied. */
@@ -37,6 +49,11 @@ export class CommandQueue {
       .map((c, i) => ({ c, i }))
       .sort((a, b) => a.c.player - b.c.player || a.i - b.i)
       .map((e) => e.c);
+  }
+
+  /** Drops every pending command (used when the world is reset). */
+  clear(): void {
+    this.byTick.clear();
   }
 
   get pendingCount(): number {

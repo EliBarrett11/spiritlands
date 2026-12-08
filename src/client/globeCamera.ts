@@ -28,6 +28,7 @@ export class GlobeCamera {
   private vel = new THREE.Vector2(); // angular velocity, radians/second (x: east, y: north)
   private headingVel = 0;
   private dragging: 'rotate' | 'turn' | null = null;
+  private dragButton = -1;
   private lastX = 0;
   private lastY = 0;
   private lastMoveTime = 0;
@@ -74,10 +75,17 @@ export class GlobeCamera {
     return MAX_TILT * THREE.MathUtils.smoothstep(t, 0.25, 0.95);
   }
 
+  /** Whether a left-drag spins the globe (false while a sculpting tool owns the left button). */
+  leftDragRotates: () => boolean = () => true;
+
   private onDown = (e: PointerEvent) => {
-    if (e.button === 0) this.dragging = 'rotate';
-    else if (e.button === 2) this.dragging = 'turn';
+    if (e.button === 0 && this.leftDragRotates()) this.dragging = 'rotate';
+    else if (e.button === 1) {
+      e.preventDefault(); // no autoscroll
+      this.dragging = 'rotate';
+    } else if (e.button === 2) this.dragging = 'turn';
     else return;
+    this.dragButton = e.button;
     this.lastX = e.clientX;
     this.lastY = e.clientY;
     this.vel.set(0, 0);
@@ -104,7 +112,8 @@ export class GlobeCamera {
   };
 
   private onUp = (e: PointerEvent) => {
-    if (!this.dragging) return;
+    // Only the button that started the drag ends it.
+    if (!this.dragging || e.button !== this.dragButton) return;
     // Fling with the pointer's recent velocity, unless it rested before release.
     const rested = e.timeStamp - this.lastMoveTime > Math.max(90, this.moveInterval * 2);
     const rpp = this.radiansPerPixel();
