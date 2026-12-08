@@ -95,6 +95,8 @@ export interface Kin extends EntityBase {
 export interface Building extends EntityBase {
   kind: typeof KIND_CIRCLE;
   tribe: number;
+  /** Which way the front faces (see Lodge.facing); fixed for the Spirit Circle. */
+  facing: number;
 }
 
 /** A small pile of logs (1 to PILE_MAX) near a tribe's base. */
@@ -134,6 +136,11 @@ export interface Lodge extends EntityBase {
   wreck: number;
   /** Node Kin go in and out by. */
   door: number;
+  /**
+   * Which way the door points along the face's grid: 0 = +i, 1 = +j, 2 = -i,
+   * 3 = -j (FACING_DIRS). Each step is a quarter turn.
+   */
+  facing: number;
   /** Builders working at the site this tick (counted during the Kin update). */
   workers: number;
 }

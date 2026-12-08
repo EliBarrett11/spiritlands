@@ -106,6 +106,49 @@ export async function startSpriteDebug(root: HTMLElement): Promise<void> {
 
   const cards: Card[] = [];
 
+  // Building view sets (stage 4c): front, right, back and the mirrored left,
+  // side by side on one shared frame, so base lines and anchors can be compared.
+  const viewIds = Object.keys(atlas.views ?? {});
+  const VS = 1;
+  if (viewIds.length) {
+    const gViews = section(`Building views (${viewIds.length}): front · right · back · left (mirrored right)`);
+    for (const id of viewIds) {
+      const vs = atlas.views![id]!;
+      const order: [string, string, boolean][] = [];
+      for (const name of ['front', 'right', 'back', 'left']) {
+        if (vs.views[name]) order.push([name, vs.views[name]!.file, false]);
+        else if (vs.mirrored[name] && vs.views[vs.mirrored[name]!]) order.push([name, vs.views[vs.mirrored[name]!]!.file, true]);
+      }
+      const gap = 8;
+      const w = order.length * vs.w + (order.length - 1) * gap;
+      const { ctx, canvas } = makeCard(gViews, id,
+        `${order.map((o) => o[0] + (o[2] ? ' (mirrored)' : '')).join(' · ')} · ${vs.w}x${vs.h} · anchor ${vs.anchor.join(',')} · scale ${vs.worldScale} · ${vs.tribePixels} tribe-colour px`,
+        w / SCALE, vs.h / SCALE); // drawn at 1x so all four views fit
+      checker(ctx, canvas.width, canvas.height);
+      for (let k = 0; k < order.length; k++) {
+        const [, file, mirror] = order[k]!;
+        const img = await loadImage(ASSET_BASE + file).catch(() => null);
+        const x0 = 16 + k * (vs.w + gap) * VS;
+        if (img) {
+          ctx.save();
+          if (mirror) {
+            // Mirrored about the anchor, as the game draws it.
+            // Source column x lands at anchor - (x - anchorX): the base centre stays put.
+            ctx.translate(x0 + 2 * vs.anchor[0] * VS, 0);
+            ctx.scale(-1, 1);
+            ctx.drawImage(img, 0, 16, vs.w * VS, vs.h * VS);
+          } else {
+            ctx.drawImage(img, x0, 16, vs.w * VS, vs.h * VS);
+          }
+          ctx.restore();
+        }
+        drawAnchor(ctx, x0 + vs.anchor[0] * VS, 16 + vs.anchor[1] * VS, canvas.width);
+        ctx.fillStyle = '#d6ecea';
+        ctx.fillText(order[k]![0], x0, 11);
+      }
+    }
+  }
+
   // Animations
   const animIds = Object.keys(atlas.animations);
   const gAnim = section(`Animations (${animIds.length})`);

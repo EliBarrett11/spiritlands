@@ -21,8 +21,12 @@ export type CommandPayload =
   | { type: 'MoveUnits'; units: number[]; face: number; i: number; j: number }
   /** Send the given units to chop a tree and carry its logs home. */
   | { type: 'GatherTree'; units: number[]; tree: number }
-  /** Place a building site (e.g. 'lodge') centred on a grid point. */
-  | { type: 'PlaceBuilding'; building: string; face: number; i: number; j: number };
+  /**
+   * Place a building site (e.g. 'lodge') centred on a grid point, its door
+   * pointing along `facing` (0 to 3, see Lodge.facing; out of range or
+   * missing means the default, toward the Spirit Circle).
+   */
+  | { type: 'PlaceBuilding'; building: string; face: number; i: number; j: number; facing?: number };
 
 export type Command = CommandPayload & {
   /** The tick on which this command is applied. */

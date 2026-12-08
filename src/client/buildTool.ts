@@ -11,7 +11,7 @@ import type { CommandPayload } from '../sim/commands';
 import { type Lodge, KIND_LODGE } from '../sim/entities';
 import {
   BREED_MIN, BREED_TICKS, BUILD_WORK, LODGE_COST, LODGE_HAUL, LODGE_HALF, LODGE_LEVEL, LODGE_TYPE, POPULATION_CAP,
-  SPOT_EDGE, SPOT_OK, SPOT_STEEP, SPOT_WATER, capacityOf, checkLodgeSpot, housingOf, populationOf,
+  SPOT_EDGE, SPOT_OK, SPOT_STEEP, SPOT_WATER, capacityOf, checkLodgeSpot, defaultFacing, housingOf, populationOf,
 } from '../sim/lodges';
 import { TICK_RATE } from '../sim/state';
 import { HEIGHT_SCALE, PLANET_RADIUS, type GridLocation, type PlanetView } from './planetMesh';
@@ -32,6 +32,8 @@ export class BuildTool {
   ok = false;
   /** Placement check result for the hovered spot. */
   reason = SPOT_OK;
+  /** Quarter turns (R) added to the default facing, which points the door at the Spirit Circle. */
+  turns = 0;
   /** performance.now() when the tool last closed (to swallow the closing right-click). */
   closedAt = -Infinity;
   readonly footprint: THREE.Mesh;
@@ -145,7 +147,10 @@ export class BuildTool {
       // Builders will chop trees for it; just say so.
       this.showNote('Not enough wood: builders will chop trees');
     }
-    this.issue({ type: 'PlaceBuilding', building: this.building!, face: this.hover.face, i: this.hover.i, j: this.hover.j });
+    this.issue({
+      type: 'PlaceBuilding', building: this.building!, face: this.hover.face, i: this.hover.i, j: this.hover.j,
+      facing: this.facing(match),
+    });
     this.checkedKey = '';
     if (!keep) this.set(null);
   }
@@ -206,9 +211,22 @@ export class BuildTool {
   }
 
   /** The ghost to draw this frame, if any. */
-  ghost(): { dir: THREE.Vector3; ok: boolean } | null {
+  ghost(): { dir: THREE.Vector3; ok: boolean; face: number; facing: number } | null {
     if (!this.hover) return null;
-    return { dir: this.host().view.dirOf(this.hover), ok: this.ok };
+    const { match, view } = this.host();
+    return { dir: view.dirOf(this.hover), ok: this.ok, face: this.hover.face, facing: this.facing(match) };
+  }
+
+  /** The facing for the hovered spot: door toward the Spirit Circle, plus the R turns. */
+  facing(match: MatchState): number {
+    const tribe = match.tribes[0];
+    if (!this.hover || !tribe) return this.turns & 3;
+    return (defaultFacing(match, tribe, this.hover.face, this.hover.i, this.hover.j) + this.turns) & 3;
+  }
+
+  /** R: turns the ghost a quarter turn (counter-clockwise seen from above). */
+  rotate(): void {
+    this.turns = (this.turns + 1) & 3;
   }
 }
 

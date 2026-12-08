@@ -17,7 +17,26 @@ export interface Atlas {
     anchor: [number, number]; frames: AtlasFrame[];
   }>;
   icons: Record<string, { file: string; w: number; h: number }>;
+  /** Building view sets (stage 4c): every view shares one frame size and anchor. */
+  views?: Record<string, AtlasViewSet>;
   missing: { id: string; file: string; kind: string; error?: string }[];
+}
+
+export interface AtlasViewSet {
+  category: string;
+  w: number;
+  h: number;
+  /** Base centre (pixels from the left, and from the top: the bottom edge of the base row). */
+  anchor: [number, number];
+  /** Raw art pixels per output pixel, and the raw canvas width in output pixels. */
+  rawPerPx: number;
+  canvasPx: number;
+  worldScale: number;
+  leanDeg: number | null;
+  views: Record<string, { file: string; baseRun: number }>;
+  /** Views drawn by mirroring another (left: 'right'). */
+  mirrored: Record<string, string>;
+  tribePixels: number;
 }
 
 export async function loadAtlas(): Promise<Atlas | null> {

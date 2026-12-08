@@ -18,6 +18,8 @@ import { PILE_MAX } from '../sim/woodpiles';
 import { TREE_FULL } from '../sim/trees';
 import { HEIGHT_SCALE, PLANET_RADIUS, type PlanetView } from './planetMesh';
 import type { PackedAtlas, SpriteFrame } from './spriteAtlas';
+import { cameraAngle, chooseView, VIEW_FADE_S, VIEW_NAMES } from './buildingViews';
+import type { AtlasViewSet } from './assets';
 import { DECAL_CONTACT, DECAL_FOOTPRINT, DECAL_HOVER, DECAL_SELECT, DECAL_SHADOW, DecalBatch, SpriteBatch } from './spriteBatch';
 
 const TREE_SPRITES = ['tree_orange', 'tree_spirit', 'tree_pine'];
@@ -55,7 +57,7 @@ export interface EntityViewOptions {
   /** Tree to highlight as a chop target, or -1. */
   targetTree: number;
   /** A lodge being placed: where, and whether the spot is valid. */
-  ghost?: { dir: THREE.Vector3; ok: boolean } | null;
+  ghost?: { dir: THREE.Vector3; ok: boolean; face: number; facing: number } | null;
   /** Lodge under the cursor (highlighted), or -1. */
   hoverLodge?: number;
 }
@@ -101,6 +103,12 @@ export class EntityView {
   private lastTime = -1;
   private lastFrame = new Map<number, number>();
   private kinPxScale: number;
+  /** Stage 4c look: buildings keep a facing and switch between views (G toggles with the 4b look). */
+  buildingViews = true;
+  /** Last view of each building (for hysteresis), and its picture with any cross-fade. */
+  private lastView = new Map<number, number>();
+  private ghostFacing = -1;
+  private pictures = new Map<number, { cur: Picture; prev: Picture | null; t0: number }>();
   /** Buildings and trees planted in the ground (stage 4b); false shows the old look (G key). */
   grounded = true;
   private treePxScale: number;
@@ -132,6 +140,8 @@ export class EntityView {
     this.facingLeft.clear();
     this.lastFrame.clear();
     this.smooth.clear();
+    this.lastView.clear();
+    this.pictures.clear();
     this.drawn.clear();
     this.walked.clear();
   }
@@ -295,24 +305,49 @@ export class EntityView {
         if (e.growth === TREE_FULL) this.addScreen(e, _pos, height, frame.w / frame.h, camera, screenW, screenH);
       } else if (e.kind === KIND_CIRCLE) {
         this.groundPos(view, _dir, _pos);
-        const frame = atlas.get('spirit_circle').frames[0]!;
         const width = (CIRCLE_WIDTH_MILLI / 1000) * cell;
         const nrm = this.groundNormal(view, _dir, width * 0.4, _nrm);
         if (this.grounded) decals.add(_pos, width * 0.4, DECAL_CONTACT, 0.6, nrm);
         decals.add(_pos, width * 0.55, DECAL_SHADOW, 0.8, nrm);
-        sprites.add(_pos, frame, (width * frame.h) / frame.w, false, 0, 0, this.grounded ? nrm : undefined);
+        const vs = this.buildingViews ? atlas.viewSets.get(CIRCLE_VIEW_SET) : undefined;
+        let pic: Picture;
+        if (vs) {
+          // Trial: front view only, from every angle, drawn from higher up than the lodges.
+          const v = this.pickView(view, e.id, CIRCLE_VIEW_SET, e.face, e.facing, _dir, camera);
+          const frame = atlas.get(v.set).frames[0]!;
+          pic = {
+            set: v.set, flip: v.flip, height: (width * frame.h) / frame.w, tribe: e.tribe,
+            leanRad: THREE.MathUtils.degToRad(vs.leanDeg ?? CIRCLE_LEAN_DEG),
+          };
+        } else {
+          const frame = atlas.get('spirit_circle').frames[0]!;
+          pic = { set: 'spirit_circle', flip: false, height: (width * frame.h) / frame.w };
+        }
+        this.drawPicture(e.id, _pos, pic, time, 0, this.grounded ? nrm : undefined);
       } else if (e.kind === KIND_WOODPILE) {
         this.drawWoodpile(view, e, _dir);
       } else if (e.kind === KIND_LODGE) {
-        this.drawLodge(view, e, camera, screenW, screenH, opts.hoverLodge === e.id);
+        this.drawLodge(view, e, camera, screenW, screenH, opts.hoverLodge === e.id, time);
       }
     }
     if (opts.ghost) {
       const g = opts.ghost;
       this.groundPos(view, g.dir, _pos);
-      const frame = atlas.get('lodge').frames[0]!;
-      const width = (LODGE_WIDTH_MILLI / 1000) * cell;
-      sprites.add(_pos, frame, (width * frame.h) / frame.w, false, 0, g.ok ? 1 : 2);
+      const vs = this.buildingViews ? atlas.viewSets.get(LODGE_VIEW_SETS[1]!) : undefined;
+      if (vs) {
+        // The ghost shows the view its facing will have once built; turning
+        // it (R) picks the view afresh, even looking straight down.
+        if (this.ghostFacing !== g.facing) this.lastView.delete(GHOST_ID);
+        this.ghostFacing = g.facing;
+        const v = this.pickView(view, GHOST_ID, LODGE_VIEW_SETS[1]!, g.face, g.facing, g.dir, camera);
+        const frame = atlas.get(v.set).frames[0]!;
+        const width = this.viewSetWidth(vs);
+        sprites.add(_pos, frame, (width * frame.h) / frame.w, v.flip, 0, g.ok ? 1 : 2, undefined, { tribe: 0 });
+      } else {
+        const frame = atlas.get('lodge').frames[0]!;
+        const width = (LODGE_WIDTH_MILLI / 1000) * cell;
+        sprites.add(_pos, frame, (width * frame.h) / frame.w, false, 0, g.ok ? 1 : 2);
+      }
     }
   }
 
@@ -330,32 +365,109 @@ export class EntityView {
 
   private drawLodge(
     view: PlanetView, e: Lodge, camera: THREE.PerspectiveCamera, w: number, h: number, hover: boolean,
+    time: number,
   ): void {
-    const frame = this.atlas.get(EntityView.lodgeSprite(e)).frames[0]!;
-    const width = this.lodgeWidth(e);
-    const height = (width * frame.h) / frame.w;
+    // New look (4c): finished lodges use their size's view set; sites and
+    // burning lodges keep the old art.
+    const setId = this.buildingViews && e.built && !e.wreck ? LODGE_VIEW_SETS[e.size] : undefined;
+    const vs = setId ? this.atlas.viewSets.get(setId) : undefined;
+    let width: number, pic: Picture;
+    if (vs && setId) {
+      width = this.viewSetWidth(vs);
+      const v = this.pickView(view, e.id, setId, e.face, e.facing, _dir, camera);
+      const frame = this.atlas.get(v.set).frames[0]!;
+      pic = { set: v.set, flip: v.flip, height: (width * frame.h) / frame.w, tribe: e.tribe };
+    } else {
+      const frame = this.atlas.get(EntityView.lodgeSprite(e)).frames[0]!;
+      width = this.lodgeWidth(e);
+      pic = { set: EntityView.lodgeSprite(e), flip: false, height: (width * frame.h) / frame.w };
+      this.lastView.delete(e.id);
+    }
     const nrm = this.groundNormal(view, _dir, width * 0.5, _nrm);
     if (this.grounded) {
       // Planted: the base sits at the lowest ground under the footprint, so
       // on a slope no gap shows under the downhill side.
       this.lowestGround(view, _dir, width * 0.35, _pos);
-      if (e.built || e.wreck) this.decals.add(_pos, width * 0.46, DECAL_FOOTPRINT, 1, nrm);
-      this.decals.add(_pos, width * 0.44, DECAL_CONTACT, 0.7, nrm);
-      // The bottom edge of the picture is the lodge's front wall, so the
-      // sprite stands at the front of the footprint (toward the camera).
+      // The new domes fill their picture's width, so their base is a bit
+      // smaller than the old lodge's porch-and-yard footprint.
+      const pad = vs ? 0.42 : 0.46;
+      if (e.built || e.wreck) this.decals.add(_pos, width * pad, DECAL_FOOTPRINT, 1, nrm);
+      this.decals.add(_pos, width * (pad - 0.02), DECAL_CONTACT, 0.7, nrm);
+      // The bottom edge of the picture is the lodge's near wall, so the
+      // sprite stands at the near edge of the footprint (toward the camera).
       _t1.subVectors(camera.position, _pos);
       _top.copy(_pos).normalize();
       _t1.addScaledVector(_top, -_t1.dot(_top));
-      if (_t1.lengthSq() > 1e-10) _pos.addScaledVector(_t1.normalize(), width * LODGE_FRONT);
+      if (_t1.lengthSq() > 1e-10) _pos.addScaledVector(_t1.normalize(), width * (vs ? LODGE_FRONT_VIEWS : LODGE_FRONT));
     } else {
       this.groundPos(view, _dir, _pos);
     }
     this.decals.add(_pos, width * 0.55, DECAL_SHADOW, 0.9, nrm);
     // Lodges are pale already: a light touch of highlight is enough.
-    this.sprites.add(_pos, frame, height, false, hover ? 0.3 : 0, 0, this.grounded ? nrm : undefined);
+    this.drawPicture(e.id, _pos, pic, time, hover ? 0.3 : 0, this.grounded ? nrm : undefined);
     if (e.wreck) this.fires.push({ pos: _pos.clone(), width });
-    this.addScreen(e, _pos, height, frame.w / frame.h, camera, w, h);
+    const frame = this.atlas.get(pic.set).frames[0]!;
+    this.addScreen(e, _pos, pic.height, frame.w / frame.h, camera, w, h);
   }
+
+  /** World width of a view set's frame: one raw art pixel is the same size in every set. */
+  viewSetWidth(vs: AtlasViewSet): number {
+    const ref = this.atlas.viewSets.get(LODGE_VIEW_SETS[1]!) ?? vs;
+    // The small lodge's frame is as wide as the old size 1 lodge.
+    const worldPerRaw = ((LODGE_WIDTH_MILLI / 1000) * this.cell) / (ref.w * ref.rawPerPx);
+    return vs.w * vs.rawPerPx * worldPerRaw * vs.worldScale;
+  }
+
+  /**
+   * The view of a building for this camera: front, right, back or left
+   * (right mirrored), with hysteresis, keeping the last view when looking
+   * straight down. Views the set lacks fall back to the front.
+   */
+  private pickView(
+    view: PlanetView, id: number, setId: string, face: number, facing: number, dir: THREE.Vector3, camera: THREE.Camera,
+  ): { set: string; flip: boolean; view: number } {
+    this.groundPos(view, dir, _g1);
+    const { angle, topDown } = cameraAngle(face, facing, dir, _g1, camera.position);
+    const v = chooseView(angle, this.lastView.get(id) ?? -1, topDown);
+    this.lastView.set(id, v);
+    const name = VIEW_NAMES[v];
+    const vs = this.atlas.viewSets.get(setId)!;
+    if (vs.views[name]) return { set: `${setId}.${name}`, flip: false, view: v };
+    const src = vs.mirrored[name];
+    if (src && vs.views[src]) return { set: `${setId}.${src}`, flip: true, view: v };
+    return { set: `${setId}.front`, flip: false, view: v };
+  }
+
+  /**
+   * Draws a building's picture, cross-fading (dithered) from the last one
+   * when it changes: a new view, a new size or a new stage.
+   */
+  private drawPicture(
+    id: number, pos: THREE.Vector3, pic: Picture, time: number, highlight: number, nrm?: THREE.Vector3,
+  ): void {
+    let st = this.pictures.get(id);
+    if (!st) this.pictures.set(id, (st = { cur: pic, prev: null, t0: -1 }));
+    else if (st.cur.set !== pic.set || st.cur.flip !== pic.flip) {
+      st.prev = st.cur;
+      st.t0 = time;
+    }
+    st.cur = pic;
+    const t = st.prev ? (time - st.t0) / VIEW_FADE_S : 1;
+    if (t >= 1) st.prev = null;
+    const draw = (p: Picture, fade: number, fadeOut: boolean) => {
+      this.sprites.add(pos, this.atlas.get(p.set).frames[0]!, p.height, p.flip, highlight, 0, nrm, {
+        fade, fadeOut, tribe: p.tribe, leanRad: p.leanRad,
+      });
+    };
+    if (st.prev) {
+      const f = Math.max(0, Math.min(1, t));
+      draw(st.prev, f, true);
+      draw(pic, f, false);
+    } else {
+      draw(pic, 1, false);
+    }
+  }
+
 
   /** Uploads this frame's instances (after any extra decals were added). */
   finish(): void {
@@ -487,6 +599,7 @@ const _Y = new THREE.Vector3(0, 1, 0);
 const _n1 = new THREE.Vector3();
 const _n2 = new THREE.Vector3();
 const _g0 = new THREE.Vector3();
+const _g1 = new THREE.Vector3();
 /**
  * Art pixels a Kin moves forward over one walk cycle (two steps), measured
  * from kin_walk: the widest stance spans 19 px including a 5 px foot, so a
@@ -500,8 +613,27 @@ const CORNER_EASE = 10;
 /** Idle breathing: size of the stretch and its speed (radians per second). */
 const BREATH = 0.018;
 const BREATH_SPEED = 2.2;
+/** View sets for lodge sizes 1 to 3 (stage 4c), and the Spirit Circle's. */
+const LODGE_VIEW_SETS: readonly (string | undefined)[] = [undefined, 'lodge_s', 'lodge_m', 'lodge_l'];
+const CIRCLE_VIEW_SET = 'spirit_circle_v2';
+/** The circle's art is drawn from about 50 degrees up, so it leans back further than the lodges. */
+const CIRCLE_LEAN_DEG = 50;
+/** View-state key for the build ghost (never an entity id). */
+const GHOST_ID = -2;
+
+/** One picture of a building: the sprite set, mirrored or not, and its world height. */
+interface Picture {
+  set: string;
+  flip: boolean;
+  height: number;
+  tribe?: number;
+  leanRad?: number;
+}
+
 /** How far in front of a lodge's centre its front wall stands, as a share of its width. */
 const LODGE_FRONT = 0.22;
+/** The same for the 4c view art: the base row is the near edge of the dome's round base. */
+const LODGE_FRONT_VIEWS = 0.34;
 const _ga = new THREE.Vector3();
 const _gb = new THREE.Vector3();
 const _gd = new THREE.Vector3();

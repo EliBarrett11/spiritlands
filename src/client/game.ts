@@ -183,6 +183,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
   scene.add(dust.points);
 
   entityView = new EntityView(packed, match!.planet.n);
+  // ?buildings=old starts in the old (4b) building look.
+  entityView.buildingViews = new URLSearchParams(location.search).get('buildings') !== 'old';
   scene.add(entityView.sprites.mesh, entityView.decals.mesh);
   const issue = (cmd: CommandPayload) => {
     queue.push({ ...cmd, tick: match.tick + INPUT_DELAY, player: LOCAL_PLAYER } as Command);
@@ -244,13 +246,16 @@ export async function startGame(container: HTMLElement): Promise<void> {
         break;
       case 'p': case 'P': selection!.showPaths = !selection!.showPaths; break;
       case 'g': case 'G':
-        // Old and new building look, for comparing.
-        entityView!.grounded = !entityView!.grounded;
-        entityView!.sprites.setGrounded(entityView!.grounded);
+        // Old (4b) and new (4c) building look, for comparing.
+        entityView!.buildingViews = !entityView!.buildingViews;
         break;
       case '[': sculpt!.setSize(sculpt!.sizeIndex - 1); break;
       case ']': sculpt!.setSize(sculpt!.sizeIndex + 1); break;
-      case 'r': case 'R': newWorld(seed, true); break;
+      case 'r': case 'R':
+        // With the build tool open, R turns the ghost; otherwise it resets the world.
+        if (build.active) build.rotate();
+        else newWorld(seed, true);
+        break;
       case 'n': case 'N': {
         const s = randomSeed();
         setUrlSeed(s);
@@ -445,7 +450,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
       selected: selection!.selected.size,
       showPaths: selection!.showPaths,
       speed,
-      grounded: entityView!.grounded,
+      buildingLook: entityView!.buildingViews ? 'new (4c views)' : 'old (4b)',
     });
     const counts = EntityView.kinCounts(match);
     let lodges = 0, building = 0;

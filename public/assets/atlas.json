@@ -219,6 +219,394 @@
       "blocksPerPixel": 3
     }
   },
+  "views": {
+    "lodge_s": {
+      "category": "building",
+      "w": 188,
+      "h": 237,
+      "anchor": [
+        95,
+        232
+      ],
+      "rawPerPx": 4.82,
+      "canvasPx": 260,
+      "pixelBlock": 3,
+      "blocksPerPixel": 1,
+      "worldScale": 1,
+      "leanDeg": null,
+      "views": {
+        "front": {
+          "file": "sprites/lodge_s_front.png",
+          "baseRun": 66
+        },
+        "right": {
+          "file": "sprites/lodge_s_right.png",
+          "baseRun": 59
+        },
+        "back": {
+          "file": "sprites/lodge_s_back.png",
+          "baseRun": 61
+        }
+      },
+      "mirrored": {
+        "left": "right"
+      },
+      "tribePixels": 4958,
+      "tribeCaughtFar": [
+        {
+          "rgb": [
+            152,
+            48,
+            32
+          ],
+          "n": 8
+        },
+        {
+          "rgb": [
+            224,
+            88,
+            56
+          ],
+          "n": 7
+        },
+        {
+          "rgb": [
+            136,
+            48,
+            32
+          ],
+          "n": 6
+        },
+        {
+          "rgb": [
+            152,
+            24,
+            16
+          ],
+          "n": 6
+        },
+        {
+          "rgb": [
+            152,
+            56,
+            40
+          ],
+          "n": 5
+        },
+        {
+          "rgb": [
+            152,
+            56,
+            32
+          ],
+          "n": 4
+        },
+        {
+          "rgb": [
+            144,
+            48,
+            32
+          ],
+          "n": 4
+        },
+        {
+          "rgb": [
+            128,
+            24,
+            16
+          ],
+          "n": 4
+        }
+      ]
+    },
+    "lodge_m": {
+      "category": "building",
+      "w": 239,
+      "h": 241,
+      "anchor": [
+        118,
+        235
+      ],
+      "rawPerPx": 4.82,
+      "canvasPx": 260,
+      "pixelBlock": 8.75,
+      "blocksPerPixel": 1,
+      "worldScale": 1.2,
+      "leanDeg": null,
+      "views": {
+        "front": {
+          "file": "sprites/lodge_m_front.png",
+          "baseRun": 70
+        },
+        "right": {
+          "file": "sprites/lodge_m_right.png",
+          "baseRun": 77
+        },
+        "back": {
+          "file": "sprites/lodge_m_back.png",
+          "baseRun": 70
+        }
+      },
+      "mirrored": {
+        "left": "right"
+      },
+      "tribePixels": 8035,
+      "tribeCaughtFar": [
+        {
+          "rgb": [
+            152,
+            24,
+            16
+          ],
+          "n": 42
+        },
+        {
+          "rgb": [
+            144,
+            24,
+            16
+          ],
+          "n": 28
+        },
+        {
+          "rgb": [
+            128,
+            24,
+            16
+          ],
+          "n": 22
+        },
+        {
+          "rgb": [
+            136,
+            24,
+            16
+          ],
+          "n": 20
+        },
+        {
+          "rgb": [
+            152,
+            48,
+            32
+          ],
+          "n": 13
+        },
+        {
+          "rgb": [
+            136,
+            48,
+            32
+          ],
+          "n": 12
+        },
+        {
+          "rgb": [
+            152,
+            56,
+            32
+          ],
+          "n": 12
+        },
+        {
+          "rgb": [
+            144,
+            16,
+            16
+          ],
+          "n": 12
+        }
+      ]
+    },
+    "lodge_l": {
+      "category": "building",
+      "w": 265,
+      "h": 247,
+      "anchor": [
+        127,
+        241
+      ],
+      "rawPerPx": 4.82,
+      "canvasPx": 260,
+      "pixelBlock": 8.75,
+      "blocksPerPixel": 1,
+      "worldScale": 1.45,
+      "leanDeg": null,
+      "views": {
+        "front": {
+          "file": "sprites/lodge_l_front.png",
+          "baseRun": 91
+        },
+        "right": {
+          "file": "sprites/lodge_l_right.png",
+          "baseRun": 65
+        },
+        "back": {
+          "file": "sprites/lodge_l_back.png",
+          "baseRun": 84
+        }
+      },
+      "mirrored": {
+        "left": "right"
+      },
+      "tribePixels": 8132,
+      "tribeCaughtFar": [
+        {
+          "rgb": [
+            152,
+            16,
+            8
+          ],
+          "n": 37
+        },
+        {
+          "rgb": [
+            152,
+            48,
+            24
+          ],
+          "n": 22
+        },
+        {
+          "rgb": [
+            144,
+            16,
+            8
+          ],
+          "n": 22
+        },
+        {
+          "rgb": [
+            144,
+            40,
+            24
+          ],
+          "n": 16
+        },
+        {
+          "rgb": [
+            128,
+            40,
+            24
+          ],
+          "n": 13
+        },
+        {
+          "rgb": [
+            128,
+            32,
+            16
+          ],
+          "n": 13
+        },
+        {
+          "rgb": [
+            136,
+            40,
+            24
+          ],
+          "n": 13
+        },
+        {
+          "rgb": [
+            136,
+            32,
+            16
+          ],
+          "n": 13
+        }
+      ]
+    },
+    "spirit_circle_v2": {
+      "category": "building",
+      "w": 228,
+      "h": 261,
+      "anchor": [
+        116,
+        195
+      ],
+      "rawPerPx": 4.8,
+      "canvasPx": 261.25,
+      "pixelBlock": 4.8,
+      "blocksPerPixel": 1,
+      "worldScale": 1,
+      "leanDeg": 50,
+      "views": {
+        "front": {
+          "file": "sprites/spirit_circle_v2_front.png",
+          "baseRun": 98
+        }
+      },
+      "mirrored": {},
+      "tribePixels": 947,
+      "tribeCaughtFar": [
+        {
+          "rgb": [
+            136,
+            8,
+            16
+          ],
+          "n": 12
+        },
+        {
+          "rgb": [
+            144,
+            8,
+            16
+          ],
+          "n": 11
+        },
+        {
+          "rgb": [
+            152,
+            8,
+            16
+          ],
+          "n": 10
+        },
+        {
+          "rgb": [
+            128,
+            8,
+            8
+          ],
+          "n": 8
+        },
+        {
+          "rgb": [
+            160,
+            8,
+            8
+          ],
+          "n": 6
+        },
+        {
+          "rgb": [
+            128,
+            8,
+            16
+          ],
+          "n": 5
+        },
+        {
+          "rgb": [
+            152,
+            8,
+            8
+          ],
+          "n": 5
+        },
+        {
+          "rgb": [
+            136,
+            8,
+            8
+          ],
+          "n": 5
+        }
+      ]
+    }
+  },
   "animations": {
     "kin_walk": {
       "file": "anims/kin_walk.png",

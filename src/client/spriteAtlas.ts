@@ -2,7 +2,7 @@
 // time, so every billboard on the planet can be drawn from a single atlas.
 
 import * as THREE from 'three';
-import { ASSET_BASE, type Atlas } from './assets';
+import { ASSET_BASE, type Atlas, type AtlasViewSet } from './assets';
 
 export interface SpriteFrame {
   /** UV rectangle in the packed texture (v0 is the bottom edge). */
@@ -15,6 +15,8 @@ export interface SpriteFrame {
   h: number;
   /** Anchor (feet) x as a fraction of the width. */
   anchorX: number;
+  /** Anchor height above the bottom edge, as a fraction of the height (0 for most sprites). */
+  anchorY: number;
 }
 
 export interface SpriteSet {
@@ -26,6 +28,9 @@ export interface PackedAtlas {
   texture: THREE.Texture;
   sets: Map<string, SpriteSet>;
   get(id: string): SpriteSet;
+  has(id: string): boolean;
+  /** Building view sets that loaded (with their front view), by id. */
+  viewSets: Map<string, AtlasViewSet>;
 }
 
 // Space around each frame, filled with the frame's own edge pixels so that
@@ -58,6 +63,7 @@ interface Item {
   /** Source rectangles of the frames inside img. */
   rects: { x: number; y: number; w: number; h: number }[];
   anchorX: number;
+  anchorY?: number;
   fps: number;
 }
 
@@ -88,6 +94,16 @@ export async function packAtlas(atlas: Atlas | null, ids: readonly string[]): Pr
       items.push({ id, img: placeholder(32, 64), rects: [{ x: 0, y: 0, w: 32, h: 64 }], anchorX: 0.5, fps: 0 });
     }
   }));
+  // Building views, packed as "<set>.<view>" (mirrored views reuse their source).
+  await Promise.all(Object.entries(atlas?.views ?? {}).flatMap(([setId, vs]) =>
+    Object.entries(vs.views).map(async ([view, v]) => {
+      const img = await loadImage(`${ASSET_BASE}${v.file}`);
+      if (!img) return;
+      items.push({
+        id: `${setId}.${view}`, img, rects: [{ x: 0, y: 0, w: vs.w, h: vs.h }],
+        anchorX: vs.anchor[0] / vs.w, anchorY: (vs.h - vs.anchor[1]) / vs.h, fps: 0,
+      });
+    })));
   // Fixed order so the layout does not depend on load timing.
   items.sort((a, b) => (a.id < b.id ? -1 : 1));
 
@@ -135,6 +151,7 @@ export async function packAtlas(atlas: Atlas | null, ids: readonly string[]): Pr
       w: r.w,
       h: r.h,
       anchorX: r.item.anchorX,
+      anchorY: r.item.anchorY ?? 0,
     };
   }
 
@@ -151,11 +168,17 @@ export async function packAtlas(atlas: Atlas | null, ids: readonly string[]): Pr
   texture.generateMipmaps = true;
   texture.needsUpdate = true;
 
+  const viewSets = new Map<string, AtlasViewSet>();
+  for (const [id, vs] of Object.entries(atlas?.views ?? {})) if (sets.has(`${id}.front`)) viewSets.set(id, vs);
   return {
     texture,
     sets,
+    viewSets,
     get(id: string): SpriteSet {
       return sets.get(id) ?? sets.values().next().value!;
+    },
+    has(id: string): boolean {
+      return sets.has(id);
     },
   };
 }

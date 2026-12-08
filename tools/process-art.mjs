@@ -932,6 +932,7 @@ export async function processArt({ raw, out, manifest }) {
     buildingWidth: BUILDING_WIDTH,
     textures: {},
     sprites: {},
+    views: {},
     animations: {},
     icons: {},
     missing: [],
@@ -939,6 +940,10 @@ export async function processArt({ raw, out, manifest }) {
   const report = [];
 
   for (const item of man.items) {
+    if (item.kind === 'views') {
+      await processViews(item, raw, out, atlas, report);
+      continue;
+    }
     const name = findRawFile(item.file, files, item.id);
     if (!name) {
       warn(`${item.id}: file "${item.file}" not found in ${raw}${item.kind === 'texture' ? ' (using a placeholder texture)' : ''}`);
@@ -1054,6 +1059,197 @@ export async function processArt({ raw, out, manifest }) {
   const okCount = man.items.length - atlas.missing.length;
   console.log(`Processed ${okCount}/${man.items.length} items into ${out}${atlas.missing.length ? ` (${atlas.missing.length} missing)` : ''}.`);
   return atlas;
+}
+
+// ---------------------------------------------------------------------------
+// Building views: a front, right and back picture of one building (left is
+// the right view mirrored by the client). Every view is downsampled on the
+// front view's pixel grid, so all views share one scale, and each view's
+// base centre goes to the same anchor, so switching views never hops.
+
+/** Output pixels across the full raw canvas of a view (before trimming). */
+export const VIEW_CANVAS_PX = 260;
+
+/** The tribe red in the building art, and how close a pixel must be to count as tribe colour. */
+export const TRIBE_KEY = [214, 32, 26];
+const TRIBE_HUE_DEG = 9;
+const TRIBE_SAT = [0.72, 0.97];
+const TRIBE_VAL = [0.5, 0.96];
+
+function hsv(r, g, b) {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let hdeg = 0;
+  if (d > 0) {
+    if (mx === r) hdeg = 60 * (((g - b) / d) % 6);
+    else if (mx === g) hdeg = 60 * ((b - r) / d + 2);
+    else hdeg = 60 * ((r - g) / d + 4);
+  }
+  if (hdeg < 0) hdeg += 360;
+  return [hdeg, mx > 0 ? d / mx : 0, mx / 255];
+}
+
+/** Whether an opaque pixel is tribe colour (close to TRIBE_KEY's hue, saturation and brightness). */
+export function isTribeColour(r, g, b) {
+  const [hh, ss, vv] = hsv(r, g, b);
+  const kh = hsv(TRIBE_KEY[0], TRIBE_KEY[1], TRIBE_KEY[2])[0];
+  let dh = Math.abs(hh - kh);
+  if (dh > 180) dh = 360 - dh;
+  return dh <= TRIBE_HUE_DEG && ss >= TRIBE_SAT[0] && ss <= TRIBE_SAT[1] && vv >= TRIBE_VAL[0] && vv <= TRIBE_VAL[1];
+}
+
+/**
+ * Marks tribe-colour pixels for the game to recolour: they keep their red
+ * (brightness) and lose green and blue, so (r, 0, 0) means "tribe colour at
+ * this brightness". Returns how many were marked and which colours were
+ * caught (5-bit buckets), to check nothing else got recoloured.
+ */
+export function markTribeColour(img) {
+  let count = 0;
+  const caught = new Map();
+  for (let p = 0; p < img.data.length; p += 4) {
+    if (img.data[p + 3] === 0) continue;
+    const r = img.data[p], g = img.data[p + 1], b = img.data[p + 2];
+    if (!isTribeColour(r, g, b)) {
+      if (g === 0 && b === 0) img.data[p + 1] = 1; // keep stray pure reds out of the key
+      continue;
+    }
+    count++;
+    const key = `${r >> 3 << 3},${g >> 3 << 3},${b >> 3 << 3}`;
+    caught.set(key, (caught.get(key) ?? 0) + 1);
+    img.data[p + 1] = 0;
+    img.data[p + 2] = 0;
+    if (img.data[p] === 0) img.data[p] = 1;
+  }
+  return { count, caught };
+}
+
+/**
+ * Base of a view: the lowest row with a solid run of opaque pixels (at
+ * least a quarter of the content width; stray pixels and fringe tips are
+ * shorter), and the centre of that run.
+ */
+export function findBase(img) {
+  const b = contentBounds(img);
+  if (!b) return null;
+  const need = Math.max(3, Math.round(b.w * 0.25));
+  for (let y = b.y + b.h - 1; y >= b.y; y--) {
+    let run = 0, best = 0, bestEnd = -1;
+    for (let x = 0; x < img.w; x++) {
+      if (img.data[(y * img.w + x) * 4 + 3] > 0) {
+        run++;
+        if (run > best) { best = run; bestEnd = x; }
+      } else run = 0;
+    }
+    if (best >= need) return { y, x: bestEnd - (best - 1) / 2, run: best };
+  }
+  return { y: b.y + b.h - 1, x: b.x + b.w / 2, run: 0 };
+}
+
+async function processViews(item, raw, out, atlas, report) {
+  const dir = join(raw, item.dir ?? '');
+  const files = existsSync(dir) ? readdirSync(dir) : [];
+  const names = {};
+  const missing = [];
+  for (const [view, file] of Object.entries(item.views)) {
+    const name = findRawFile(file, files, `${item.id}_${view}`);
+    if (name) names[view] = name;
+    else missing.push(view);
+  }
+  for (const view of missing) {
+    warn(`${item.id}: ${view} view "${item.views[view]}" not found in ${dir}`);
+    atlas.missing.push({ id: `${item.id}_${view}`, file: join(item.dir ?? '', item.views[view]), kind: 'views' });
+  }
+  if (!names.front) {
+    warn(`${item.id}: no front view; the game keeps the old art for it`);
+    return;
+  }
+  try {
+    const imgs = {};
+    for (const [view, name] of Object.entries(names)) {
+      imgs[view] = await loadImage(join(dir, name));
+      keyMagenta(imgs[view]);
+    }
+    // The front view sets the grid size and the scale for every view.
+    const front = imgs.front;
+    const grid = detectGrid(front);
+    const canvasW = front.w;
+    // Every view set shares one output resolution (VIEW_CANVAS_PX across the
+    // raw canvas), so world sizes compare between buildings. The front
+    // view's grid is used when its whole steps land near that cell size;
+    // otherwise even cells of that size.
+    const target = canvasW / VIEW_CANVAS_PX;
+    let k = Math.max(1, Math.round(target / Math.max(1, grid.size)));
+    let cell = grid.size * k;
+    const useGrid = grid.size > 1.5 && Math.abs(cell - target) <= target * 0.2;
+    if (!useGrid) { cell = target; k = 1; }
+    const small = {};
+    for (const [view, img] of Object.entries(imgs)) {
+      let xs, ys;
+      if (useGrid && Math.abs(img.w - canvasW) <= 1) {
+        const dMin = Math.floor(grid.size), dMax = Math.max(dMin, Math.ceil(grid.size));
+        xs = view === 'front' ? grid.xs : bestCuts(edgeEnergy(img, 0), dMin, dMax).cuts;
+        ys = view === 'front' ? grid.ys : bestCuts(edgeEnergy(img, 1), dMin, dMax).cuts;
+        xs = mergeCuts(xs, k); ys = mergeCuts(ys, k);
+      } else {
+        xs = evenCuts(img.w, cell); ys = evenCuts(img.h, cell);
+      }
+      small[view] = pixelDownsample(img, xs, ys);
+      removeSpecks(small[view], 3);
+    }
+    // Line every view's base centre up on one anchor.
+    const bases = {};
+    let left = 0, right = 0, up = 0, down = 0;
+    for (const [view, img] of Object.entries(small)) {
+      const b = findBase(img);
+      if (!b) throw new Error(`${view} view is empty`);
+      const bx = Math.round(b.x + 0.5); // base centre as a pixel edge
+      const by = b.y + 1; // bottom edge of the base row
+      bases[view] = { x: bx, y: by, run: b.run, img };
+      const cb = contentBounds(img);
+      left = Math.max(left, bx - cb.x);
+      right = Math.max(right, cb.x + cb.w - bx);
+      up = Math.max(up, by - cb.y);
+      down = Math.max(down, cb.y + cb.h - by);
+    }
+    const fw = left + right, fh = up + down;
+    const outViews = {};
+    const caughtAll = new Map();
+    let tribePixels = 0;
+    for (const [view, b] of Object.entries(bases)) {
+      const frame = makeImage(fw, fh);
+      blit(frame, b.img, left - b.x, up - b.y);
+      if (item.tribeColour) {
+        const t = markTribeColour(frame);
+        tribePixels += t.count;
+        for (const [key, n] of t.caught) caughtAll.set(key, (caughtAll.get(key) ?? 0) + n);
+      }
+      const file = `sprites/${item.id}_${view}.png`;
+      await savePng(frame, join(out, file));
+      outViews[view] = { file, baseRun: b.run };
+    }
+    // Colours caught as tribe colour that are far from the key, for the build log.
+    const far = [...caughtAll.entries()]
+      .map(([key, n]) => ({ rgb: key.split(',').map(Number), n }))
+      .filter(({ rgb }) => Math.hypot(rgb[0] - TRIBE_KEY[0], rgb[1] - TRIBE_KEY[1], rgb[2] - TRIBE_KEY[2]) > 60)
+      .sort((a, b) => b.n - a.n)
+      .slice(0, 8);
+    atlas.views[item.id] = {
+      category: item.category ?? 'building',
+      w: fw, h: fh, anchor: [left, up],
+      rawPerPx: round2(cell), canvasPx: round2(canvasW / cell),
+      pixelBlock: round2(grid.size), blocksPerPixel: k,
+      worldScale: item.worldScale ?? 1,
+      leanDeg: item.leanDeg ?? null,
+      views: outViews,
+      mirrored: item.mirrored ?? {},
+      tribePixels,
+      tribeCaughtFar: far,
+    };
+    report.push(`${item.id}: ${Object.keys(names).join('/')} views ${front.w}x${front.h}, art pixels ${grid.size.toFixed(2)} px x${k} -> ${fw}x${fh}, anchor ${left},${up}, ${tribePixels} tribe px`);
+  } catch (err) {
+    warn(`${item.id}: failed to process views: ${err.message}`);
+    atlas.missing.push({ id: item.id, file: item.dir ?? '', kind: 'views', error: err.message });
+  }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

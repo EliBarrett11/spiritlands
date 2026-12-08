@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 // @ts-expect-error: plain JS module without type declarations
-import { processArt, normalizeName, findRawFile, countMagentaPixels, UNIT_HEIGHT, keyMagenta, splitByGrid, isMagentaShadow, detectGrid, pixelDownsample } from '../../tools/process-art.mjs';
+import { processArt, normalizeName, findRawFile, countMagentaPixels, UNIT_HEIGHT, keyMagenta, splitByGrid, isMagentaShadow, detectGrid, pixelDownsample, findBase, isTribeColour } from '../../tools/process-art.mjs';
 
 // Synthetic "AI pixel art on magenta" fixtures: chunky pixels, a magenta
 // background that drifts across the image, and pink-blended edge pixels.
@@ -102,8 +102,40 @@ beforeAll(async () => {
   drawFigure(icon, 128, 280, 10, 0, false);
   await save(icon, join(raw, 'Enchanted Log Pile Icon.png'));
 
+  // A building view set: a chunky dome with a tribe-red band, drawn at a
+  // different place in each canvas, with a stray fringe pixel under the base.
+  mkdirSync(join(raw, 'v2'));
+  const views: [string, number, number][] = [['front', 0, 0], ['right', 37, -11], ['back', -23, 17]];
+  for (const [name, ox, oy] of views) {
+    const img = magentaBg(520, 520);
+    const B = 4; // art pixel size
+    const cx = 260 + ox, base = 470 + oy;
+    for (let y = base - 200; y < base; y += B) {
+      for (let x = cx - 160; x < cx + 160; x += B) {
+        const dx = (x + B / 2 - cx) / 160, dy = (base - (y + B / 2)) / 200;
+        if (dx * dx + dy * dy > 1) continue;
+        const band = dy > 0.2 && dy < 0.3;
+        const col = band ? [214, 32, 26] : dy > 0.6 ? [230, 140, 40] : [150, 100, 60];
+        for (let yy = 0; yy < B; yy++) for (let xx = 0; xx < B; xx++) {
+          const q = ((y + yy) * img.w + x + xx) * 4;
+          img.data[q] = col[0]!; img.data[q + 1] = col[1]!; img.data[q + 2] = col[2]!;
+        }
+      }
+    }
+    // A fringe tip hanging below the base, off to one side.
+    for (let yy = 0; yy < 12; yy++) for (let xx = 0; xx < B; xx++) {
+      const q = ((base + yy) * img.w + cx + 100 + xx) * 4;
+      img.data[q] = 120; img.data[q + 1] = 80; img.data[q + 2] = 40;
+    }
+    await save(img, join(raw, 'v2', `house_${name}.png`));
+  }
+
   const manifest = {
     items: [
+      {
+        id: 'house', kind: 'views', category: 'building', dir: 'v2', tribeColour: true, worldScale: 1.2,
+        views: { front: 'house_front.png', right: 'house_right.png', back: 'house_back.png' }, mirrored: { left: 'right' },
+      },
       { id: 'tex_grass', file: 'Seamless Pixel Art Meadow Tile.png', kind: 'texture' },
       { id: 'tex_snow', file: 'Pixel Art Snowdrift Texture.png', kind: 'texture' },
       { id: 'lodge', file: 'Pixel Art Tribal Lodge on Magenta.png', kind: 'sprite', category: 'building' },
@@ -288,5 +320,49 @@ describe('art pipeline: pixel grid', () => {
       const p = (y * W + x) * 4;
       expect([out.data[p], out.data[p + 1], out.data[p + 2], out.data[p + 3]]).toEqual([...colourAt(x, y), 255]);
     }
+  });
+});
+
+describe('art pipeline: building views', () => {
+  it('puts every view on one frame, with its base centre on the shared anchor and the same scale', async () => {
+    const vs = atlas.views.house;
+    expect(vs).toBeTruthy();
+    expect(Object.keys(vs.views).sort()).toEqual(['back', 'front', 'right']);
+    expect(vs.mirrored).toEqual({ left: 'right' });
+    expect(vs.worldScale).toBe(1.2);
+    const widths: number[] = [];
+    for (const name of ['front', 'right', 'back']) {
+      const img = await load(vs.views[name].file);
+      expect(img.w).toBe(vs.w);
+      expect(img.h).toBe(vs.h);
+      const b = findBase(img)!;
+      // The base row's bottom edge and centre sit on the anchor (within a pixel),
+      // even though the fringe tip hangs lower.
+      expect(Math.abs(b.y + 1 - vs.anchor[1])).toBeLessThanOrEqual(1);
+      expect(Math.abs(b.x + 0.5 - vs.anchor[0])).toBeLessThanOrEqual(1);
+      widths.push(b.run);
+    }
+    // Same scale in every view: the domes are equally wide (within a pixel).
+    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
+  });
+
+  it('marks tribe red for recolouring and leaves other colours alone', async () => {
+    const vs = atlas.views.house;
+    expect(vs.tribePixels).toBeGreaterThan(0);
+    expect(vs.tribeCaughtFar).toEqual([]);
+    const img = await load(vs.views.front.file);
+    let marked = 0, orange = 0;
+    for (let p = 0; p < img.data.length; p += 4) {
+      if (!img.data[p + 3]) continue;
+      if (img.data[p + 1] === 0 && img.data[p + 2] === 0) marked++;
+      if (img.data[p] === 230 && img.data[p + 1] === 140) orange++;
+    }
+    expect(marked).toBeGreaterThan(0);
+    expect(orange).toBeGreaterThan(0);
+    expect(isTribeColour(214, 32, 26)).toBe(true);
+    expect(isTribeColour(230, 140, 40)).toBe(false); // orange
+    expect(isTribeColour(150, 100, 60)).toBe(false); // brown
+    expect(isTribeColour(120, 20, 15)).toBe(false); // too dark
+    expect(isTribeColour(240, 120, 110)).toBe(false); // too pale
   });
 });

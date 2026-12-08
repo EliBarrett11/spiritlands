@@ -16,7 +16,7 @@ export interface HudInfo {
   selected: number;
   showPaths: boolean;
   speed: number;
-  grounded: boolean;
+  buildingLook: string;
 }
 
 export class DebugHud {
@@ -80,12 +80,12 @@ export class DebugHud {
       `paths    ${info.pathNodes} nodes (${info.pathQueue} waiting)\n` +
       `selected ${info.selected}${info.showPaths ? '  (paths shown)' : ''}\n` +
       `speed    x${info.speed}\n` +
-      `look     ${info.grounded ? 'grounded (4b)' : 'old'}  (G toggles)\n` +
+      `look     ${info.buildingLook}  (G toggles)\n` +
       `\n` +
       `click/drag: select Kin  dbl-click: all on screen\n` +
       `right-click: move / chop tree  P: show paths\n` +
       `1/2/3 raise/lower/flatten  Esc camera\n` +
-      `B build lodge (shift-click: several)\n` +
+      `B build lodge (shift-click: several, R turns it)\n` +
       `[ ] brush size  R reset  N new seed\n` +
       `spin: middle-drag, Space+drag or arrow keys\n` +
       `right-drag: turn  wheel: zoom`;

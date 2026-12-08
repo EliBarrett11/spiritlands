@@ -98,7 +98,7 @@ function applyCommand(state: MatchState, cmd: Command): void {
       orderGather(state, cmd.player, cmd.units, cmd.tree);
       break;
     case 'PlaceBuilding':
-      orderPlace(state, cmd.player, cmd.building, cmd.face, cmd.i, cmd.j);
+      orderPlace(state, cmd.player, cmd.building, cmd.face, cmd.i, cmd.j, cmd.facing);
       break;
   }
   state.commandsApplied++;
@@ -157,11 +157,11 @@ export function checksumState(state: MatchState): number {
     } else if (e.kind === KIND_LODGE) {
       h.u32(e.tribe).u32(e.gi).u32(e.gj).u32(e.built).u32(e.phase).u32(e.levelTarget).u32(e.levelTimer);
       h.u32(e.delivered).u32(e.progress).u32(e.size).u32(e.occupants).u32(e.breedTimer).u32(e.fullTimer);
-      h.u32(e.wreck).u32(e.door).u32(e.workers).array(e.ground);
+      h.u32(e.wreck).u32(e.door).u32(e.workers).u32(e.facing).array(e.ground);
     } else if (e.kind === KIND_WOODPILE) {
       h.u32(e.tribe).u32(e.logs);
     } else {
-      h.u32(e.tribe);
+      h.u32(e.tribe).u32(e.facing);
     }
   }
   for (const t of state.tribes) {

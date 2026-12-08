@@ -75,6 +75,22 @@ abstract class Batch {
   }
 }
 
+/** A colour given in sRGB 0-255, as the shaders' linear value. */
+function srgb(r: number, g: number, b: number): THREE.Color {
+  return new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
+}
+
+/** Optional extras for one sprite. */
+export interface SpriteExtra {
+  /** Cross-fade progress 0..1 (1: fully shown), and whether this is the picture fading out. */
+  fade?: number;
+  fadeOut?: boolean;
+  /** Tribe whose colour replaces the marked tribe-colour pixels (stage 4c art). */
+  tribe?: number;
+  /** Lean-back angle for this grounded sprite (radians), instead of the default. */
+  leanRad?: number;
+}
+
 /** How far grounded sprites (buildings, trees) lean back from the camera. */
 export const GROUNDED_LEAN_DEG = 30;
 /** Depth pull toward the camera per unit of sprite height, for grounded sprites. */
@@ -83,7 +99,14 @@ export const GROUNDED_DEPTH_PULL = 0.6;
 const spriteVertex = /* glsl */ `
   attribute vec2 corner;
   attribute vec3 iPos;
-  attribute vec2 iSize;
+  attribute vec3 iSize;  // width, height, lean-back override in radians (0: uBackLean)
+  attribute vec4 iExtra; // anchor height (share of height), fade, fade side (0 in, 1 out), tribe (-1 none)
+  uniform vec3 uTribe0;
+  uniform vec3 uTribe1;
+  uniform vec3 uTribe2;
+  uniform vec3 uTribe3;
+  varying vec3 vFade;    // fade, side, tribe-colour on (1) or off (0)
+  varying vec3 vTint;
   attribute vec4 iUv;
   attribute vec4 iMisc; // anchor x, flip, highlight, ghost (0 none, 1 valid, 2 invalid) + 4 if grounded
   attribute vec3 iNormal; // ground normal under the sprite (zero: the sphere's normal)
@@ -126,14 +149,19 @@ const spriteVertex = /* glsl */ `
     if (grounded > 0.5) {
       // Seen from high above, lean back further (up to ~55 degrees) so the
       // sprite still shows most of its height instead of a squashed sliver.
-      float back = mix(uBackLean, max(uBackLean, 0.96), smoothstep(0.55, 0.95, elev));
+      float lean0 = iSize.z > 0.0 ? iSize.z : uBackLean;
+      float back = mix(lean0, max(lean0, 0.96), smoothstep(0.55, 0.95, elev));
       tallAxis = normalize(up * cos(back) - f * sin(back));
       right = normalize(cross(up, f));
     }
     float flip = iMisc.y;
     float anchor = flip > 0.5 ? 1.0 - iMisc.x : iMisc.x;
     float lx = (corner.x - anchor) * iSize.x;
-    vec3 p = iPos + right * lx + tallAxis * (corner.y * iSize.y);
+    float ly = corner.y - iExtra.x;
+    vec3 p = iPos + right * lx + tallAxis * (ly * iSize.y);
+    float tribe = iExtra.w;
+    vTint = tribe < -0.5 ? vec3(0.0) : tribe < 0.5 ? uTribe0 : tribe < 1.5 ? uTribe1 : tribe < 2.5 ? uTribe2 : uTribe3;
+    vFade = vec3(iExtra.y, iExtra.z, tribe < -0.5 ? 0.0 : 1.0);
     float u = flip > 0.5 ? 1.0 - corner.x : corner.x;
     vUv = vec2(mix(iUv.x, iUv.z, u), mix(iUv.y, iUv.w, corner.y));
     vHighlight = iMisc.z;
@@ -149,7 +177,7 @@ const spriteVertex = /* glsl */ `
       // the base tests exactly against the ground, while the leaned-back top
       // doesn't sink into the hillside behind it.
       float d = length(pv.xyz);
-      float pull = corner.y * iSize.y * uDepthPull;
+      float pull = max(0.0, ly) * iSize.y * uDepthPull;
       vec4 cq = projectionMatrix * vec4(pv.xyz * max(0.05, 1.0 - pull / d), 1.0);
       gl_Position.z = cq.z / cq.w * gl_Position.w;
     }
@@ -164,9 +192,22 @@ const spriteFragment = /* glsl */ `
   varying vec3 vUp;
   varying vec3 vFacing;
   varying vec3 vNormal;
+  varying vec3 vFade;
+  varying vec3 vTint;
+  uniform float uTribeKey;
+  float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
+  float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
   void main() {
     vec4 c = texture2D(uMap, vUv);
     if (c.a < 0.5) discard;
+    // Cross-fades are dithered (sprites are alpha-tested): the incoming and
+    // outgoing pictures use complementary halves of the same pattern.
+    if (vFade.x < 0.999) {
+      float th = bayer4(gl_FragCoord.xy) + 1.0 / 32.0;
+      if (vFade.y < 0.5 ? th > vFade.x : th <= vFade.x) discard;
+    }
+    // Tribe colour: marked pixels are (r, 0, 0); r is the brightness.
+    if (vFade.z > 0.5 && c.g < 0.0005 && c.b < 0.0005 && c.r > 0.0) c.rgb = vTint * (c.r / uTribeKey);
     // Build ghosts are see-through: a pixel checkerboard, tinted green or red.
     if (vGhost > 0.5 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) > 0.5) discard;
     vec3 rgb = c.rgb;
@@ -176,7 +217,7 @@ const spriteFragment = /* glsl */ `
     lit = mix(lit, vec3(1.0, 0.97, 0.85), vHighlight * 0.3) + vHighlight * 0.05;
     if (vGhost > 0.5) {
       vec3 tint = vGhost < 1.5 ? vec3(0.35, 1.0, 0.45) : vec3(1.0, 0.3, 0.25);
-      lit = mix(rgb, tint, 0.55);
+      lit = mix(rgb, tint, 0.4);
     }
     gl_FragColor = vec4(lit, 1.0);
     #include <colorspace_fragment>
@@ -191,6 +232,11 @@ export class SpriteBatch extends Batch {
         uLean: { value: 0.85 },
         uCamUp: { value: new THREE.Vector3(0, 1, 0) },
         uGrounded: { value: 1 },
+        uTribe0: { value: srgb(214, 32, 26) },
+        uTribe1: { value: srgb(52, 110, 214) },
+        uTribe2: { value: srgb(214, 186, 40) },
+        uTribe3: { value: srgb(140, 70, 200) },
+        uTribeKey: { value: srgb(214, 0, 0).r },
         uBackLean: { value: THREE.MathUtils.degToRad(GROUNDED_LEAN_DEG) },
         uDepthPull: { value: GROUNDED_DEPTH_PULL },
       },
@@ -198,7 +244,7 @@ export class SpriteBatch extends Batch {
       fragmentShader: spriteFragment,
       side: THREE.DoubleSide,
     });
-    super(material, { iPos: 3, iSize: 2, iUv: 4, iMisc: 4, iNormal: 3 }, [0, 0, 1, 0, 1, 1, 0, 1], 512);
+    super(material, { iPos: 3, iSize: 3, iUv: 4, iMisc: 4, iNormal: 3, iExtra: 4 }, [0, 0, 1, 0, 1, 1, 0, 1], 512);
     this.mesh.renderOrder = 2;
   }
 
@@ -220,15 +266,20 @@ export class SpriteBatch extends Batch {
    */
   add(
     pos: THREE.Vector3, frame: SpriteFrame, height: number, flip = false, highlight = 0, ghost = 0,
-    ground?: THREE.Vector3,
+    ground?: THREE.Vector3, extra?: SpriteExtra,
   ): void {
     const k = this.reserve();
+    const ex = this.attr('iExtra');
+    ex[k * 4] = frame.anchorY;
+    ex[k * 4 + 1] = extra?.fade ?? 1;
+    ex[k * 4 + 2] = extra?.fadeOut ? 1 : 0;
+    ex[k * 4 + 3] = extra?.tribe ?? -1;
     const p = this.attr('iPos'), s = this.attr('iSize'), uv = this.attr('iUv'), m = this.attr('iMisc');
     const nm = this.attr('iNormal');
     if (ground) { nm[k * 3] = ground.x; nm[k * 3 + 1] = ground.y; nm[k * 3 + 2] = ground.z; }
     else { nm[k * 3] = 0; nm[k * 3 + 1] = 0; nm[k * 3 + 2] = 0; }
     p[k * 3] = pos.x; p[k * 3 + 1] = pos.y; p[k * 3 + 2] = pos.z;
-    s[k * 2] = (height * frame.w) / frame.h; s[k * 2 + 1] = height;
+    s[k * 3] = (height * frame.w) / frame.h; s[k * 3 + 1] = height; s[k * 3 + 2] = extra?.leanRad ?? 0;
     uv[k * 4] = frame.u0; uv[k * 4 + 1] = frame.v0; uv[k * 4 + 2] = frame.u1; uv[k * 4 + 3] = frame.v1;
     m[k * 4] = frame.anchorX; m[k * 4 + 1] = flip ? 1 : 0; m[k * 4 + 2] = highlight; m[k * 4 + 3] = ghost + (ground ? 4 : 0);
   }

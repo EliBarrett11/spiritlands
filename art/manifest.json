@@ -227,6 +227,67 @@
       "id": "icon_wood",
       "file": "Enchanted Log Pile Icon.png",
       "kind": "icon"
+    },
+    {
+      "id": "lodge_s",
+      "kind": "views",
+      "category": "building",
+      "dir": "buildings-v2",
+      "views": {
+        "front": "lodge_s_front.png",
+        "right": "lodge_s_right.png",
+        "back": "lodge_s_back.png"
+      },
+      "mirrored": {
+        "left": "right"
+      },
+      "worldScale": 1.0,
+      "tribeColour": true
+    },
+    {
+      "id": "lodge_m",
+      "kind": "views",
+      "category": "building",
+      "dir": "buildings-v2",
+      "views": {
+        "front": "lodge_m_front.png",
+        "right": "lodge_m_right.png",
+        "back": "lodge_m_back.png"
+      },
+      "mirrored": {
+        "left": "right"
+      },
+      "worldScale": 1.2,
+      "tribeColour": true
+    },
+    {
+      "id": "lodge_l",
+      "kind": "views",
+      "category": "building",
+      "dir": "buildings-v2",
+      "views": {
+        "front": "lodge_l_front.png",
+        "right": "lodge_l_right.png",
+        "back": "lodge_l_back.png"
+      },
+      "mirrored": {
+        "left": "right"
+      },
+      "worldScale": 1.45,
+      "tribeColour": true
+    },
+    {
+      "id": "spirit_circle_v2",
+      "kind": "views",
+      "category": "building",
+      "dir": "buildings-v2",
+      "views": {
+        "front": "spirit_circle_front.png"
+      },
+      "mirrored": {},
+      "worldScale": 1.0,
+      "tribeColour": true,
+      "leanDeg": 50
     }
   ]
 }

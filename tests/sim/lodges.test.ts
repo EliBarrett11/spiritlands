@@ -409,7 +409,8 @@ function script(s: MatchState, seed: number, ticks: number): Command[] {
     const pick = rngInt(r, 5);
     const units = kinOf(s).map((k) => k.id).filter(() => rngInt(r, 3) === 0);
     if (pick === 0 && spots.length) {
-      cmds.push({ type: 'PlaceBuilding', tick: t, player: 0, building: 'lodge', ...spots[rngInt(r, spots.length)]! });
+      // Facing 4 is out of range: the sim uses the default.
+      cmds.push({ type: 'PlaceBuilding', tick: t, player: 0, building: 'lodge', ...spots[rngInt(r, spots.length)]!, facing: rngInt(r, 5) });
     } else if (pick === 1) {
       cmds.push({ type: 'MoveUnits', tick: t, player: 0, units, face: home.face, i: home.i + rngInt(r, 15) - 7, j: home.j + rngInt(r, 15) - 7 });
     } else if (pick === 2) {

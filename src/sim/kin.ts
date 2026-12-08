@@ -18,7 +18,7 @@ import {
   takeFromPile,
 } from './woodpiles';
 import {
-  LODGE_BUILD, LODGE_COST, LODGE_HAUL, LODGE_LEVEL, capacityOf, checkLodgeGround, createLodge, lodgeById,
+  CIRCLE_FACING, LODGE_BUILD, LODGE_COST, LODGE_HAUL, LODGE_LEVEL, capacityOf, checkLodgeGround, createLodge, lodgeById,
   startingLodgeSpot,
 } from './lodges';
 import { TREE_FULL, generateTrees, takeLog, goodTreeSpot, removeSunkTrees } from './trees';
@@ -231,7 +231,7 @@ export function placeTribeAndTrees(w: World, player: PlayerId, kinCount: number)
   flattenAround(w, home, 2, homeHeight);
 
   const circle = addEntity<Building>(w.entities, {
-    kind: KIND_CIRCLE, face: 0, x: 0, y: 0, node: home, dead: 0, tribe: w.tribes.length,
+    kind: KIND_CIRCLE, face: 0, x: 0, y: 0, node: home, dead: 0, tribe: w.tribes.length, facing: CIRCLE_FACING,
   });
   placeAtNode(graph, circle, home);
   const tribe: Tribe = {

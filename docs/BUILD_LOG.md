@@ -388,3 +388,87 @@ The before shots come from the stage 4 build. The worlds differ a little: the st
   - The final version limits the range to 3–9 and prefers double the period when its raw strength is nearly as high. It falls back to even cells when the size would come out wrong.
 - **Canvas drops the colour of transparent pixels,** so the colour bleed needs a raw texture.
 - **The first footprint was far too big and sat behind the lodge.** Moving the sprite to the front of the footprint fixed it.
+
+## Stage 4c: building views (trial) (2026-12-08)
+
+Prompt: [`prompts/stage-04c-building-views.md`](prompts/stage-04c-building-views.md)
+
+All 10 new images were found in `art/raw/buildings-v2/`; nothing is missing.
+
+### Old against new
+
+The camera circles each lodge in 8 steps of 45°, at a low angle. Each picture is a 4 × 2 grid (headings 0°, 45°, … 315°, left to right, top to bottom); the old look (4b) is on the left, the new look (4c) on the right.
+
+| Old (4b) | New (4c) |
+| --- | --- |
+| Medium lodge, flat ground ![](screenshots/stage-04c/medium-old.png) | ![](screenshots/stage-04c/medium-new.png) |
+| Small lodge, gentle slope ![](screenshots/stage-04c/small-slope-old.png) | ![](screenshots/stage-04c/small-slope-new.png) |
+| Large lodge, gentle slope ![](screenshots/stage-04c/large-slope-old.png) | ![](screenshots/stage-04c/large-slope-new.png) |
+
+- **Old look:** the door always faces the camera, so the lodge turns with you.
+- **New look:** the door stays on the side facing the Spirit Circle. Going round, you see the left view (door to screen left), then the front, then the right view, then the back.
+- **How the shots were made:** the medium and large shots set the starting lodge's size by hand in the browser. That is a screenshot shortcut only; in a real game lodges grow by themselves.
+- **The slopes are gentle.** The hills were raised 4 steps away so the sculpting wouldn't wreck the lodge.
+
+### What was built
+
+- **Art pipeline (`tools/process-art.mjs`, `art/manifest.json`):**
+  - **Manifest:** a new `views` kind, with one entry per building (`lodge_s`, `lodge_m`, `lodge_l`, `spirit_circle_v2`). Each entry lists its `front`, `right` and `back` files (the circle has only `front`), with `mirrored: { left: 'right' }`, a `worldScale` and a `tribeColour` flag.
+  - **One output resolution:** every view set comes out at the same resolution, 260 output pixels across the raw 1254 px canvas (`VIEW_CANVAS_PX`, about 4.8 raw pixels per output pixel). That way one raw art pixel is the same size in the world for every building.
+    - The 4b grid detection is used when the front view's grid fits that cell size (within 20%). For all four sets it didn't: the detected sizes were 3, 8.75, 8.75 and 4.8. So they use even 4.8 px cells. Every output pixel is still one solid colour (the most common colour in its cell).
+    - All views of a building use the same cells as its front view, so the scale never changes between views.
+  - **Alignment:** `findBase` finds each view's base line: the lowest row whose longest opaque run is at least a quarter of the content width, so stray pixels and hanging fringe tips don't count. The base centre is the middle of that run. Every view is placed on one shared frame with its base centre on the same anchor; the atlas records the anchor, and the frame keeps whatever hangs below it.
+  - **Tribe colour:** pixels within 9° of the hue of (214, 32, 26), with saturation 0.72–0.97 and brightness 0.50–0.96, are marked as (r, 0, 0): they keep their red as a brightness. The sprite shader replaces marked pixels with the tribe's colour times that brightness. Tribe 0 keeps the art's red; tribes 1–3 have placeholder blue, gold and purple. Any other pure-red pixel gets green 1, so it is never mistaken for a marked one.
+- **Sim (`src/sim/lodges.ts`, `entities.ts`, `state.ts`):**
+  - **Facing:** lodges and the Spirit Circle have a `facing`, 0–3. It means the door points along +i, +j, −i or −j of the face's grid (`FACING_DIRS`); each step is a quarter turn counter-clockwise seen from above. The facing is in the checksum.
+  - **PlaceBuilding** takes an optional `facing`. A missing or invalid one means the default: `defaultFacing` picks the grid direction with the largest integer dot product toward the tribe's circle, in cube coordinates, with ties going to the lowest facing. The starting lodge gets the default too, and the circle has a fixed `CIRCLE_FACING` = 0.
+  - **Doors:** the lodge's door node is now the land point just outside the footprint on the facing side. The old "first land point outside" rule is the fallback.
+- **Client:**
+  - **`buildingViews.ts`:** `chooseView(angle, prev, topDown)` is a pure function. It picks the 90° sector, holds the previous view until the camera is 10° past the boundary (`VIEW_HYSTERESIS_DEG`), and keeps the last view when the camera is within 12° of straight down. `cameraAngle` projects the camera onto the building's ground plane and measures the angle from the door direction.
+  - **Lodges** (`entityView.ts`): sizes 1, 2 and 3 use `lodge_s`, `lodge_m` and `lodge_l`; the old 1 / 1.2 / 1.4 scale steps are only used in the old look. Sites and burning lodges keep the old art.
+    - **Size:** one raw art pixel is the same world size in every set. The small lodge's frame is as wide as the old size 1 lodge, times each set's `worldScale` (1.0, 1.2, 1.45).
+    - **Ground:** the footprint decal and contact shadow follow each size's width.
+    - **Placement:** the base row is the near edge of the round dome, so the sprite stands 34% of its width toward the camera from the centre.
+  - **Cross-fades:**
+    - Every change of picture is cross-faded over 150 ms (`VIEW_FADE_S`), whether it is a new view, a new size or a new stage. The fade is a 4 × 4 ordered dither: the outgoing and incoming pictures use complementary halves of the pattern, so it works with alpha testing.
+    - Growing a size cross-fades to the new art, and the existing `lodgeGrow` dust puff plays.
+  - **Spirit Circle:** front view from every angle, leaning back 50° (from the manifest's `leanDeg`) instead of 30°.
+  - **Ghost and R:** the build ghost shows the small lodge's view for its facing. R turns it a quarter turn (R still resets the world when the build tool is closed). Placing sends the facing.
+  - **Old and new look:** G switches between the old (4b) and new (4c) looks live, and `?buildings=old` starts in the old one. The debug HUD shows which look is on.
+  - **`?debug=sprites`** has a new "Building views" section. Each set is drawn at 1× as front, right, back and mirrored left, with the shared base line and anchor marked.
+- **Tests (108 in all; 10 new):**
+  - `tests/client/buildingViews.test.ts`: every sector, the hysteresis on both sides of each boundary in both directions, straight down, and wrapping.
+  - `tests/sim/facing.test.ts`: each facing is stored and its door is on that side. The default (also for facings 4, −1 and 1.5) beats every other direction toward the circle by brute force. The starting lodge and circle facings are checked, and facing is in the checksum.
+  - `tests/tools/art.test.ts`:
+    - A three-view fixture drawn at different offsets with a hanging fringe tip. Every view's base centre lands on the shared anchor within 1 px, at the same width.
+    - Tribe red is marked, and orange, brown, dark and pale reds are not.
+  - **Determinism:** the 5,000-tick replay now places lodges with random facings (including an invalid one). The replay and two-sim determinism tests pass with facings in the checksum.
+
+### Tribe colour: other colours that got caught
+
+The art's red band isn't one flat colour, so its shaded edges get caught as well. These are the most common caught colours more than 60 RGB steps from (214, 32, 26):
+
+- **Small lodge:** about (152, 48, 32), (224, 88, 56) and (136, 48, 32).
+- **Medium lodge:** about (152, 24, 16), (144, 24, 16) and (128, 24, 16).
+- **Large lodge:** about (152, 16, 8), (152, 48, 24) and (144, 16, 8).
+- **Spirit Circle:** about (136, 8, 16) and (152, 8, 16).
+
+All of them are the darker shading of the red band or the red totem panels, not another material, so recolouring them is right: the shading follows the tribe colour. Nothing brown, orange, or skin toned was caught. Each caught colour covers only a handful of pixels (6 to 42).
+
+### What didn't line up, and what to change in the art prompts
+
+- **The large lodge's side hut moves its base centre.**
+  - In the front view, the hut stands beside the main dome, so the base run covers both and its centre is between them. In the right view, the hut is behind the dome and only the dome's base counts.
+  - So the main dome shifts a few pixels sideways when the view changes. Base runs: front 91, right 65, back 84 px.
+  - For the art prompt: *"keep the main dome centred in the canvas in every view, and keep side buildings within the dome's base line or clearly behind it."* Alternatively, a marked ground point in each image would let the pipeline use it instead.
+- **The pixel grid differs between sets.**
+  - The small lodge's art pixels measure about 3 raw pixels, the medium and large about 8–9, and the circle about 5. The pipeline evens this out (one output resolution), so all four look consistent in game, but none are true 1:1 art pixels.
+  - For the art prompt: *"use the same pixel size in every image (for example 1 art pixel = 5 image pixels on a 1254 canvas)"*. Then the grid detection could use the real grid.
+- **The small lodge is drawn smaller in its canvas** than the medium and large (as the prompt said). With the world scales 1.0 / 1.2 / 1.45 on top, the frames end up 1.0×, 1.53× and 2.04× the old size 1 width. The large lodge is wider than its 3 × 3 footprint, so the world scales probably need tuning by eye. Drawing every size with the same base width in the canvas would make the scale constants mean what they say.
+- **The circle's base line** falls on the two side totems, about the middle of the ring, and the circle is drawn there. That works because the circle has no other views. If it gets more views, the prompt should ask for the ring's centre to sit at the canvas centre.
+
+### Problems
+
+- **The detected grid didn't fit the target resolution.** At first each set used its own detected grid, so the medium and large lodges came out at 8.75 raw pixels per output pixel and the small at 6: blurrier, and at different world scales. Now all sets share one resolution.
+- **The ghost didn't turn.** Looking almost straight down keeps the last view, so pressing R changed the facing without changing the picture. Turning the ghost now forgets its last view.
+- **R already meant "reset world".** It now turns the ghost while the build tool is open, and resets the world otherwise.

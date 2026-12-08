@@ -7,6 +7,7 @@
 // grows a size after it has been full for a while.
 
 import { idiv } from './fixed';
+import { cubePoint, FACES } from './planet';
 import { bfs } from './graph';
 import { chord2 } from './topology';
 import { nodeHeight } from './pathfind';
@@ -141,8 +142,61 @@ function setNodeHeight(w: World, u: number, value: number): void {
   }
 }
 
-/** First land node just outside the footprint (the door), or the centre. */
-function findDoor(w: World, centre: number, nodes: number[]): number {
+/** The Spirit Circle's fixed facing (its art has only a front view). */
+export const CIRCLE_FACING = 0;
+
+/** Grid step (di, dj) of each facing: 0 = +i, 1 = +j, 2 = -i, 3 = -j. */
+export const FACING_DIRS: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+
+/** Whether a command's facing is valid (an integer 0 to 3). */
+export function validFacing(f: unknown): f is number {
+  return typeof f === 'number' && Number.isInteger(f) && f >= 0 && f <= 3;
+}
+
+/**
+ * The facing whose door points most toward a target node (the tribe's
+ * Spirit Circle): the grid direction with the largest dot product with the
+ * way to the target, in integer cube coordinates. Ties go to the lowest facing.
+ */
+export function facingToward(w: World, face: number, i: number, j: number, target: number): number {
+  const n = w.graph.n;
+  const p = cubePoint(n, face, i, j);
+  const g = w.graph.g0[target]!;
+  const tf = Math.floor(g / (n * n));
+  const rem = g - tf * n * n;
+  const t = cubePoint(n, tf, rem % n, Math.floor(rem / n));
+  const d = [t[0] - p[0], t[1] - p[1], t[2] - p[2]];
+  const f = FACES[face]!;
+  let best = 0, bestDot = -Infinity;
+  for (let k = 0; k < 4; k++) {
+    const [di, dj] = FACING_DIRS[k]!;
+    const dot = (f.u[0] * di + f.v[0] * dj) * d[0]! + (f.u[1] * di + f.v[1] * dj) * d[1]! + (f.u[2] * di + f.v[2] * dj) * d[2]!;
+    if (dot > bestDot) { bestDot = dot; best = k; }
+  }
+  return best;
+}
+
+/** The default facing for a lodge at (face, i, j) of a tribe: door toward its circle. */
+export function defaultFacing(w: World, tribe: Tribe, face: number, i: number, j: number): number {
+  return facingToward(w, face, i, j, tribe.homeNode);
+}
+
+/**
+ * The door: the land node just outside the footprint in the facing
+ * direction, else the first land node just outside the footprint, or the centre.
+ */
+function findDoor(w: World, centre: number, nodes: number[], face: number, i: number, j: number, facing: number): number {
+  const n = w.graph.n;
+  const [di, dj] = FACING_DIRS[facing]!;
+  const fi = i + di * (LODGE_HALF + 1), fj = j + dj * (LODGE_HALF + 1);
+  if (fi >= 0 && fj >= 0 && fi < n && fj < n) {
+    const u = w.graph.topo.uniqueOf[(face * n + fj) * n + fi]!;
+    if (h(w, u) > 0) return u;
+  }
+  return findAnyDoor(w, centre, nodes);
+}
+
+function findAnyDoor(w: World, centre: number, nodes: number[]): number {
   const inside = new Set(nodes);
   let door = -1;
   bfs(w.graph, centre, LODGE_HALF + 1, (u, depth) => {
@@ -153,7 +207,10 @@ function findDoor(w: World, centre: number, nodes: number[]): number {
 }
 
 /** Creates a lodge (a construction site, or a finished size 1 lodge). */
-export function createLodge(w: World, tribe: Tribe, face: number, i: number, j: number, built: boolean): Lodge {
+export function createLodge(
+  w: World, tribe: Tribe, face: number, i: number, j: number, built: boolean,
+  facing: number = defaultFacing(w, tribe, face, i, j),
+): Lodge {
   const nodes = footprintAt(w, face, i, j)!;
   let sum = 0;
   for (const u of nodes) sum += h(w, u);
@@ -165,7 +222,7 @@ export function createLodge(w: World, tribe: Tribe, face: number, i: number, j: 
     built: built ? 1 : 0, phase: LODGE_LEVEL, levelTarget: target, levelTimer: 0,
     delivered: built ? LODGE_COST : 0, progress: built ? BUILD_WORK : 0,
     ground: nodes.map((u) => h(w, u)), size: built ? 1 : 0, occupants: 0, breedTimer: 0, fullTimer: 0,
-    wreck: 0, door: findDoor(w, centre, nodes), workers: 0,
+    wreck: 0, door: findDoor(w, centre, nodes, face, i, j, facing), workers: 0, facing,
   });
   if (built) {
     for (const u of nodes) setNodeHeight(w, u, target);
@@ -197,7 +254,9 @@ export function populationOf(w: World, tribe: number): number {
 }
 
 /** PlaceBuilding: starts a lodge site if the spot is still valid. Returns whether it was placed. */
-export function orderPlace(w: World, player: PlayerId, building: unknown, face: unknown, i: unknown, j: unknown): boolean {
+export function orderPlace(
+  w: World, player: PlayerId, building: unknown, face: unknown, i: unknown, j: unknown, facing?: unknown,
+): boolean {
   if (building !== LODGE_TYPE) return false;
   const tribe = w.tribes.find((t) => t.player === player);
   if (!tribe) return false;
@@ -205,7 +264,8 @@ export function orderPlace(w: World, player: PlayerId, building: unknown, face: 
     w.events.push({ type: 'placeFailed', player });
     return false;
   }
-  const site = createLodge(w, tribe, face as number, i as number, j as number, false);
+  const f = validFacing(facing) ? facing : defaultFacing(w, tribe, face as number, i as number, j as number);
+  const site = createLodge(w, tribe, face as number, i as number, j as number, false, f);
   w.events.push({ type: 'sitePlaced', lodge: site.id, node: site.node });
   return true;
 }
