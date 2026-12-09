@@ -1258,7 +1258,7 @@ New in this stage:
 
 - **Paused glows piled up.** Fireball, spear and swirl glows were respawned every frame while paused, and paused glows don't fade, so they stacked into white blobs. They are now made only while time runs.
 - **The tower test placed its foe too far.** A grid step near the middle of a cube face is about 1.25 cells, so "8 steps" was past the tower's 9-cell reach. The test now uses 6 steps.
-- **The woodpile test** took just over 5 s while the balance sweep was using every core; it now has a 30 s limit.
+- **Test time limits under load.** The woodpile test took just over 5 s while the balance sweep was using every core, and on the deploy runner a 2000-tick replay took 5.8 s while the rivalry seeds ran. The default test limit is now 30 s (`vite.config.ts`); speed is still checked by the perf tests' own ms-per-tick limits.
 - **The rival never sabotages on Normal.** The prompt puts the Shade Lodge on Hard only, so Normal sweeps show 0 sabotages. On Hard, Shades raid and mostly get caught: 25 attempts and 2 completed in one seed-1 match.
 - **Units struck or sabotaged from up to 3 cells away straight after an order.** "At the building" accepted a unit whose walk had not finished yet. It now needs a finished walk that ended next to that building; a test checks a Shade kneels against the wall.
 - **The 200-unit battle took 5.5 ms a tick**, too near the 6 ms limit. The targeting scans now go over a cached list of units (`kinOf`) instead of every entity, and test own side and range before the full enemy check. It now takes about 2.3 ms here, with the same results. (The first push failed GitHub's deploy check at 7.4 ms on its slower, busier runner, before the second change.)
