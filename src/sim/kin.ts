@@ -28,6 +28,7 @@ import {
   updateCaster, updateConversion, updateWandererIdle,
 } from './spirit';
 import type { PlayerId } from './commands';
+import { evictUnits, nearestFree, refreshBlocked } from './solid';
 
 /** Kin in a new tribe. */
 export const KIN_START = 10;
@@ -35,6 +36,12 @@ export const KIN_START = 10;
 export const KIN_SPEED: Fx = 9175;
 /** Ticks of chopping per log (3 seconds). */
 export const CHOP_TICKS = 30;
+/**
+ * Ticks per axe stroke (stage 5d): a log takes CHOP_TICKS / CHOP_STRIKE_TICKS
+ * strokes, and a stroke lands each time CHOP_TICKS - timer reaches a multiple
+ * of it. The sim doesn't use it; the client times the chop animation by it.
+ */
+export const CHOP_STRIKE_TICKS = 10;
 /** Most Kin chopping (or heading to chop) one tree. */
 export const MAX_CHOPPERS = 2;
 /** Builders fetching logs look for trees this many steps from the site. */
@@ -145,6 +152,11 @@ export interface World {
   lastChanged: number[];
   /** Unique points sculpting may not change (under the Spirit Circle and wood pile). */
   locked: Uint8Array;
+  /**
+   * Unique points inside a building (stage 5d): walls for the pathfinder.
+   * Derived from the entities by refreshBlocked, so not part of the checksum.
+   */
+  blocked: Uint8Array;
   /** Spells under way (bolts in flight, bridges rising). */
   effects: SpellEffect[];
 }
@@ -281,6 +293,7 @@ export function placeTribeAndTrees(w: World, player: PlayerId, kinCount: number)
     return true;
   });
 
+  refreshBlocked(w);
   // A finished lodge to start with, so breeding is visible from the start.
   const blocked = new Uint8Array(graph.topo.uniqueCount);
   const spot = startingLodgeSpot(w, home);
@@ -309,7 +322,7 @@ export function placeTribeAndTrees(w: World, player: PlayerId, kinCount: number)
   const spots: number[] = [];
   bfs(graph, home, 14, (u, depth) => {
     if (h(w, u) <= 0) return false;
-    if (depth >= 2 && !piles.includes(u)) spots.push(u);
+    if (depth >= 2 && !piles.includes(u) && !w.blocked[u]) spots.push(u);
     return true;
   });
   if (spots.length === 0) spots.push(home);
@@ -325,6 +338,12 @@ export function placeTribeAndTrees(w: World, player: PlayerId, kinCount: number)
  * `keepWalking` (a re-plan of the same trip), when it carries on along the old one.
  */
 export function requestPath(w: World, kin: Kin, goal: number, mode: number, stopShort: number, keepWalking = false): void {
+  // A goal inside a building (a lodge's centre, the circle) can't be reached:
+  // aim for the nearest free node instead, so the search doesn't hunt for it.
+  if (mode === PATH_GOAL && w.blocked[goal]) {
+    const near = nearestFree(w, goal);
+    if (near >= 0) goal = near;
+  }
   kin.goalNode = goal;
   kin.goalMode = mode;
   kin.stopShort = stopShort;
@@ -362,6 +381,8 @@ export function runPaths(w: World): void {
       // head straight for the next one instead of stepping back.
       if (path.length >= 2 && aliasOnFace(w.graph, path[1]!, k.face) >= 0) k.pathIdx = 1;
     },
+    undefined,
+    w.blocked,
   );
 }
 
@@ -772,6 +793,11 @@ function arriveWading(w: World, kin: Kin): void {
 
 /** Updates every unit in id order, then runs the pathfinder. */
 export function updateKin(w: World): void {
+  // Nobody stands inside a building: anyone found on a blocked node (placed
+  // there, landing from a throw) steps out to the nearest free node.
+  for (const e of evictUnits(w, (k) => k.state !== KIN_HOME && k.state !== KIN_THROWN && k.state !== KIN_DYING)) {
+    if (e.goalNode >= 0 && (e.pathPending || e.pathIdx < e.path.length)) requestPath(w, e, e.goalNode, e.goalMode, e.stopShort);
+  }
   const needs: TribeNeeds[] = w.tribes.map(() => ({ pop: 0, gatherers: 0, incoming: new Map() }));
   for (const e of w.entities.list) {
     if (e.kind !== KIND_KIN || e.role !== ROLE_KIN) continue;
@@ -841,7 +867,7 @@ export function orderMove(w: World, player: PlayerId, units: unknown, face: unkn
   if (h(w, target) > 0) {
     bfs(w.graph, target, 30, (u) => {
       if (h(w, u) <= 0) return false;
-      spots.push(u);
+      if (!w.blocked[u]) spots.push(u); // not inside a building
       return true;
     }, kin.length * 4);
   }
@@ -920,8 +946,9 @@ export function exitLodge(w: World, kin: Kin, lodge: Lodge, scatter: boolean): v
   kin.lodge = -1;
   if (lodge.occupants > 0) lodge.occupants--;
   const j = (FX_ONE * 4) / 10;
-  if (scatter) placeAtNode(w.graph, kin, lodge.node, rngRange(w.rng, -FX_ONE, FX_ONE), rngRange(w.rng, -FX_ONE, FX_ONE));
-  else placeAtNode(w.graph, kin, lodge.door, rngRange(w.rng, -j, j), rngRange(w.rng, -j, j));
+  // Out by the door (the lodge is solid): a wrecked one's occupants tumble out further.
+  const k = scatter ? (FX_ONE * 8) / 10 : j;
+  placeAtNode(w.graph, kin, lodge.door, rngRange(w.rng, -k, k), rngRange(w.rng, -k, k));
   goIdle(w, kin);
   kin.timer = rngRange(w.rng, 5, IDLE_MIN);
 }
@@ -982,9 +1009,10 @@ export function builderNext(w: World, kin: Kin): void {
     return;
   }
   if (kin.carrying) {
+    // Wood is delivered at the door.
     kin.task = TASK_DELIVER;
     kin.state = KIN_CARRYING;
-    requestPath(w, kin, site.node, PATH_GOAL, 1);
+    requestPath(w, kin, site.door, PATH_GOAL, 0);
     return;
   }
   if (site.phase === LODGE_HAUL && site.delivered + woodInTransit(w, site, kin) < LODGE_COST) {
@@ -1014,8 +1042,35 @@ export function builderNext(w: World, kin: Kin): void {
     kin.pathIdx = 0;
   } else {
     kin.state = KIN_MOVING;
-    requestPath(w, kin, site.node, PATH_GOAL, 1);
+    requestPath(w, kin, workSpot(w, site, kin), PATH_GOAL, 0);
   }
+}
+
+/**
+ * Where a builder works: one of the free nodes in the ring just outside the
+ * footprint (not the door, which is kept for deliveries), picked by unit id
+ * so builders spread round the site.
+ */
+function workSpot(w: World, site: Lodge, kin: Kin): number {
+  const ring = siteRing(w, site).filter((u) => u !== site.door);
+  if (ring.length === 0) return site.door;
+  return ring[(kin.id >>> 0) % ring.length]!;
+}
+
+/** Free nodes two steps from a site's centre (the ring round its footprint), row by row. */
+function siteRing(w: World, site: Lodge): number[] {
+  const n = w.graph.n;
+  const out: number[] = [];
+  for (let dj = -2; dj <= 2; dj++) {
+    for (let di = -2; di <= 2; di++) {
+      if (Math.max(Math.abs(di), Math.abs(dj)) !== 2) continue;
+      const i = site.gi + di, j = site.gj + dj;
+      if (i < 0 || j < 0 || i >= n || j >= n) continue;
+      const u = w.graph.topo.uniqueOf[(site.face * n + j) * n + i]!;
+      if (!w.blocked[u] && h(w, u) > 0) out.push(u);
+    }
+  }
+  return out;
 }
 
 /** A builder takes a log the site didn't need to a pile. */
@@ -1030,8 +1085,9 @@ function returnLog(w: World, kin: Kin): void {
   requestPath(w, kin, target, PATH_GOAL, 1);
 }
 
+/** Whether a builder is at the site: in the ring round its footprint (or right by it). */
 function nearSite(w: World, kin: Kin, site: Lodge): boolean {
-  return within(w.graph, kin.node, site.node, 25);
+  return siteRing(w, site).includes(kin.node) || kin.node === site.door || within(w.graph, kin.node, site.node, 25);
 }
 
 /** A builder reached the end of its path. */
@@ -1069,7 +1125,7 @@ function builderArrive(w: World, kin: Kin): void {
       return;
     }
     case TASK_DELIVER:
-      if (kin.carrying && nearSite(w, kin, site)) {
+      if (kin.carrying && nearNode(w, kin, site.door)) {
         if (site.delivered < LODGE_COST) {
           kin.carrying = CARRY_NONE;
           site.delivered++;

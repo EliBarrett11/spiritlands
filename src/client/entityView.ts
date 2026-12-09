@@ -3,37 +3,42 @@
 //
 // Positions come from the sim (a face and grid coordinates); heights come
 // from the displayed terrain, so units ride the land as it is sculpted. Unit
-// positions are interpolated between ticks. People are single pictures,
-// animated in code (poses.ts) from their state and the ground they cover;
-// the random phase per unit is visual only and never touches the sim.
+// positions are interpolated between ticks. People play their animation
+// sheets (anims.ts) where they have one: walks by the ground covered, the
+// chop on the sim's chop timer, the cast on its release tick, prayer in,
+// loop and out. Without a sheet the single picture is animated in code
+// (poses.ts). The random phase per unit is visual only and never touches the sim.
 //
 // Units and trees are billboards facing the camera with their base pinned to
 // the ground. Buildings lie leaned back 55 degrees (the angle the art is
-// drawn from) on a pad decal drawn in code.
+// drawn from) straight on the terrain (stage 5d: no pad), with only a soft
+// contact shadow. A lodge shows its stage pictures: site, frame, finished,
+// and charred after a fire. Every sprite is sorted by its base point.
 
 import * as THREE from 'three';
 import type { MatchState } from '../sim/state';
 import { FACES } from '../sim/planet';
 import {
   type Entity, type Kin, type Lodge, type WoodPile, KIN_HEIGHT_MILLI, TREE_HEIGHT_MILLI, CIRCLE_WIDTH_MILLI,
+  PILE_HEIGHT_MILLI,
   KIND_CIRCLE, KIND_KIN, KIND_LODGE, KIND_TREE, KIND_WOODPILE, ROLE_CALLER, ROLE_KIN, ROLE_WANDERER, TREE_ORANGE, TREE_PINE,
 } from '../sim/entities';
 import {
   KIN_BUILDING, KIN_CASTING, KIN_CHOPPING, KIN_DEAD, KIN_DYING, KIN_HOME, KIN_IDLE, KIN_PRAYING, KIN_THROWN, JOB_NONE,
-  KIN_MOVING,
+  KIN_MOVING, CHOP_STRIKE_TICKS, CHOP_TICKS,
 } from '../sim/kin';
 import { BUILD_WORK, LODGE_BUILD, LODGE_HAUL, LODGE_LEVEL, WRECK_TICKS } from '../sim/lodges';
 import { PILE_MAX } from '../sim/woodpiles';
 import { TREE_FULL } from '../sim/trees';
 import { CAST_TICKS, CONVERT_TICKS, DEATH_TICKS, MAX_HP, THROW_TICKS } from '../sim/spirit';
-import { chopStrikes, emptyPose, unitPose, type PoseState } from './poses';
+import { CAST_RELEASE, emptyPose, unitPose, type PoseState } from './poses';
+import {
+  ANIM_BLEND_S, type AnimData, type AnimLibrary, frameAt, onceTime, prayFrame, sectionLength, strikeTime, walkTime,
+} from './anims';
 import { HEIGHT_SCALE, PLANET_RADIUS, type PlanetView } from './planetMesh';
 import type { PackedAtlas, SpriteFrame } from './spriteAtlas';
 import { cameraAngle, chooseView, facingVector, VIEW_FADE_S, VIEW_NAMES } from './buildingViews';
-import {
-  DECAL_ARROW, DECAL_CONTACT, DECAL_FLAGSTONE, DECAL_FOOTPRINT, DECAL_HOVER, DECAL_SELECT, DECAL_SHADOW, DecalBatch,
-  SpriteBatch,
-} from './spriteBatch';
+import { DECAL_ARROW, DECAL_CONTACT, DECAL_HOVER, DECAL_SELECT, DECAL_SHADOW, DecalBatch, SpriteBatch } from './spriteBatch';
 
 const TREE_SPRITES = ['tree_orange', 'tree_spirit', 'tree_pine'];
 /** Height of each tree species relative to the others (the pine stands tallest). */
@@ -47,11 +52,23 @@ const STUMP_KIN = 0.55;
  * single images; fx_log and fx_pole are drawn in code when the atlas is packed.
  */
 export const SPRITE_IDS = [
-  'kin_idle', 'spiritcaller_idle', 'spearbearer_idle', 'wanderer_idle',
+  'kin_idle', 'kin_carry_idle', 'spiritcaller_idle', 'spearbearer_idle', 'wanderer_idle',
   'tree_orange', 'tree_spirit', 'tree_pine', 'stump', 'woodpile', 'fx_log', 'fx_pole',
+  'fx_pile_1', 'fx_pile_2', 'fx_pile_3', 'fx_pile_4', 'fx_pile_5',
+  // Animation sheets (stage 5d).
+  'kin_walk', 'kin_carry_walk', 'kin_chop', 'kin_pray', 'spiritcaller_walk', 'spiritcaller_cast', 'wanderer_walk',
 ] as const;
-/** Wood pile height by logs (0..5), relative to a Kin. */
-const PILE_SCALE = [0.4, 0.45, 0.6, 0.72, 0.86, 1];
+
+/** A soft contact shadow under buildings (the pad is gone); false turns it off. */
+export const CONTACT_SHADOWS = true;
+/** Own units hidden behind a building or tree are drawn as a faint tribe-coloured silhouette. */
+export const SILHOUETTES = true;
+/** How long a burnt-out lodge's charred remains stay after the sim removes it (seconds), and their fade. */
+const RUIN_S = 12;
+const RUIN_FADE_S = 3;
+/** A lodge settling as its picture changes stage: how long, and how much it stretches. */
+const SETTLE_S = 0.55;
+const SETTLE_AMOUNT = 0.045;
 
 // --- building sizes
 
@@ -61,8 +78,6 @@ export const LODGE_FOOTPRINT_CELLS = 3;
 export const LODGE_FILL = 0.8;
 /** The Spear Lodge's footprint, in cells (long side across the picture). */
 export const SPEAR_FOOTPRINT: readonly [number, number] = [4, 2];
-/** The pad decal: share of the footprint it covers. */
-const PAD_FILL = 0.96;
 
 /**
  * Measurements of each building picture, in its own pixels: the width of
@@ -72,7 +87,11 @@ const PAD_FILL = 0.96;
  * eye from the art; tune with ?debug=stages.
  */
 export const BUILDING_ART: Record<string, { structPx: number; frontPx: number }> = {
+  // The lodge's stages share lodge_s's frame, scale and base point (stage 5d).
   lodge_s: { structPx: 300, frontPx: 112 },
+  lodge_site: { structPx: 300, frontPx: 112 },
+  lodge_frame: { structPx: 300, frontPx: 112 },
+  lodge_charred: { structPx: 300, frontPx: 112 },
   spear_lodge: { structPx: 358, frontPx: 70 },
   spear_lodge_site: { structPx: 350, frontPx: 80 },
   spear_lodge_frame: { structPx: 358, frontPx: 78 },
@@ -80,7 +99,7 @@ export const BUILDING_ART: Record<string, { structPx: number; frontPx: number }>
   spirit_circle: { structPx: 300, frontPx: 40 },
 };
 
-/** The pictures of one building's stages (the Spear Lodge still has v3 stage art). */
+/** The pictures of one building's stages. */
 export interface BuildingFamily {
   finished: string;
   /** Stage pictures; absent for buildings whose stages are drawn in code. */
@@ -93,11 +112,21 @@ export interface BuildingFamily {
   footprint: readonly [number, number];
 }
 
-/** The one lodge: built and burnt in code from the finished hut. */
+/** The one lodge, with its v4 stage pictures (stage 5d). */
 export const LODGE_FAMILY: BuildingFamily = {
-  finished: 'lodge_s', cells: LODGE_FOOTPRINT_CELLS * LODGE_FILL,
+  finished: 'lodge_s', site: 'lodge_site', frame: 'lodge_frame', charred: 'lodge_charred',
+  cells: LODGE_FOOTPRINT_CELLS * LODGE_FILL,
   footprint: [LODGE_FOOTPRINT_CELLS, LODGE_FOOTPRINT_CELLS],
 };
+
+/** Which stage picture a lodge shows: site while levelling and hauling, frame while building, then the hut. */
+export function lodgeStage(l: Lodge, alpha = 0): 'site' | 'frame' | 'finished' | 'charred' {
+  if (l.wreck) return lodgeLook(l, alpha).char >= CHARRED_AT ? 'charred' : 'finished';
+  if (l.built) return 'finished';
+  return l.phase === LODGE_BUILD ? 'frame' : 'site';
+}
+/** How far a fire has burnt (lodgeLook's char) when the hut gives way to the charred picture. */
+const CHARRED_AT = 0.85;
 export const SPEAR_FAMILY: BuildingFamily = {
   finished: 'spear_lodge', site: 'spear_lodge_site', frame: 'spear_lodge_frame', charred: 'spear_lodge_charred',
   cells: SPEAR_FOOTPRINT[0] * 0.95, footprint: SPEAR_FOOTPRINT,
@@ -204,6 +233,27 @@ export class EntityView {
   readonly prayers: THREE.Vector3[] = [];
   /** The staff crystal of each casting Spiritcaller this frame, and how bright (0..1). */
   readonly castGlows: { pos: THREE.Vector3; strength: number }[] = [];
+  /** Dust puffs this frame: a lodge's picture changed stage. */
+  readonly puffs: { pos: THREE.Vector3; width: number }[] = [];
+  /** Animation data by sheet id (empty: people are animated in code from single pictures). */
+  readonly anims: AnimLibrary;
+  /** The tribe whose units get silhouettes when hidden. */
+  localTribe = 0;
+  /** What each unit showed last frame, for cross-fading to the next animation. */
+  private clips = new Map<number, { cur: Shown; prev: Shown | null; t0: number }>();
+  /** When each unit stopped praying (for the prayer's ease out). */
+  private prayEnd = new Map<number, number>();
+  /** Axe strokes counted so far in each unit's current chop (to spot a new one landing). */
+  private strokes = new Map<number, number>();
+  /** When each tree was last struck (for its shake). */
+  private treeHit = new Map<number, number>();
+  /** Each lodge's stage picture and when it changed (for the settle and dust). */
+  private stageAt = new Map<number, { stage: string; since: number }>();
+  /** Burning lodges seen last frame, so their remains can stay once the sim removes them. */
+  private burning = new Map<number, { dir: THREE.Vector3; face: number; facing: number; tribe: number }>();
+  private ruins = new Map<number, { dir: THREE.Vector3; face: number; facing: number; tribe: number; t0: number }>();
+  /** Own units drawn this frame, for silhouettes. */
+  private ownDrawn: { e: Kin; pos: THREE.Vector3; frame: SpriteFrame; height: number; left: boolean; x: number; y: number; top: number; depth: number }[] = [];
   private prev = new Map<number, THREE.Vector3>();
   private animOffset = new Map<number, number>();
   private facingLeft = new Map<number, boolean>();
@@ -218,8 +268,6 @@ export class EntityView {
   private lastHp = new Map<number, number>();
   private hitTime = new Map<number, number>();
   private lastTime = -1;
-  /** Seconds since the previous frame. */
-  private prevTime = 0;
   private kinPxScale: number;
   private treePxScale: number;
   private pose = emptyPose();
@@ -227,7 +275,8 @@ export class EntityView {
   private lastView = new Map<number, number>();
   private pictures = new Map<number, { cur: Picture; prev: Picture | null; t0: number }>();
 
-  constructor(private atlas: PackedAtlas, n: number) {
+  constructor(private atlas: PackedAtlas, n: number, anims: AnimLibrary = new Map()) {
+    this.anims = anims;
     this.sprites = new SpriteBatch(atlas.texture);
     this.decals = new DecalBatch();
     this.cell = (PLANET_RADIUS * Math.PI) / 2 / (n - 1);
@@ -260,6 +309,13 @@ export class EntityView {
     this.poseState.clear();
     this.lastHp.clear();
     this.hitTime.clear();
+    this.clips.clear();
+    this.prayEnd.clear();
+    this.strokes.clear();
+    this.treeHit.clear();
+    this.stageAt.clear();
+    this.burning.clear();
+    this.ruins.clear();
   }
 
   /** A random 0..1 per unit, so crowds don't move in step (client only). */
@@ -389,8 +445,10 @@ export class EntityView {
     alpha: number, time: number, screenW: number, screenH: number, opts: EntityViewOptions,
   ): void {
     const { sprites, decals, atlas, cell } = this;
-    sprites.begin();
+    sprites.beginFrom(camera.position);
     decals.begin();
+    this.puffs.length = 0;
+    this.ownDrawn.length = 0;
     this.screen.length = 0;
     this.bars.length = 0;
     this.chopHits.length = 0;
@@ -400,7 +458,6 @@ export class EntityView {
     this.castGlows.length = 0;
     const kinH = (KIN_HEIGHT_MILLI / 1000) * cell;
     const dt = this.lastTime < 0 ? 0 : Math.min(0.25, Math.max(0, time - this.lastTime));
-    this.prevTime = dt;
     this.lastTime = time;
 
     for (const e of match.entities.list) {
@@ -423,25 +480,76 @@ export class EntityView {
         const hl = opts.targetTree === e.id ? 1 : 0;
         const shadowR = cell * (e.growth === 0 ? 0.3 : 0.45 * YOUNG_SCALE[e.growth]!) * (e.species === TREE_ORANGE ? 1.1 : 1);
         const nrm = this.groundNormal(view, _dir, shadowR, _nrm);
-        sprites.add(_pos, frame, height, (e.id & 1) === 1 && e.species !== TREE_PINE, hl, 0, nrm);
+        // A small shake when the axe bites.
+        const since = time - (this.treeHit.get(e.id) ?? -99);
+        const shake = e.growth > 0 && since >= 0 && since < TREE_SHAKE_S
+          ? TREE_SHAKE * Math.sin(since * 38) * (1 - since / TREE_SHAKE_S) : 0;
+        sprites.add(_pos, frame, height, (e.id & 1) === 1 && e.species !== TREE_PINE, hl, 0, nrm,
+          shake ? { pose: { sx: 1, sy: 1, shear: shake, rot: 0 } } : undefined);
         decals.add(_pos, shadowR, DECAL_SHADOW, 1, nrm);
         decals.add(_pos, shadowR * 0.45, DECAL_CONTACT, 0.8, nrm);
         if (e.growth === TREE_FULL) this.addScreen(e, _pos, height, frame.w / frame.h, camera, screenW, screenH);
       } else if (e.kind === KIND_CIRCLE) {
         const width = (CIRCLE_WIDTH_MILLI / 1000) * cell;
-        this.groundPos(view, _dir, _pos);
-        const nrm = this.groundNormal(view, _dir, width * 0.5, _nrm);
-        decals.add(_pos, width * 0.56, DECAL_FLAGSTONE, 1, nrm);
-        this.drawBuilding(view, e.id, _dir, 'spirit_circle', width / cell, e.face, e.facing, camera, time, {
+        const b = this.drawBuilding(view, e.id, _dir, 'spirit_circle', width / cell, e.face, e.facing, camera, time, {
           tribe: e.tribe, shadow: 0.5,
         });
+        // On screen too (not for picking): it can hide units behind it, for silhouettes.
+        const cf = atlas.get(b.set).frames[0]!;
+        this.addScreen(e, b.pos, b.height * 0.8, (cf.w / cf.h) / 0.8, camera, screenW, screenH);
       } else if (e.kind === KIND_WOODPILE) {
         this.drawWoodpile(view, e, _dir);
       } else if (e.kind === KIND_LODGE) {
         this.drawLodge(view, e, camera, screenW, screenH, opts.hoverLodge === e.id, time, alpha);
       }
     }
+    this.drawRuins(match, view, camera, time);
     if (opts.ghost) this.drawGhost(view, opts.ghost, camera, time);
+    if (SILHOUETTES) this.drawSilhouettes();
+  }
+
+  /**
+   * A burnt-out lodge leaves its charred remains for a while after the sim
+   * removes it (the ground is walkable again; this is only a picture).
+   */
+  private drawRuins(match: MatchState, view: PlanetView, camera: THREE.Camera, time: number): void {
+    for (const [id, b] of this.burning) {
+      const e = match.entities.byId.get(id);
+      if (!e || e.dead) {
+        this.ruins.set(id, { ...b, t0: time });
+        this.burning.delete(id);
+      } else if (e.kind !== KIND_LODGE || !e.wreck) {
+        this.burning.delete(id);
+      }
+    }
+    for (const [id, r] of this.ruins) {
+      const age = time - r.t0;
+      if (age > RUIN_S || age < 0) {
+        this.ruins.delete(id);
+        continue;
+      }
+      const fam = LODGE_FAMILY;
+      this.drawBuilding(view, id, r.dir, fam.charred!, fam.cells, r.face, r.facing, camera, time, {
+        tribe: r.tribe, crossfade: false, opacity: Math.min(1, (RUIN_S - age) / RUIN_FADE_S), shadow: 0.4,
+      });
+    }
+  }
+
+  /** Faint silhouettes of own units standing behind a building or tree (drawn over everything). */
+  private drawSilhouettes(): void {
+    for (const u of this.ownDrawn) {
+      const midY = (u.y + u.top) / 2;
+      let hidden = false;
+      for (const s of this.screen) {
+        if (s.kind === KIND_KIN || s.depth >= u.depth) continue;
+        // A lodge's picking box is the lower 60% of the hut; the picture reaches higher.
+        const top = s.kind === KIND_LODGE ? s.y - (s.y - s.top) / 0.6 : s.top;
+        if (Math.abs(u.x - s.x) < s.halfW * 0.8 && midY < s.y && midY > top) { hidden = true; break; }
+      }
+      if (hidden) {
+        this.sprites.add(u.pos, u.frame, u.height, u.left, 0, 0, undefined, { tribe: u.e.tribe, silhouette: true });
+      }
+    }
   }
 
   /**
@@ -455,7 +563,9 @@ export class EntityView {
     camera: THREE.Camera, time: number,
     o: {
       tribe?: number; highlight?: number; ghost?: number; shadow?: number; crossfade?: boolean;
-      reveal?: number; char?: number; stand?: number;
+      reveal?: number; char?: number; stand?: number; opacity?: number;
+      /** A settle after a stage change: vertical stretch (1: none). */
+      settle?: number;
     } = {},
   ): { pos: THREE.Vector3; width: number; height: number; set: string } {
     const { cell } = this;
@@ -467,66 +577,75 @@ export class EntityView {
     const height = frame.h * perPx;
     const nrm = this.groundNormal(view, dir, cells * cell * 0.5, _bn);
     this.lowestGround(view, dir, cells * cell * 0.35, _bp);
-    if (o.shadow) this.decals.add(_bp, cells * cell * o.shadow, DECAL_SHADOW, 0.85, nrm);
-    this.decals.add(_bp, cells * cell * 0.44, DECAL_CONTACT, 0.6, nrm);
+    if (o.shadow) this.decals.add(_bp, cells * cell * o.shadow, DECAL_SHADOW, 0.85 * (o.opacity ?? 1), nrm);
+    if (CONTACT_SHADOWS) this.decals.add(_bp, cells * cell * 0.44, DECAL_CONTACT, 0.6 * (o.opacity ?? 1), nrm);
+    // Sorted by the middle of the footprint: a unit beside the hut isn't hidden
+    // by it, one behind it is.
+    const sortAt = _bs.copy(_bp);
     // The bottom edge of the picture is the front of the building's base:
     // toward the viewer along the camera's view (as the sprite shader faces it).
     _t1.setFromMatrixColumn(camera.matrixWorld, 1).negate();
     _top.copy(_bp).normalize();
     _t1.addScaledVector(_top, -_t1.dot(_top));
     if (_t1.lengthSq() > 1e-10) _bp.addScaledVector(_t1.normalize(), meas.frontPx * perPx);
-    const pic: Picture = { set: v.set, flip: v.flip, height, tribe: o.tribe };
-    const look = o.reveal !== undefined || o.char !== undefined || o.stand !== undefined;
+    const settle = o.settle ?? 1;
+    const pic: Picture = { set: v.set, flip: v.flip, height, tribe: o.tribe, char: o.char, settle };
+    const look = o.reveal !== undefined || o.stand !== undefined || o.opacity !== undefined;
     if (o.ghost) {
-      this.sprites.add(_bp, frame, height, v.flip, 0, o.ghost, nrm, { tribe: o.tribe ?? 0, grounded: true });
+      this.sprites.add(_bp, frame, height, v.flip, 0, o.ghost, nrm, { tribe: o.tribe ?? 0, grounded: true, sortPos: sortAt });
     } else if (o.crossfade === false || look) {
       // Caving in: squashed down and spread a little, leaning as it goes.
-      const stand = o.stand ?? 1;
-      const pose = stand < 1 ? { sx: 1 + (1 - stand) * 0.25, sy: stand, shear: (1 - stand) * 0.25, rot: 0 } : undefined;
+      const stand = (o.stand ?? 1) * settle;
+      const pose = stand !== 1 ? { sx: 1 + (1 - stand) * 0.25, sy: stand, shear: Math.max(0, 1 - stand) * 0.25, rot: 0 } : undefined;
       if ((o.reveal ?? 1) > 0.001) {
         this.sprites.add(_bp, frame, height, v.flip, o.highlight ?? 0, 0, nrm, {
-          tribe: o.tribe, grounded: true, reveal: o.reveal, char: o.char, pose,
+          tribe: o.tribe, grounded: true, reveal: o.reveal, char: o.char, pose, opacity: o.opacity, sortPos: sortAt,
         });
       }
     } else {
-      this.drawPicture(id, _bp, pic, time, o.highlight ?? 0, nrm);
+      this.drawPicture(id, _bp, pic, time, o.highlight ?? 0, nrm, sortAt);
     }
     return { pos: _bp, width, height, set: v.set };
   }
 
-  /** Pad decal for a footprint of (across, deep) cells, under a building. */
-  drawPad(view: PlanetView, dir: THREE.Vector3, footprint: readonly [number, number], camera: THREE.Camera): void {
-    const r = (footprint[1] * this.cell * PAD_FILL) / 2;
-    const nrm = this.groundNormal(view, dir, r, _nrm);
-    this.groundPos(view, dir, _pos);
-    if (footprint[0] === footprint[1]) {
-      this.decals.add(_pos, r, DECAL_FOOTPRINT, 1, nrm);
-      return;
-    }
-    // A long pad lies across the picture, like the long building drawn on it.
-    const right = _lc.setFromMatrixColumn(camera.matrixWorld, 0);
-    this.decals.add(_pos, r, DECAL_FOOTPRINT, 1, nrm, right, footprint[0] / footprint[1]);
-  }
-
-  /** Draws a lodge at its current stage, on its pad: rising as it is built, burning when wrecked. */
+  /**
+   * Draws a lodge at its current stage picture (site, frame, finished,
+   * charred), straight on the ground. Each change of picture cross-fades with
+   * a puff of dust and a gentle settle; a wrecked lodge darkens as it burns,
+   * then shows its charred picture.
+   */
   private drawLodge(
     view: PlanetView, e: Lodge, camera: THREE.PerspectiveCamera, w: number, h: number, hover: boolean, time: number,
     alpha: number,
   ): void {
     const look = lodgeLook(e, alpha);
     const fam = LODGE_FAMILY;
-    this.drawPad(view, _dir, fam.footprint, camera);
-    const b = this.drawBuilding(view, e.id, _dir, fam.finished, fam.cells, e.face, e.facing, camera, time, {
-      tribe: e.tribe, highlight: hover ? 0.3 : 0, shadow: look.reveal > 0.3 ? 0.55 : 0, reveal: look.reveal,
-      char: look.char, stand: look.stand,
+    const stage = lodgeStage(e, alpha);
+    const art = fam[stage] ?? fam.finished;
+    let st = this.stageAt.get(e.id);
+    const changed = !!st && st.stage !== stage;
+    if (!st || changed) this.stageAt.set(e.id, (st = { stage, since: changed ? time : -99 }));
+    const age = time - st.since;
+    // Settle: the new picture starts a touch stretched and eases down with a small bounce.
+    const settle = age >= 0 && age < SETTLE_S
+      ? 1 + SETTLE_AMOUNT * Math.cos((age / SETTLE_S) * Math.PI * 1.5) * (1 - age / SETTLE_S) : 1;
+    // The finished hut darkens as it burns; the charred picture is already burnt.
+    const char = stage === 'finished' ? look.char : 0;
+    const b = this.drawBuilding(view, e.id, _dir, art, fam.cells, e.face, e.facing, camera, time, {
+      tribe: e.tribe, highlight: hover ? 0.3 : 0, shadow: stage === 'site' ? 0 : 0.55, char, settle,
+      stand: stage === 'charred' ? Math.max(0.8, look.stand) : undefined,
     });
-    if (e.wreck) this.fires.push({ pos: b.pos.clone(), width: b.width, t: look.char });
-    if (look.scaffold > 0) {
-      this.drawScaffold(view, _dir, fam.cells, b.height, look.scaffold);
+    if (changed) this.puffs.push({ pos: b.pos.clone(), width: b.width });
+    if (e.wreck) {
+      this.fires.push({ pos: b.pos.clone(), width: b.width, t: look.char });
+      this.burning.set(e.id, { dir: _dir.clone(), face: e.face, facing: e.facing, tribe: e.tribe });
+    }
+    if (!e.built && !e.wreck) {
       this.sites.push({ pos: b.pos.clone(), width: b.width, busy: e.phase === LODGE_BUILD && e.workers > 0 || e.phase === LODGE_LEVEL });
     }
     const frame = this.atlas.get(b.set).frames[0]!;
-    this.addScreen(e, b.pos, Math.max(b.height * 0.6 * Math.max(0.35, look.reveal), this.cell), frame.w / frame.h / 0.6, camera, w, h);
+    const shown = stage === 'site' ? 0.45 : stage === 'frame' ? 0.8 : 1;
+    this.addScreen(e, b.pos, Math.max(b.height * 0.6 * shown, this.cell), frame.w / frame.h / 0.6, camera, w, h);
   }
 
   /**
@@ -597,6 +716,7 @@ export class EntityView {
    */
   private drawPicture(
     id: number, pos: THREE.Vector3, pic: Picture, time: number, highlight: number, nrm?: THREE.Vector3,
+    sortPos?: THREE.Vector3,
   ): void {
     let st = this.pictures.get(id);
     if (!st) this.pictures.set(id, (st = { cur: pic, prev: null, t0: -1 }));
@@ -608,8 +728,10 @@ export class EntityView {
     const t = st.prev ? (time - st.t0) / STAGE_FADE_S : 1;
     if (t >= 1) st.prev = null;
     const draw = (p: Picture, fade: number, fadeOut: boolean) => {
+      const sy = p.settle ?? 1;
       this.sprites.add(pos, this.atlas.get(p.set).frames[0]!, p.height, p.flip, highlight, 0, nrm, {
-        fade, fadeOut, tribe: p.tribe, grounded: true,
+        fade, fadeOut, tribe: p.tribe, grounded: true, char: p.char, sortPos,
+        pose: sy !== 1 ? { sx: 1 / Math.sqrt(sy), sy, shear: 0, rot: 0 } : undefined,
       });
     };
     if (st.prev) {
@@ -694,23 +816,35 @@ export class EntityView {
     // The pose, from the unit's state, the ground it has covered and the clock.
     const { state, progress } = this.poseInput(match, e, moving, alpha);
     let ps = this.poseState.get(e.id);
-    if (!ps || ps.state !== state) this.poseState.set(e.id, (ps = { state, since: time }));
+    if (!ps || ps.state !== state) {
+      if (ps?.state === 'pray') this.prayEnd.set(e.id, time);
+      this.poseState.set(e.id, (ps = { state, since: time }));
+    }
     const lastHp = this.lastHp.get(e.id);
     if (lastHp !== undefined && e.hp < lastHp) this.hitTime.set(e.id, time);
     this.lastHp.set(e.id, e.hp);
     const phase = this.phaseOf(e.id);
     const facing = left ? -1 : 1;
+    const walked = (this.walked.get(e.id) ?? 0) / kinH;
     const pose = unitPose({
-      state, progress, time, phase,
-      walked: (this.walked.get(e.id) ?? 0) / kinH,
+      state, progress, time, phase, walked,
       stateTime: time - ps.since,
       hitAge: time - (this.hitTime.get(e.id) ?? -99),
       // Thrown: the way it flies, in its own facing terms. Dying: it falls backwards.
       side: state === 'thrown' ? (flightDx * facing >= 0 ? 1 : -1) : -1,
     }, this.pose);
 
-    const setId = e.role === ROLE_CALLER ? 'spiritcaller_idle' : e.role === ROLE_WANDERER ? 'wanderer_idle' : 'kin_idle';
-    const frame = atlas.get(setId).frames[0]!;
+    // The sheet frame to show, if this state has a sheet; else the still picture, posed in code.
+    const sheet = this.sheetFrame(match, e, state, progress, time, alpha, walked, phase, ps.since);
+    const still = e.role === ROLE_CALLER ? 'spiritcaller_idle' : e.role === ROLE_WANDERER ? 'wanderer_idle'
+      : e.carrying && atlas.has('kin_carry_idle') && this.anims.size > 0 ? 'kin_carry_idle' : 'kin_idle';
+    const clip = sheet ? sheet.id : still;
+    const frame = sheet ? atlas.get(sheet.id).frames[sheet.index]! : atlas.get(still).frames[0]!;
+    if (sheet) {
+      // A sheet carries its own motion: no procedural bob, sway or lean on top
+      // (only the hit flash and fading are kept).
+      pose.sx = 1; pose.sy = 1; pose.shear = 0; pose.rot = 0; pose.lift = 0;
+    }
     const scale = e.role === ROLE_CALLER ? CALLER_SCALE : 1;
     const height = frame.h * this.kinPxScale * scale;
     const up = _ku.copy(dir);
@@ -725,14 +859,36 @@ export class EntityView {
     // Pose angles are in facing terms; the shader works in screen terms (+rot turns the top left).
     const sp = _pose;
     sp.sx = pose.sx; sp.sy = pose.sy; sp.shear = pose.shear * facing; sp.rot = -pose.rot * facing;
+    const tribe = e.role === ROLE_WANDERER ? -1 : e.tribe;
+    // Cross-fade (dithered) from the last animation when it changes: walk to
+    // idle, a cast blending back, and so on.
+    let cs = this.clips.get(e.id);
+    const shown: Shown = { clip, frame, height };
+    if (!cs) this.clips.set(e.id, (cs = { cur: shown, prev: null, t0: -99 }));
+    else if (cs.cur.clip !== clip) {
+      cs.prev = cs.cur;
+      cs.t0 = time;
+    }
+    cs.cur = shown;
+    const blend = cs.prev ? (time - cs.t0) / ANIM_BLEND_S : 1;
+    if (blend >= 1 || blend < 0) cs.prev = null;
+    const fade = cs.prev ? Math.max(0, Math.min(1, blend)) : 1;
+    if (cs.prev && pose.opacity >= 1) {
+      this.sprites.add(base, cs.prev.frame, cs.prev.height, left, hover ? 1 : 0, 0, nrm, {
+        fade, fadeOut: true, tribe, flash: pose.flash, sortPos: ground,
+      });
+    }
     this.sprites.add(base, frame, height, left, hover ? 1 : 0, 0, nrm, {
-      pose: sp, flash: pose.flash, opacity: pose.opacity, tribe: e.role === ROLE_WANDERER ? -1 : e.tribe,
+      pose: sp, flash: pose.flash, opacity: pose.opacity, tribe, fade, sortPos: ground,
     });
     const shadowR = this.cell * (e.role === ROLE_CALLER ? 0.26 : 0.2);
     this.decals.add(ground, shadowR, DECAL_SHADOW, (e.state === KIN_THROWN ? 0.6 : 1) * pose.opacity, nrm);
     if (opts.selected.has(e.id)) this.decals.add(ground, this.cell * 0.36 * scale, DECAL_SELECT, 1);
     else if (hover) this.decals.add(ground, this.cell * 0.36 * scale, DECAL_HOVER, 1);
     const s = e.state === KIN_DYING ? null : this.addScreen(e, base, kinH * scale, 0.55, camera, w, h);
+    if (s && e.tribe === this.localTribe && e.role !== ROLE_WANDERER) {
+      this.ownDrawn.push({ e, pos: base.clone(), frame, height, left, x: s.x, y: s.y, top: s.top, depth: s.depth });
+    }
 
     // Points on the picture (fractions of its width from the feet, and of
     // its height), placed as the shader places them, posed.
@@ -746,12 +902,12 @@ export class EntityView {
       return out.copy(base).addScaledVector(right, qx * c - qy * sn).addScaledVector(tall, qx * sn + qy * c);
     };
 
-    // A log on the shoulder while carrying.
-    if (e.carrying && (state === 'walk' || state === 'carry' || state === 'idle')) {
+    // Without the carrying pictures, a log drawn on the shoulder.
+    if (e.carrying && clip === 'kin_idle' && (state === 'walk' || state === 'carry' || state === 'idle')) {
       const log = atlas.get('fx_log').frames[0]!;
       at(0.02, 0.74, _lp);
       this.sprites.add(_lp, log, height * 0.16, left, 0, 0, nrm, {
-        pose: { sx: 1, sy: 1, shear: 0, rot: sp.rot - 0.25 * facing },
+        pose: { sx: 1, sy: 1, shear: 0, rot: sp.rot - 0.25 * facing }, sortPos: ground,
       });
     }
     if (state === 'pray' && time - ps.since > 0.4) this.prayers.push(at(0, 0.8, new THREE.Vector3()));
@@ -767,19 +923,77 @@ export class EntityView {
       if (e.hp < max || convert >= 0) this.bars.push({ x: s.x, y: s.top, hp: e.hp / max, convert, caller: e.role === ROLE_CALLER });
     }
 
-    // Wood chips and a thunk when the axe bites.
-    if (state === 'chop' && e.state === KIN_CHOPPING && this.lastTime >= 0) {
-      const strikes = chopStrikes(time - this.prevTime, time, phase);
-      if (strikes > 0) {
+    // Wood chips, a thunk and a small tree shake when the axe bites: on the
+    // sim's chop timer, so it lands with the sheet's hit frame.
+    if (e.state === KIN_CHOPPING) {
+      const stroke = Math.floor((CHOP_TICKS - e.timer + alpha) / CHOP_STRIKE_TICKS);
+      const last = this.strokes.get(e.id);
+      this.strokes.set(e.id, stroke);
+      if (last !== undefined && stroke > last) {
         const tree = match.entities.byId.get(e.jobTree);
         if (tree) {
           const td = positionDir(match.planet.n, tree.face, tree.x, tree.y, new THREE.Vector3());
           const hit = ground.clone().lerp(td.multiplyScalar(ground.length()), 0.6);
           hit.addScaledVector(dir, kinH * 0.35);
           this.chopHits.push(hit);
+          this.treeHit.set(tree.id, time);
+        }
+      }
+    } else {
+      this.strokes.delete(e.id);
+    }
+  }
+
+  /**
+   * The sheet and frame a unit shows, or null for its still picture. Walks
+   * run on the ground covered; the chop on the sim's chop timer (the hit
+   * frame lands on each stroke); the cast so its release frame lands on the
+   * sim's release tick; prayer eases in, loops, and eases out.
+   */
+  private sheetFrame(
+    match: MatchState, e: Kin, state: PoseState, progress: number, time: number, alpha: number,
+    walked: number, phase: number, since: number,
+  ): { id: string; index: number } | null {
+    const get = (id: string): AnimData | null => (this.atlas.has(id) ? this.anims.get(id) ?? null : null);
+    const pick = (id: string, t: number) => {
+      const d = get(id);
+      return d ? { id, index: frameAt(d, t).index } : null;
+    };
+    if (state === 'walk' || state === 'carry') {
+      const id = e.role === ROLE_CALLER ? 'spiritcaller_walk' : e.role === ROLE_WANDERER ? 'wanderer_walk'
+        : e.carrying ? 'kin_carry_walk' : 'kin_walk';
+      const d = get(id);
+      return d ? { id, index: frameAt(d, walkTime(d, walked)).index } : null;
+    }
+    if (state === 'chop' && e.role === ROLE_KIN) {
+      const d = get('kin_chop');
+      if (!d) return null;
+      // Chopping: one cycle per stroke of the sim's chop timer. Building: the same swing on the clock.
+      const stroke = e.state === KIN_CHOPPING
+        ? (((CHOP_TICKS - e.timer + alpha) % CHOP_STRIKE_TICKS) + CHOP_STRIKE_TICKS) % CHOP_STRIKE_TICKS / CHOP_STRIKE_TICKS
+        : (time / HAMMER_PERIOD_S + phase) % 1;
+      return { id: 'kin_chop', index: frameAt(d, strikeTime(d, stroke)).index };
+    }
+    if (state === 'cast' && e.role === ROLE_CALLER) return pick('spiritcaller_cast', onceTime(get('spiritcaller_cast') ?? EMPTY, progress, CAST_RELEASE));
+    if (e.role === ROLE_KIN) {
+      const d = get('kin_pray');
+      if (!d) return null;
+      if (state === 'pray') {
+        const f = prayFrame(d, time - since, -1);
+        return f === null ? null : { id: 'kin_pray', index: f };
+      }
+      // Just stopped praying and standing: get up (the out section) before going back to the still.
+      const end = this.prayEnd.get(e.id);
+      if (end !== undefined && state === 'idle') {
+        const outFor = time - end;
+        if (outFor >= 0 && outFor < sectionLength(d, 'out')) {
+          const f = prayFrame(d, 0, outFor);
+          if (f !== null) return { id: 'kin_pray', index: f };
         }
       }
     }
+    void match;
+    return null;
   }
 
   /** The tall axis of a billboard standing at `base`, leaning toward the screen's up as in the sprite shader. */
@@ -793,16 +1007,46 @@ export class EntityView {
     return up;
   }
 
-  /** A small pile of logs: about Kin height when full, smaller in steps as it empties. */
+  /**
+   * A pile of logs, sized from its logs (stage 5d): knee high and about one
+   * Kin wide when full, a step smaller for each log taken, down to one log
+   * lying flat. The piles are drawn in code (spriteAtlas.ts).
+   */
   private drawWoodpile(view: PlanetView, e: WoodPile, dir: THREE.Vector3): void {
-    const frame = this.atlas.get('woodpile').frames[0]!;
-    const full = (KIN_HEIGHT_MILLI / 1000) * this.cell * 0.9;
-    const height = full * PILE_SCALE[Math.max(0, Math.min(PILE_MAX, e.logs))]!;
+    const logs = Math.max(0, Math.min(PILE_MAX, e.logs));
+    if (logs === 0) return;
+    const frame = this.atlas.get(`fx_pile_${logs}`).frames[0]!;
+    const height = (PILE_HEIGHT_MILLI[logs]! / 1000) * this.cell;
     const p = this.groundPos(view, dir, _pos);
     const width = (height * frame.w) / frame.h;
     const nrm = this.groundNormal(view, dir, width * 0.5, _nrm);
-    this.decals.add(p, width * 0.5, DECAL_SHADOW, 0.9, nrm);
+    this.decals.add(p, width * 0.55, DECAL_SHADOW, 0.8, nrm);
     this.sprites.add(p, frame, height, (e.id & 1) === 1, 0, 0, nrm);
+  }
+
+  /** World height of a standing Kin. */
+  get kinHeight(): number {
+    return (KIN_HEIGHT_MILLI / 1000) * this.cell;
+  }
+
+  /**
+   * Draws one picture standing at `dir` (debug pages): a person, a tree, a
+   * stump or a wood pile (`fx_pile_<n>`), at the size the game draws it.
+   */
+  drawStill(view: PlanetView, dir: THREE.Vector3, setId: string, tribe = 0): { pos: THREE.Vector3; height: number } {
+    const frame = this.atlas.get(setId).frames[0]!;
+    const kinH = this.kinHeight;
+    let height: number;
+    const pile = /^fx_pile_(\d)$/.exec(setId);
+    if (pile) height = (PILE_HEIGHT_MILLI[Number(pile[1])]! / 1000) * this.cell;
+    else if (setId === 'stump') height = kinH * STUMP_KIN;
+    else if (TREE_SPRITES.includes(setId)) height = frame.h * this.treePxScale * (TREE_SPECIES_SCALE[TREE_SPRITES.indexOf(setId)] ?? 1);
+    else height = frame.h * this.kinPxScale * (setId.startsWith('spiritcaller') ? CALLER_SCALE : 1);
+    const pos = this.groundPos(view, dir, new THREE.Vector3());
+    const nrm = this.groundNormal(view, dir, this.cell * 0.3, new THREE.Vector3());
+    this.decals.add(pos, Math.min(this.cell * 0.4, (height * frame.w) / frame.h * 0.5), DECAL_SHADOW, 0.8, nrm);
+    this.sprites.add(pos, frame, height, false, 0, 0, nrm, { tribe });
+    return { pos, height };
   }
 
   /** World position of an entity right now (for effects and markers). */
@@ -874,6 +1118,17 @@ interface Picture {
   flip: boolean;
   height: number;
   tribe?: number;
+  char?: number;
+  /** Vertical stretch while settling after a stage change (1: none). */
+  settle?: number;
+}
+
+/** What a unit showed in one frame (a sheet frame or a still), for cross-fades. */
+interface Shown {
+  /** Sheet or still id (a change of id starts a cross-fade). */
+  clip: string;
+  frame: SpriteFrame;
+  height: number;
 }
 
 const _ga = new THREE.Vector3();
@@ -886,5 +1141,13 @@ const _ta = new THREE.Vector3();
 const _rt = new THREE.Vector3();
 const _lp = new THREE.Vector3();
 const _pose = { sx: 1, sy: 1, shear: 0, rot: 0 };
+/** Seconds per hammer swing while building (no sim timer to follow). */
+const HAMMER_PERIOD_S = 0.9;
+/** Stand-in data for a missing sheet (never drawn). */
+const EMPTY: AnimData = { id: '', mode: 'once', frameW: 1, frameH: 1, anchor: [0, 0], frames: [], report: { steps: [] } };
+const _bs = new THREE.Vector3();
+/** A struck tree's shake: how long, and how far its top sways (shear). */
+const TREE_SHAKE_S = 0.35;
+const TREE_SHAKE = 0.025;
 /** Matches uLean in the sprite shader. */
 const LEAN = 0.85;

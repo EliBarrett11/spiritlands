@@ -9,6 +9,7 @@
 
 import { type Fx, FX_ONE, idiv, isqrt } from './fixed';
 import { rngInt, rngRange } from './rng';
+import { prayerRing } from './solid';
 import { bfs } from './graph';
 import { chord2 } from './topology';
 import { FACES, cubePoint } from './planet';
@@ -431,15 +432,7 @@ function convert(w: World, kin: Kin, tribe: Tribe): void {
 
 /** Spots in a ring around the Spirit Circle where praying Kin kneel. */
 export function prayerSpots(w: World, tribe: Tribe): number[] {
-  const out: number[] = [];
-  const inner = stepsChord2(w.graph, 26);
-  const outer = stepsChord2(w.graph, 36);
-  bfs(w.graph, tribe.homeNode, 5, (u) => {
-    const d = chord2(w.graph.topo, tribe.homeNode, u);
-    if (d >= inner && d <= outer && nodeHeight(w.graph, w.heights, u) > 0) out.push(u);
-    return d <= outer;
-  });
-  return out;
+  return prayerRing(w, tribe.homeNode);
 }
 
 /** Pray: the units walk to the Spirit Circle and kneel in a ring around it, until given another order. */

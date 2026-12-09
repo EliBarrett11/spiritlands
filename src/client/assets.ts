@@ -12,10 +12,14 @@ export interface Atlas {
   buildingWidth: number;
   textures: Record<string, { file: string; size: number; placeholder?: boolean }>;
   sprites: Record<string, { file: string; category: string; w: number; h: number; anchor: [number, number] }>;
-  /** Animation sheets (none since stage 5c: people are single images animated in code). */
+  /**
+   * Animation sheets (stage 5d): a strip of cleaned frames, the data file
+   * with their timing (see anims.ts), and the debug pictures of the sheet.
+   */
   animations?: Record<string, {
     file: string; category: string; fps: number; frameW: number; frameH: number;
-    anchor: [number, number]; frames: AtlasFrame[];
+    anchor: [number, number]; frames: AtlasFrame[]; smooth?: boolean;
+    data?: string; debug?: { raw: string; clean: string; frames: number };
   }>;
   icons: Record<string, { file: string; w: number; h: number }>;
   /** Building view sets (stage 4c): every view shares one frame size and anchor. */
@@ -38,6 +42,11 @@ export interface AtlasViewSet {
   /** Views drawn by mirroring another (left: 'right'). */
   mirrored: Record<string, string>;
   tribePixels: number;
+  /** Lodge stage pictures (stage 5d): which stage this is, of which building. */
+  stage?: string;
+  stageOf?: string;
+  /** Pad removal tried and not shipped: the shipped (pad) picture and the attempt without it. */
+  padDebug?: { pad: string; nopad: string; kept?: boolean };
 }
 
 export async function loadAtlas(): Promise<Atlas | null> {

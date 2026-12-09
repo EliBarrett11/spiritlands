@@ -191,7 +191,7 @@ export function newPileSpot(w: World, tribe: Tribe, from: number): number {
   let best = -1;
   let bestD = 0;
   for (let u = 0; u < base.length; u++) {
-    if (!base[u] || blocked[u] || w.locked[u] || !flatDry(w, u)) continue;
+    if (!base[u] || blocked[u] || w.locked[u] || w.blocked[u] || !flatDry(w, u)) continue;
     const d = chord2(w.graph.topo, from, u);
     if (best < 0 || d < bestD) {
       best = u;

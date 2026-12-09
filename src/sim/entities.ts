@@ -20,8 +20,19 @@ export const KIN_HEIGHT_MILLI = 600;
 export const TREE_HEIGHT_MILLI = 1500;
 /** Width of the Spirit Circle. */
 export const CIRCLE_WIDTH_MILLI = 3000;
-/** Width of one wood pile. */
+/** Width of one wood pile (the ground it takes up). */
 export const WOODPILE_WIDTH_MILLI = 1300;
+/**
+ * Wood piles are sized from their logs, not the person (stage 5d): a log is
+ * about as long as a Kin is tall and about a hand thick. A full pile of 5
+ * comes up to a Kin's knee and is about one Kin wide.
+ */
+export const LOG_LENGTH_MILLI = KIN_HEIGHT_MILLI;
+export const LOG_THICK_MILLI = 50;
+/** Drawn height of a pile by logs in it (0..5): knee high when full, one log lying flat at 1. */
+export const PILE_HEIGHT_MILLI: readonly number[] = [0, 50, 100, 130, 160, 180];
+/** Drawn width of a pile by logs in it: about one Kin. */
+export const PILE_WIDTH_MILLI: readonly number[] = [0, 600, 630, 640, 650, 660];
 /** Width of a size 1 lodge (its footprint is 2 x 2 cells). Bigger sizes scale up a step each. */
 export const LODGE_WIDTH_MILLI = 2300;
 

@@ -17,9 +17,10 @@ import {
 } from './entities';
 import {
   type Tribe, type World, KIN_HOME, JOB_BUILD, JOB_GATHER, JOB_HOME, JOB_NONE, KIN_DYING, KIN_THROWN, KIN_WADING,
-  assignBuilder, exitLodge, releaseBuilder, spawnKinAt, startAutoGather,
+  assignBuilder, exitLodge, releaseBuilder, requestPath, spawnKinAt, startAutoGather,
 } from './kin';
 import type { PlayerId } from './commands';
+import { evictUnits, free, inPrayerRing, pathCrosses, refreshBlocked, wouldSeal } from './solid';
 
 /** Footprint half-width in grid steps: 1 means 3 x 3 points, a 2 x 2 cell square. */
 export const LODGE_HALF = 1;
@@ -64,6 +65,10 @@ export const SPOT_EDGE = 1;
 export const SPOT_WATER = 2;
 export const SPOT_STEEP = 3;
 export const SPOT_BLOCKED = 4;
+/** The footprint would cover a door or the prayer ring, or there is no free door for it. */
+export const SPOT_DOOR = 5;
+/** The building would wall off land (a pocket of ground, or someone's door). */
+export const SPOT_SEALS = 6;
 
 function h(w: World, u: number): number {
   return nodeHeight(w.graph, w.heights, u);
@@ -88,7 +93,7 @@ export function footprintOf(w: World, l: Lodge): number[] {
   return footprintAt(w, l.face, l.gi, l.gj)!;
 }
 
-/** Nodes that buildings occupy (lodges, sites, the wood pile and its neighbours, locked ground). */
+/** Nodes that buildings occupy (lodges, sites, the circle, wood piles). */
 function blockedNodes(w: World): Set<number> {
   const out = new Set<number>();
   for (const e of w.entities.list) {
@@ -96,11 +101,20 @@ function blockedNodes(w: World): Set<number> {
     if (e.kind === KIND_LODGE) for (const u of footprintOf(w, e)) out.add(u);
     else if (e.kind === KIND_WOODPILE) out.add(e.node);
   }
+  for (let u = 0; u < w.blocked.length; u++) if (w.blocked[u]) out.add(u);
   return out;
 }
 
+/** Whether a footprint covers a lodge's door or a circle's prayer ring. */
+function coversDoor(w: World, nodes: readonly number[]): boolean {
+  const set = new Set(nodes);
+  for (const e of w.entities.list) if (e.kind === KIND_LODGE && !e.dead && set.has(e.door)) return true;
+  for (const t of w.tribes) for (const u of nodes) if (inPrayerRing(w, t.homeNode, u)) return true;
+  return false;
+}
+
 /** Whether a lodge can go here (SPOT_OK) or why not. Used by both the client's ghost and the sim. */
-export function checkLodgeSpot(w: World, face: number, i: number, j: number): number {
+export function checkLodgeSpot(w: World, face: number, i: number, j: number, facing: number = 0): number {
   const isInt = (v: unknown) => typeof v === 'number' && (v | 0) === v;
   if (!isInt(face) || !isInt(i) || !isInt(j)) return SPOT_EDGE;
   const nodes = footprintAt(w, face, i, j);
@@ -113,7 +127,12 @@ export function checkLodgeSpot(w: World, face: number, i: number, j: number): nu
     if (hu > hi) hi = hu;
   }
   if (hi - lo > LODGE_MAX_SLOPE) return SPOT_STEEP;
-  return spotBlocked(w, nodes, blockedNodes(w)) ? SPOT_BLOCKED : SPOT_OK;
+  if (spotBlocked(w, nodes, blockedNodes(w))) return SPOT_BLOCKED;
+  if (coversDoor(w, nodes)) return SPOT_DOOR;
+  const centre = nodes[4]!;
+  if (findDoor(w, centre, nodes, face, i, j, validFacing(facing) ? facing : 0) === centre) return SPOT_DOOR;
+  if (wouldSeal(w, nodes)) return SPOT_SEALS;
+  return SPOT_OK;
 }
 
 /** Whether locked ground, a building or a tree is on any of the footprint nodes. */
@@ -177,8 +196,9 @@ export function defaultFacing(w: World, tribe: Tribe, face: number, i: number, j
 }
 
 /**
- * The door: the land node just outside the footprint in the facing
- * direction, else the first land node just outside the footprint, or the centre.
+ * The door: the free land node just outside the footprint in the facing
+ * direction, else the first free land node just outside the footprint, or
+ * the centre if there is none.
  */
 function findDoor(w: World, centre: number, nodes: number[], face: number, i: number, j: number, facing: number): number {
   const n = w.graph.n;
@@ -186,7 +206,7 @@ function findDoor(w: World, centre: number, nodes: number[], face: number, i: nu
   const fi = i + di * (LODGE_HALF + 1), fj = j + dj * (LODGE_HALF + 1);
   if (fi >= 0 && fj >= 0 && fi < n && fj < n) {
     const u = w.graph.topo.uniqueOf[(face * n + fj) * n + fi]!;
-    if (h(w, u) > 0) return u;
+    if (free(w, u)) return u;
   }
   return findAnyDoor(w, centre, nodes);
 }
@@ -195,7 +215,7 @@ function findAnyDoor(w: World, centre: number, nodes: number[]): number {
   const inside = new Set(nodes);
   let door = -1;
   bfs(w.graph, centre, LODGE_HALF + 1, (u, depth) => {
-    if (door < 0 && depth === LODGE_HALF + 1 && !inside.has(u) && h(w, u) > 0) door = u;
+    if (door < 0 && depth === LODGE_HALF + 1 && !inside.has(u) && free(w, u)) door = u;
     return door < 0;
   });
   return door >= 0 ? door : centre;
@@ -223,6 +243,7 @@ export function createLodge(
     for (const u of nodes) setNodeHeight(w, u, target);
     lodge.ground = nodes.map(() => target);
   }
+  refreshBlocked(w);
   return lodge;
 }
 
@@ -255,14 +276,31 @@ export function orderPlace(
   if (building !== LODGE_TYPE) return false;
   const tribe = w.tribes.find((t) => t.player === player);
   if (!tribe) return false;
-  if (checkLodgeSpot(w, face as number, i as number, j as number) !== SPOT_OK) {
+  const fi = face as number, ii = i as number, jj = j as number;
+  const isInt = (v: unknown) => typeof v === 'number' && (v | 0) === v;
+  const f = validFacing(facing) ? facing
+    : isInt(fi) && isInt(ii) && isInt(jj) && footprintAt(w, fi, ii, jj) ? defaultFacing(w, tribe, fi, ii, jj) : 0;
+  if (checkLodgeSpot(w, fi, ii, jj, f) !== SPOT_OK) {
     w.events.push({ type: 'placeFailed', player });
     return false;
   }
-  const f = validFacing(facing) ? facing : defaultFacing(w, tribe, face as number, i as number, j as number);
-  const site = createLodge(w, tribe, face as number, i as number, j as number, false, f);
+  const site = createLodge(w, tribe, fi, ii, jj, false, f);
+  makeRoom(w, site);
   w.events.push({ type: 'sitePlaced', lodge: site.id, node: site.node });
   return true;
+}
+
+/**
+ * A building has just appeared on `l`'s footprint: anyone standing on it
+ * steps out (in id order) and anyone whose path crosses it finds a new one.
+ */
+function makeRoom(w: World, l: Lodge): void {
+  const nodes = new Set(footprintOf(w, l));
+  evictUnits(w, (k) => k.state !== KIN_HOME && k.state !== KIN_THROWN && k.state !== KIN_DYING);
+  for (const e of w.entities.list) {
+    if (e.kind !== KIND_KIN || e.dead || e.goalNode < 0) continue;
+    if (e.pathPending || pathCrosses(e.path, e.pathIdx, nodes)) requestPath(w, e, e.goalNode, e.goalMode, e.stopShort);
+  }
 }
 
 /** Removes a lodge or site at once: its builders stop, anyone inside comes out. */
@@ -274,6 +312,7 @@ function removeLodge(w: World, l: Lodge): void {
     else if (e.site === l.id && e.job === JOB_HOME) e.site = -1;
   }
   removeEntity(w.entities, l);
+  refreshBlocked(w);
 }
 
 /** Sculpting moved ground under lodges: wreck finished ones, cancel sites. */
@@ -325,6 +364,7 @@ function finishLodge(w: World, l: Lodge): void {
   l.built = 1;
   l.breedTimer = 0;
   w.events.push({ type: 'lodgeDone', lodge: l.id, node: l.node });
+  makeRoom(w, l);
   for (const e of w.entities.list) {
     if (e.kind === KIND_KIN && e.job === JOB_BUILD && e.site === l.id) releaseBuilder(w, e);
   }
@@ -473,7 +513,7 @@ export function startingLodgeSpot(w: World, home: number): [number, number, numb
       lo = Math.min(lo, hv);
       hi = Math.max(hi, hv);
     }
-    if (lo > 2 && hi - lo <= 20 && !spotBlocked(w, nodes, blocked)) found = [face, i, j];
+    if (lo > 2 && hi - lo <= 20 && !spotBlocked(w, nodes, blocked) && !coversDoor(w, nodes) && !wouldSeal(w, nodes)) found = [face, i, j];
     return !found;
   });
   return found;

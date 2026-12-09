@@ -1,23 +1,21 @@
 // ?debug=stages: every building's stages side by side on the ground, one row
 // per building, and at the end of each row a spot that blinks between them,
-// so their sizes can be compared where they would really stand. The lodge's
-// stages are drawn in code from the one hut picture (levelling, hauling,
-// rising, finished, burning, caving in); the Spear Lodge still has v3 stage
-// pictures (site, frame, finished, charred).
+// so their sizes can be compared where they would really stand. The lodge
+// has its v4 stage pictures (stage 5d: site, frame, finished, burning,
+// charred), all on one shared scale and base point; the Spear Lodge still
+// has v3 stage pictures (site, frame, finished, charred).
 
 import * as THREE from 'three';
 import { PLANET_RADIUS, type PlanetView } from './planetMesh';
-import { LODGE_FAMILY, SPEAR_FAMILY, type BuildingFamily, type EntityView, type LodgeLook } from './entityView';
+import { LODGE_FAMILY, SPEAR_FAMILY, type BuildingFamily, type EntityView } from './entityView';
 
-/** The lodge's stages, drawn in code. */
-const LODGE_STAGES: { name: string; look: LodgeLook }[] = [
-  { name: 'levelling', look: { reveal: 0, scaffold: 0.34, char: 0, stand: 1 } },
-  { name: 'hauling', look: { reveal: 0, scaffold: 0.67, char: 0, stand: 1 } },
-  { name: 'rising 40%', look: { reveal: 0.42, scaffold: 1, char: 0, stand: 1 } },
-  { name: 'rising 75%', look: { reveal: 0.76, scaffold: 1, char: 0, stand: 1 } },
-  { name: 'finished', look: { reveal: 1, scaffold: 0, char: 0, stand: 1 } },
-  { name: 'burning', look: { reveal: 1, scaffold: 0, char: 0.7, stand: 1 } },
-  { name: 'caving in', look: { reveal: 1, scaffold: 0, char: 1, stand: 0.45 } },
+/** The lodge's stages: its stage pictures, and the finished hut burning. */
+const LODGE_STAGES: { name: string; art: 'site' | 'frame' | 'finished' | 'charred'; char: number }[] = [
+  { name: 'site', art: 'site', char: 0 },
+  { name: 'frame', art: 'frame', char: 0 },
+  { name: 'finished', art: 'finished', char: 0 },
+  { name: 'burning', art: 'finished', char: 0.7 },
+  { name: 'charred', art: 'charred', char: 0 },
 ];
 const SPEAR_STAGES = ['site', 'frame', 'finished', 'charred'] as const;
 const ROWS: { name: string; fam: BuildingFamily; stages: number }[] = [
@@ -105,15 +103,13 @@ export class StagesDebug {
           .addScaledVector(this.across, (c - row.stages / 2) * colStep * (row.fam.footprint[0] > 3 ? 1.2 : 1))
           .addScaledVector(this.down, (r - (ROWS.length - 1) / 2) * rowStep)
           .normalize();
-        entities.drawPad(view, d, row.fam.footprint, camera);
         const id = ID_BASE - r * 20 - c;
         if (row.fam === LODGE_FAMILY) {
-          const look = LODGE_STAGES[k]!.look;
-          const b = entities.drawBuilding(view, id, d, row.fam.finished, row.fam.cells, 0, 0, camera, time, {
-            tribe: 0, shadow: look.reveal > 0.3 ? 0.5 : 0, reveal: look.reveal, char: look.char, stand: look.stand,
+          const st = LODGE_STAGES[k]!;
+          const b = entities.drawBuilding(view, id, d, row.fam[st.art] ?? row.fam.finished, row.fam.cells, 0, 0, camera, time, {
+            tribe: 0, shadow: st.art === 'site' ? 0 : 0.5, char: st.char, crossfade: c === row.stages,
           });
-          if (look.scaffold > 0) entities.drawScaffold(view, d, row.fam.cells, b.height, look.scaffold);
-          if (look.char > 0) entities.fires.push({ pos: b.pos.clone(), width: b.width, t: look.char });
+          if (st.char > 0) entities.fires.push({ pos: b.pos.clone(), width: b.width, t: st.char });
         } else {
           const stage = SPEAR_STAGES[k]!;
           const art = row.fam[stage] ?? row.fam.finished;

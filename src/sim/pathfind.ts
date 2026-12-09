@@ -168,7 +168,9 @@ function buildPath(pf: Pathfinder, end: number): number[] {
  * Expands up to `budget` nodes of the current search. Returns the finished
  * path, or null if the search needs more budget.
  */
-function continueSearch(pf: Pathfinder, graph: Graph, heights: Int32Array, budget: { left: number }): number[] | null {
+function continueSearch(
+  pf: Pathfinder, graph: Graph, heights: Int32Array, budget: { left: number }, blocked: Uint8Array | null,
+): number[] | null {
   const toLand = pf.mode === PATH_TO_LAND;
   while (budget.left > 0) {
     if (pf.heapN.length === 0 || pf.expanded >= SEARCH_NODE_CAP) {
@@ -198,6 +200,8 @@ function continueSearch(pf: Pathfinder, graph: Graph, heights: Int32Array, budge
     for (let s = 0; s < graph.count[u]!; s++) {
       const v = graph.nbr[base + s]!;
       if (pf.closed[v] === pf.gen) continue;
+      // Buildings are walls (stage 5d).
+      if (blocked && blocked[v]) continue;
       const diag = graph.nbrDiag[base + s] === 1;
       let cost = diag ? COST_DIAGONAL : COST_STRAIGHT;
       const hv = nodeHeight(graph, heights, v);
@@ -250,6 +254,7 @@ export function runPathfinder(
   request: (unit: number) => PathRequest | null,
   deliver: (unit: number, path: number[]) => void,
   nodeBudget: number = PATH_NODE_BUDGET,
+  blocked: Uint8Array | null = null,
 ): void {
   const budget = { left: nodeBudget };
   while (budget.left > 0) {
@@ -264,7 +269,7 @@ export function runPathfinder(
       pf.active = next;
       beginSearch(pf, graph, req);
     }
-    const path = continueSearch(pf, graph, heights, budget);
+    const path = continueSearch(pf, graph, heights, budget, blocked);
     if (path) {
       const unit = pf.active;
       pf.active = -1;

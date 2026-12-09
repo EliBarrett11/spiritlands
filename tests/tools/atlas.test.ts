@@ -1,6 +1,6 @@
 // Stage 5c checks on the real processed art (public/assets/atlas.json) and on
-// the one-size lodge: every v4 piece is processed, there are no animation
-// sheets, people are about 128 px tall, and nothing refers to the old sizes.
+// the one-size lodge: every v4 piece is processed, the only animation sheets
+// are stage 5d's, people are about 128 px tall, and nothing refers to the old sizes.
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -52,13 +52,15 @@ describe('stage 5c art', () => {
     }
   });
 
-  it('has no animation sheets left', () => {
-    expect(Object.keys(atlas.animations ?? {})).toEqual([]);
-    for (const item of manifest.items) {
-      expect(item.anim ?? item.anims ?? item.frames, item.id).toBeUndefined();
+  it('has only the stage 5d animation sheets, each with its data file', () => {
+    // Stage 5c removed the old sheets; stage 5d brought in the cleaned v4 ones.
+    expect(Object.keys(atlas.animations ?? {}).sort()).toEqual(
+      ['kin_carry_walk', 'kin_chop', 'kin_pray', 'kin_walk', 'spiritcaller_cast', 'spiritcaller_walk', 'wanderer_walk'],
+    );
+    for (const a of Object.values(atlas.animations ?? {}) as { file: string; data: string }[]) {
+      expect(existsSync(join(root, 'public/assets', a.file)), a.file).toBe(true);
+      expect(existsSync(join(root, 'public/assets', a.data)), a.data).toBe(true);
     }
-    const sheets = filesUnder(join(root, 'public/assets')).filter((f) => /_(walk|chop|carry|cast|pray|death|hit)\b|sheet/i.test(f));
-    expect(sheets).toEqual([]);
   });
 
   it('draws people about 128 px tall', () => {
@@ -72,7 +74,16 @@ describe('stage 5c art', () => {
 
   it('draws trees about 256 px tall and buildings about 320 px wide', () => {
     for (const id of ['tree_spirit', 'tree_pine', 'tree_orange']) expect(atlas.sprites[id].h, id).toBe(256);
-    for (const id of V4_VIEWS) expect(atlas.views[id].w, id).toBe(320);
+    expect(atlas.views.spirit_circle.w).toBe(320);
+    // The lodge's stages share one frame (and so one scale and base point),
+    // wide enough for the charred hut, which is drawn a little larger.
+    const stages = ['lodge_site', 'lodge_frame', 'lodge_s', 'lodge_charred'].map((id) => atlas.views[id]);
+    for (const v of stages) {
+      expect(v.stageOf).toBe('lodge');
+      expect([v.w, v.h, v.anchor]).toEqual([stages[2].w, stages[2].h, stages[2].anchor]);
+    }
+    expect(stages[2].w).toBeGreaterThanOrEqual(320);
+    expect(stages[2].w).toBeLessThanOrEqual(400);
   });
 
   it('makes 1024 px textures', () => {

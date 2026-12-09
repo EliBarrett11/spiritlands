@@ -641,3 +641,116 @@ Pure red in the art is marked for recolouring per tribe:
 - **A crash on `?debug=stages`.** On the first frame, time can be slightly negative, which gave a negative stage index. It's now clamped.
 - **Exposure.** At 1.25 the pale flagstones clipped to white; it's 1.1 now.
 - **The 60 fps target can't be checked here** (software renderer only; see Speed above).
+
+## Stage 5d: polished animations and solid buildings (2026-12-09)
+
+Prompt: [`prompts/stage-05d-animations-and-solid-buildings.md`](prompts/stage-05d-animations-and-solid-buildings.md)
+
+### Before and after
+
+| Before (stage 5c) | After (stage 5d) |
+| --- | --- |
+| ![](screenshots/stage-05d/before/1-close.png) | ![](screenshots/stage-05d/after/1-close.png) |
+| ![](screenshots/stage-05d/before/2-mid.png) | ![](screenshots/stage-05d/after/2-mid.png) |
+| ![](screenshots/stage-05d/before/3-building.png) | ![](screenshots/stage-05d/after/3-building.png) |
+| ![](screenshots/stage-05d/before/4-burnt.png) | ![](screenshots/stage-05d/after/4-burnt.png) |
+| ![](screenshots/stage-05d/before/5-woodpile.png) | ![](screenshots/stage-05d/after/5-woodpile.png) |
+
+- **Close:** the flagstone disc under the Spirit Circle and the earth pads under the huts are gone; the wood piles are knee-high stacks of logs.
+- **Building:** a new site shows the v4 site picture (levelling and hauling); the frame comes in when building starts.
+- **Burnt:** the charred v4 hut, smoking; after the sim removes the lodge its remains stay a few seconds and fade:
+
+![](screenshots/stage-05d/after/6-ruin.png)
+
+**Scale (`?debug=scale`):** a Kin, a carrying Kin, piles of 5, 4, 3, 2 and 1 logs, a tree, a stump and the hut, on flat ground at game zoom.
+
+![](screenshots/stage-05d/after/7-scale.png)
+
+**A Kin walks round a lodge** (left to right, top to bottom, 0.7 s apart): sent from behind the hut to the far side, it goes round the footprint, is hidden behind the hut while it passes (sprites are sorted by their base point) and comes out on the other side.
+
+![](screenshots/stage-05d/after/8-walk-around-lodge.png)
+
+**Praying and chopping with the sheets:** Kin kneel in the prayer ring (in, loop and out). The ones behind the circle's posts show as faint tribe-coloured silhouettes. A Kin chops with the chop sheet, timed to the sim's strokes.
+
+| Prayer and silhouettes | Chopping |
+| --- | --- |
+| ![](screenshots/stage-05d/after/9-pray-silhouettes.png) | ![](screenshots/stage-05d/after/10-chop.png) |
+
+### Per-sheet review
+
+Every sheet is 2 rows of 4 cells. The pipeline (`tools/anim-sheets.mjs`) cleans each one, measures every frame (height, area, centre of mass, feet, leg span, tool tip, brightness), scales it to the standing picture, anchors it, judges it and times it. Its full report is in `public/assets/anims/report.json`, and is shown on `?debug=sprites`.
+
+| Sheet | Frame | Cleaning | Scale and anchor | Judging | Timing |
+| --- | --- | --- | --- | --- | --- |
+| kin_walk | 87 × 130 | painted checkerboard flood-filled from the cell edges | area matched to `kin_idle`; torso anchor | drawn order kept (the closest-outline order swaps strides 6 times); largest step 1.1× median | by distance: 1.37 body heights per loop |
+| kin_carry_walk | 101 × 115 | magenta | area matched to `kin_carry_idle`; torso anchor | drawn order kept (4 stride swaps otherwise); largest step 1.27× | by distance: 1.8 body heights per loop |
+| kin_chop | 108 × 137 | cell lines (3 rows, 5 columns) erased | frame 1 height matched to the idle; feet anchor | drawn order kept; largest step 1.12× | one loop per axe stroke; the hit (drawn frame 6) lands on the sim's stroke tick |
+| kin_pray | 86 × 133 | 8 frame numbers dropped | frame 1 height; torso anchor | largest step 1.36× | in 1–6 (1.2 s), loop 6 7 8 7 (3.9 s), out 3 2 1 (0.4 s) |
+| spiritcaller_walk | 101 × 130 | cell lines erased | area matched to `spiritcaller_idle`; torso anchor | drawn order kept (6 stride swaps otherwise); largest step 1.35× (8 to 1) | by distance: 1.44 body heights per loop |
+| spiritcaller_cast | 127 × 132 | magenta | frame 1 height; feet anchor | largest step 1.25× | the release (drawn frame 5) lands on the sim's release tick (6 of 16), then blends to idle |
+| wanderer_walk | 103 × 135 | cell lines erased; frame 1 (6% darker) and 6 (5% lighter) colour-matched | area matched to `wanderer_idle`; torso anchor | drawn order kept (4 stride swaps otherwise); largest step 1.07× | by distance: 1.53 body heights per loop |
+
+- **Facing:** every sheet faces right throughout, like the standing pictures; mirroring is how left is drawn.
+- **Duplicates:** none found in the walks. The chop, pray and cast weren't checked, because each drawn frame is its own beat.
+- **In-betweens:** none needed. No step was over 1.7× the median, so every sheet plays its 8 drawn frames.
+- **Mirror notes:** the chop's axe and the Spiritcaller's staff change hands when mirrored. At game size the axe isn't noticeable; the staff is, a little.
+- **Foot plants:** the measured foot plants are rough (the Spiritcaller's robe hides her feet, so every frame counts as planted). The client doesn't use them; walks are timed by the measured leg span.
+
+### Art that needs a redo
+
+- **lodge_site:** the painted earth disc *is* the site: with it cleared, only scattered props and chalk marks are left. It ships with its pad.
+- **lodge_frame:** the hides and door posts share the earth's browns, so clearing the pad eats into them. It ships with its pad.
+- **lodge_charred:** drawn about 9% larger than `lodge_s`. It uses the shared scale anyway, so it stands a touch bigger than the hut it replaces. Smoke drawn outside the footprint was trimmed (127 px).
+- **spiritcaller_walk:** the robe hides the feet, which makes the stride harder to read at game size. A version with the feet showing would walk better.
+
+`?debug=sprites` shows the pad attempt beside the shipped picture for both stages, after the sheets:
+
+![](screenshots/stage-05d/after/11-sprites-debug.png)
+
+### What was built
+
+- **Part 1, no floor under buildings:**
+  - Removed the pad decal, its shader, `PAD_FILL`, `drawPad` and the flagstone disc under the circle.
+  - Kept a soft contact shadow behind `CONTACT_SHADOWS`.
+  - `clearPad` is in the pipeline for the site and frame. It is tried, and the pad version is kept (see above).
+  - The charred hut's smoke beyond the footprint is trimmed.
+- **Part 2, solid buildings (`src/sim/solid.ts`):**
+  - Lodges of every state and the Spirit Circle block their footprint, and A* skips blocked nodes.
+  - A goal inside a building moves to the nearest free node.
+  - Wood is delivered at the door, and builders work from the ring round the site.
+  - Units on a new footprint move out in id order (also checked every tick, for throws). Paths that cross a new footprint plan again.
+  - `checkLodgeSpot` refuses doors, the prayer ring and placements that would seal land off (`SPOT_DOOR`, `SPOT_SEALS`); the build tool's red ghost says why.
+  - Prayer spots and starting spots skip blocked nodes, and wood piles never land in a building.
+  - `blocked` is derived, so the checksum didn't change format, though behaviour (and so the checksums) did.
+- **Part 3, wood piles:**
+  - Log and pile sizes are constants beside `KIN_HEIGHT_MILLI`.
+  - The five piles are drawn in code from logs: knee high and one Kin wide when full, down to one log.
+  - Added `?debug=scale`.
+- **Part 4, new art:**
+  - The 11 v4 images are processed.
+  - Lodge stages are site → frame → hut (→ charred after a fire), on one shared frame, scale and base point, with a dust puff and a settle at each change.
+  - Carrying Kin use `kin_carry_walk` and `kin_carry_idle`; the code-drawn log is only a fallback now.
+  - Thrown, dying and converting units still use the 5c procedural poses.
+- **Part 5, sheets:**
+  - Each sheet's data file is loaded by the client (`anims.ts`).
+  - Walks are driven by distance.
+  - The chop runs on the sim's chop timer (`CHOP_STRIKE_TICKS` = 10, three strokes a log), with chips and a tree shake on each stroke.
+  - Prayer plays in, loop and out; the cast releases on its tick.
+  - Changes of animation cross-fade (dithered, 0.14 s), and no bob is stacked on a sheet.
+- **Depth sort and silhouettes:**
+  - Sprites are sorted by their base point and drawn without writing depth. Decals now draw under them.
+  - Own units hidden behind a hut or tree get a faint tribe-coloured silhouette (`SILHOUETTES`).
+- **Part 6, debug and tests:**
+  - `?debug=sprites` has, per sheet: the raw cells, the cleaned frames, the loop at game size and 4x, the report, a scrub slider and a raw-order/my-order toggle. The pad before and after comes after the sheets.
+  - Tests (159 in all):
+    - `tests/sim/solid.test.ts` (7): footprints are blocked; no path crosses a blocked node; a Kin routes round a lodge; a lodge placed on 4 Kin moves them out identically on two runs; a door and a sealed pocket are refused (also through the command); a long build-and-move run replays identically.
+    - `tests/tools/anims.test.ts` (9): every data file loads, every frame it names exists in the atlas strip, and the hit, release, sections and walk lengths are there.
+    - The stage 5c atlas test was updated for the sheets and the shared stage frame.
+
+### Problems
+
+- **Builders couldn't reach the site:** they walked to the site's centre, which is now inside the footprint. Wood now goes to the door, and building happens from the ring.
+- **Paths still went through buildings at first:** the blocked map was passed to the wrong call. Three construction tests caught it; the fix is in `runPaths`.
+- **Silhouettes didn't show at first:** a lodge's picking box only covers the lower 60% of the hut, and the Spirit Circle wasn't on the screen list at all. The occlusion test uses the hut's full height, and the circle is on the list now (it isn't pickable).
+- **The `?debug=scale` row:** at first it was laid out before the camera settled, so it ran diagonally. It now follows the camera.
+- **Speed** still can't be checked here (software renderer only).

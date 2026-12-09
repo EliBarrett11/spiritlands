@@ -44,32 +44,34 @@ const DESPILL_RAMP = 25;
 /** Opaque islands smaller than this fraction of the image area are treated as noise. */
 const SPECK_FRACTION = 0.00003;
 
+import { processSheet, processStages } from './anim-sheets.mjs';
+
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 // ---------------------------------------------------------------------------
 // Small image helpers. An image is { w, h, data: Uint8ClampedArray RGBA }.
 
-function makeImage(w, h) {
+export function makeImage(w, h) {
   return { w, h, data: new Uint8ClampedArray(w * h * 4) };
 }
 
-async function loadImage(path) {
+export async function loadImage(path) {
   const { data, info } = await sharp(path).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   return { w: info.width, h: info.height, data: new Uint8ClampedArray(data.buffer, data.byteOffset, data.length) };
 }
 
-function toSharp(img) {
+export function toSharp(img) {
   return sharp(Buffer.from(img.data.buffer, img.data.byteOffset, img.data.length), {
     raw: { width: img.w, height: img.h, channels: 4 },
   });
 }
 
-async function savePng(img, path) {
+export async function savePng(img, path) {
   mkdirSync(dirname(path), { recursive: true });
   await toSharp(img).png({ compressionLevel: 9 }).toFile(path);
 }
 
-async function resizeImage(img, w, h, kernel = 'mitchell') {
+export async function resizeImage(img, w, h, kernel = 'mitchell') {
   if (w === img.w && h === img.h) return img;
   const { data, info } = await toSharp(img)
     .resize(w, h, { kernel, fit: 'fill' })
@@ -78,7 +80,7 @@ async function resizeImage(img, w, h, kernel = 'mitchell') {
   return { w: info.width, h: info.height, data: new Uint8ClampedArray(data.buffer, data.byteOffset, data.length) };
 }
 
-function crop(img, x, y, w, h) {
+export function crop(img, x, y, w, h) {
   const out = makeImage(w, h);
   for (let yy = 0; yy < h; yy++) {
     const sy = y + yy;
@@ -97,7 +99,7 @@ function crop(img, x, y, w, h) {
   return out;
 }
 
-function blit(dst, src, dx, dy) {
+export function blit(dst, src, dx, dy) {
   for (let y = 0; y < src.h; y++) {
     const ty = dy + y;
     if (ty < 0 || ty >= dst.h) continue;
@@ -116,7 +118,7 @@ function blit(dst, src, dx, dy) {
 }
 
 /** Bounding box of pixels with alpha > 0, or null if empty. */
-function contentBounds(img) {
+export function contentBounds(img) {
   let x0 = img.w, y0 = img.h, x1 = -1, y1 = -1;
   for (let y = 0; y < img.h; y++) {
     for (let x = 0; x < img.w; x++) {
@@ -249,7 +251,7 @@ export function keyMagenta(img) {
 }
 
 /** Clears 8-connected opaque islands smaller than minArea pixels. */
-function removeSpecks(img, minArea) {
+export function removeSpecks(img, minArea) {
   const { w, h, data } = img;
   const n = w * h;
   const label = new Int32Array(n).fill(-1);
@@ -283,7 +285,7 @@ function removeSpecks(img, minArea) {
 }
 
 /** Makes alpha either 0 or 255, which keeps pixel art edges crisp after scaling. */
-function hardenAlpha(img, threshold = 110) {
+export function hardenAlpha(img, threshold = 110) {
   const d = img.data;
   for (let p = 0; p < d.length; p += 4) {
     if (d[p + 3] < threshold) d[p] = d[p + 1] = d[p + 2] = d[p + 3] = 0;
@@ -560,6 +562,12 @@ export function evenCuts(n, cell) {
 }
 
 /** Height in pixels of an image's content (0 if empty). */
+function opaqueArea(img) {
+  let n = 0;
+  for (let p = 3; p < img.data.length; p += 4) if (img.data[p] >= 128) n++;
+  return n;
+}
+
 function contentHeight(img) {
   const b = contentBounds(img);
   return b ? b.h : 0;
@@ -635,7 +643,7 @@ function baseAnchor(img) {
   return { x: cnt ? sum / cnt + 0.5 : b.x + b.w / 2, y: b.y + b.h };
 }
 
-function trimmed(img) {
+export function trimmed(img) {
   const b = contentBounds(img);
   if (!b) return null;
   return crop(img, b.x, b.y, b.w, b.h);
@@ -973,10 +981,22 @@ export async function processArt({ raw, out, manifest }) {
     missing: [],
   };
   const report = [];
+  /** Processed idle images (content height, opaque area), for sizing sheets. */
+  const refs = new Map();
+  const sheetReports = [];
 
   for (const item of man.items) {
     if (item.kind === 'views') {
       await processViews(item, raw, out, atlas, report);
+      continue;
+    }
+    if (item.kind === 'stages') {
+      try {
+        await processStages(item, raw, out, atlas, report, { loadImage, toSmoothArt, findRawFile, BUILDING_WIDTH, readdirSync, existsSync });
+      } catch (err) {
+        warn(`${item.id}: failed to process stages: ${err.message}`);
+        atlas.missing.push({ id: item.id, file: item.dir ?? '', kind: 'stages', error: err.message });
+      }
       continue;
     }
     const itemDir = item.dir ? join(raw, item.dir) : raw;
@@ -1049,12 +1069,21 @@ export async function processArt({ raw, out, manifest }) {
         if (item.tribeColour) tribePixels = markTribeColour(anim.frames[0], cat === 'unit').count;
         const file = `sprites/${item.id}.png`;
         await savePng(anim.frames[0], join(out, file));
+        refs.set(item.id, { contentHeight: contentHeight(anim.frames[0]), area: opaqueArea(anim.frames[0]) });
         atlas.sprites[item.id] = {
           file, category: cat, w: anim.frameW, h: anim.frameH, anchor: anim.anchor,
           refH: contentHeight(anim.frames[0]), pixelBlock: round2(px.grid.size), blocksPerPixel: px.k,
           smooth: !!item.smooth, tribePixels,
         };
         report.push(`${item.id}: ${cat} sprite ${img.w}x${img.h}, ${item.smooth ? `smooth, ${px.grid.size.toFixed(2)} raw px per px` : `art pixels ${px.grid.size.toFixed(2)} px x${px.k}`} -> ${anim.frameW}x${anim.frameH}${item.tribeColour ? `, ${tribePixels} tribe px` : ''}`);
+      } else if (item.kind === 'anim') {
+        // Stage 5d: an animation sheet reviewed and rebuilt frame by frame.
+        const ref = refs.get(item.ref);
+        if (!ref) throw new Error(`reference image ${item.ref} must be processed first`);
+        const res = await processSheet(item, img, ref, out);
+        atlas.animations[item.id] = res.atlasEntry;
+        sheetReports.push(res.report);
+        report.push(`${item.id}: ${res.report.frames.length}-frame sheet -> ${res.atlasEntry.frames.length} frames of ${res.atlasEntry.frameW}x${res.atlasEntry.frameH}, order ${res.report.order.join(' ')}${res.report.inBetweens ? `, ${res.report.inBetweens} in-betweens` : ''}`);
       } else if (item.kind === 'sheet') {
         keyMagenta(img);
         let frames;
@@ -1115,6 +1144,7 @@ export async function processArt({ raw, out, manifest }) {
   }
 
   writeFileSync(join(out, 'atlas.json'), JSON.stringify(atlas, null, 2) + '\n');
+  if (sheetReports.length) writeFileSync(join(out, 'anims/report.json'), JSON.stringify(sheetReports, null, 1) + '\n');
   for (const line of report) console.log('  ' + line);
   const okCount = man.items.length - atlas.missing.length;
   console.log(`Processed ${okCount}/${man.items.length} items into ${out}${atlas.missing.length ? ` (${atlas.missing.length} missing)` : ''}.`);

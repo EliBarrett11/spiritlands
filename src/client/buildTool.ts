@@ -11,7 +11,7 @@ import type { CommandPayload } from '../sim/commands';
 import { type Lodge, KIND_LODGE } from '../sim/entities';
 import {
   BREED_MIN, BREED_TICKS, BUILD_WORK, LODGE_COST, LODGE_HAUL, LODGE_HALF, LODGE_LEVEL, LODGE_TYPE, POPULATION_CAP,
-  SPOT_EDGE, SPOT_OK, SPOT_STEEP, SPOT_WATER, capacityOf, checkLodgeSpot, defaultFacing, housingOf, populationOf,
+  SPOT_BLOCKED, SPOT_DOOR, SPOT_EDGE, SPOT_OK, SPOT_SEALS, SPOT_STEEP, SPOT_WATER, capacityOf, checkLodgeSpot, defaultFacing, housingOf, populationOf,
 } from '../sim/lodges';
 import { TICK_RATE } from '../sim/state';
 import { HEIGHT_SCALE, PLANET_RADIUS, type GridLocation, type PlanetView } from './planetMesh';
@@ -21,6 +21,9 @@ const REASONS: Record<number, string> = {
   [SPOT_EDGE]: "Can't build here",
   [SPOT_WATER]: "Can't build here: water",
   [SPOT_STEEP]: "Can't build here: too steep",
+  [SPOT_BLOCKED]: "Can't build here: something is in the way",
+  [SPOT_DOOR]: "Can't build here: it would block a door or the prayer ring",
+  [SPOT_SEALS]: "Can't build here: it would wall off the land behind it",
 };
 
 export class BuildTool {
@@ -158,11 +161,15 @@ export class BuildTool {
 
   private check(match: MatchState, force = false): void {
     if (!this.hover) return;
-    const key = `${this.hover.face},${this.hover.i},${this.hover.j},${match.tick}`;
+    const facing = this.facing(match);
+    const key = `${this.hover.face},${this.hover.i},${this.hover.j},${facing},${match.tick}`;
     if (!force && key === this.checkedKey) return;
     this.checkedKey = key;
-    this.reason = checkLodgeSpot(match, this.hover.face, this.hover.i, this.hover.j);
+    const before = this.reason;
+    this.reason = checkLodgeSpot(match, this.hover.face, this.hover.i, this.hover.j, facing);
     this.ok = this.reason === SPOT_OK;
+    // The red ghost says why (stage 5d), as the reason changes.
+    if (!this.ok && this.reason !== before && !force) this.showNote(REASONS[this.reason] ?? "Can't build here");
   }
 
   /** Raycasts the cursor, checks the spot and updates the footprint. Once per frame. */

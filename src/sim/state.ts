@@ -44,6 +44,8 @@ export interface MatchState {
   events: SimEvent[];
   /** Unique points sculpting may not change (the Spirit Circle and the wood pile). */
   locked: Uint8Array;
+  /** Nodes inside buildings (walls for the pathfinder); derived, not part of the checksum. */
+  blocked: Uint8Array;
   /** Spells under way. */
   effects: SpellEffect[];
 }
@@ -78,6 +80,7 @@ export function createMatch(seed: number, options: number | MatchOptions = {}): 
     pathfinder: createPathfinder(graph.topo.uniqueCount),
     events: [],
     locked: new Uint8Array(graph.topo.uniqueCount),
+    blocked: new Uint8Array(graph.topo.uniqueCount),
     effects: [],
   };
   placeTribeAndTrees(state, 0, Math.max(0, Math.min(5000, (opts.kinCount ?? KIN_START) | 0)));

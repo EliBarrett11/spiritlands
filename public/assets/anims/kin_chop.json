@@ -1,0 +1,356 @@
+{
+ "id": "kin_chop",
+ "version": 1,
+ "mode": "strike",
+ "frameW": 108,
+ "frameH": 137,
+ "anchor": [
+  22.3,
+  134.72
+ ],
+ "frames": [
+  {
+   "index": 0,
+   "raw": 1,
+   "start": 0,
+   "dur": 0.159
+  },
+  {
+   "index": 1,
+   "raw": 2,
+   "start": 0.159,
+   "dur": 0.106
+  },
+  {
+   "index": 2,
+   "raw": 3,
+   "start": 0.265,
+   "dur": 0.106
+  },
+  {
+   "index": 3,
+   "raw": 4,
+   "start": 0.371,
+   "dur": 0.225
+  },
+  {
+   "index": 4,
+   "raw": 5,
+   "start": 0.596,
+   "dur": 0.046
+  },
+  {
+   "index": 5,
+   "raw": 6,
+   "start": 0.642,
+   "dur": 0.106,
+   "hit": true
+  },
+  {
+   "index": 6,
+   "raw": 7,
+   "start": 0.748,
+   "dur": 0.119
+  },
+  {
+   "index": 7,
+   "raw": 8,
+   "start": 0.868,
+   "dur": 0.132
+  }
+ ],
+ "report": {
+  "id": "kin_chop",
+  "sheet": "1768x890",
+  "steps": [
+   "cell lines erased: 3 rows, 5 columns",
+   "scale 0.305 out px per raw px: frame 1 (standing, 419 px tall) matches the idle image's 128 px",
+   "sizes: every frame within 15% of the median figure size",
+   "facing: every frame faces the same way",
+   "duplicates: not checked (every drawn frame is a distinct beat of this action)",
+   "kept the drawn order: the best reordering (1 7 6 5 4 3 2 8) would only cut the total pose change by 0%",
+   "steps: the largest pose change (frame 2 to 3) is 1.12x the median step, under the 1.7x that calls for an in-between",
+   "chop: the hit lands on drawn frame 6, timed to the sim's chop tick",
+   "mirrored: the axe moves to the other hand when mirrored; at game size it isn't noticeable"
+  ],
+  "frames": [
+   {
+    "frame": 1,
+    "bbox": [
+     0,
+     0,
+     251,
+     419
+    ],
+    "height": 419,
+    "bodyHeight": 410,
+    "area": 47813,
+    "com": [
+     99,
+     213
+    ],
+    "feet": [
+     23,
+     167
+    ],
+    "contacts": 1,
+    "tip": [
+     198,
+     408
+    ],
+    "lum": 101,
+    "at": [
+     116,
+     19
+    ],
+    "kept": true,
+    "position": 1,
+    "notes": []
+   },
+   {
+    "frame": 2,
+    "bbox": [
+     0,
+     0,
+     261,
+     414
+    ],
+    "height": 414,
+    "bodyHeight": 409,
+    "area": 48713,
+    "com": [
+     100,
+     198
+    ],
+    "feet": [
+     23,
+     174
+    ],
+    "contacts": 1,
+    "tip": [
+     199,
+     402
+    ],
+    "lum": 103,
+    "at": [
+     557,
+     25
+    ],
+    "kept": true,
+    "position": 2,
+    "notes": []
+   },
+   {
+    "frame": 3,
+    "bbox": [
+     0,
+     0,
+     237,
+     434
+    ],
+    "height": 434,
+    "bodyHeight": 425,
+    "area": 48729,
+    "com": [
+     116,
+     219
+    ],
+    "feet": [
+     37,
+     202
+    ],
+    "contacts": 1,
+    "tip": [
+     234,
+     422
+    ],
+    "lum": 102,
+    "at": [
+     983,
+     4
+    ],
+    "kept": true,
+    "position": 3,
+    "notes": []
+   },
+   {
+    "frame": 4,
+    "bbox": [
+     0,
+     0,
+     282,
+     429
+    ],
+    "height": 429,
+    "bodyHeight": 423,
+    "area": 49358,
+    "com": [
+     137,
+     207
+    ],
+    "feet": [
+     66,
+     247
+    ],
+    "contacts": 1,
+    "tip": [
+     279,
+     417
+    ],
+    "lum": 103,
+    "at": [
+     1398,
+     10
+    ],
+    "kept": true,
+    "position": 4,
+    "notes": []
+   },
+   {
+    "frame": 5,
+    "bbox": [
+     0,
+     0,
+     305,
+     404
+    ],
+    "height": 404,
+    "bodyHeight": 393,
+    "area": 52354,
+    "com": [
+     120,
+     199
+    ],
+    "feet": [
+     31,
+     223
+    ],
+    "contacts": 1,
+    "tip": [
+     254,
+     391
+    ],
+    "lum": 103,
+    "at": [
+     101,
+     476
+    ],
+    "kept": true,
+    "position": 5,
+    "notes": []
+   },
+   {
+    "frame": 6,
+    "bbox": [
+     0,
+     0,
+     285,
+     366
+    ],
+    "height": 366,
+    "bodyHeight": 353,
+    "area": 48907,
+    "com": [
+     137,
+     191
+    ],
+    "feet": [
+     57,
+     240,
+     257
+    ],
+    "contacts": 1,
+    "tip": [
+     263,
+     352
+    ],
+    "lum": 103,
+    "at": [
+     513,
+     515
+    ],
+    "kept": true,
+    "position": 6,
+    "notes": []
+   },
+   {
+    "frame": 7,
+    "bbox": [
+     0,
+     0,
+     280,
+     374
+    ],
+    "height": 374,
+    "bodyHeight": 352,
+    "area": 46124,
+    "com": [
+     135,
+     192
+    ],
+    "feet": [
+     61,
+     241
+    ],
+    "contacts": 1,
+    "tip": [
+     255,
+     358
+    ],
+    "lum": 104,
+    "at": [
+     951,
+     508
+    ],
+    "kept": true,
+    "position": 7,
+    "notes": []
+   },
+   {
+    "frame": 8,
+    "bbox": [
+     0,
+     0,
+     259,
+     421
+    ],
+    "height": 421,
+    "bodyHeight": 412,
+    "area": 47801,
+    "com": [
+     100,
+     213
+    ],
+    "feet": [
+     23,
+     169
+    ],
+    "contacts": 1,
+    "tip": [
+     200,
+     408
+    ],
+    "lum": 102,
+    "at": [
+     1440,
+     460
+    ],
+    "kept": true,
+    "position": 8,
+    "notes": []
+   }
+  ],
+  "order": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8
+  ],
+  "inBetweens": 0,
+  "tribePixels": 3685
+ }
+}

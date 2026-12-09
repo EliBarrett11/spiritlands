@@ -1,5 +1,5 @@
 {
-  "$comment": "Processed by tools/process-art.mjs (npm run art). Files are matched loosely: case, spaces, underscores, dashes, apostrophes and a leading id prefix are ignored. Items with \"dir\" are read from that folder of art/raw/. Since stage 5c, everything with v4 art comes from art/raw/v4/ and is scaled smoothly (\"smooth\": detailed art, no pixel grid). The Spearbearer, the Spear Lodge stages and the icons are v3 or older stand-ins until v4 art arrives. People are single images, animated in code; there are no animation sheets. Older raw files are kept but not processed.",
+  "$comment": "Processed by tools/process-art.mjs (npm run art). Files are matched loosely: case, spaces, underscores, dashes, apostrophes and a leading id prefix are ignored. Items with \"dir\" are read from that folder of art/raw/. Since stage 5c, everything with v4 art comes from art/raw/v4/ and is scaled smoothly (\"smooth\": detailed art, no pixel grid). The Spearbearer, the Spear Lodge stages and the icons are v3 or older stand-ins until v4 art arrives. Since stage 5d, people have 8-frame sheets (kind \"anim\") reviewed and rebuilt by tools/anim-sheets.mjs; those without a sheet keep their single image and procedural motion. Older raw files are kept but not processed.",
   "items": [
     {
       "id": "tex_grass",
@@ -68,6 +68,15 @@
     {
       "id": "kin_idle",
       "file": "kin_idle.png",
+      "dir": "v4",
+      "kind": "sprite",
+      "category": "unit",
+      "smooth": true,
+      "tribeColour": true
+    },
+    {
+      "id": "kin_carry_idle",
+      "file": "kin_carry_idle.png",
       "dir": "v4",
       "kind": "sprite",
       "category": "unit",
@@ -151,16 +160,58 @@
       "smooth": true
     },
     {
-      "id": "lodge_s",
-      "kind": "views",
+      "id": "lodge",
+      "kind": "stages",
       "category": "building",
       "dir": "v4",
-      "views": {
-        "front": "lodge_s.png"
-      },
-      "mirrored": {},
       "tribeColour": true,
-      "smooth": true
+      "$comment": "One shared scale (the finished hut's width) and one base point per picture in raw pixels, so the hut doesn't jump between stages. Each base is the centre of the picture's base ellipse (its widest row near the bottom, measured from the keyed image) plus the finished hut's 268 px depth, so the ellipse centres line up. clearPad tries to key out the painted stone ring and earth disc (keepPad: the cut chewed the picture, so the pad version ships). trim cuts scorch outside the footprint.",
+      "stages": {
+        "finished": {
+          "id": "lodge_s",
+          "file": "lodge_s.png",
+          "base": [
+            639,
+            1121
+          ]
+        },
+        "site": {
+          "id": "lodge_site",
+          "file": "lodge_site.png",
+          "base": [
+            644,
+            991
+          ],
+          "clearPad": {
+            "minY": 480,
+            "keepPad": "the earth disc is the whole site: without it only scattered props and chalk marks are left"
+          }
+        },
+        "frame": {
+          "id": "lodge_frame",
+          "file": "lodge_frame.png",
+          "base": [
+            638,
+            1145
+          ],
+          "clearPad": {
+            "minY": 560,
+            "keepPad": "the hides and door posts share the earth's browns, so the cut eats into them"
+          }
+        },
+        "charred": {
+          "id": "lodge_charred",
+          "file": "lodge_charred.png",
+          "base": [
+            641,
+            1136
+          ],
+          "trim": {
+            "a": 530,
+            "b": 268
+          }
+        }
+      }
     },
     {
       "id": "spear_lodge",
@@ -209,6 +260,194 @@
       "mirrored": {},
       "tribeColour": true,
       "canvasPx": 368
+    },
+    {
+      "id": "kin_walk",
+      "file": "kin_walk.png",
+      "dir": "v4",
+      "kind": "anim",
+      "ref": "kin_idle",
+      "background": "checker",
+      "size": {
+        "by": "area"
+      },
+      "anchor": "torso",
+      "play": {
+        "mode": "distance"
+      },
+      "tribeColour": true,
+      "mirrorNote": "nothing one-sided: the sash, pouch and headband read the same either way"
+    },
+    {
+      "id": "kin_carry_walk",
+      "file": "kin_carry_walk.png",
+      "dir": "v4",
+      "kind": "anim",
+      "ref": "kin_carry_idle",
+      "size": {
+        "by": "area"
+      },
+      "anchor": "torso",
+      "play": {
+        "mode": "distance"
+      },
+      "tribeColour": true,
+      "mirrorNote": "the bundle of logs stays on the back, so the mirror reads fine"
+    },
+    {
+      "id": "kin_chop",
+      "file": "kin_chop.png",
+      "dir": "v4",
+      "kind": "anim",
+      "ref": "kin_idle",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "tool": true,
+      "keepAll": true,
+      "play": {
+        "mode": "strike",
+        "hit": 6,
+        "durations": [
+          1.2,
+          0.8,
+          0.8,
+          1.7,
+          0.35,
+          0.8,
+          0.9,
+          1.0
+        ]
+      },
+      "tribeColour": true,
+      "mirrorNote": "the axe moves to the other hand when mirrored; at game size it isn't noticeable"
+    },
+    {
+      "id": "kin_pray",
+      "file": "kin_pray.png",
+      "dir": "v4",
+      "kind": "anim",
+      "ref": "kin_idle",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "torso",
+      "keepAll": true,
+      "play": {
+        "mode": "sections",
+        "sections": {
+          "in": {
+            "frames": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "durations": [
+              0.08,
+              0.14,
+              0.18,
+              0.22,
+              0.26,
+              0.3
+            ]
+          },
+          "loop": {
+            "frames": [
+              6,
+              7,
+              8,
+              7
+            ],
+            "durations": [
+              0.9,
+              0.8,
+              1.4,
+              0.8
+            ]
+          },
+          "out": {
+            "frames": [
+              3,
+              2,
+              1
+            ],
+            "durations": [
+              0.12,
+              0.12,
+              0.14
+            ]
+          }
+        }
+      },
+      "tribeColour": true,
+      "mirrorNote": "symmetrical enough; the pouch changes sides"
+    },
+    {
+      "id": "spiritcaller_walk",
+      "file": "spiritcaller_walk.png",
+      "dir": "v4",
+      "kind": "anim",
+      "ref": "spiritcaller_idle",
+      "size": {
+        "by": "area"
+      },
+      "anchor": "torso",
+      "play": {
+        "mode": "distance"
+      },
+      "tribeColour": true,
+      "mirrorNote": "the staff swaps from her front hand to her back hand"
+    },
+    {
+      "id": "spiritcaller_cast",
+      "file": "spiritcaller_cast.png",
+      "dir": "v4",
+      "kind": "anim",
+      "ref": "spiritcaller_idle",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "tool": true,
+      "keepAll": true,
+      "play": {
+        "mode": "once",
+        "release": 5,
+        "durations": [
+          0.9,
+          1.0,
+          1.0,
+          1.2,
+          1.5,
+          1.3,
+          1.0,
+          0.9
+        ]
+      },
+      "tribeColour": true,
+      "mirrorNote": "the staff swaps hands, and she thrusts with the other arm"
+    },
+    {
+      "id": "wanderer_walk",
+      "file": "wanderer_walk.png",
+      "dir": "v4",
+      "kind": "anim",
+      "ref": "wanderer_idle",
+      "size": {
+        "by": "area"
+      },
+      "anchor": "torso",
+      "play": {
+        "mode": "distance"
+      },
+      "mirrorNote": "the bedroll and pack stay on the back; the mirror reads fine"
     }
   ]
 }

@@ -33,6 +33,8 @@ import { SpellTool } from './spellTool';
 import { SpellFx } from './spellFx';
 import { SpiritHud, UnitBarsOverlay } from './spiritHud';
 import { StagesDebug } from './stagesDebug';
+import { ScaleDebug } from './scaleDebug';
+import { loadAnimData } from './anims';
 
 /** Seed from ?seed=123, otherwise a random one (client side only). */
 export function seedFromUrl(): number {
@@ -141,6 +143,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   const textures = await loadTerrainTextures(atlas, renderer.capabilities.getMaxAnisotropy());
   const terrainMat = createTerrainMaterial(textures, quality);
   const packed = await packAtlas(atlas, SPRITE_IDS);
+  const anims = await loadAnimData(atlas);
   packed.texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
   const waterMat = createWaterMaterial(quality);
 
@@ -236,7 +239,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   const dust = new DustPuffs();
   scene.add(dust.points);
 
-  entityView = new EntityView(packed, match!.planet.n);
+  entityView = new EntityView(packed, match!.planet.n, anims);
   scene.add(entityView.sprites.mesh, entityView.decals.mesh);
   const issue = (cmd: CommandPayload) => {
     queue.push({ ...cmd, tick: match.tick + INPUT_DELAY, player: LOCAL_PLAYER } as Command);
@@ -303,7 +306,13 @@ export async function startGame(container: HTMLElement): Promise<void> {
   };
   const spiritHud = new SpiritHud(document.body, { focus: focusCaller, pickSpell, pray });
   const unitBars = new UnitBarsOverlay(document.body);
-  const stagesDebug = new URLSearchParams(location.search).get('debug') === 'stages' ? new StagesDebug(document.body) : null;
+  const debugPage = new URLSearchParams(location.search).get('debug');
+  const stagesDebug = debugPage === 'stages' ? new StagesDebug(document.body) : null;
+  const scaleDebug = debugPage === 'scale' ? new ScaleDebug(document.body) : null;
+  if (scaleDebug) {
+    controls.lookAtDirection(scaleDebug.place(villageDir(match!, view!), view!, entityView.cell));
+    controls.targetDist = 17;
+  }
   if (stagesDebug) {
     camera.updateMatrixWorld();
     controls.update(0);
@@ -317,6 +326,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
   window.addEventListener('pointermove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
 
   const hud = new DebugHud(document.body);
+  // The scale page shows only the row of things being compared.
+  if (scaleDebug) hud.el.style.display = 'none';
   const tribeHud = new TribeHud(document.body);
   createToolbar(document.body, sculpt, build);
   const arrows = new Set<string>();
@@ -546,6 +557,15 @@ export async function startGame(container: HTMLElement): Promise<void> {
       ghost: build.ghost(), hoverLodge,
     });
     if (stagesDebug) stagesDebug.draw(view, entityView!, camera, (now - startTime) / 1000);
+    if (scaleDebug) scaleDebug.draw(view, entityView!, camera, (now - startTime) / 1000, w, h);
+    // A lodge changing stage: a puff of dust round its base.
+    for (const p of entityView!.puffs) {
+      const up = p.pos.clone().normalize();
+      const side = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+      for (let k = 0; k < 7; k++) {
+        dust.burst(p.pos.clone().addScaledVector(side, (k / 6 - 0.5) * p.width * 0.9), up, 3, 0, 0.7);
+      }
+    }
     spells!.update(alpha);
     spellFx!.update(fxDt, alpha);
     // Chopping: wood chips and a small thunk flash where the axe bites.

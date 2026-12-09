@@ -3,10 +3,14 @@
 // SpriteBatch draws every unit, tree and building in one draw call from the
 // packed atlas. Each sprite stands on the planet with its up axis along the
 // surface normal and turns only about that axis to face the camera. Edges are
-// alpha tested and depth is written, so overlapping sprites need no sorting.
+// alpha tested. Since stage 5d sprites are sorted by their base point (far to
+// near) and drawn in that order without writing depth: whatever stands
+// nearer the camera at the ground covers what stands behind it, so a Kin
+// walking behind a hut is hidden by the hut, never cut through by it. They
+// still test against the terrain's depth, so hills hide what is behind them.
 //
-// DecalBatch draws flat things lying on the ground in one more draw call:
-// soft shadows, selection rings, hover rings and move markers.
+// DecalBatch draws flat things lying on the ground in one more draw call,
+// before the sprites: soft shadows, selection rings, hover rings and move markers.
 
 import * as THREE from 'three';
 import type { SpriteFrame } from './spriteAtlas';
@@ -101,6 +105,10 @@ export interface SpriteExtra {
   reveal?: number;
   /** Burnt toward charcoal, 0..1, with glowing embers. */
   char?: number;
+  /** Where to sort this sprite by (default: its position, the base point). */
+  sortPos?: THREE.Vector3;
+  /** Draw as a faint tribe-coloured silhouette, over everything (an own unit hidden behind a building). */
+  silhouette?: boolean;
 }
 
 /**
@@ -252,6 +260,15 @@ const spriteFragment = /* glsl */ `
     }
     // Tribe colour: marked pixels are (r, 0, 0); r is the brightness.
     if (vFade.z > 0.5 && c.g < 0.0005 && c.b < 0.0005 && c.r > 0.0) c.rgb = vTint * (c.r / uTribeKey);
+    // Silhouettes (an own unit hidden behind a building): a faint, sparse
+    // tribe-coloured shape, so it can still be found and clicked.
+    if (vGhost > 2.5) {
+      if (bayer4(gl_FragCoord.xy) > 0.55) discard;
+      gl_FragColor = vec4(mix(vTint, vec3(1.0), 0.35), 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      return;
+    }
     // Build ghosts are see-through: a pixel checkerboard, tinted green or red.
     if (vGhost > 0.5 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) > 0.5) discard;
     vec3 rgb = c.rgb;
@@ -301,9 +318,52 @@ export class SpriteBatch extends Batch {
       vertexShader: spriteVertex,
       fragmentShader: spriteFragment,
       side: THREE.DoubleSide,
+      // Drawn in sorted order with the transparent pass (after the decals on
+      // the ground), testing depth against the terrain but not writing it.
+      transparent: true,
+      blending: THREE.NoBlending,
+      depthWrite: false,
     });
     super(material, { iPos: 3, iSize: 3, iUv: 4, iMisc: 4, iNormal: 3, iExtra: 4, iPose: 4, iFx: 4 }, [0, 0, 1, 0, 1, 1, 0, 1], 512);
-    this.mesh.renderOrder = 2;
+    this.mesh.renderOrder = 1.8;
+  }
+
+  /** Sort keys (squared distance of each sprite's base point from the eye). */
+  private keys = new Float64Array(512);
+  private eye = new THREE.Vector3();
+  /** Whether sprites are sorted by base point (stage 5d); off draws them in the order added. */
+  sortByBase = true;
+
+  /** Starts a frame; sprites are sorted by their distance from `eye`. */
+  beginFrom(eye: THREE.Vector3): void {
+    this.eye.copy(eye);
+    this.begin();
+  }
+
+  /** Uploads the frame, far sprites first and silhouettes last. */
+  override end(): void {
+    if (this.sortByBase && this.count > 1) this.sortInstances();
+    super.end();
+  }
+
+  private sortInstances(): void {
+    const n = this.count;
+    const keys = this.keys;
+    const order = new Uint32Array(n);
+    for (let k = 0; k < n; k++) order[k] = k;
+    order.sort((a, b) => keys[b]! - keys[a]! || a - b);
+    let sorted = true;
+    for (let k = 0; k < n && sorted; k++) if (order[k] !== k) sorted = false;
+    if (sorted) return;
+    for (const name of ['iPos', 'iSize', 'iUv', 'iMisc', 'iNormal', 'iExtra', 'iPose', 'iFx']) {
+      const a = this.attr(name);
+      const size = (this.geo.getAttribute(name) as THREE.InstancedBufferAttribute).itemSize;
+      const copy = a.slice(0, n * size);
+      for (let k = 0; k < n; k++) {
+        const src = order[k]! * size;
+        for (let c = 0; c < size; c++) a[k * size + c] = copy[src + c]!;
+      }
+    }
   }
 
   /** Switches between the grounded look (buildings and trees planted) and the old one. */
@@ -327,6 +387,12 @@ export class SpriteBatch extends Batch {
     ground?: THREE.Vector3, extra?: SpriteExtra,
   ): void {
     const k = this.reserve();
+    if (k >= this.keys.length) {
+      const grown = new Float64Array(this.keys.length * 2);
+      grown.set(this.keys);
+      this.keys = grown;
+    }
+    this.keys[k] = extra?.silhouette ? -1 : this.eye.distanceToSquared(extra?.sortPos ?? pos);
     const ex = this.attr('iExtra');
     ex[k * 4] = frame.anchorY;
     ex[k * 4 + 1] = extra?.fade ?? 1;
@@ -345,7 +411,8 @@ export class SpriteBatch extends Batch {
     uv[k * 4] = frame.u0; uv[k * 4 + 1] = frame.v0; uv[k * 4 + 2] = frame.u1; uv[k * 4 + 3] = frame.v1;
     // Buildings lean back on the ground; units and trees are billboards (lit by the ground normal if given).
     const grounded = extra?.grounded ?? false;
-    m[k * 4] = frame.anchorX; m[k * 4 + 1] = flip ? 1 : 0; m[k * 4 + 2] = highlight; m[k * 4 + 3] = ghost + (grounded ? 4 : 0);
+    const g = extra?.silhouette ? 3 : ghost;
+    m[k * 4] = frame.anchorX; m[k * 4 + 1] = flip ? 1 : 0; m[k * 4 + 2] = highlight; m[k * 4 + 3] = g + (grounded ? 4 : 0);
   }
 }
 
@@ -353,11 +420,11 @@ export const DECAL_SHADOW = 0;
 export const DECAL_SELECT = 1;
 export const DECAL_HOVER = 2;
 export const DECAL_MARKER = 3;
-/** Bare earth under a building, with a soft stone rim. */
+/** Unused since stage 5d (buildings no longer stand on a pad). */
 export const DECAL_FOOTPRINT = 4;
 /** Contact shadow right at the base of a building or tree. */
 export const DECAL_CONTACT = 5;
-/** Flagstones under the Spirit Circle. */
+/** Unused since stage 5d (the circle stands on the terrain). */
 export const DECAL_FLAGSTONE = 6;
 /** The build ghost's door arrow (points along the decal's axis). */
 export const DECAL_ARROW = 7;
@@ -403,59 +470,12 @@ const decalFragment = /* glsl */ `
   varying vec3 vN;
   varying float vAspect;
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  // Distance from the centre in "pad" terms: a circle, or for a stretched pad a rounded rectangle.
-  float padDist(vec2 q, float aspect) {
-    if (aspect <= 1.01) return length(q);
-    vec2 p = vec2(q.x * aspect, q.y);
-    vec2 d = abs(p) - vec2(aspect - 1.0, 0.0);
-    return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
-  }
   void main() {
     float kind = vKind.x;
     vec4 c;
     if (kind > 3.5 && kind < 4.5) {
-      // Building pad: packed earth in chunky texels, ringed with flat grey
-      // stones and a lip of grass, like the pads drawn in the site art.
-      float r = padDist(vLocal, vAspect);
-      if (r > 1.0) discard;
-      vec2 px = vLocal * vec2(vAspect, 1.0);
-      vec2 cell = floor(px * 22.0);
-      float n = hash(cell);
-      vec3 earth = mix(vec3(0.55, 0.38, 0.22), vec3(0.64, 0.46, 0.28), n);
-      earth = mix(earth, vec3(0.47, 0.32, 0.18), step(0.86, hash(cell + 5.0)));
-      // Stones: flat ovals spaced around the rim.
-      float ang = vAspect > 1.01 ? (px.x + vAspect * 2.0) * 3.2 + (px.y > 0.0 ? 0.0 : 0.5) : atan(vLocal.y, vLocal.x) / 6.2831853 * 18.0;
-      float k = floor(ang + 0.5);
-      float along = (ang - k);
-      float rr = (r - 0.84) / 0.075;
-      float stone = step(along * along * 7.0 + rr * rr, 1.0);
-      vec3 rock = mix(vec3(0.5, 0.49, 0.46), vec3(0.66, 0.65, 0.6), hash(vec2(k, 3.0)));
-      rock *= 0.85 + 0.25 * step(0.0, -rr);
-      vec3 col = mix(earth, rock, stone);
-      col = mix(col, vec3(0.38, 0.5, 0.22), step(0.95, r) * (1.0 - stone));
-      c = vec4(shade(col, vN, vUp), 1.0 - smoothstep(0.97, 1.0, r));
-    } else if (kind > 5.5 && kind < 6.5) {
-      // Flagstones: irregular grey slabs with dark joints.
-      float r = length(vLocal);
-      if (r > 1.0) discard;
-      vec2 p = vLocal * 5.5;
-      vec2 g = floor(p);
-      float best = 9.0, second = 9.0;
-      vec2 id = vec2(0.0);
-      for (int y = -1; y <= 1; y++) {
-        for (int x = -1; x <= 1; x++) {
-          vec2 o = g + vec2(float(x), float(y));
-          vec2 q = o + vec2(hash(o), hash(o + 7.0)) * 0.8 + 0.1;
-          float d = length(p - q);
-          if (d < best) { second = best; best = d; id = o; }
-          else if (d < second) second = d;
-        }
-      }
-      float joint = smoothstep(0.05, 0.12, second - best);
-      vec3 slab = mix(vec3(0.46, 0.47, 0.47), vec3(0.62, 0.62, 0.58), hash(id));
-      slab = mix(slab, vec3(0.42, 0.5, 0.48), step(0.8, hash(id + 2.0)) * 0.5);
-      vec3 col = mix(vec3(0.2, 0.19, 0.17), slab, joint);
-      c = vec4(shade(col, vN, vUp), 1.0 - smoothstep(0.93, 1.0, r));
+      // (Building pads were removed in stage 5d: buildings stand on the terrain.)
+      discard;
     } else if (kind > 6.5 && kind < 7.5) {
       // Door arrow: a chevron pointing along +x, with a short shaft.
       vec2 q = vLocal;
@@ -519,7 +539,8 @@ export class DecalBatch extends Batch {
       polygonOffsetUnits: -2,
     });
     super(material, { iPos: 4, iKind: 2, iNormal: 3, iAxis: 4 }, [-1, -1, 1, -1, 1, 1, -1, 1], 512);
-    this.mesh.renderOrder = 3;
+    // On the ground, under the sprites (which are drawn after them, sorted).
+    this.mesh.renderOrder = 1.6;
   }
 
   /**

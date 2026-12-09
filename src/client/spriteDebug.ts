@@ -1,9 +1,18 @@
 // ?debug=sprites: shows every processed sprite, icon and texture on a
 // checkerboard, with the id and anchor point marked, and plays every
-// procedural animation (poses.ts) on every person.
+// procedural animation (poses.ts) on every person. Stage 5d adds, for each
+// animation sheet: the raw sheet with its cells, the cleaned frames, and the
+// final loop at game size and at 4x, with a scrub slider, a raw-order /
+// my-order toggle and the pipeline's report; and the lodge pads before and
+// after the attempt to clear them.
 
 import { ASSET_BASE, loadAtlas, type Atlas } from './assets';
 import { unitPose, type PoseState } from './poses';
+import type { AnimData } from './anims';
+import { TICK_RATE } from '../sim/state';
+import { CHOP_STRIKE_TICKS } from '../sim/kin';
+import { CAST_TICKS } from '../sim/spirit';
+import { WALK_SPEED_BODY } from './debugConstants';
 
 const SCALE = 2;
 
@@ -88,7 +97,7 @@ export async function startSpriteDebug(root: HTMLElement): Promise<void> {
   page.className = 'sd';
   root.appendChild(page);
   page.innerHTML = `<h1>Spiritlands sprite check</h1>
-    <div class="note">Every processed sprite at ${SCALE}x. Red cross = anchor (feet / base), teal line = ground. People are single images; their animations are made in code and play live below.
+    <div class="note">Every processed sprite at ${SCALE}x. Red cross = anchor (feet / base), teal line = ground. Animation sheets first (raw cells, cleaned frames, the loop at game size and 4x with its report), then the lodge pads, then the procedural animations used where a person has no sheet.
     <a href="?" style="color:#8fd9cf">back to the planet</a></div>`;
 
   const atlas: Atlas | null = await loadAtlas();
@@ -107,6 +116,27 @@ export async function startSpriteDebug(root: HTMLElement): Promise<void> {
   };
 
   const cards: Card[] = [];
+
+  // Animation sheets (stage 5d).
+  for (const id of Object.keys(atlas.animations ?? {})) {
+    await animCard(section(`Animation sheet: ${id}`), atlas, id, cards);
+  }
+
+  // Lodge pads: the shipped picture and the attempt to clear its painted pad.
+  const padIds = Object.keys(atlas.views ?? {}).filter((id) => atlas.views![id]!.padDebug);
+  if (padIds.length) {
+    const gPad = section('Lodge pads: shipped (left) · pad cleared (right)');
+    for (const id of padIds) {
+      const vs = atlas.views![id]!;
+      const pd = vs.padDebug!;
+      const { ctx, canvas } = makeCard(gPad, id,
+        pd.kept ? 'kept the pad: clearing it chewed into the picture (see BUILD_LOG)' : 'pad cleared', vs.w, vs.h / 2);
+      checker(ctx, canvas.width, canvas.height);
+      const [a, b] = await Promise.all([pd.pad, pd.nopad].map((f) => loadImage(ASSET_BASE + f).catch(() => null)));
+      if (a) ctx.drawImage(a, 16, 16, vs.w, vs.h);
+      if (b) ctx.drawImage(b, 16 + vs.w + 8, 16, vs.w, vs.h);
+    }
+  }
 
   // Building view sets (stage 4c): front, right, back and the mirrored left,
   // side by side on one shared frame, so base lines and anchors can be compared.
@@ -268,4 +298,125 @@ export async function startSpriteDebug(root: HTMLElement): Promise<void> {
     requestAnimationFrame(loop);
   };
   loop();
+}
+
+/** How long one cycle of a sheet plays, seconds, in "my order" (as the game times it). */
+function cycleSeconds(d: AnimData): number {
+  if (d.mode === 'distance') return (d.cycleBodyHeights ?? 1.5) / WALK_SPEED_BODY;
+  if (d.mode === 'strike') return CHOP_STRIKE_TICKS / TICK_RATE;
+  if (d.mode === 'once') return CAST_TICKS / TICK_RATE;
+  return 1;
+}
+
+/** The frame (strip index) at time t seconds into "my order": the data's timing and sections. */
+function myOrderFrame(d: AnimData, t: number): number {
+  if (d.mode === 'sections' && d.sections) {
+    const seq: [number, number][] = [];
+    const sec = d.sections;
+    for (const name of ['in', 'loop', 'loop', 'out']) {
+      const s = sec[name];
+      if (s) s.frames.forEach((f, k) => seq.push([f, s.durations[k]!]));
+    }
+    const total = seq.reduce((a, [, du]) => a + du, 0);
+    let r = t % total;
+    for (const [f, du] of seq) {
+      if (r < du) return f;
+      r -= du;
+    }
+    return seq[seq.length - 1]![0];
+  }
+  const c = cycleSeconds(d);
+  const u = (t % (c + (d.mode === 'once' ? 0.5 : 0))) / c;
+  const x = Math.min(0.9999, u);
+  for (const f of d.frames) if (x < f.start + f.dur) return f.index;
+  return d.frames[d.frames.length - 1]!.index;
+}
+
+/** One sheet: raw cells, cleaned frames, and the loop at game size and 4x, with controls and the report. */
+async function animCard(grid: HTMLElement, atlas: Atlas, id: string, cards: Card[]): Promise<void> {
+  const a = atlas.animations![id]!;
+  const d: AnimData | null = a.data
+    ? await fetch(ASSET_BASE + a.data).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null;
+  const [raw, clean, strip] = await Promise.all([
+    a.debug ? loadImage(ASSET_BASE + a.debug.raw).catch(() => null) : null,
+    a.debug ? loadImage(ASSET_BASE + a.debug.clean).catch(() => null) : null,
+    loadImage(ASSET_BASE + a.file).catch(() => null),
+  ]);
+  const box = (title: string) => {
+    const el = document.createElement('div');
+    el.className = 'card';
+    const label = document.createElement('div');
+    label.className = 'label';
+    label.innerHTML = `<b>${title}</b>`;
+    el.appendChild(label);
+    grid.appendChild(el);
+    return el;
+  };
+  if (raw) {
+    const el = box('raw sheet (cells as drawn)');
+    raw.style.width = '520px';
+    raw.style.display = 'block';
+    el.prepend(raw);
+  }
+  if (clean) {
+    const el = box('cleaned frames');
+    clean.style.maxWidth = '720px';
+    clean.style.display = 'block';
+    clean.style.background = '#2c303a';
+    el.prepend(clean);
+  }
+  if (!strip || !d) return;
+
+  // The loop: game size (a Kin about 40 px tall) and 4x that, with a scrub slider and the order toggle.
+  const GAME = 40 / 128;
+  const el = box('loop: game size · 4x');
+  const canvas = document.createElement('canvas');
+  const big = GAME * 4;
+  canvas.width = Math.ceil(a.frameW * (GAME + big)) + 48;
+  canvas.height = Math.ceil(a.frameH * big) + 24;
+  const ctx = canvas.getContext('2d')!;
+  el.prepend(canvas);
+  const controls = document.createElement('div');
+  controls.style.cssText = 'display:flex;gap:10px;align-items:center;margin-top:4px;font-size:11px';
+  controls.innerHTML = `<label><input type="checkbox" checked> play</label>
+    <input type="range" min="0" max="1000" value="0" style="width:180px">
+    <label><input type="radio" name="ord-${id}" value="mine" checked> my order</label>
+    <label><input type="radio" name="ord-${id}" value="raw"> raw order</label>
+    <span class="note"></span>`;
+  el.appendChild(controls);
+  const [play, slider] = [...controls.querySelectorAll('input')] as HTMLInputElement[];
+  const readout = controls.querySelector('span')!;
+  const report = document.createElement('div');
+  report.className = 'note';
+  report.style.cssText = 'max-width:560px;white-space:pre-wrap;font-size:11px;margin-top:6px';
+  report.textContent = d.report.steps.map((x) => '· ' + x).join('\n');
+  el.appendChild(report);
+
+  const rawOrder = [...d.frames].sort((x, y) => x.raw - y.raw);
+  const start = performance.now();
+  cards.push({
+    canvas,
+    draw: () => {
+      const mine = (controls.querySelector(`input[value="mine"]`) as HTMLInputElement).checked;
+      const period = mine ? (d.mode === 'sections' ? 8 : cycleSeconds(d) + (d.mode === 'once' ? 0.5 : 0)) : rawOrder.length * 0.12;
+      let t: number;
+      if (play.checked) {
+        t = ((performance.now() - start) / 1000) % period;
+        slider.value = String(Math.round((t / period) * 1000));
+      } else {
+        t = (Number(slider.value) / 1000) * period;
+      }
+      const index = mine ? myOrderFrame(d, t) : rawOrder[Math.min(rawOrder.length - 1, Math.floor(t / 0.12))]!.index;
+      const f = d.frames.find((x) => x.index === index);
+      readout.textContent = `frame ${index + 1}${f ? ` (drawn ${f.raw})` : ''}${f?.hit ? ' · hit' : ''}${f?.release ? ' · release' : ''}${f?.plant ? ' · foot down' : ''}`;
+      checker(ctx, canvas.width, canvas.height);
+      const r = a.frames[index]!;
+      ctx.imageSmoothingEnabled = true;
+      const ground = canvas.height - 12;
+      for (const [x0, k] of [[16, GAME], [32 + a.frameW * GAME, big]] as const) {
+        ctx.drawImage(strip, r.x, r.y, r.w, r.h, x0, ground - a.anchor[1] * k, r.w * k, r.h * k);
+        drawAnchor(ctx, x0 + a.anchor[0] * k, ground, canvas.width);
+      }
+    },
+  });
 }
