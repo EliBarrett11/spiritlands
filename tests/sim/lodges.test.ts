@@ -6,7 +6,7 @@ import { nodeHeight } from '../../src/sim/pathfind';
 import { type Graph } from '../../src/sim/graph';
 import { KIND_KIN, KIND_LODGE, ROLE_KIN, type Kin, type Lodge } from '../../src/sim/entities';
 import {
-  BREED_TICKS, BUILD_WORK, GROW_COST, GROW_TICKS, LODGE_BUILD, LODGE_COST, LODGE_HAUL, LODGE_LEVEL,
+  BREED_TICKS, BUILD_WORK, LODGE_BUILD, LODGE_CAPACITY, LODGE_COST, LODGE_HAUL, LODGE_LEVEL,
   POPULATION_CAP, SPOT_BLOCKED, SPOT_OK, SPOT_STEEP, SPOT_WATER, WRECK_TICKS, capacityOf, checkLodgeSpot,
   createLodge, footprintOf, housingOf,
 } from '../../src/sim/lodges';
@@ -70,13 +70,12 @@ function place(q: CommandQueue, s: MatchState, spot: { face: number; i: number; 
 }
 
 describe('starting village', () => {
-  it('starts with the circle, the pile, 10 Kin and one finished size 1 lodge', () => {
+  it('starts with the circle, the pile, 10 Kin and one finished lodge', () => {
     const s = createMatch(42);
     expect(kinOf(s).length).toBe(10);
     const lodges = lodgesOf(s);
     expect(lodges.length).toBe(1);
     expect(lodges[0]!.built).toBe(1);
-    expect(lodges[0]!.size).toBe(1);
     expect(capacityOf(lodges[0]!)).toBe(5);
   });
 });
@@ -95,7 +94,6 @@ describe('construction', () => {
     let sawFoundation = false, sawHalf = false;
     let builders = 0;
     const usedBefore = tribe.woodUsed;
-    let grows = 0;
     runFor(s, q, 3000, events, () => {
       site ??= lodgesOf(s).find((l) => !l.built) ?? null;
       if (!site || site.built) return;
@@ -104,7 +102,6 @@ describe('construction', () => {
       if (site.progress * 2 < BUILD_WORK) sawFoundation = true;
       else sawHalf = true;
     });
-    for (const e of events) if (e.type === 'lodgeGrow') grows++;
     expect(site).not.toBeNull();
     const l = site! as Lodge;
     expect(events.some((e) => e.type === 'lodgeDone' && e.lodge === l.id)).toBe(true);
@@ -115,9 +112,9 @@ describe('construction', () => {
     expect(sawFoundation && sawHalf).toBe(true);
     expect(builders).toBeGreaterThan(0);
     expect(builders).toBeLessThanOrEqual(4);
-    // Exactly 5 wood for the lodge (growing lodges take 3 each).
+    // Exactly 5 wood for the lodge.
     expect(l.delivered).toBe(LODGE_COST);
-    expect(tribe.woodUsed - usedBefore - grows * GROW_COST).toBe(LODGE_COST);
+    expect(tribe.woodUsed - usedBefore).toBe(LODGE_COST);
     // The footprint is level.
     const hs = footprintOf(s, l).map((u) => hOf(s, u));
     expect(new Set(hs).size).toBe(1);
@@ -226,27 +223,27 @@ describe('placement', () => {
 describe('living and breeding', () => {
   it('breeds on schedule with 2 or more inside', () => {
     const s = createMatch(42);
-    const births: { tick: number; lodge: number; size: number }[] = [];
+    const births: { tick: number; lodge: number }[] = [];
     let violations = 0;
     for (let t = 0; t < 3000; t++) {
-      const before = new Map(lodgesOf(s).map((l) => [l.id, { occ: l.occupants, timer: l.breedTimer, size: l.size }]));
+      const before = new Map(lodgesOf(s).map((l) => [l.id, { occ: l.occupants, timer: l.breedTimer }]));
       step(s, []);
       for (const e of s.events) {
         if (e.type !== 'birth') continue;
         const b = before.get(e.lodge)!;
         if (b.occ < 2) violations++;
-        births.push({ tick: s.tick, lodge: e.lodge, size: b.size });
+        births.push({ tick: s.tick, lodge: e.lodge });
       }
     }
     expect(violations).toBe(0);
     expect(births.length).toBeGreaterThan(2);
-    // Births from one lodge are at least the size's breeding time apart.
+    // Births from one lodge are at least the breeding time apart.
     for (let k = 1; k < births.length; k++) {
       const a = births[k - 1]!, b = births[k]!;
-      if (a.lodge === b.lodge) expect(b.tick - a.tick).toBeGreaterThanOrEqual(BREED_TICKS[b.size]!);
+      if (a.lodge === b.lodge) expect(b.tick - a.tick).toBeGreaterThanOrEqual(BREED_TICKS);
     }
-    // The first birth comes once 2 are inside for the full size 1 time.
-    expect(births[0]!.tick).toBeGreaterThanOrEqual(BREED_TICKS[1]!);
+    // The first birth comes once 2 are inside for the full breeding time.
+    expect(births[0]!.tick).toBeGreaterThanOrEqual(BREED_TICKS);
   });
 
   it('never breeds past housing', () => {
@@ -260,13 +257,12 @@ describe('living and breeding', () => {
 
   it('never breeds past the population cap', () => {
     const s = createMatch(42, { kinCount: POPULATION_CAP });
-    // Plenty of housing: 25 big lodges.
+    // Plenty of housing: 40 lodges.
     let placed = 0;
-    for (const spot of spotsNearHome(s, 4, 30)) {
-      if (placed >= 25) break;
+    for (const spot of spotsNearHome(s, 4, 40)) {
+      if (placed >= 40) break;
       if (checkLodgeSpot(s, spot.face, spot.i, spot.j) !== SPOT_OK) continue;
-      const l = createLodge(s, s.tribes[0]!, spot.face, spot.i, spot.j, true);
-      l.size = 3;
+      createLodge(s, s.tribes[0]!, spot.face, spot.i, spot.j, true);
       placed++;
     }
     expect(housingOf(s, 0)).toBeGreaterThan(POPULATION_CAP);
@@ -298,26 +294,12 @@ describe('living and breeding', () => {
     expect(home.occupants).toBeGreaterThan(0);
   });
 
-  it('grows a size after 60 s full, using 3 wood', () => {
+  it('has one size: every lodge houses 5 and breeds every 40 s', () => {
+    expect(LODGE_CAPACITY).toBe(5);
+    expect(BREED_TICKS).toBe(400);
     const s = createMatch(42);
-    const tribe = s.tribes[0]!;
-    const lodge = lodgesOf(s)[0]!;
-    // Keep the pile empty until the lodge has been full for the whole time.
-    for (let t = 0; t < 3000 && lodge.fullTimer < GROW_TICKS; t++) {
-      step(s, []);
-      setWood(s, 0);
-    }
-    expect(lodge.fullTimer).toBe(GROW_TICKS);
-    expect(lodge.size).toBe(1);
-    expect(lodge.occupants).toBe(capacityOf(lodge));
-    setWood(s, 10);
-    const used = tribe.woodUsed;
-    step(s, []);
-    expect(lodge.size).toBe(2);
-    expect(capacityOf(lodge)).toBe(8);
-    expect(tribe.wood).toBeLessThanOrEqual(10 - GROW_COST + 1);
-    expect(tribe.woodUsed - used).toBe(GROW_COST);
-    expect(s.events.some((e) => e.type === 'lodgeGrow' && e.lodge === lodge.id)).toBe(true);
+    for (const l of lodgesOf(s)) if (l.built) expect(capacityOf(l)).toBe(5);
+    expect('size' in lodgesOf(s)[0]!).toBe(false);
   });
 });
 

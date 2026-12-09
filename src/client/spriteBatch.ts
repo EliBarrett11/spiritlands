@@ -91,6 +91,16 @@ export interface SpriteExtra {
   leanRad?: number;
   /** Lie on the ground (lean back), rather than stand as a billboard facing the camera. */
   grounded?: boolean;
+  /** A procedural pose (people): scale, lean and tilt about the anchor (see poses.ts). */
+  pose?: { sx: number; sy: number; shear: number; rot: number };
+  /** White hit flash 0..1. */
+  flash?: number;
+  /** Opacity 0..1, dithered (sprites are alpha-tested). */
+  opacity?: number;
+  /** Share of the picture shown, from the bottom up (a lodge rising as it is built). */
+  reveal?: number;
+  /** Burnt toward charcoal, 0..1, with glowing embers. */
+  char?: number;
 }
 
 /**
@@ -106,6 +116,11 @@ const spriteVertex = /* glsl */ `
   attribute vec3 iPos;
   attribute vec3 iSize;  // width, height, lean-back override in radians (0: uBackLean)
   attribute vec4 iExtra; // anchor height (share of height), fade, fade side (0 in, 1 out), tribe (-1 none)
+  attribute vec4 iPose;  // scale x, scale y, shear (lean), rotation about the anchor (radians)
+  attribute vec4 iFx;    // flash, opacity, reveal (share shown from the bottom), char
+  varying vec4 vFx;
+  varying float vCornerY;
+  varying vec3 vWorld;
   uniform vec3 uTribe0;
   uniform vec3 uTribe1;
   uniform vec3 uTribe2;
@@ -169,7 +184,15 @@ const spriteVertex = /* glsl */ `
     float anchor = flip > 0.5 ? 1.0 - iMisc.x : iMisc.x;
     float lx = (corner.x - anchor) * iSize.x;
     float ly = corner.y - iExtra.x;
-    vec3 p = iPos + right * lx + tallAxis * (ly * iSize.y);
+    // Procedural pose about the anchor: scale, lean (shear), then tilt.
+    vec2 q = vec2(lx * iPose.x, ly * iSize.y * iPose.y);
+    q.x += iPose.z * q.y;
+    float cr = cos(iPose.w), sr = sin(iPose.w);
+    q = vec2(q.x * cr - q.y * sr, q.x * sr + q.y * cr);
+    vec3 p = iPos + right * q.x + tallAxis * q.y;
+    vFx = iFx;
+    vCornerY = corner.y;
+    vWorld = p;
     float tribe = iExtra.w;
     vTint = tribe < -0.5 ? vec3(0.0) : tribe < 0.5 ? uTribe0 : tribe < 1.5 ? uTribe1 : tribe < 2.5 ? uTribe2 : uTribe3;
     vFade = vec3(iExtra.y, iExtra.z, tribe < -0.5 ? 0.0 : 1.0);
@@ -188,7 +211,7 @@ const spriteVertex = /* glsl */ `
       // the base tests exactly against the ground, while the leaned-back top
       // doesn't sink into the hillside behind it.
       float d = length(pv.xyz);
-      float pull = max(0.0, ly) * iSize.y * uDepthPull;
+      float pull = max(0.0, q.y) * uDepthPull;
       vec4 cq = projectionMatrix * vec4(pv.xyz * max(0.05, 1.0 - pull / d), 1.0);
       gl_Position.z = cq.z / cq.w * gl_Position.w;
     }
@@ -205,12 +228,22 @@ const spriteFragment = /* glsl */ `
   varying vec3 vNormal;
   varying vec3 vFade;
   varying vec3 vTint;
+  varying vec4 vFx;
+  varying float vCornerY;
+  varying vec3 vWorld;
   uniform float uTribeKey;
   float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
   float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
   void main() {
+    // A lodge being built rises out of the ground: only the bottom part
+    // shows, with a slightly ragged top edge.
+    if (vFx.z < 0.999) {
+      float rag = (hash13(vec3(floor(vUv * 900.0), 3.0)) - 0.5) * 0.015;
+      if (vCornerY > vFx.z + rag) discard;
+    }
     vec4 c = texture2D(uMap, vUv);
     if (c.a < 0.5) discard;
+    if (vFx.y < 0.999 && bayer4(gl_FragCoord.xy) + 1.0 / 32.0 > vFx.y) discard;
     // Cross-fades are dithered (sprites are alpha-tested): the incoming and
     // outgoing pictures use complementary halves of the same pattern.
     if (vFade.x < 0.999) {
@@ -222,15 +255,29 @@ const spriteFragment = /* glsl */ `
     // Build ghosts are see-through: a pixel checkerboard, tinted green or red.
     if (vGhost > 0.5 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) > 0.5) discard;
     vec3 rgb = c.rgb;
+    // Burning: darken toward charcoal from the bottom up, with embers.
+    float ember = 0.0;
+    if (vFx.w > 0.001) {
+      float lum = dot(rgb, vec3(0.3, 0.55, 0.15));
+      float reach = clamp(vFx.w * 1.6 - vCornerY * 0.6, 0.0, 1.0);
+      rgb = mix(rgb, vec3(0.05, 0.04, 0.035) + lum * vec3(0.16, 0.12, 0.1), reach);
+      float h = hash13(vec3(floor(vUv * 420.0), 7.0));
+      float flick = 0.5 + 0.5 * sin(uTime * (6.0 + h * 9.0) + h * 40.0);
+      ember = step(0.9, h) * reach * flick * smoothstep(0.1, 0.5, vFx.w) * step(lum, 0.45);
+    }
     // Lit like the ground beneath (mostly by the surface normal), so sprites
     // follow the day-night cycle. A touch of the facing direction adds shape.
     vec3 lit = shade(rgb, normalize(vNormal * 0.8 + vFacing * 0.2), vUp);
     lit = mix(lit, vec3(1.0, 0.97, 0.85), vHighlight * 0.3) + vHighlight * 0.05;
+    lit += vec3(2.4, 0.9, 0.25) * ember;
+    lit = mix(lit, vec3(1.6), vFx.x);
+    lit = haze(lit, vWorld);
     if (vGhost > 0.5) {
       vec3 tint = vGhost < 1.5 ? vec3(0.35, 1.0, 0.45) : vec3(1.0, 0.3, 0.25);
       lit = mix(rgb, tint, 0.4);
     }
     gl_FragColor = vec4(lit, 1.0);
+    #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;
 
@@ -255,7 +302,7 @@ export class SpriteBatch extends Batch {
       fragmentShader: spriteFragment,
       side: THREE.DoubleSide,
     });
-    super(material, { iPos: 3, iSize: 3, iUv: 4, iMisc: 4, iNormal: 3, iExtra: 4 }, [0, 0, 1, 0, 1, 1, 0, 1], 512);
+    super(material, { iPos: 3, iSize: 3, iUv: 4, iMisc: 4, iNormal: 3, iExtra: 4, iPose: 4, iFx: 4 }, [0, 0, 1, 0, 1, 1, 0, 1], 512);
     this.mesh.renderOrder = 2;
   }
 
@@ -285,6 +332,10 @@ export class SpriteBatch extends Batch {
     ex[k * 4 + 1] = extra?.fade ?? 1;
     ex[k * 4 + 2] = extra?.fadeOut ? 1 : 0;
     ex[k * 4 + 3] = extra?.tribe ?? -1;
+    const po = this.attr('iPose'), fx = this.attr('iFx');
+    const pose = extra?.pose;
+    po[k * 4] = pose?.sx ?? 1; po[k * 4 + 1] = pose?.sy ?? 1; po[k * 4 + 2] = pose?.shear ?? 0; po[k * 4 + 3] = pose?.rot ?? 0;
+    fx[k * 4] = extra?.flash ?? 0; fx[k * 4 + 1] = extra?.opacity ?? 1; fx[k * 4 + 2] = extra?.reveal ?? 1; fx[k * 4 + 3] = extra?.char ?? 0;
     const p = this.attr('iPos'), s = this.attr('iSize'), uv = this.attr('iUv'), m = this.attr('iMisc');
     const nm = this.attr('iNormal');
     if (ground) { nm[k * 3] = ground.x; nm[k * 3 + 1] = ground.y; nm[k * 3 + 2] = ground.z; }
@@ -450,6 +501,7 @@ const decalFragment = /* glsl */ `
     c.a *= vKind.y;
     if (c.a < 0.01) discard;
     gl_FragColor = c;
+    #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;
 

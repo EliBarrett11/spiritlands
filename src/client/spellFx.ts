@@ -66,6 +66,7 @@ class GlowPoints {
           float halo = floor(pow(1.0 - r, 2.0) * 4.0) / 4.0;
           vec3 c = mix(vColor, vec3(1.0), core * 0.7);
           gl_FragColor = vec4(c * (halo * 0.55 + core * 0.8) * vAlpha, 1.0);
+          #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
       transparent: true,

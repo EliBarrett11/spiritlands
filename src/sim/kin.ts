@@ -121,7 +121,7 @@ export type SimEvent =
   | { type: 'pileSunk'; pile: number; node: number }
   | { type: 'treeSunk'; tree: number }
   | { type: 'placeFailed'; player: PlayerId }
-  | { type: 'sitePlaced' | 'siteCancelled' | 'siteWood' | 'lodgeDone' | 'lodgeGrow' | 'lodgeWrecked' | 'lodgeGone';
+  | { type: 'sitePlaced' | 'siteCancelled' | 'siteWood' | 'lodgeDone' | 'lodgeWrecked' | 'lodgeGone';
     lodge: number; node: number }
   | { type: 'birth'; lodge: number; unit: number; node: number }
   | { type: 'castStart'; unit: number; spell: number; node: number }

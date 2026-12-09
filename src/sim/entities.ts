@@ -150,13 +150,9 @@ export interface Lodge extends EntityBase {
   progress: number;
   /** Expected ground height of each footprint node; sculpting too far from it wrecks the lodge. */
   ground: number[];
-  /** 1 to 3 when built. */
-  size: number;
   /** Kin living inside. */
   occupants: number;
   breedTimer: number;
-  /** Ticks the lodge has been full. */
-  fullTimer: number;
   /** Ticks left burning after being wrecked (0 if not wrecked). */
   wreck: number;
   /** Node Kin go in and out by. */

@@ -1,0 +1,95 @@
+// Stage 5c checks on the real processed art (public/assets/atlas.json) and on
+// the one-size lodge: every v4 piece is processed, there are no animation
+// sheets, people are about 128 px tall, and nothing refers to the old sizes.
+import { describe, expect, it } from 'vitest';
+import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+
+const root = join(__dirname, '..', '..');
+const atlas = JSON.parse(readFileSync(join(root, 'public/assets/atlas.json'), 'utf8'));
+const manifest = JSON.parse(readFileSync(join(root, 'art/manifest.json'), 'utf8'));
+
+/** The pieces that have v4 art (Prompt 5c Part 1). */
+const V4_TEXTURES = ['tex_grass', 'tex_grass_dry', 'tex_sand', 'tex_earth', 'tex_rock', 'tex_rock_moss', 'tex_snow'];
+const V4_SPRITES = ['kin_idle', 'spiritcaller_idle', 'wanderer_idle', 'tree_spirit', 'tree_pine', 'tree_orange', 'stump', 'woodpile'];
+const V4_VIEWS = ['lodge_s', 'spirit_circle'];
+const PEOPLE = ['kin_idle', 'spiritcaller_idle', 'wanderer_idle', 'spearbearer_idle'];
+
+function filesUnder(dir: string): string[] {
+  const out: string[] = [];
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) out.push(...filesUnder(p));
+    else out.push(p);
+  }
+  return out;
+}
+
+describe('stage 5c art', () => {
+  it('processes every v4 piece, smoothly, with its files present', () => {
+    for (const id of V4_TEXTURES) {
+      expect(atlas.textures[id], id).toBeDefined();
+      expect(existsSync(join(root, 'public/assets', atlas.textures[id].file)), id).toBe(true);
+    }
+    for (const id of V4_SPRITES) {
+      const s = atlas.sprites[id];
+      expect(s, id).toBeDefined();
+      expect(s.smooth, id).toBe(true);
+      expect(existsSync(join(root, 'public/assets', s.file)), id).toBe(true);
+    }
+    for (const id of V4_VIEWS) {
+      const v = atlas.views[id];
+      expect(v, id).toBeDefined();
+      expect(existsSync(join(root, 'public/assets', v.views.front.file)), id).toBe(true);
+    }
+    expect(atlas.missing).toEqual([]);
+  });
+
+  it('reads every v4 piece from art/raw/v4/', () => {
+    const v4 = new Set([...V4_TEXTURES, ...V4_SPRITES, ...V4_VIEWS]);
+    for (const item of manifest.items) {
+      if (v4.has(item.id)) expect(item.dir, item.id).toBe('v4');
+    }
+  });
+
+  it('has no animation sheets left', () => {
+    expect(Object.keys(atlas.animations ?? {})).toEqual([]);
+    for (const item of manifest.items) {
+      expect(item.anim ?? item.anims ?? item.frames, item.id).toBeUndefined();
+    }
+    const sheets = filesUnder(join(root, 'public/assets')).filter((f) => /_(walk|chop|carry|cast|pray|death|hit)\b|sheet/i.test(f));
+    expect(sheets).toEqual([]);
+  });
+
+  it('draws people about 128 px tall', () => {
+    expect(atlas.unitHeight).toBe(128);
+    for (const id of PEOPLE) {
+      const h = atlas.sprites[id].h;
+      expect(h, id).toBeGreaterThanOrEqual(120);
+      expect(h, id).toBeLessThanOrEqual(136);
+    }
+  });
+
+  it('draws trees about 256 px tall and buildings about 320 px wide', () => {
+    for (const id of ['tree_spirit', 'tree_pine', 'tree_orange']) expect(atlas.sprites[id].h, id).toBe(256);
+    for (const id of V4_VIEWS) expect(atlas.views[id].w, id).toBe(320);
+  });
+
+  it('makes 1024 px textures', () => {
+    for (const id of V4_TEXTURES) {
+      expect(atlas.textures[id].size ?? atlas.textures[id].w, id).toBe(1024);
+    }
+  });
+});
+
+describe('stage 5c: one lodge size', () => {
+  it('nothing refers to the medium or large lodge any more', () => {
+    const files = [
+      ...filesUnder(join(root, 'src')),
+      join(root, 'art/manifest.json'),
+      join(root, 'public/assets/atlas.json'),
+    ];
+    const hits = files.filter((f) => /lodge_m\b|lodge_l\b|lodge_m_|lodge_l_/.test(readFileSync(f, 'utf8')));
+    expect(hits).toEqual([]);
+  });
+});

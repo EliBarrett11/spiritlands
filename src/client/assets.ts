@@ -12,7 +12,8 @@ export interface Atlas {
   buildingWidth: number;
   textures: Record<string, { file: string; size: number; placeholder?: boolean }>;
   sprites: Record<string, { file: string; category: string; w: number; h: number; anchor: [number, number] }>;
-  animations: Record<string, {
+  /** Animation sheets (none since stage 5c: people are single images animated in code). */
+  animations?: Record<string, {
     file: string; category: string; fps: number; frameW: number; frameH: number;
     anchor: [number, number]; frames: AtlasFrame[];
   }>;
@@ -49,16 +50,19 @@ export async function loadAtlas(): Promise<Atlas | null> {
   }
 }
 
-export const TERRAIN_TEXTURES = ['tex_sand', 'tex_grass', 'tex_earth', 'tex_rock', 'tex_snow'] as const;
+export const TERRAIN_TEXTURES = [
+  'tex_sand', 'tex_grass', 'tex_grass_dry', 'tex_earth', 'tex_rock', 'tex_rock_moss', 'tex_snow',
+] as const;
 const FALLBACK_COLORS: Record<string, number> = {
-  tex_sand: 0xd8c08a, tex_grass: 0x4f8f3c, tex_earth: 0x86603f, tex_rock: 0x7a7a74, tex_snow: 0xeef3fb,
+  tex_sand: 0xd8c08a, tex_grass: 0x4f8f3c, tex_grass_dry: 0xa89a44, tex_earth: 0x86603f, tex_rock: 0x7a7a74,
+  tex_rock_moss: 0x55603e, tex_snow: 0xeef3fb,
 };
 
 function configure(tex: THREE.Texture, anisotropy: number): void {
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  // Nearest-neighbour up close keeps pixel art crisp; mipmaps stop far-away shimmer.
-  tex.magFilter = THREE.NearestFilter;
-  tex.minFilter = THREE.NearestMipmapLinearFilter;
+  // The v4 textures are detailed paintings: smooth filtering and trilinear mipmaps.
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.generateMipmaps = true;
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = anisotropy;

@@ -347,6 +347,6 @@ function tooltip(match: MatchState, l: Lodge): string {
   if (l.occupants < BREED_MIN) birth = `needs ${BREED_MIN} inside`;
   else if (pop >= POPULATION_CAP) birth = 'population cap reached';
   else if (pop >= housingOf(match, l.tribe)) birth = 'no room in the village';
-  else birth = seconds(BREED_TICKS[l.size]! - l.breedTimer);
-  return `Lodge, size ${l.size}\ninside ${l.occupants}/${cap}\nnext birth ${birth}`;
+  else birth = seconds(BREED_TICKS - l.breedTimer);
+  return `Lodge\ninside ${l.occupants}/${cap}\nnext birth ${birth}`;
 }

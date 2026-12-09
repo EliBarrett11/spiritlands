@@ -6,7 +6,13 @@ import { CommandQueue, type Command, type CommandPayload } from '../sim/commands
 import { formatChecksum } from '../sim/checksum';
 import { landPerMille } from '../sim/planet';
 import { PlanetView, PLANET_RADIUS } from './planetMesh';
-import { createTerrainMaterial, createWaterMaterial, createAtmosphere, lighting } from './shaders';
+import {
+  createTerrainMaterial, createWaterMaterial, createAtmosphere, createClouds, lighting, setMaterialQuality, type Quality,
+} from './shaders';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { GlobeCamera } from './globeCamera';
 import { createStarfield, createSunSprite } from './sky';
 import { DebugHud } from './hud';
@@ -54,6 +60,24 @@ function speedFromUrl(): number {
   return Number.isFinite(n) ? Math.max(0.25, Math.min(16, n)) : 1;
 }
 
+const QUALITY_KEY = 'spiritlands.quality';
+
+/** Graphics quality: ?quality=low|high, else the last choice, else High. */
+function qualityFromUrl(): Quality {
+  const raw = new URLSearchParams(location.search).get('quality');
+  if (raw === 'low' || raw === 'high') return raw;
+  try {
+    const saved = localStorage.getItem(QUALITY_KEY);
+    if (saved === 'low' || saved === 'high') return saved;
+  } catch { /* storage blocked */ }
+  return 'high';
+}
+
+/** Tone mapping exposure (filmic ACES). */
+const EXPOSURE = 1.1;
+/** Bloom on bright things (spell light, the spirit fire, sun glints): strength, radius, threshold. */
+const BLOOM = { strength: 0.5, radius: 0.45, threshold: 0.95 };
+
 function setUrlSeed(seed: number): void {
   const url = new URL(location.href);
   url.searchParams.set('seed', String(seed));
@@ -72,6 +96,12 @@ export function sunDirection(tick: number, out: THREE.Vector3, phase = 0): THREE
 
 /** Camera distance when a world starts: close enough to see the village. */
 const START_DIST = 55;
+
+const ZERO = new THREE.Vector3();
+const THUNK_COLOR = new THREE.Color(1.0, 0.86, 0.55);
+const MOTE_COLOR = new THREE.Color(0.35, 0.95, 0.9);
+const CRYSTAL_COLOR = new THREE.Color(0.45, 1.0, 0.95);
+const EMBER_COLOR = new THREE.Color(1.0, 0.45, 0.12);
 
 /** Where the camera starts: between the Spirit Circle and the starting lodge. */
 function villageDir(match: MatchState, view: PlanetView): THREE.Vector3 {
@@ -98,7 +128,10 @@ export async function startGame(container: HTMLElement): Promise<void> {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(container.clientWidth, container.clientHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = EXPOSURE;
   container.appendChild(renderer.domElement);
+  let quality = qualityFromUrl();
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x02030a);
@@ -106,10 +139,10 @@ export async function startGame(container: HTMLElement): Promise<void> {
 
   const atlas = await loadAtlas();
   const textures = await loadTerrainTextures(atlas, renderer.capabilities.getMaxAnisotropy());
-  const terrainMat = createTerrainMaterial(textures);
+  const terrainMat = createTerrainMaterial(textures, quality);
   const packed = await packAtlas(atlas, SPRITE_IDS);
   packed.texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  const waterMat = createWaterMaterial();
+  const waterMat = createWaterMaterial(quality);
 
   const stars = createStarfield(1800);
   (stars.material as THREE.ShaderMaterial).uniforms.uPixelRatio!.value = renderer.getPixelRatio();
@@ -118,6 +151,18 @@ export async function startGame(container: HTMLElement): Promise<void> {
   sun.scale.setScalar(260);
   scene.add(sun);
   scene.add(createAtmosphere());
+  const clouds = createClouds();
+  scene.add(clouds);
+
+  // High quality renders through a composer: HDR, bloom, then tone mapping.
+  // Low renders straight to the screen (tone mapped in each shader).
+  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, {
+    type: THREE.HalfFloatType, samples: 4,
+  }));
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), BLOOM.strength, BLOOM.radius, BLOOM.threshold);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
 
   let seed = seedFromUrl();
   setUrlSeed(seed);
@@ -308,6 +353,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
       case 'z': case 'Z': pickSpell(SPELL_BOLT); break;
       case 'x': case 'X': pickSpell(SPELL_BRIDGE); break;
       case 'h': case 'H': focusCaller(); break;
+      case 'g': case 'G': applyQuality(quality === 'high' ? 'low' : 'high'); break;
       case 'Escape':
         if (spells!.active) spells!.set(0);
         else if (build.active) build.set(null);
@@ -346,17 +392,37 @@ export async function startGame(container: HTMLElement): Promise<void> {
   const onResize = () => {
     const w = container.clientWidth, h = container.clientHeight;
     renderer.setSize(w, h);
+    composer.setPixelRatio(renderer.getPixelRatio());
+    composer.setSize(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     dust.setPixelScale(h * renderer.getPixelRatio(), camera.fov);
     spellFx!.setPixelScale(h * renderer.getPixelRatio(), camera.fov);
   };
   window.addEventListener('resize', onResize);
+  let maxRatio = Math.min(window.devicePixelRatio, quality === 'high' ? 2 : 1);
   onResize();
+
+  /** Graphics quality: High adds bombing, bump, cloud layer and shadows, swell, bloom and full resolution. */
+  const applyQuality = (q: Quality) => {
+    quality = q;
+    try { localStorage.setItem(QUALITY_KEY, q); } catch { /* storage blocked */ }
+    setMaterialQuality(terrainMat, q);
+    setMaterialQuality(waterMat, q);
+    clouds.visible = q === 'high';
+    lighting.uClouds.value = q === 'high' ? 1 : 0;
+    maxRatio = Math.min(window.devicePixelRatio, q === 'high' ? 2 : 1);
+    if (renderer.getPixelRatio() > maxRatio || q === 'high') {
+      renderer.setPixelRatio(maxRatio);
+      onResize();
+    }
+    hud.setQuality(q);
+  };
+  hud.onQuality = () => applyQuality(quality === 'high' ? 'low' : 'high');
+  applyQuality(quality);
 
   // Keep 60 fps on weaker GPUs: if frames are slow for a while, render at a
   // lower pixel ratio (down to 1); step back up when there is headroom.
-  const maxRatio = Math.min(window.devicePixelRatio, 2);
   let slowTime = 0, fastTime = 0;
   const adaptResolution = (dt: number) => {
     if (document.hidden) return;
@@ -367,6 +433,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     else if (fastTime > 8 && ratio < maxRatio) next = Math.min(maxRatio, ratio + 0.25);
     if (next !== ratio) {
       renderer.setPixelRatio(next);
+      composer.setPixelRatio(next);
       dust.setPixelScale(container.clientHeight * next, camera.fov);
       spellFx!.setPixelScale(container.clientHeight * next, camera.fov);
       slowTime = 0;
@@ -418,14 +485,13 @@ export async function startGame(container: HTMLElement): Promise<void> {
           floats!.spawn(p.clone().addScaledVector(up, entityView!.cell * 0.5), 'new Kin');
         }
       } else if (ev.type === 'lodgeGone' || ev.type === 'siteCancelled' || ev.type === 'sitePlaced' ||
-                 ev.type === 'lodgeDone' || ev.type === 'lodgeGrow') {
+                 ev.type === 'lodgeDone') {
         const centre = view.dirOf(locOfNode(match, ev.node));
         const big = ev.type === 'lodgeGone' ? 1 : 0.5;
         dust.spawn(view, centre, entityView!.cell * 1.6 * big, ev.type === 'lodgeGone' ? 40 : 14);
-        if (ev.type === 'lodgeGrow' || ev.type === 'lodgeDone') {
+        if (ev.type === 'lodgeDone') {
           const p = centre.clone().multiplyScalar(view.surfaceRadius(centre) + entityView!.cell * 1.2);
           dust.burst(p, centre, 24, 5, 1.2);
-          if (ev.type === 'lodgeGrow') floats!.spawn(p, 'lodge grew');
         }
       }
     }
@@ -482,12 +548,39 @@ export async function startGame(container: HTMLElement): Promise<void> {
     if (stagesDebug) stagesDebug.draw(view, entityView!, camera, (now - startTime) / 1000);
     spells!.update(alpha);
     spellFx!.update(fxDt, alpha);
-    for (const hit of entityView!.chopHits) dust.burst(hit, hit, 4, 2, 0.8);
-    // Burning lodges: flames and smoke.
+    // Chopping: wood chips and a small thunk flash where the axe bites.
+    for (const hit of entityView!.chopHits) {
+      dust.burst(hit, hit, 6, 2, 0.9);
+      spellFx!.glow.spawn(hit, ZERO, THUNK_COLOR, 0.22, 0.12);
+    }
+    // Prayer: faint cyan motes rising.
+    for (const p of entityView!.prayers) {
+      if (Math.random() < fxDt * 1.6) {
+        const up = p.clone().normalize();
+        spellFx!.glow.spawn(p, up.multiplyScalar(0.35), MOTE_COLOR, 0.12, 1.6, -0.15);
+      }
+    }
+    // Casting: the staff crystal brightens.
+    for (const g of entityView!.castGlows) {
+      spellFx!.glow.spawn(g.pos, ZERO, CRYSTAL_COLOR, 0.18 + 0.32 * g.strength, fxDt + 0.02);
+    }
+    // Burning lodges: flames, embers and smoke, rising as the fire takes hold.
     for (const f of entityView!.fires) {
       const up = f.pos.clone().normalize();
-      if (Math.random() < dt * 30) dust.burst(f.pos.clone().addScaledVector(up, f.width * 0.25), up, 2, 3, 0.5);
-      if (Math.random() < dt * 10) dust.burst(f.pos.clone().addScaledVector(up, f.width * 0.6), up, 1, 4, 0.4);
+      const side = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+      const at = () => f.pos.clone().addScaledVector(up, f.width * (0.1 + Math.random() * 0.35 * Math.max(0.3, 1 - f.t * 0.5)))
+        .addScaledVector(side, (Math.random() - 0.5) * f.width * 0.7);
+      if (Math.random() < fxDt * 45) dust.burst(at(), up, 2, 3, 0.6);
+      if (Math.random() < fxDt * 14) dust.burst(at().addScaledVector(up, f.width * 0.25), up, 1, 4, 0.5);
+      if (Math.random() < fxDt * 10) spellFx!.glow.burst(at(), up, 1, EMBER_COLOR, 0.7, 0.07, 1.1);
+    }
+    // Building sites: dust kicked up by the builders.
+    for (const st of entityView!.sites) {
+      if (st.busy && Math.random() < fxDt * 3) {
+        const up = st.pos.clone().normalize();
+        const side = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+        dust.burst(st.pos.clone().addScaledVector(side, (Math.random() - 0.5) * st.width * 0.8), up, 3, 0, 0.5);
+      }
     }
     labels!.update(match, entityView!.screen, hoverLodge, mouse);
     selection!.update(dt, alpha);
@@ -518,7 +611,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
     stars.position.copy(camera.position);
     sun.position.add(camera.position);
 
-    renderer.render(scene, camera);
+    if (quality === 'high') composer.render(dt);
+    else renderer.render(scene, camera);
     adaptResolution(dt);
     hud.update(dt, {
       tick: match.tick,
@@ -559,7 +653,21 @@ export async function startGame(container: HTMLElement): Promise<void> {
       get match() { return match; }, get view() { return view; }, get queue() { return queue; },
       get sunPhase() { return sunPhase; }, set sunPhase(v: number) { sunPhase = v; },
       camera, controls, sculpt, scene, renderer, PLANET_RADIUS, selection, entityView, issue, build,
-      spells, spellFx, focusCaller,
+      spells, spellFx, focusCaller, composer,
+      get quality() { return quality; }, setQuality: applyQuality,
+      /** Debug: turn the sun so it is just above the horizon (evening) over a direction. */
+      setSunsetAt(dir: THREE.Vector3, height = 0.08) {
+        const probe = new THREE.Vector3();
+        let best = Infinity;
+        for (let k = 0; k < 720; k++) {
+          const ph = (k / 720) * Math.PI * 2;
+          sunDirection(match.tick, probe, ph);
+          const d = Math.abs(probe.dot(dir) - height);
+          // Prefer the evening side: the sun about to set.
+          const next = sunDirection(match.tick + 50, new THREE.Vector3(), ph).dot(dir);
+          if (d < best && next < probe.dot(dir)) { best = d; sunPhase = ph; }
+        }
+      },
       get paused() { return paused; }, set paused(v: boolean) { paused = v; acc = 0; },
       advance(n: number) {
         for (let k = 0; k < n; k++) {

@@ -173,7 +173,7 @@ export function checksumState(state: MatchState): number {
       h.u32(e.lodge).u32(e.site).u32(e.task).u32(e.prevJob).u32(e.prevTree);
     } else if (e.kind === KIND_LODGE) {
       h.u32(e.tribe).u32(e.gi).u32(e.gj).u32(e.built).u32(e.phase).u32(e.levelTarget).u32(e.levelTimer);
-      h.u32(e.delivered).u32(e.progress).u32(e.size).u32(e.occupants).u32(e.breedTimer).u32(e.fullTimer);
+      h.u32(e.delivered).u32(e.progress).u32(e.occupants).u32(e.breedTimer);
       h.u32(e.wreck).u32(e.door).u32(e.workers).u32(e.facing).array(e.ground);
     } else if (e.kind === KIND_WOODPILE) {
       h.u32(e.tribe).u32(e.logs);

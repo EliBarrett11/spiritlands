@@ -1,7 +1,9 @@
-// ?debug=sprites: shows every processed sprite, animation, icon and texture on a
-// checkerboard, with the id and anchor point marked. Animations play at 8 fps.
+// ?debug=sprites: shows every processed sprite, icon and texture on a
+// checkerboard, with the id and anchor point marked, and plays every
+// procedural animation (poses.ts) on every person.
 
 import { ASSET_BASE, loadAtlas, type Atlas } from './assets';
+import { unitPose, type PoseState } from './poses';
 
 const SCALE = 2;
 
@@ -86,7 +88,7 @@ export async function startSpriteDebug(root: HTMLElement): Promise<void> {
   page.className = 'sd';
   root.appendChild(page);
   page.innerHTML = `<h1>Spiritlands sprite check</h1>
-    <div class="note">Every processed sprite at ${SCALE}x. Red cross = anchor (feet / base), teal line = ground. Animations play at 8 fps.
+    <div class="note">Every processed sprite at ${SCALE}x. Red cross = anchor (feet / base), teal line = ground. People are single images; their animations are made in code and play live below.
     <a href="?" style="color:#8fd9cf">back to the planet</a></div>`;
 
   const atlas: Atlas | null = await loadAtlas();
@@ -149,37 +151,66 @@ export async function startSpriteDebug(root: HTMLElement): Promise<void> {
     }
   }
 
-  // Animations
-  const animIds = Object.keys(atlas.animations);
-  const gAnim = section(`Animations (${animIds.length})`);
-  for (const id of animIds) {
-    const a = atlas.animations[id]!;
-    const img = await loadImage(ASSET_BASE + a.file).catch(() => null);
-    const { canvas, ctx } = makeCard(gAnim, id, `${a.frames.length} frames · ${a.frameW}x${a.frameH} · anchor ${a.anchor.join(',')}`, a.frameW, a.frameH);
-    cards.push({
-      canvas,
-      draw: (frame) => {
-        checker(ctx, canvas.width, canvas.height);
-        const f = a.frames[frame % a.frames.length]!;
-        if (img) ctx.drawImage(img, f.x, f.y, f.w, f.h, 16, 16, f.w * SCALE, f.h * SCALE);
-        drawAnchor(ctx, 16 + a.anchor[0] * SCALE, 16 + a.anchor[1] * SCALE, canvas.width);
-        ctx.fillStyle = '#d6ecea';
-        ctx.fillText(`${(frame % a.frames.length) + 1}/${a.frames.length}`, 4, 11);
-      },
-    });
-  }
-
-  // Strips: all frames side by side, to compare poses.
-  const gStrip = section('Animation strips');
-  for (const id of animIds) {
-    const a = atlas.animations[id]!;
-    const img = await loadImage(ASSET_BASE + a.file).catch(() => null);
-    const w = a.frameW * a.frames.length;
-    const { ctx, canvas } = makeCard(gStrip, id, a.file, w, a.frameH);
-    checker(ctx, canvas.width, canvas.height);
-    if (img) ctx.drawImage(img, 16, 16, w * SCALE, a.frameH * SCALE);
-    for (let k = 0; k < a.frames.length; k++) {
-      drawAnchor(ctx, 16 + (k * a.frameW + a.anchor[0]) * SCALE, 16 + a.anchor[1] * SCALE, 0);
+  // Procedural animations: every pose on every person, live.
+  const people = ['kin_idle', 'spiritcaller_idle', 'wanderer_idle', 'spearbearer_idle'].filter((id) => atlas.sprites[id]);
+  const states: PoseState[] = ['idle', 'walk', 'carry', 'chop', 'pray', 'cast', 'thrown', 'dying', 'convert'];
+  /** Timed states loop over this long, then hold a moment. */
+  const LOOP_S = 1.8;
+  const WALK_SPEED = 1.1; // body heights per second
+  for (const id of people) {
+    const s = atlas.sprites[id]!;
+    const img = await loadImage(ASSET_BASE + s.file).catch(() => null);
+    const g = section(`Procedural animation: ${id}`);
+    for (const state of states) {
+      const W = 150, H = 170;
+      const el = document.createElement('div');
+      el.className = 'card';
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d')!;
+      ctx.imageSmoothingEnabled = false;
+      const label = document.createElement('div');
+      label.className = 'label';
+      label.innerHTML = `<b>${state}</b>`;
+      el.append(canvas, label);
+      g.appendChild(el);
+      const phase = Math.random();
+      cards.push({
+        canvas,
+        draw: (_frame) => {
+          const t = performance.now() / 1000;
+          const loop = (t % (LOOP_S + 0.6)) / LOOP_S;
+          const pose = unitPose({
+            state, time: t, phase, walked: t * WALK_SPEED * (state === 'carry' ? 0.8 : 1),
+            stateTime: (t % (LOOP_S + 0.6)), progress: Math.min(1, loop), hitAge: state === 'thrown' ? (t % (LOOP_S + 0.6)) : 99,
+            side: state === 'thrown' ? 1 : -1,
+          });
+          checker(ctx, W, H);
+          const ax = W / 2, ay = H - 12;
+          ctx.save();
+          // The same transform as the sprite shader: scale, shear, then tilt about the feet.
+          ctx.translate(ax, ay - pose.lift * s.h);
+          ctx.rotate(pose.rot);
+          ctx.transform(1, 0, -pose.shear, 1, 0, 0);
+          ctx.scale(pose.sx, pose.sy);
+          ctx.globalAlpha = pose.opacity;
+          if (img) ctx.drawImage(img, -s.anchor[0], -s.anchor[1], s.w, s.h);
+          if (pose.flash > 0) {
+            ctx.globalCompositeOperation = 'source-atop';
+            ctx.fillStyle = `rgba(255,255,255,${pose.flash})`;
+            ctx.fillRect(-s.anchor[0], -s.anchor[1], s.w, s.h);
+          }
+          ctx.restore();
+          if (pose.glow > 0) {
+            ctx.fillStyle = `rgba(120,255,240,${pose.glow * 0.8})`;
+            ctx.beginPath();
+            ctx.arc(ax + s.w * 0.3, ay - s.h * 0.92, 4 + pose.glow * 6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          drawAnchor(ctx, ax, ay, W);
+        },
+      });
     }
   }
 
@@ -212,8 +243,8 @@ export async function startSpriteDebug(root: HTMLElement): Promise<void> {
   for (const id of texIds) {
     const t = atlas.textures[id]!;
     const img = await loadImage(ASSET_BASE + t.file).catch(() => null);
-    const { ctx } = makeCard(gTex, id + (t.placeholder ? ' (placeholder)' : ''), `${t.size}x${t.size}`, t.size / 2, t.size / 2);
-    if (img) for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) ctx.drawImage(img, 16 + x * t.size / 2, 16 + y * t.size / 2, t.size / 2, t.size / 2);
+    const { ctx } = makeCard(gTex, id + (t.placeholder ? ' (placeholder)' : ''), `${t.size}x${t.size}`, 128, 128);
+    if (img) for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) ctx.drawImage(img, 16 + x * 128, 16 + y * 128, 128, 128);
   }
 
   if (atlas.missing.length) {
@@ -232,6 +263,9 @@ export async function startSpriteDebug(root: HTMLElement): Promise<void> {
     for (const c of cards) c.draw(frame);
     frame++;
   };
-  tick();
-  setInterval(tick, 1000 / 8);
+  const loop = () => {
+    tick();
+    requestAnimationFrame(loop);
+  };
+  loop();
 }

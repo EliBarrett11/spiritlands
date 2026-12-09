@@ -1,30 +1,54 @@
 {
-  "$comment": "Processed by tools/process-art.mjs (npm run art). Files are matched loosely: case, spaces, underscores, dashes, apostrophes and a leading id prefix are ignored. Items with \"dir\" are read from that folder of art/raw/. Sprites since stage 5 come from art/raw/v3/; the v1 and v2 raw files are kept but not processed.",
+  "$comment": "Processed by tools/process-art.mjs (npm run art). Files are matched loosely: case, spaces, underscores, dashes, apostrophes and a leading id prefix are ignored. Items with \"dir\" are read from that folder of art/raw/. Since stage 5c, everything with v4 art comes from art/raw/v4/ and is scaled smoothly (\"smooth\": detailed art, no pixel grid). The Spearbearer, the Spear Lodge stages and the icons are v3 or older stand-ins until v4 art arrives. People are single images, animated in code; there are no animation sheets. Older raw files are kept but not processed.",
   "items": [
     {
       "id": "tex_grass",
-      "file": "Seamless Pixel Art Meadow Tile.png",
-      "kind": "texture"
+      "file": "tex_grass.png",
+      "dir": "v4",
+      "kind": "texture",
+      "smooth": true
+    },
+    {
+      "id": "tex_grass_dry",
+      "file": "tex_grass_dry.png",
+      "dir": "v4",
+      "kind": "texture",
+      "smooth": true
     },
     {
       "id": "tex_sand",
-      "file": "Seamless Pixel Art Sandy Beach Texture.png",
-      "kind": "texture"
+      "file": "tex_sand.png",
+      "dir": "v4",
+      "kind": "texture",
+      "smooth": true
     },
     {
       "id": "tex_earth",
-      "file": "Seamless Cracked Earth Pixel Texture.png",
-      "kind": "texture"
+      "file": "tex_earth.png",
+      "dir": "v4",
+      "kind": "texture",
+      "smooth": true
     },
     {
       "id": "tex_rock",
-      "file": "Cracked Mossy Stone Tile Texture.png",
-      "kind": "texture"
+      "file": "tex_rock.png",
+      "dir": "v4",
+      "kind": "texture",
+      "smooth": true
+    },
+    {
+      "id": "tex_rock_moss",
+      "file": "tex_rock_moss.png",
+      "dir": "v4",
+      "kind": "texture",
+      "smooth": true
     },
     {
       "id": "tex_snow",
-      "file": "Pixel Art Snowdrift Texture.png",
-      "kind": "texture"
+      "file": "tex_snow.png",
+      "dir": "v4",
+      "kind": "texture",
+      "smooth": true
     },
     {
       "id": "icon_spirit_bolt",
@@ -44,98 +68,28 @@
     {
       "id": "kin_idle",
       "file": "kin_idle.png",
-      "dir": "v3",
+      "dir": "v4",
       "kind": "sprite",
-      "category": "unit"
-    },
-    {
-      "id": "kin_walk",
-      "file": "kin_walk.png",
-      "dir": "v3",
-      "kind": "sheet",
       "category": "unit",
-      "frames": 8,
-      "mode": "gaps"
-    },
-    {
-      "id": "kin_carry",
-      "file": "kin_carry.png",
-      "dir": "v3",
-      "kind": "sheet",
-      "category": "unit",
-      "frames": 8,
-      "mode": "gaps"
-    },
-    {
-      "id": "kin_chop",
-      "file": "kin_chop.png",
-      "dir": "v3",
-      "kind": "sheet",
-      "category": "unit",
-      "frames": 8,
-      "mode": "gaps"
-    },
-    {
-      "id": "kin_pray",
-      "file": "kin_pray.png",
-      "dir": "v3",
-      "kind": "sheet",
-      "category": "unit",
-      "frames": 8,
-      "mode": "gaps",
-      "scaleRef": "max"
-    },
-    {
-      "id": "kin_death",
-      "file": "kin_death.png",
-      "dir": "v3",
-      "kind": "sheet",
-      "category": "unit",
-      "frames": 8,
-      "mode": "grid",
-      "cols": 8,
-      "rows": 1,
-      "scaleRef": "max"
+      "smooth": true,
+      "tribeColour": true
     },
     {
       "id": "spiritcaller_idle",
       "file": "spiritcaller_idle.png",
-      "dir": "v3",
+      "dir": "v4",
       "kind": "sprite",
-      "category": "unit"
+      "category": "unit",
+      "smooth": true,
+      "tribeColour": true
     },
     {
-      "id": "spiritcaller_walk",
-      "file": "spiritcaller_walk.png",
-      "dir": "v3",
-      "kind": "sheet",
+      "id": "wanderer_idle",
+      "file": "wanderer_idle.png",
+      "dir": "v4",
+      "kind": "sprite",
       "category": "unit",
-      "frames": 8,
-      "mode": "gaps"
-    },
-    {
-      "id": "spiritcaller_cast",
-      "file": "spiritcaller_cast.png",
-      "dir": "v3",
-      "kind": "sheet",
-      "category": "unit",
-      "frames": 8,
-      "mode": "grid",
-      "cols": 8,
-      "rows": 1,
-      "scaleRef": "median"
-    },
-    {
-      "id": "spiritcaller_death",
-      "file": "spiritcaller_death.png",
-      "dir": "v3",
-      "kind": "sheet",
-      "category": "unit",
-      "frames": 8,
-      "mode": "grid",
-      "cols": 8,
-      "rows": 1,
-      "scaleRef": "max"
+      "smooth": true
     },
     {
       "id": "spearbearer_idle",
@@ -145,197 +99,68 @@
       "category": "unit"
     },
     {
-      "id": "spearbearer_walk",
-      "file": "spearbearer_walk.png",
-      "dir": "v3",
-      "kind": "sheet",
-      "category": "unit",
-      "frames": 8,
-      "mode": "gaps"
-    },
-    {
-      "id": "spearbearer_attack",
-      "file": "spearbearer_attack.png",
-      "dir": "v3",
-      "kind": "sheet",
-      "category": "unit",
-      "frames": 4,
-      "mode": "gaps"
-    },
-    {
-      "id": "spearbearer_death",
-      "file": "spearbearer_death.png",
-      "dir": "v3",
-      "kind": "sheet",
-      "category": "unit",
-      "frames": 8,
-      "mode": "grid",
-      "cols": 8,
-      "rows": 1,
-      "scaleRef": "max"
-    },
-    {
-      "id": "wanderer_idle",
-      "file": "wanderer_idle.png",
-      "dir": "v3",
-      "kind": "sprite",
-      "category": "unit"
-    },
-    {
       "id": "tree_spirit",
       "file": "tree_spirit.png",
-      "dir": "v3",
+      "dir": "v4",
       "kind": "sprite",
-      "category": "tree"
+      "category": "tree",
+      "smooth": true
     },
     {
       "id": "tree_pine",
       "file": "tree_pine.png",
-      "dir": "v3",
+      "dir": "v4",
       "kind": "sprite",
-      "category": "tree"
+      "category": "tree",
+      "smooth": true
     },
     {
       "id": "tree_orange",
       "file": "tree_orange.png",
-      "dir": "v3",
+      "dir": "v4",
       "kind": "sprite",
-      "category": "tree"
+      "category": "tree",
+      "smooth": true
     },
     {
       "id": "stump",
       "file": "stump.png",
-      "dir": "v3",
+      "dir": "v4",
       "kind": "sprite",
-      "category": "tree"
+      "category": "prop",
+      "smooth": true
     },
     {
       "id": "woodpile",
       "file": "woodpile.png",
-      "dir": "v3",
+      "dir": "v4",
       "kind": "sprite",
-      "category": "building"
+      "category": "prop",
+      "smooth": true
     },
     {
       "id": "spirit_circle",
       "kind": "views",
       "category": "building",
-      "dir": "v3",
+      "dir": "v4",
       "views": {
         "front": "spirit_circle.png"
       },
       "mirrored": {},
-      "tribeColour": true
+      "tribeColour": true,
+      "smooth": true
     },
     {
       "id": "lodge_s",
       "kind": "views",
       "category": "building",
-      "dir": "v3",
+      "dir": "v4",
       "views": {
         "front": "lodge_s.png"
       },
       "mirrored": {},
-      "tribeColour": true
-    },
-    {
-      "id": "lodge_m",
-      "kind": "views",
-      "category": "building",
-      "dir": "v3",
-      "views": {
-        "front": "lodge_m.png"
-      },
-      "mirrored": {},
-      "tribeColour": true
-    },
-    {
-      "id": "lodge_l",
-      "kind": "views",
-      "category": "building",
-      "dir": "v3",
-      "views": {
-        "front": "lodge_l.png"
-      },
-      "mirrored": {},
-      "tribeColour": true
-    },
-    {
-      "id": "lodge_site",
-      "kind": "views",
-      "category": "building",
-      "dir": "v3",
-      "views": {
-        "front": "lodge_site.png"
-      },
-      "mirrored": {},
-      "tribeColour": true
-    },
-    {
-      "id": "lodge_s_frame",
-      "kind": "views",
-      "category": "building",
-      "dir": "v3",
-      "views": {
-        "front": "lodge_s_frame.png"
-      },
-      "mirrored": {},
-      "tribeColour": true
-    },
-    {
-      "id": "lodge_m_frame",
-      "kind": "views",
-      "category": "building",
-      "dir": "v3",
-      "views": {
-        "front": "lodge_m_frame.png"
-      },
-      "mirrored": {},
-      "tribeColour": true
-    },
-    {
-      "id": "lodge_l_frame",
-      "kind": "views",
-      "category": "building",
-      "dir": "v3",
-      "views": {
-        "front": "lodge_l_frame.png"
-      },
-      "mirrored": {},
-      "tribeColour": true
-    },
-    {
-      "id": "lodge_s_charred",
-      "kind": "views",
-      "category": "building",
-      "dir": "v3",
-      "views": {
-        "front": "lodge_s_charred.png"
-      },
-      "mirrored": {},
-      "tribeColour": true
-    },
-    {
-      "id": "lodge_m_charred",
-      "kind": "views",
-      "category": "building",
-      "dir": "v3",
-      "views": {
-        "front": "lodge_m_charred.png"
-      },
-      "mirrored": {},
-      "tribeColour": true
-    },
-    {
-      "id": "lodge_l_charred",
-      "kind": "views",
-      "category": "building",
-      "dir": "v3",
-      "views": {
-        "front": "lodge_l_charred.png"
-      },
-      "mirrored": {},
-      "tribeColour": true
+      "tribeColour": true,
+      "smooth": true
     },
     {
       "id": "spear_lodge",

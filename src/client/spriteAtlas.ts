@@ -57,6 +57,64 @@ function placeholder(w: number, h: number): HTMLCanvasElement {
   return c;
 }
 
+/** A log carried on the shoulder, drawn in code: bark with a pale cut end. */
+function drawLog(): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = 56;
+  c.height = 18;
+  const g = c.getContext('2d')!;
+  const bark = g.createLinearGradient(0, 2, 0, 16);
+  bark.addColorStop(0, '#8a5a32');
+  bark.addColorStop(0.45, '#6b4226');
+  bark.addColorStop(1, '#3d2414');
+  g.fillStyle = bark;
+  g.beginPath();
+  g.roundRect(3, 2, 46, 14, 6);
+  g.fill();
+  g.strokeStyle = 'rgba(30, 16, 8, 0.6)';
+  g.lineWidth = 1;
+  for (let k = 0; k < 6; k++) {
+    g.beginPath();
+    g.moveTo(6 + k * 7, 4 + (k % 2) * 2);
+    g.lineTo(12 + k * 7, 6 + (k % 3) * 2);
+    g.stroke();
+  }
+  g.fillStyle = '#e0b878';
+  g.beginPath();
+  g.ellipse(49, 9, 5, 7, 0, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = '#b07a42';
+  g.beginPath();
+  g.ellipse(49, 9, 2.6, 4, 0, 0, Math.PI * 2);
+  g.stroke();
+  return c;
+}
+
+/** A scaffolding pole, drawn in code: a peeled sapling with rope lashings. */
+function drawPole(): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = 10;
+  c.height = 120;
+  const g = c.getContext('2d')!;
+  const wood = g.createLinearGradient(1, 0, 9, 0);
+  wood.addColorStop(0, '#5a3a1e');
+  wood.addColorStop(0.4, '#a7784a');
+  wood.addColorStop(1, '#4a2e17');
+  g.fillStyle = wood;
+  g.fillRect(2, 0, 6, 120);
+  g.fillStyle = '#d8c08c';
+  for (const y of [22, 58, 92]) g.fillRect(1, y, 8, 4);
+  g.fillStyle = 'rgba(40, 24, 10, 0.5)';
+  for (let y = 6; y < 120; y += 13) g.fillRect(3 + (y % 3), y, 2, 3);
+  return c;
+}
+
+/** Pictures drawn in code rather than loaded (stage 5c). */
+const GENERATED: Record<string, { draw: () => HTMLCanvasElement; anchorX: number; anchorY: number }> = {
+  fx_log: { draw: drawLog, anchorX: 0.5, anchorY: 0.5 },
+  fx_pole: { draw: drawPole, anchorX: 0.5, anchorY: 0 },
+};
+
 interface Item {
   id: string;
   img: CanvasImageSource;
@@ -70,9 +128,13 @@ interface Item {
 export async function packAtlas(atlas: Atlas | null, ids: readonly string[]): Promise<PackedAtlas> {
   const items: Item[] = [];
   await Promise.all(ids.map(async (id) => {
-    const anim = atlas?.animations[id];
+    const anim = atlas?.animations?.[id];
     const sprite = atlas?.sprites[id];
-    if (anim) {
+    const gen = GENERATED[id];
+    if (gen) {
+      const img = gen.draw();
+      items.push({ id, img, rects: [{ x: 0, y: 0, w: img.width, h: img.height }], anchorX: gen.anchorX, anchorY: gen.anchorY, fps: 0 });
+    } else if (anim) {
       const img = await loadImage(`${ASSET_BASE}${anim.file}`);
       items.push({
         id,
@@ -158,12 +220,12 @@ export async function packAtlas(atlas: Atlas | null, ids: readonly string[]): Pr
   // Raw pixels (canvas would drop the colour of transparent texels), bottom row first.
   const texture = new THREE.DataTexture(bleedColours(g, SIZE, height), SIZE, height);
   texture.colorSpace = THREE.SRGBColorSpace;
-  // Crisp pixels up close; far away, the nearest mipmap level (no blending
-  // between levels or texels, so no soft halo). Sprites are alpha-tested, not
-  // blended, and transparent texels carry their neighbours' colour, so there
-  // are no dark or pink fringes either.
+  // Crisp, nearest-neighbour pixels up close; far away, smooth trilinear
+  // mipmaps so the detailed v4 art doesn't shimmer. Sprites are alpha-tested,
+  // not blended, and transparent texels carry their neighbours' colour, so
+  // there are no dark or pink fringes.
   texture.magFilter = THREE.NearestFilter;
-  texture.minFilter = THREE.NearestMipmapNearestFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.premultiplyAlpha = false;
   texture.generateMipmaps = true;
   texture.needsUpdate = true;

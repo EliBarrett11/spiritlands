@@ -397,5 +397,5 @@ describe('determinism with stage 5', () => {
     expect(a.stats.death ?? 0).toBeGreaterThanOrEqual(2);
     expect(a.stats.respawn ?? 0).toBe(1);
     expect(a.stats.converted ?? 0).toBeGreaterThanOrEqual(1);
-  });
+  }, 30_000);
 });

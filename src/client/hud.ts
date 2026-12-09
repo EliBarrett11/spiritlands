@@ -23,6 +23,9 @@ export class DebugHud {
   readonly el: HTMLDivElement;
   private text: HTMLDivElement;
   private shakeBtn: HTMLButtonElement;
+  private qualityBtn: HTMLButtonElement;
+  /** Called when the graphics button is clicked. */
+  onQuality: (() => void) | null = null;
   private frames = 0;
   private acc = 0;
   private fps = 0;
@@ -50,8 +53,18 @@ export class DebugHud {
     });
     this.shakeBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.syncShake();
-    this.el.append(this.text, this.shakeBtn);
+    this.qualityBtn = this.shakeBtn.cloneNode() as HTMLButtonElement;
+    this.qualityBtn.style.marginLeft = '6px';
+    this.qualityBtn.title = 'Graphics quality (G). Low is faster on slower machines.';
+    this.qualityBtn.addEventListener('click', () => this.onQuality?.());
+    this.qualityBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.el.append(this.text, this.shakeBtn, this.qualityBtn);
     parent.appendChild(this.el);
+  }
+
+  /** Shows the current graphics quality on its button. */
+  setQuality(q: 'high' | 'low'): void {
+    this.qualityBtn.textContent = `graphics: ${q === 'high' ? 'High' : 'Low'} (G)`;
   }
 
   private syncShake(): void {
@@ -88,6 +101,7 @@ export class DebugHud {
       `B build lodge (shift-click: several, R turns it)\n` +
       `H Spiritcaller  Z Spirit Bolt  X Land Bridge\n` +
       `[ ] brush size  Shift+R reset  N new seed\n` +
+      `G graphics quality (High / Low)\n` +
       `spin: middle-drag, Space+drag or arrow keys\n` +
       `right-drag: turn  wheel: zoom`;
   }

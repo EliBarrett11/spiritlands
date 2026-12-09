@@ -253,10 +253,11 @@ export class DustPuffs {
           vec3 col = vTint < 1.5 ? mix(dust, spray, vTint) : chip;
           // Chips, flames and sparkles are solid flecks rather than soft puffs.
           if (vTint > 1.5 && vTint < 3.5) a = vAlpha;
-          if (vTint > 2.5 && vTint < 3.5) col = mix(vec3(1.0, 0.85, 0.3), vec3(1.0, 0.32, 0.08), 1.0 - vAlpha);
+          if (vTint > 2.5 && vTint < 3.5) col = mix(vec3(1.0, 0.85, 0.3), vec3(1.0, 0.32, 0.08), 1.0 - vAlpha) * 2.2;
           if (vTint > 3.5 && vTint < 4.5) col = vec3(0.24, 0.22, 0.21);
           if (vTint > 4.5) { col = vec3(1.0, 0.97, 0.7); a = vAlpha; }
           gl_FragColor = vec4(col, a);
+          #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
       transparent: true,

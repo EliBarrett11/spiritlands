@@ -18,13 +18,15 @@ import sharp from 'sharp';
 // Constants
 
 /**
- * Units come out near this many pixels tall: a whole number of the source
- * art's own pixel blocks, so the result is true 1:1 pixel art (see detectGrid).
+ * People come out this many pixels tall. Pixel-grid art (v3 stand-ins) lands
+ * near it on a whole number of its own art pixels (see detectGrid); the
+ * detailed v4 art is scaled smoothly to exactly this.
  */
-export const UNIT_HEIGHT = 56;
-export const TREE_WIDTH = 200; // trees are scaled to this many pixels wide
-export const BUILDING_WIDTH = 200; // buildings are scaled to this many pixels wide
-export const TEXTURE_SIZE = 256;
+export const UNIT_HEIGHT = 128;
+export const TREE_HEIGHT = 256; // trees are scaled to this many pixels tall
+export const PROP_WIDTH = 192; // props (stump, wood pile) are scaled to this many pixels wide
+export const BUILDING_WIDTH = 320; // buildings are scaled to this many pixels wide
+export const TEXTURE_SIZE = 1024;
 export const ICON_SIZE = 128;
 export const ANIM_FPS = 8;
 /** How far a unit's height may land from UNIT_HEIGHT on the art's own grid before even cells are used instead. */
@@ -588,6 +590,30 @@ export function toPixelArt(img, targetPx, { byWidth = false, tolerance = 0.2 } =
   return out;
 }
 
+/**
+ * Detailed (painted, not pixel-grid) art: the keyed content scaled smoothly
+ * so its height (or width) is exactly `targetPx`, with a light sharpen to
+ * keep the fine detail after downscaling, and hard alpha edges (sprites are
+ * alpha-tested). The game magnifies these with nearest-neighbour filtering.
+ * `scale` multiplies the target (an item drawn a little larger than its kin).
+ */
+export async function toSmoothArt(img, targetPx, { byWidth = false, scale = 1 } = {}) {
+  const b = contentBounds(img);
+  if (!b) throw new Error('image is empty after keying');
+  const t = crop(img, b.x, b.y, b.w, b.h);
+  const k = (targetPx * scale) / (byWidth ? b.w : b.h);
+  const w = Math.max(1, Math.round(b.w * k)), h = Math.max(1, Math.round(b.h * k));
+  const { data, info } = await toSharp(t)
+    .resize(w, h, { kernel: 'lanczos3', fit: 'fill' })
+    .sharpen({ sigma: 0.6, m1: 0.4, m2: 1.2 })
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const out = { w: info.width, h: info.height, data: new Uint8ClampedArray(data.buffer, data.byteOffset, data.length) };
+  hardenAlpha(out, 128);
+  removeSpecks(out, 4);
+  return { img: out, rawPerPx: 1 / k };
+}
+
 // ---------------------------------------------------------------------------
 // Frames and anchors
 
@@ -806,7 +832,7 @@ function seamRatio(img) {
  * seam band, then repeat for the other axis. The cross-fade is dithered per
  * pixel so the result keeps hard pixel-art pixels instead of a blurry blend.
  */
-export function makeSeamless(img, band = Math.round(img.w * 0.22)) {
+export function makeSeamless(img, band = Math.round(img.w * 0.22), { dither = true } = {}) {
   const pass = (src, axis) => {
     const { w, h } = src;
     const out = makeImage(w, h);
@@ -816,13 +842,19 @@ export function makeSeamless(img, band = Math.round(img.w * 0.22)) {
         // Weight of the shifted copy: 1 at the edge, 0 beyond the band.
         let t = 1 - Math.min(1, d / band);
         t = t * t * (3 - 2 * t);
-        const useShift = hash2(x, y, axis + 7) < t;
-        const sx = useShift && axis === 0 ? (x + (w >> 1)) % w : x;
-        const sy = useShift && axis === 1 ? (y + (h >> 1)) % h : y;
-        const s = (sy * w + sx) * 4, o = (y * w + x) * 4;
-        out.data[o] = src.data[s];
-        out.data[o + 1] = src.data[s + 1];
-        out.data[o + 2] = src.data[s + 2];
+        const sx = axis === 0 ? (x + (w >> 1)) % w : x;
+        const sy = axis === 1 ? (y + (h >> 1)) % h : y;
+        const s = (sy * w + sx) * 4, o = (y * w + x) * 4, q = (y * w + x) * 4;
+        if (dither) {
+          // Pixel art: pick one source per pixel, so pixels stay hard.
+          const from = hash2(x, y, axis + 7) < t ? s : q;
+          out.data[o] = src.data[from];
+          out.data[o + 1] = src.data[from + 1];
+          out.data[o + 2] = src.data[from + 2];
+        } else {
+          // Painted art: a smooth cross-fade.
+          for (let c = 0; c < 3; c++) out.data[o + c] = src.data[q + c] * (1 - t) + src.data[s + c] * t;
+        }
         out.data[o + 3] = 255;
       }
     }
@@ -928,9 +960,10 @@ export async function processArt({ raw, out, manifest }) {
   mkdirSync(out, { recursive: true });
 
   const atlas = {
-    version: 1,
+    version: 2,
     unitHeight: UNIT_HEIGHT,
-    treeWidth: TREE_WIDTH,
+    treeHeight: TREE_HEIGHT,
+    propWidth: PROP_WIDTH,
     buildingWidth: BUILDING_WIDTH,
     textures: {},
     sprites: {},
@@ -967,12 +1000,23 @@ export async function processArt({ raw, out, manifest }) {
         let tex = crop(img, (img.w - side) >> 1, (img.h - side) >> 1, side, side);
         tex = await resizeImage(tex, TEXTURE_SIZE, TEXTURE_SIZE, 'lanczos3');
         const ratio = seamRatio(tex);
-        const blended = ratio > 1.3;
-        if (blended) tex = makeSeamless(tex);
-        const file = `textures/${item.id}.png`;
-        await savePng(tex, join(out, file));
-        atlas.textures[item.id] = { file, size: TEXTURE_SIZE, placeholder: false, seamBlended: blended };
-        report.push(`${item.id}: texture ${img.w}x${img.h} -> ${TEXTURE_SIZE}² (seam ratio ${ratio.toFixed(2)}${blended ? ', blended' : ''})`);
+        // Detailed (painted) textures blend their seams smoothly; pixel-art ones dithered.
+        const blended = item.smooth ? true : ratio > 1.3;
+        if (blended) tex = makeSeamless(tex, Math.round(TEXTURE_SIZE * 0.22), { dither: !item.smooth });
+        const after = seamRatio(tex);
+        // Painted textures are photographic in detail: JPEG keeps them small.
+        const file = `textures/${item.id}.${item.smooth ? 'jpg' : 'png'}`;
+        if (item.smooth) {
+          mkdirSync(dirname(join(out, file)), { recursive: true });
+          await toSharp(tex).removeAlpha().jpeg({ quality: 88, mozjpeg: true, chromaSubsampling: '4:4:4' }).toFile(join(out, file));
+        } else {
+          await savePng(tex, join(out, file));
+        }
+        atlas.textures[item.id] = {
+          file, size: TEXTURE_SIZE, placeholder: false, seamBlended: blended,
+          seamRatio: round2(ratio), seamRatioAfter: round2(after),
+        };
+        report.push(`${item.id}: texture ${img.w}x${img.h} -> ${TEXTURE_SIZE}² (seam ratio ${ratio.toFixed(2)}${blended ? `, blended to ${after.toFixed(2)}` : ''})`);
       } else if (item.kind === 'icon') {
         keyMagenta(img);
         const t = trimmed(img);
@@ -989,17 +1033,28 @@ export async function processArt({ raw, out, manifest }) {
       } else if (item.kind === 'sprite') {
         keyMagenta(img);
         const cat = item.category;
-        const target = cat === 'unit' ? UNIT_HEIGHT : cat === 'tree' ? TREE_WIDTH : BUILDING_WIDTH;
-        // Units must all come out the same height, so they get a tight tolerance.
-        const px = toPixelArt(img, target, { byWidth: cat !== 'unit', tolerance: cat === 'unit' ? UNIT_TOLERANCE : 0.2 });
+        const target = cat === 'unit' ? UNIT_HEIGHT : cat === 'tree' ? TREE_HEIGHT : cat === 'prop' ? PROP_WIDTH : BUILDING_WIDTH;
+        const byWidth = cat === 'prop' || cat === 'building';
+        let px;
+        if (item.smooth) {
+          // Detailed art has no clean pixel grid to snap to: scale smoothly.
+          const sm = await toSmoothArt(img, target, { byWidth, scale: item.scale ?? 1 });
+          px = { img: sm.img, grid: { size: sm.rawPerPx }, k: 1 };
+        } else {
+          // Pixel-grid art (stand-ins): units must all come out the same height, so they get a tight tolerance.
+          px = toPixelArt(img, target, { byWidth, tolerance: cat === 'unit' ? UNIT_TOLERANCE : 0.2 });
+        }
         const anim = await buildAnimation([px.img], () => 1);
+        let tribePixels = 0;
+        if (item.tribeColour) tribePixels = markTribeColour(anim.frames[0], cat === 'unit').count;
         const file = `sprites/${item.id}.png`;
         await savePng(anim.frames[0], join(out, file));
         atlas.sprites[item.id] = {
           file, category: cat, w: anim.frameW, h: anim.frameH, anchor: anim.anchor,
           refH: contentHeight(anim.frames[0]), pixelBlock: round2(px.grid.size), blocksPerPixel: px.k,
+          smooth: !!item.smooth, tribePixels,
         };
-        report.push(`${item.id}: ${cat} sprite ${img.w}x${img.h}, art pixels ${px.grid.size.toFixed(2)} px x${px.k} -> ${anim.frameW}x${anim.frameH}`);
+        report.push(`${item.id}: ${cat} sprite ${img.w}x${img.h}, ${item.smooth ? `smooth, ${px.grid.size.toFixed(2)} raw px per px` : `art pixels ${px.grid.size.toFixed(2)} px x${px.k}`} -> ${anim.frameW}x${anim.frameH}${item.tribeColour ? `, ${tribePixels} tribe px` : ''}`);
       } else if (item.kind === 'sheet') {
         keyMagenta(img);
         let frames;
@@ -1080,6 +1135,8 @@ export const TRIBE_KEY = [214, 32, 26];
 const TRIBE_HUE_DEG = 9;
 const TRIBE_SAT = [0.72, 0.97];
 const TRIBE_VAL = [0.5, 0.96];
+/** The wider tribe-colour range for people (see isTribeColour). */
+const TRIBE_LOOSE = { hue: 10, sat: 0.6, val: 0.3 };
 
 function hsv(r, g, b) {
   const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
@@ -1094,11 +1151,14 @@ function hsv(r, g, b) {
 }
 
 /** Whether an opaque pixel is tribe colour (close to TRIBE_KEY's hue, saturation and brightness). */
-export function isTribeColour(r, g, b) {
+export function isTribeColour(r, g, b, loose = false) {
   const [hh, ss, vv] = hsv(r, g, b);
   const kh = hsv(TRIBE_KEY[0], TRIBE_KEY[1], TRIBE_KEY[2])[0];
   let dh = Math.abs(hh - kh);
   if (dh > 180) dh = 360 - dh;
+  // Loose (people): smoothly scaled art shades its red sash and paint into
+  // darker, softer reds, which should follow the tribe colour too.
+  if (loose) return dh <= TRIBE_LOOSE.hue && ss >= TRIBE_LOOSE.sat && vv >= TRIBE_LOOSE.val;
   return dh <= TRIBE_HUE_DEG && ss >= TRIBE_SAT[0] && ss <= TRIBE_SAT[1] && vv >= TRIBE_VAL[0] && vv <= TRIBE_VAL[1];
 }
 
@@ -1108,13 +1168,13 @@ export function isTribeColour(r, g, b) {
  * this brightness". Returns how many were marked and which colours were
  * caught (5-bit buckets), to check nothing else got recoloured.
  */
-export function markTribeColour(img) {
+export function markTribeColour(img, loose = false) {
   let count = 0;
   const caught = new Map();
   for (let p = 0; p < img.data.length; p += 4) {
     if (img.data[p + 3] === 0) continue;
     const r = img.data[p], g = img.data[p + 1], b = img.data[p + 2];
-    if (!isTribeColour(r, g, b)) {
+    if (!isTribeColour(r, g, b, loose)) {
       if (g === 0 && b === 0) img.data[p + 1] = 1; // keep stray pure reds out of the key
       continue;
     }
@@ -1198,10 +1258,23 @@ async function processViews(item, raw, out, atlas, report) {
     const target = canvasW / (item.canvasPx ?? VIEW_CANVAS_PX);
     let k = Math.max(1, Math.round(target / Math.max(1, grid.size)));
     let cell = grid.size * k;
-    const useGrid = grid.size > 1.5 && Math.abs(cell - target) <= target * 0.2;
+    const useGrid = !item.smooth && grid.size > 1.5 && Math.abs(cell - target) <= target * 0.2;
     if (!useGrid) { cell = target; k = 1; }
     const small = {};
+    if (item.smooth) {
+      // Detailed art: every view scaled smoothly by one factor, set by the
+      // front view's content width (BUILDING_WIDTH), so views share a scale.
+      const fb = contentBounds(front);
+      cell = fb.w / BUILDING_WIDTH;
+      k = 1;
+    }
     for (const [view, img] of Object.entries(imgs)) {
+      if (item.smooth) {
+        const b = contentBounds(img);
+        const sm = await toSmoothArt(img, Math.round(b.w / cell), { byWidth: true });
+        small[view] = sm.img;
+        continue;
+      }
       let xs, ys;
       if (useGrid && Math.abs(img.w - canvasW) <= 1) {
         const dMin = Math.floor(grid.size), dMax = Math.max(dMin, Math.ceil(grid.size));

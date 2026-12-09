@@ -1,10 +1,10 @@
-// Lodges: placement rules, construction sites, living, breeding, growing and
-// being wrecked by sculpting.
+// Lodges: placement rules, construction sites, living, breeding and being
+// wrecked by sculpting.
 //
 // A lodge stands on a 2 x 2 cell footprint: the 3 x 3 grid points around its
 // centre, all on one cube face. Construction goes level -> haul -> build. A
-// finished lodge houses Kin, breeds new ones when at least 2 are inside, and
-// grows a size after it has been full for a while.
+// finished lodge houses Kin and breeds new ones when at least 2 are inside.
+// There is one lodge size.
 
 import { idiv } from './fixed';
 import { cubePoint, FACES } from './planet';
@@ -20,7 +20,6 @@ import {
   assignBuilder, exitLodge, releaseBuilder, spawnKinAt, startAutoGather,
 } from './kin';
 import type { PlayerId } from './commands';
-import { takeWoodNear } from './woodpiles';
 
 /** Footprint half-width in grid steps: 1 means 3 x 3 points, a 2 x 2 cell square. */
 export const LODGE_HALF = 1;
@@ -38,16 +37,12 @@ export const MAX_BUILDERS = 4;
 export const LEVEL_STEP_TICKS = 4;
 /** Builder-ticks of work to finish a lodge (4 builders: 6 seconds). */
 export const BUILD_WORK = 240;
-/** Kin housed by lodge sizes 1, 2 and 3. */
-export const LODGE_CAPACITY = [0, 5, 8, 12] as const;
-/** Ticks between births for lodge sizes 1, 2 and 3 (40, 30 and 20 seconds). */
-export const BREED_TICKS = [0, 400, 300, 200] as const;
+/** Kin a finished lodge houses. */
+export const LODGE_CAPACITY = 5;
+/** Ticks between births in a lodge (40 seconds). */
+export const BREED_TICKS = 400;
 /** Kin that must be inside for a lodge to breed. */
 export const BREED_MIN = 2;
-/** Ticks a lodge must stay full before it grows a size (60 seconds). */
-export const GROW_TICKS = 600;
-/** Wood used to grow a lodge a size. */
-export const GROW_COST = 3;
 /** Most Kin a tribe can have. */
 export const POPULATION_CAP = 200;
 /**
@@ -206,7 +201,7 @@ function findAnyDoor(w: World, centre: number, nodes: number[]): number {
   return door >= 0 ? door : centre;
 }
 
-/** Creates a lodge (a construction site, or a finished size 1 lodge). */
+/** Creates a lodge (a construction site, or a finished lodge). */
 export function createLodge(
   w: World, tribe: Tribe, face: number, i: number, j: number, built: boolean,
   facing: number = defaultFacing(w, tribe, face, i, j),
@@ -221,7 +216,7 @@ export function createLodge(
     kind: KIND_LODGE, face, x, y, node: centre, dead: 0, tribe: tribe.id, gi: i, gj: j,
     built: built ? 1 : 0, phase: LODGE_LEVEL, levelTarget: target, levelTimer: 0,
     delivered: built ? LODGE_COST : 0, progress: built ? BUILD_WORK : 0,
-    ground: nodes.map((u) => h(w, u)), size: built ? 1 : 0, occupants: 0, breedTimer: 0, fullTimer: 0,
+    ground: nodes.map((u) => h(w, u)), occupants: 0, breedTimer: 0,
     wreck: 0, door: findDoor(w, centre, nodes, face, i, j, facing), workers: 0, facing,
   });
   if (built) {
@@ -237,7 +232,7 @@ export function lodgeById(w: World, id: number): Lodge | null {
 }
 
 export function capacityOf(l: Lodge): number {
-  return l.built && !l.wreck ? LODGE_CAPACITY[l.size]! : 0;
+  return l.built && !l.wreck ? LODGE_CAPACITY : 0;
 }
 
 /** Housing for a tribe: the circle's shelter plus every standing finished lodge. */
@@ -328,9 +323,7 @@ function levelStep(w: World, l: Lodge): boolean {
 
 function finishLodge(w: World, l: Lodge): void {
   l.built = 1;
-  l.size = 1;
   l.breedTimer = 0;
-  l.fullTimer = 0;
   w.events.push({ type: 'lodgeDone', lodge: l.id, node: l.node });
   for (const e of w.entities.list) {
     if (e.kind === KIND_KIN && e.job === JOB_BUILD && e.site === l.id) releaseBuilder(w, e);
@@ -412,7 +405,7 @@ function callGatherers(w: World): void {
   }
 }
 
-/** Per-tick lodge update: construction, breeding, growing, burning, and staffing. */
+/** Per-tick lodge update: construction, breeding, burning, and staffing. */
 export function updateLodges(w: World): void {
   const pops = w.tribes.map((t) => populationOf(w, t.id));
   const housing = w.tribes.map((t) => housingOf(w, t.id));
@@ -427,7 +420,6 @@ export function updateLodges(w: World): void {
       }
       continue;
     }
-    const tribe = w.tribes[e.tribe]!;
     if (!e.built) {
       if (e.phase === LODGE_LEVEL) {
         if (workers > 0 && ++e.levelTimer >= LEVEL_STEP_TICKS) {
@@ -448,25 +440,12 @@ export function updateLodges(w: World): void {
     // Breeding: needs 2 inside, room in the tribe's housing, and the population cap.
     const pop = pops[e.tribe]!;
     if (e.occupants >= BREED_MIN && pop < housing[e.tribe]! && pop < POPULATION_CAP) {
-      if (++e.breedTimer >= BREED_TICKS[e.size]!) {
+      if (++e.breedTimer >= BREED_TICKS) {
         e.breedTimer = 0;
         const baby = spawnKinAt(w, e.tribe, e.door);
         pops[e.tribe]!++;
         w.events.push({ type: 'birth', lodge: e.id, unit: baby.id, node: e.door });
       }
-    }
-    // Growing: full for long enough, and the tribe can spare the wood.
-    if (e.occupants >= capacityOf(e) && e.size < 3) {
-      if (e.fullTimer < GROW_TICKS) e.fullTimer++;
-      if (e.fullTimer >= GROW_TICKS && tribe.wood >= GROW_COST) {
-        tribe.woodUsed += takeWoodNear(w, tribe.id, e.node, GROW_COST);
-        e.size++;
-        e.fullTimer = 0;
-        housing[e.tribe] = housingOf(w, e.tribe);
-        w.events.push({ type: 'lodgeGrow', lodge: e.id, node: e.node });
-      }
-    } else {
-      e.fullTimer = 0;
     }
   }
   staffSites(w);

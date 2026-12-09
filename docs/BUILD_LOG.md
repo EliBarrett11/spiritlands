@@ -561,3 +561,83 @@ She casts toward open sea; the strip rolls out from the shore over about 2 secon
 - **Old tests counted the new units.** The Spiritcaller and Wanderers are Kin-type entities, so the gather, housing and population code now filters to ordinary Kin.
 - **Buildings fanned round under the camera.** Seen from 75°, buildings below the screen centre turned toward the camera's position, and their pads slid off. They now face along the camera's view.
 - **Effects vanished in slow screenshots.** The headless browser runs at about 5 fps, slower than the flash's lifetime. While the debug pause is on, effects now step with the sim.
+
+## Stage 5c: detailed art and a realistic planet (2026-12-09)
+
+Prompt: [`prompts/stage-05c-detailed-art-and-realistic-planet.md`](prompts/stage-05c-detailed-art-and-realistic-planet.md)
+
+### Before and after
+
+| Before (stage 5) | After (stage 5c) |
+| --- | --- |
+| ![](screenshots/stage-05c/before/1-close.png) | ![](screenshots/stage-05c/after/1-close.png) |
+| ![](screenshots/stage-05c/before/2-mid.png) | ![](screenshots/stage-05c/after/2-mid.png) |
+| ![](screenshots/stage-05c/before/3-high.png) | ![](screenshots/stage-05c/after/3-high.png) |
+| ![](screenshots/stage-05c/before/4-coast.png) | ![](screenshots/stage-05c/after/4-coast.png) |
+| ![](screenshots/stage-05c/before/5-planet.png) | ![](screenshots/stage-05c/after/5-planet.png) |
+
+Shallow water with caustics, and the coast near the day–night line:
+
+| Shallows | Sunset |
+| --- | --- |
+| ![](screenshots/stage-05c/after/6-water.png) | ![](screenshots/stage-05c/after/7-sunset.png) |
+
+### High and Low
+
+| High | Low |
+| --- | --- |
+| ![](screenshots/stage-05c/after/8-high.png) | ![](screenshots/stage-05c/after/8-low.png) |
+
+High adds bloom, clouds and cloud shadows, the vertex swell, extra wave layers and the terrain bump. Switch with G, the HUD button or `?quality=low`; the choice is remembered.
+
+**Speed:** this container only has a software renderer (about 4 fps for anything). There, a High frame took 2.3 s and a Low frame 1.2 s, so Low costs about half. Real-GPU frame rates still need checking on a real machine; the 60 fps target is unverified.
+
+### What was built
+
+- **Art (v4, from `art/raw/v4/`):**
+  - The 7 terrain textures, including the new dry grass and mossy rock, at 1024 px, made seamless with a smooth crossfade (seam ratios were 1.09–1.52, all 1.00 after). They're saved as JPEG (3.4 MB instead of 18 MB as PNG).
+  - New v4 pieces: lodge_s, spirit_circle, woodpile, stump, the 3 trees, and the Kin, Spiritcaller and Wanderer standing images.
+  - Scaled down smoothly (lanczos, light sharpen, hard alpha edge) and drawn with nearest-neighbour magnification. People are 128 px tall (the Kin is 44 × 128), trees 256 px, the stump and woodpile 192 px wide, and buildings 320 px wide.
+  - Every animation sheet is gone. `public/models/` is gone too; no code loaded it.
+- **Still waiting for v4 art** (v3 stand-ins, scaled to the new sizes):
+  - The Spearbearer (`spearbearer_idle`).
+  - The Spear Lodge with its site, frame and charred pictures.
+  - The icons: `icon_spirit_bolt`, `icon_land_bridge` and `icon_wood`.
+- **One lodge size (`src/sim/lodges.ts`):**
+  - Every lodge houses 5 Kin and breeds every 40 s. Growth, `size` and `fullTimer` are removed (the checksum changed with them).
+  - It's drawn at 80% of the 3 × 3 footprint.
+  - Construction reveals the hut bottom-up behind 6 scaffolding poles, with dust while builders work. Burning darkens it to charcoal with flickering embers, flames and smoke, and it caves in at the end.
+  - The old site, frame and charred lodge images and the medium and large lodges are removed.
+- **Procedural animation (`src/client/poses.ts`):**
+  - Covers idle, walk, carry, chop, pray, cast, hit and knockback, death and converting.
+  - The walk bob is driven by distance walked, so it speeds up with walking speed and feet don't slide.
+  - The chop has a strike beat with a thunk glow and wood chips. The cast peaks on the sim's release tick.
+  - Every unit has its own phase. `?debug=sprites` plays every state for every person.
+- **The planet:**
+  - **Terrain:** a mesh at twice the sim grid with Catmull-Rom heights and per-vertex ambient occlusion.
+  - **Texture blend:** the 7 textures are blended by height, slope, moisture and noise, with texture bombing, macro colour variation, bump from texture brightness (High), a wet sand band with gloss, and caustics. The sea bed is tinted by depth.
+  - **Water:** coloured by depth, with swell (High), wave normals, fresnel, glint and sparkle, and lapping shore foam.
+  - **Light:** a golden-hour sun, a hemisphere sky light, a blue night, an atmosphere rim and aerial haze. Sprites get the same light and haze.
+  - **Output:** ACES tone mapping at exposure 1.1, bloom on High, and clouds with their shadows on High (they fade out as the camera comes down to the village).
+- **Tests (142 in all):**
+  - `tests/client/poses.test.ts` (11): bob rate, no foot slide, cast timing, death, flash and phase.
+  - `tests/tools/atlas.test.ts` (7): every v4 id is processed from `art/raw/v4/`, no animation sheets, people about 128 px, trees 256 px, buildings 320 px, 1024 px textures, and no `lodge_m` or `lodge_l` anywhere.
+  - A lodge test for the one size. The grow test is removed.
+  - The determinism tests pass. The 5,000-tick stage 5 replay now has a 30 s timeout, because it ran close to vitest's 5 s default when the whole suite ran at once.
+
+### Tribe colour
+
+Pure red in the art is marked for recolouring per tribe:
+- **Hut and Spirit Circle:** the hut's zigzag band and the circle's red bands recolour well.
+- **The Kin:** the dark edges of the sash needed a looser red match (used only for people). A tighter match left a red outline round the tribe colour.
+- **Needs attention:** the Spiritcaller's red face paint on her mask recolours too, so a blue tribe's Spiritcaller gets a blue painted face. If that's not wanted, the v4 art should use a non-tribe red (more orange or darker) for the face paint.
+- **Hut door:** the loose match first caught its curtain, which is why it's only used for people.
+
+### Problems
+
+- **A milky veil over close views.** The cloud shell was drawn even when the camera was under it, so a thin film covered the village. Clouds now fade out below about 30 units above the ground; their shadows stay.
+- **White water.** Shallow water over bright sand blended to grey-white. The sea bed is now tinted by depth (red absorbed first), so shallows read turquoise. The broad part of the sun glint was cut, because bloom turned it into a white blob.
+- **Speckled grass.** The bump from texture brightness turned fine texture detail into per-pixel noise. It's weaker now and fades out beyond about 40 units.
+- **A crash on `?debug=stages`.** On the first frame, time can be slightly negative, which gave a negative stage index. It's now clamped.
+- **Exposure.** At 1.25 the pale flagstones clipped to white; it's 1.1 now.
+- **The 60 fps target can't be checked here** (software renderer only; see Speed above).

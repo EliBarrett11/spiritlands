@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 // @ts-expect-error: plain JS module without type declarations
-import { processArt, normalizeName, findRawFile, countMagentaPixels, UNIT_HEIGHT, keyMagenta, splitByGrid, isMagentaShadow, detectGrid, pixelDownsample, findBase, isTribeColour } from '../../tools/process-art.mjs';
+import { processArt, normalizeName, findRawFile, countMagentaPixels, UNIT_HEIGHT, BUILDING_WIDTH, TEXTURE_SIZE, keyMagenta, splitByGrid, isMagentaShadow, detectGrid, pixelDownsample, findBase, isTribeColour } from '../../tools/process-art.mjs';
 
 // Synthetic "AI pixel art on magenta" fixtures: chunky pixels, a magenta
 // background that drifts across the image, and pink-blended edge pixels.
@@ -198,8 +198,8 @@ describe('art pipeline', () => {
     expect(s.anchor[1]).toBe(s.h);
   });
 
-  it('scales buildings to 200 px wide', () => {
-    expect(Math.abs(atlas.sprites.lodge.w - 200)).toBeLessThanOrEqual(4);
+  it('scales buildings to BUILDING_WIDTH px wide', () => {
+    expect(Math.abs(atlas.sprites.lodge.w - BUILDING_WIDTH)).toBeLessThanOrEqual(6);
   });
 
   for (const id of ['kin_walk', 'spearbearer_attack']) {
@@ -225,17 +225,18 @@ describe('art pipeline', () => {
     });
   }
 
-  it('makes textures 256x256 and seamless', async () => {
+  it('makes textures TEXTURE_SIZE square and seamless', async () => {
     const img = await load(atlas.textures.tex_grass.file);
-    expect(img.w).toBe(256);
-    expect(img.h).toBe(256);
+    const S = TEXTURE_SIZE;
+    expect(img.w).toBe(S);
+    expect(img.h).toBe(S);
     let seam = 0, inner = 0;
-    for (let y = 0; y < 256; y++) {
-      const a = (y * 256) * 4, b = (y * 256 + 255) * 4, c = (y * 256 + 128) * 4, d = (y * 256 + 127) * 4;
+    for (let y = 0; y < S; y++) {
+      const a = (y * S) * 4, b = (y * S + S - 1) * 4, c = (y * S + S / 2) * 4, d = (y * S + S / 2 - 1) * 4;
       seam += Math.abs(img.data[a]! - img.data[b]!);
       inner += Math.abs(img.data[c]! - img.data[d]!);
     }
-    expect(seam).toBeLessThan(inner * 3 + 256 * 8);
+    expect(seam).toBeLessThan(inner * 3 + S * 8);
   });
 
   it('makes 128x128 icons', async () => {
