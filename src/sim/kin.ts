@@ -11,7 +11,7 @@ import {
 } from './pathfind';
 import {
   type Building, type EntityStore, type Kin, type Lodge, type Tree, KIND_CIRCLE, KIND_KIN, KIND_LODGE, KIND_TREE,
-  ROLE_CALLER, ROLE_KIN, ROLE_WANDERER,
+  ROLE_CALLER, ROLE_EMBER, ROLE_KIN, ROLE_TRUTH, ROLE_WANDERER, ORDER_MOVE,
   addEntity, nearestNode, nodeCoords, nodeFace, placeAtNode,
 } from './entities';
 import {
@@ -23,15 +23,17 @@ import {
   startingLodgeSpot, traineeArrived,
 } from './lodges';
 import { footprintGrid } from './buildings';
-import { TREE_FULL, generateTrees, takeLog, goodTreeSpot, removeSunkTrees } from './trees';
+import { FOREST_FAIR_STEPS, TREE_FULL, evenForests, generateTrees, takeLog, goodTreeSpot, removeSunkTrees } from './trees';
 import {
-  type SpellEffect, MANA_START, MAX_HP, casterArrived, isActive, isWorker, spawnCaller, startPraying, updateBody,
-  updateCaster, updateConversion, updateWandererIdle,
+  type SpellEffect, MANA_START, MAX_HP, casterArrived, foldPosition, isActive, isWorker, spawnCaller, startPraying, unfoldNode,
+  updateBody, updateCaster, updateConversion, updateWandererIdle,
 } from './spirit';
 import type { PlayerId } from './commands';
 import { evictUnits, nearestFree, refreshBlocked } from './solid';
-import { isWarrior, updateCombat } from './combat';
+import { busy, exitTower, isWarrior, nextQueued, prepareCombat, resolveCombat, towerArrived, updateCombat } from './combat';
+import { UNITS } from './units';
 import { type TribeStats, newStats } from './outcome';
+import type { Missile, PendingConvert, PendingHit } from './combat';
 
 /** Kin in a new tribe. */
 export const KIN_START = 10;
@@ -82,8 +84,14 @@ export const KIN_THROWN = 9;
 export const KIN_DYING = 10;
 /** The Spiritcaller, dead and hidden, waiting to respawn. */
 export const KIN_DEAD = 11;
-/** In melee, striking (stage 6). */
+/** In melee, striking (stage 6); an Emberthrower throwing (stage 8). */
 export const KIN_FIGHTING = 12;
+/** Stage 8: inside a Lookout Tower (drawn on its platform, can't be hit). */
+export const KIN_TOWER = 13;
+/** Stage 8: a Truthsinger chanting. */
+export const KIN_CHANTING = 14;
+/** Stage 8: a Shade kneeling at an enemy wall. */
+export const KIN_SABOTAGE = 15;
 
 export const JOB_NONE = 0;
 export const JOB_MOVE = 1;
@@ -100,6 +108,8 @@ export const JOB_ATTACK = 7;
 export const JOB_AMOVE = 8;
 /** Stage 6: running from an enemy warrior to the Spirit Circle. */
 export const JOB_FLEE = 9;
+/** Stage 8: walking to a Lookout Tower's door to go up. */
+export const JOB_TOWER = 10;
 
 /** Builder steps. */
 export const TASK_NONE = 0;
@@ -164,9 +174,30 @@ export type SimEvent =
   | { type: 'death'; unit: number; role: number; node: number; tribe: number; killer: number }
   | { type: 'defeated'; tribe: number }
   | { type: 'matchOver'; winner: number }
-  | { type: 'converted'; unit: number; tribe: number; node: number };
+  /**
+   * A unit joins a tribe: a Wanderer won by a Spiritcaller (`from` -1, `by`
+   * the caller), or any unit won by a Truthsinger's chant (stage 8; `by` the singer).
+   */
+  | { type: 'converted'; unit: number; tribe: number; node: number; from: number; role: number; by: number; chant: boolean }
+  // --- stage 8
+  /** A fireball or spear leaves the hand (`kind` MISSILE_*), to land on `node` after `flight` ticks. */
+  | { type: 'throw'; unit: number; kind: number; from: number; node: number; target: number; flight: number; tribe: number }
+  /** A fireball lands (`hit`: on a unit or building squarely) or a spear strikes. */
+  | { type: 'missileHit'; kind: number; node: number; hit: boolean; tribe: number }
+  | { type: 'treeBurn'; tree: number; node: number }
+  /** A Shade kneels at a wall, and (6 s later) sets it alight. */
+  | { type: 'sabotageStart' | 'sabotage'; unit: number; lodge: number; node: number; tribe: number }
+  /** A Shade the enemy couldn't see is seen. */
+  | { type: 'revealed'; unit: number; node: number }
+  /** A Truthsinger's chant stopped by a blow. */
+  | { type: 'hushed'; unit: number; node: number }
+  | { type: 'towerIn' | 'towerOut'; unit: number; lodge: number; node: number }
+  /** An Emberthrower steps back from an enemy at its side. */
+  | { type: 'stepBack'; unit: number; node: number };
 
 export interface World {
+  /** The tick being played (used to take turns between tribes where one must go first). */
+  tick: number;
   graph: Graph;
   heights: Int32Array;
   rng: Rng;
@@ -185,6 +216,15 @@ export interface World {
   blocked: Uint8Array;
   /** Spells under way (bolts in flight, bridges rising). */
   effects: SpellEffect[];
+  /** Stage 8: fireballs and spears in the air (part of the state). */
+  missiles: Missile[];
+  /**
+   * Stage 8: during the unit update, blows are collected here and dealt all
+   * at once after it (so neither tribe strikes first), as are conversions.
+   * Null outside the unit update. Not part of the state.
+   */
+  hits: PendingHit[] | null;
+  converts: PendingConvert[];
 }
 
 // --- small helpers
@@ -298,6 +338,78 @@ export function findHomeSpot(graph: Graph, heights: Int32Array, awayFrom = -1): 
   return top;
 }
 
+/**
+ * Stage 8: two homes as far apart as the planet allows (at least
+ * HOME_PAIR_FAR_PERCENT of its widest squared chord), chosen together: the
+ * pair whose worse spot scores best, so neither tribe starts on poorer
+ * ground. A spot's score is its flat land, less its roughness, plus the
+ * ground near it where trees grow (forests and a Wanderer group are then
+ * placed the same way round each home). Ties: the farther pair, then the
+ * lower nodes. The tribes get the two spots in an order the match RNG picks.
+ */
+export const HOME_PAIR_FAR_PERCENT = 60;
+/** Only the best-scoring spots (this many) are tried as the first of a pair. */
+export const HOME_PAIR_TOP = 160;
+
+export function findHomePair(graph: Graph, heights: Int32Array): [number, number] {
+  const N = graph.topo.uniqueCount;
+  const H = (u: number) => nodeHeight(graph, heights, u);
+  const cands: number[] = [];
+  const scores: number[] = [];
+  for (let u = 0; u < N; u += 3) {
+    const hc = H(u);
+    if (hc < 6 || hc > 40) continue;
+    let ok = true;
+    let rough = 0;
+    bfs(graph, u, 4, (v) => {
+      const hv = H(v);
+      if (hv < 4) ok = false;
+      rough += hv > hc ? hv - hc : hc - hv;
+      return ok;
+    });
+    if (!ok) continue;
+    let land = 0, trees = 0;
+    bfs(graph, u, 9, (v) => {
+      if (H(v) <= 0) return false;
+      land++;
+      if (goodTreeSpot(graph, heights, v)) trees++;
+      return true;
+    });
+    cands.push(u);
+    scores.push(land * 4 - rough + trees * 2);
+  }
+  if (cands.length < 2) {
+    const a = findHomeSpot(graph, heights);
+    return [a, findHomeSpot(graph, heights, a)];
+  }
+  // The widest squared chord on this planet (a node to its far side).
+  let diam = 0;
+  for (let u = 0; u < N; u += 7) diam = Math.max(diam, chord2(graph.topo, 0, u));
+  const far = idiv(diam, 100) * HOME_PAIR_FAR_PERCENT;
+  const order = cands.map((_, k) => k).sort((a, b) => scores[b]! - scores[a]! || cands[a]! - cands[b]!);
+  let ba = -1, bb = -1, bestMin = -0x7fffffff, bestD = -1;
+  for (const ka of order.slice(0, HOME_PAIR_TOP)) {
+    const a = cands[ka]!, sa = scores[ka]!;
+    if (sa < bestMin) break; // sorted: no later first spot can do better
+    for (let kb = 0; kb < cands.length; kb++) {
+      const b = cands[kb]!;
+      const m = Math.min(sa, scores[kb]!);
+      if (m < bestMin) continue;
+      const d = chord2(graph.topo, a, b);
+      if (d < far) continue;
+      const lo = Math.min(a, b), hi = Math.max(a, b);
+      if (m > bestMin || d > bestD || (d === bestD && (lo < Math.min(ba, bb) || (lo === Math.min(ba, bb) && hi < Math.max(ba, bb))))) {
+        ba = lo; bb = hi; bestMin = m; bestD = d;
+      }
+    }
+  }
+  if (ba < 0) {
+    const a = findHomeSpot(graph, heights);
+    return [a, findHomeSpot(graph, heights, a)];
+  }
+  return [ba, bb];
+}
+
 /** A new idle unit (a Kin unless `role` says otherwise) standing near node `u`. */
 export function spawnKinAt(w: World, tribe: number, u: number, role = ROLE_KIN): Kin {
   const kin = addEntity<Kin>(w.entities, {
@@ -309,6 +421,7 @@ export function spawnKinAt(w: World, tribe: number, u: number, role = ROLE_KIN):
     goalNode: -1, goalMode: PATH_GOAL, stopShort: 0,
     lodge: -1, site: -1, task: TASK_NONE, prevJob: JOB_NONE, prevTree: -1,
     target: -1, atkTimer: 0, post: -1, amove: -1, guard: 0, flee: 0, fleeJob: JOB_NONE, fleeRef: -1, hitBy: -1,
+    hidden: 0, reveal: 0, trance: 0, chant: 0, hush: 0, backed: 0, speedCap: 0, orders: [],
   });
   const j = (FX_ONE * 3) / 10;
   placeAtNode(w.graph, kin, u, rngRange(w.rng, -j, j), rngRange(w.rng, -j, j));
@@ -362,9 +475,18 @@ function placeVillage(w: World, player: PlayerId, home: number, blocked: Uint8Ar
 export function placeTribeAndTrees(w: World, player: PlayerId, kinCount: number, rival = false): Tribe {
   const { graph } = w;
   const blocked = new Uint8Array(graph.topo.uniqueCount);
-  const home = findHomeSpot(graph, w.heights);
+  let home: number, other = -1;
+  if (rival) {
+    // Stage 8: both homes chosen together, then dealt out by the RNG.
+    const [a, b] = findHomePair(graph, w.heights);
+    const flip = rngInt(w.rng, 2) === 1;
+    home = flip ? b : a;
+    other = flip ? a : b;
+  } else {
+    home = findHomeSpot(graph, w.heights);
+  }
   const tribes = [placeVillage(w, player, home, blocked)];
-  if (rival) tribes.push(placeVillage(w, player + 1, findHomeSpot(graph, w.heights, home), blocked));
+  if (rival) tribes.push(placeVillage(w, player + 1, other, blocked));
 
   // Keep the villages clear of trees, and seed two forests a short walk from each.
   const nearHome: number[] = [];
@@ -378,6 +500,8 @@ export function placeTribeAndTrees(w: World, player: PlayerId, kinCount: number,
     for (let k = 0; k < 2 && ring.length > 0; k++) nearHome.push(ring[rngInt(w.rng, ring.length)]!);
   }
   generateTrees(w.entities, graph, w.heights, w.rng, blocked, nearHome);
+  // Stage 8: as many trees near each home (the side with fewer gets groves planted).
+  if (rival) evenForests(w.entities, graph, w.heights, w.rng, blocked, tribes.map((t) => t.homeNode), stepsChord2(graph, FOREST_FAIR_STEPS * 10));
 
   for (const t of tribes) {
     // Kin stand around the circle, on land, outside its footprint.
@@ -455,7 +579,10 @@ export function runPaths(w: World): void {
 function speedOf(w: World, kin: Kin): number {
   const here = h(w, kin.node);
   // Wading: a steady three-quarter pace, whatever the sea floor does.
-  const base = kin.role === ROLE_WANDERER ? KIN_SPEED >> 1 : KIN_SPEED;
+  // Stage 8: each role's speed (units.ts), held to the slowest of a group moving together.
+  let pct = UNITS[kin.role]?.speed ?? 100;
+  if (kin.speedCap > 0 && kin.speedCap < pct) pct = kin.speedCap;
+  const base = pct === 100 ? KIN_SPEED : idiv(KIN_SPEED * pct, 100);
   if (here <= 0) return (base * 3) >> 2;
   let speed = base;
   if (kin.pathIdx < kin.path.length) {
@@ -800,6 +927,12 @@ function updateIdle(w: World, kin: Kin, needs: TribeNeeds): void {
 
 function arriveMoving(w: World, kin: Kin): void {
   if (kin.role === ROLE_CALLER && casterArrived(w, kin)) return;
+  kin.speedCap = 0;
+  if (kin.job === JOB_TOWER) {
+    if (!towerArrived(w, kin)) goIdle(w, kin);
+    return;
+  }
+  if (kin.job === JOB_MOVE && kin.orders.length > 0 && nextQueued(w, kin)) return;
   if (kin.job === JOB_PRAY) {
     startPraying(kin);
     return;
@@ -899,7 +1032,7 @@ function arriveWading(w: World, kin: Kin): void {
 export function updateKin(w: World): void {
   // Nobody stands inside a building: anyone found on a blocked node (placed
   // there, landing from a throw) steps out to the nearest free node.
-  for (const e of evictUnits(w, (k) => k.state !== KIN_HOME && k.state !== KIN_THROWN && k.state !== KIN_DYING)) {
+  for (const e of evictUnits(w, (k) => k.state !== KIN_HOME && k.state !== KIN_TOWER && k.state !== KIN_THROWN && k.state !== KIN_DYING)) {
     if (e.goalNode >= 0 && (e.pathPending || e.pathIdx < e.path.length)) requestPath(w, e, e.goalNode, e.goalMode, e.stopShort);
   }
   const needs: TribeNeeds[] = w.tribes.map(() => ({ pop: 0, gatherers: 0, incoming: new Map() }));
@@ -912,12 +1045,17 @@ export function updateKin(w: World): void {
   }
   const warriors: Kin[] = [];
   for (const e of w.entities.list) if (e.kind === KIND_KIN && !e.dead && e.tribe >= 0 && isWarrior(e) && isActive(e)) warriors.push(e);
+  // Stage 8: hidden Shades, chants and trances for everyone first; blows are
+  // collected during the update and dealt together after it.
+  prepareCombat(w);
+  w.hits = [];
+  const tick = w.tick;
   for (const e of w.entities.list) {
     if (e.kind !== KIND_KIN || e.dead || e.state === KIN_HOME) continue;
     if (updateBody(w, e)) continue;
     if (e.tribe >= 0 && updateCombat(w, e, warriors)) continue;
     if (e.role === ROLE_WANDERER) {
-      updateConversion(w, e);
+      updateConversion(w, e, tick);
       if (e.role !== ROLE_WANDERER) continue; // just converted
     }
     if (e.state !== KIN_WADING && h(w, e.node) <= 0) startWade(w, e);
@@ -934,6 +1072,7 @@ export function updateKin(w: World): void {
       case KIN_WADING: if (walk(w, e)) arriveWading(w, e); break;
     }
   }
+  resolveCombat(w);
   runPaths(w);
 }
 
@@ -958,42 +1097,135 @@ export function ownUnits(w: World, player: PlayerId, units: unknown): Kin[] {
       const lodge = lodgeById(w, e.lodge);
       if (lodge) exitLodge(w, e, lodge, false);
     }
+    if (e.state === KIN_TOWER) exitTower(w, e, false);
     out.push(e);
   }
   return out;
 }
 
-/** MoveUnits: each unit walks to its own spot around the target, so they don't all pile up. */
-export function orderMove(w: World, player: PlayerId, units: unknown, face: unknown, i: unknown, j: unknown): void {
+/** Most cells between the units of a group for them to move together (at the slowest's pace, in formation). */
+export const GROUP_SPREAD = 12;
+/** Cells between places in a formation. */
+export const FORMATION_GAP = 1;
+
+/**
+ * MoveUnits: each unit walks to its own spot around the target, so they
+ * don't all pile up. Stage 8: a group walks at the pace of its slowest
+ * member and spreads into a loose formation at the far end, warriors in
+ * front and the ranged (Emberthrowers and Truthsingers) behind, across the
+ * way they walked. With `queued` (Shift), units already under orders take it
+ * after those.
+ */
+export function orderMove(w: World, player: PlayerId, units: unknown, face: unknown, i: unknown, j: unknown, queued = false): void {
   const n = w.graph.n;
   if (!isInt(face) || !isInt(i) || !isInt(j) || face < 0 || face > 5 || i < 0 || j < 0 || i >= n || j >= n) return;
   const kin = ownUnits(w, player, units);
   if (kin.length === 0) return;
   const target = w.graph.topo.uniqueOf[(face * n + j) * n + i]!;
-  const spots: number[] = [];
-  if (h(w, target) > 0) {
+  const spots = kin.length > 1 && h(w, target) > 0 ? formation(w, kin, face, i, j) : null;
+  const around: number[] = [];
+  if (!spots && h(w, target) > 0) {
     bfs(w.graph, target, 30, (u) => {
       if (h(w, u) <= 0) return false;
-      if (!w.blocked[u]) spots.push(u); // not inside a building
+      if (!w.blocked[u]) around.push(u); // not inside a building
       return true;
     }, kin.length * 4);
   }
+  // The slowest member sets the pace for a group that moves together.
+  let cap = 0;
+  if (kin.length > 1) {
+    cap = 1000;
+    for (const k of kin) cap = Math.min(cap, UNITS[k.role]?.speed ?? 100);
+    const slowest = cap;
+    if (kin.every((k) => (UNITS[k.role]?.speed ?? 100) === slowest)) cap = 0;
+  }
   for (let k = 0; k < kin.length; k++) {
     const unit = kin[k]!;
+    const spot = spots ? spots.get(unit.id)! : around.length > 0 ? around[k % around.length]! : target;
+    if (queued && busy(unit)) {
+      unit.orders.push(ORDER_MOVE, spot);
+      continue;
+    }
+    unit.orders = [];
     unit.job = JOB_MOVE;
     unit.jobTree = -1;
     unit.site = -1;
     unit.task = TASK_NONE;
-    unit.jobNode = spots.length > 0 ? spots[k % spots.length]! : target;
+    unit.jobNode = spot;
     unit.spell = 0;
     unit.castTimer = -1;
     unit.target = -1;
     unit.amove = -1;
     unit.guard = 0;
     unit.post = -1;
+    unit.speedCap = cap;
     unit.state = KIN_MOVING;
     requestPath(w, unit, unit.jobNode, PATH_GOAL, 0);
   }
+}
+
+/** Whether a role stands at the back of a formation. */
+function ranged(role: number): boolean {
+  return role === ROLE_EMBER || role === ROLE_TRUTH;
+}
+
+/**
+ * Spots for a group at a destination grid point: rows across the way the
+ * group is heading, the front rows for warriors and Kin, the rows behind for
+ * Emberthrowers and Truthsingers, each place moved to the nearest free land
+ * point not already taken. Returns each unit's spot by id.
+ */
+export function formation(w: World, kin: readonly Kin[], face: number, i: number, j: number): Map<number, number> {
+  const n = w.graph.n;
+  const tx = i * FX_ONE, ty = j * FX_ONE;
+  // Where the group is now, on the destination's face.
+  let sx = 0, sy = 0;
+  for (const k of kin) {
+    const [x, y] = unfoldNode(n, face, k.node, w.graph.g0);
+    sx += x;
+    sy += y;
+  }
+  const cx = idiv(sx, kin.length), cy = idiv(sy, kin.length);
+  let dx = tx - cx, dy = ty - cy;
+  let len = isqrt(dx * dx + dy * dy);
+  if (len === 0) { dx = FX_ONE; dy = 0; len = FX_ONE; }
+  // Unit vectors (16.16): ahead, and across (a quarter turn).
+  const ax = idiv(dx * FX_ONE, len), ay = idiv(dy * FX_ONE, len);
+  const px = -ay, py = ax;
+  const order = kin.slice().sort((a, b) => (ranged(a.role) ? 1 : 0) - (ranged(b.role) ? 1 : 0) || a.id - b.id);
+  const front = order.filter((k) => !ranged(k.role)).length;
+  const cols = Math.max(3, isqrt(order.length * 2));
+  const taken = new Set<number>();
+  const out = new Map<number, number>();
+  const gap = FORMATION_GAP * FX_ONE;
+  let row = 0, col = 0, inRow = 0;
+  const rowSize = (start: number, end: number) => Math.min(cols, end - start);
+  for (let k = 0; k < order.length; k++) {
+    // A new row when this one is full, and always where the ranged rows begin.
+    if (k === front && col > 0) { row++; col = 0; }
+    if (col === 0) inRow = k < front ? rowSize(k, front) : rowSize(k, order.length);
+    const across = (col * 2 - (inRow - 1)) * (gap >> 1);
+    const back = row * gap;
+    const x = (tx + idiv(px * across, FX_ONE) - idiv(ax * back, FX_ONE)) | 0;
+    const y = (ty + idiv(py * across, FX_ONE) - idiv(ay * back, FX_ONE)) | 0;
+    const [f, fx, fy] = foldPosition(n, face, x, y);
+    out.set(order[k]!.id, freeSpot(w, nearestNode(w.graph, f, fx, fy), taken));
+    if (++col >= inRow) { row++; col = 0; }
+  }
+  return out;
+}
+
+/** The nearest land point to `u` outside buildings and not in `taken` (which it joins). */
+function freeSpot(w: World, u: number, taken: Set<number>): number {
+  let found = -1;
+  bfs(w.graph, u, 6, (v) => {
+    if (found >= 0) return false;
+    if (h(w, v) > 0 && !w.blocked[v] && !taken.has(v)) found = v;
+    return found < 0;
+  });
+  if (found < 0) found = u;
+  taken.add(found);
+  return found;
 }
 
 /** GatherTree: the units chop that tree (or the nearest one with logs, if it has none left). */

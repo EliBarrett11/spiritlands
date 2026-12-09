@@ -2,6 +2,7 @@
 // timer, the tribe's mana with its income, the spell buttons and Pray.
 // Also the overlay that draws health bars and conversion rings over units.
 
+import { TRIBE_CSS } from './minimap';
 import type { MatchState } from '../sim/state';
 import { KIND_KIN, ROLE_CALLER, type Kin } from '../sim/entities';
 import {
@@ -206,13 +207,18 @@ export class UnitBarsOverlay {
     c.clearRect(0, 0, w, h);
     for (const b of bars) {
       if (b.hp < 1) {
-        const bw = b.caller ? 34 : 24;
+        // Stage 8: in the tribe's colour (low health still warns in the frame), fading out after the last hit.
+        const bw = b.wide ? 44 : b.caller ? 34 : 24;
+        const bh = b.wide ? 4 : 3;
         const x = Math.round(b.x - bw / 2), y = Math.round(b.y - 8);
-        c.fillStyle = 'rgba(0,0,0,0.7)';
-        c.fillRect(x - 1, y - 1, bw + 2, 5);
         const f = Math.max(0, Math.min(1, b.hp));
-        c.fillStyle = f > 0.6 ? '#7be35e' : f > 0.3 ? '#f0c33c' : '#e8503a';
-        c.fillRect(x, y, Math.round(bw * f), 3);
+        c.globalAlpha = b.alpha ?? 1;
+        c.fillStyle = f > 0.3 ? 'rgba(0,0,0,0.7)' : 'rgba(120,0,0,0.85)';
+        c.fillRect(x - 1, y - 1, bw + 2, bh + 2);
+        c.fillStyle = b.tribe !== undefined && b.tribe >= 0 ? TRIBE_CSS[b.tribe] ?? '#7be35e'
+          : f > 0.6 ? '#7be35e' : f > 0.3 ? '#f0c33c' : '#e8503a';
+        c.fillRect(x, y, Math.round(bw * f), bh);
+        c.globalAlpha = 1;
       }
       if (b.convert >= 0) {
         const r = 9, cx = b.x, cy = b.y - 18;

@@ -65,6 +65,8 @@ export interface Tree extends EntityBase {
   growth: number;
   /** Ticks until the next growth step. */
   timer: number;
+  /** Stage 8: ticks left burning after a fireball (then it is a stump). */
+  burn: number;
 }
 
 /** What a unit is: a working Kin, the tribe's Spiritcaller, or a wild Wanderer (tribe -1). */
@@ -76,6 +78,11 @@ export const ROLE_SPEAR = 3;
 export const ROLE_EMBER = 4;
 export const ROLE_TRUTH = 5;
 export const ROLE_SHADE = 6;
+
+/** Queued order kinds (Kin.orders, stage 8). */
+export const ORDER_MOVE = 1;
+export const ORDER_AMOVE = 2;
+export const ORDER_ATTACK = 3;
 
 export interface Kin extends EntityBase {
   kind: typeof KIND_KIN;
@@ -148,6 +155,22 @@ export interface Kin extends EntityBase {
   fleeRef: number;
   /** Tribe whose blow or spell last hurt this unit (-1: none), for kill counts (stage 7). */
   hitBy: number;
+  // --- unit powers (stage 8)
+  /** A Shade unseen by the enemy this tick (worked out at the start of each tick). */
+  hidden: number;
+  /** Ticks a Shade stays revealed after striking or sabotaging. */
+  reveal: number;
+  /** 1 while entranced by an enemy Truthsinger's chant this tick. */
+  trance: number;
+  /** A Truthsinger: 1 while chanting this tick; ticks her chant is stopped after being hurt (hush). */
+  chant: number;
+  hush: number;
+  /** An Emberthrower has stepped back from the enemy at its side (once per close fight). */
+  backed: number;
+  /** Speed cap (per cent of a Kin's) while walking with a slower group; 0 for none. */
+  speedCap: number;
+  /** Queued orders (Shift): pairs of [ORDER_*, node or target id], run in turn. */
+  orders: number[];
 }
 
 export interface Building extends EntityBase {
@@ -210,6 +233,11 @@ export interface Lodge extends EntityBase {
   facing: number;
   /** Builders working at the site this tick (counted during the Kin update). */
   workers: number;
+  /** Stage 8: ticks left burning (fireballs, sabotage), and the damage still to come from it. */
+  fire: number;
+  fireDmg: number;
+  /** Stage 8: the unit inside a Lookout Tower, or -1. */
+  garrison: number;
 }
 
 export type Entity = Tree | Kin | Building | Lodge | WoodPile;
@@ -219,10 +247,33 @@ export interface EntityStore {
   /** Live entities in id order. */
   list: Entity[];
   byId: Map<number, Entity>;
+  /** Times the list has been compacted (keeps kinOf's cache honest). */
+  compactions: number;
 }
 
 export function createEntityStore(): EntityStore {
-  return { nextId: 1, list: [], byId: new Map() };
+  return { nextId: 1, list: [], byId: new Map(), compactions: 0 };
+}
+
+/**
+ * Stage 8: the Kin in the list (every unit, dead or not), in the same order,
+ * so combat's target searches needn't step over every tree. The list only
+ * ever grows at the end between compactions, so the cache just catches up.
+ */
+const kinCache = new WeakMap<EntityStore, { compactions: number; upTo: number; kin: Kin[] }>();
+export function kinOf(store: EntityStore): readonly Kin[] {
+  let c = kinCache.get(store);
+  if (!c || c.compactions !== store.compactions || c.upTo > store.list.length) {
+    c = { compactions: store.compactions, upTo: 0, kin: [] };
+    kinCache.set(store, c);
+  }
+  const list = store.list;
+  for (let i = c.upTo; i < list.length; i++) {
+    const e = list[i]!;
+    if (e.kind === KIND_KIN) c.kin.push(e);
+  }
+  c.upTo = list.length;
+  return c.kin;
 }
 
 /** Adds an entity (its id is assigned here) and returns it. */
@@ -243,6 +294,7 @@ export function compactEntities(store: EntityStore): void {
   let k = 0;
   for (const e of store.list) if (!e.dead) store.list[k++] = e;
   store.list.length = k;
+  store.compactions++;
 }
 
 // --- positions

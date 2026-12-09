@@ -28,6 +28,10 @@ export const PROP_WIDTH = 192; // props (stump, wood pile) are scaled to this ma
 export const BUILDING_WIDTH = 320; // buildings are scaled to this many pixels wide
 export const TEXTURE_SIZE = 1024;
 export const ICON_SIZE = 128;
+/** Stage 8: unit portraits for the selection panel, this many pixels square. */
+export const PORTRAIT_SIZE = 64;
+/** A portrait is the top of the unit's picture: this share of its height (head and shoulders). */
+export const PORTRAIT_SHARE = 0.42;
 export const ANIM_FPS = 8;
 /** How far a unit's height may land from UNIT_HEIGHT on the art's own grid before even cells are used instead. */
 export const UNIT_TOLERANCE = 0.06;
@@ -643,6 +647,32 @@ function baseAnchor(img) {
   return { x: cnt ? sum / cnt + 0.5 : b.x + b.w / 2, y: b.y + b.h };
 }
 
+/**
+ * Stage 8: a unit's portrait: the top PORTRAIT_SHARE of its trimmed picture,
+ * a square centred on the head (the middle of the opaque pixels from 8% to
+ * 35% down: a spear or a raised hand is thin there next to the head), scaled to PORTRAIT_SIZE. Null for an empty picture.
+ */
+export async function portraitOf(img) {
+  const t = trimmed(img);
+  if (!t) return null;
+  const side = Math.max(4, Math.round(t.h * PORTRAIT_SHARE));
+  let sum = 0, cnt = 0;
+  for (let y = Math.round(t.h * 0.08); y < Math.max(1, Math.round(t.h * 0.35)); y++) {
+    for (let x = 0; x < t.w; x++) if (t.data[(y * t.w + x) * 4 + 3] > 0) { sum += x; cnt++; }
+  }
+  const cx = cnt ? sum / cnt : t.w / 2;
+  const sq = makeImage(side, side);
+  const x0 = Math.round(cx - side / 2);
+  for (let y = 0; y < side && y < t.h; y++) {
+    for (let x = 0; x < side; x++) {
+      const sx = x0 + x;
+      if (sx < 0 || sx >= t.w) continue;
+      for (let c = 0; c < 4; c++) sq.data[(y * side + x) * 4 + c] = t.data[(y * t.w + sx) * 4 + c];
+    }
+  }
+  return resizeImage(sq, PORTRAIT_SIZE, PORTRAIT_SIZE, 'lanczos3');
+}
+
 export function trimmed(img) {
   const b = contentBounds(img);
   if (!b) return null;
@@ -964,7 +994,7 @@ export async function processArt({ raw, out, manifest }) {
   const files = existsSync(raw) ? readdirSync(raw) : [];
   if (!existsSync(raw)) warn(`raw art folder ${raw} does not exist`);
 
-  for (const sub of ['textures', 'sprites', 'anims', 'icons']) rmSync(join(out, sub), { recursive: true, force: true });
+  for (const sub of ['textures', 'sprites', 'anims', 'icons', 'portraits']) rmSync(join(out, sub), { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
 
   const atlas = {
@@ -978,6 +1008,7 @@ export async function processArt({ raw, out, manifest }) {
     views: {},
     animations: {},
     icons: {},
+    portraits: {},
     missing: [],
   };
   const report = [];
@@ -1065,6 +1096,15 @@ export async function processArt({ raw, out, manifest }) {
           px = toPixelArt(img, target, { byWidth, tolerance: cat === 'unit' ? UNIT_TOLERANCE : 0.2 });
         }
         const anim = await buildAnimation([px.img], () => 1);
+        if (item.portrait) {
+          // Stage 8: head and shoulders, cropped square, before the tribe colour is marked.
+          const pf = await portraitOf(anim.frames[0]);
+          if (pf) {
+            const pfile = `portraits/${item.id}.png`;
+            await savePng(pf, join(out, pfile));
+            atlas.portraits[item.id] = { file: pfile, w: PORTRAIT_SIZE, h: PORTRAIT_SIZE };
+          }
+        }
         let tribePixels = 0;
         if (item.tribeColour) tribePixels = markTribeColour(anim.frames[0], cat === 'unit', tribeOptions(item)).count;
         const file = `sprites/${item.id}.png`;

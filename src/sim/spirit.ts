@@ -19,10 +19,12 @@ import {
 } from './entities';
 import {
   type Tribe, type World, IDLE_MAX, IDLE_MIN, JOB_HOME, KIN_HOME, JOB_MOVE, JOB_NONE, JOB_PRAY, KIN_CASTING, KIN_DEAD, KIN_DYING,
-  KIN_IDLE, KIN_MOVING, KIN_PRAYING, KIN_THROWN, KIN_WADING, TASK_NONE, ownUnits, requestPath, resume, spawnKinAt,
+  KIN_IDLE, KIN_MOVING, KIN_PRAYING, KIN_THROWN, KIN_TOWER, KIN_WADING, TASK_NONE, ownUnits, requestPath, resume, spawnKinAt,
   stepsChord2, within,
 } from './kin';
 import { capacityOf, footprintOf } from './lodges';
+import { UNIT_HP } from './units';
+import { onHurt } from './combat';
 
 /** Sim ticks per second. Must equal state.TICK_RATE (a test checks); kept here to avoid an import cycle. */
 export const SECOND = 10;
@@ -33,7 +35,7 @@ export const SECOND = 10;
  * Health of each role, by ROLE_*: Kin, Spiritcaller, Wanderer, then the
  * trained units (stage 5e): Spearbearer, Emberthrower, Truthsinger, Shade.
  */
-export const MAX_HP = [100, 300, 100, 200, 150, 120, 120] as const;
+export const MAX_HP: readonly number[] = UNIT_HP;
 /** Ticks a unit takes to die (the death animation) before it is removed. */
 export const DEATH_TICKS = 16;
 /** Ticks from the Spiritcaller's death to her respawn at the Spirit Circle. */
@@ -110,6 +112,8 @@ export const WANDERER_NEAR_DIST = 18;
 export const WANDERER_GROUP_SPACING = 8;
 /** Wanderers stay within this many steps of where they started. */
 export const WANDERER_RADIUS = 3;
+/** Stage 8: the groups of a fair set are this many cells or less apart in distance from their homes. */
+export const WANDERER_FAIR_SLACK = 2;
 /** Converting: the Spiritcaller within this many steps, for this many ticks. */
 export const CONVERT_RANGE = 4;
 export const CONVERT_TICKS = 3 * SECOND;
@@ -239,6 +243,12 @@ function circleSpot(w: World, tribe: Tribe): number {
 /**
  * Places WANDERER_COUNT Wanderers (or `count`) in groups, on land far from
  * every tribe, from the match RNG.
+ *
+ * Stage 8 (fair starts): with two or more tribes the groups go out in sets,
+ * one group per tribe, all of a set the same size and each on its own tribe's
+ * side of the world (nearer its home than any other), at as near the same
+ * distance from its home as the land allows (WANDERER_FAIR_SLACK cells). The
+ * first set is within WANDERER_NEAR_DIST of each village.
  */
 export function placeWanderers(w: World, count: number): void {
   const { graph } = w;
@@ -253,28 +263,68 @@ export function placeWanderers(w: World, count: number): void {
   }
   const centres: number[] = [];
   let placed = 0;
-  // Stage 6: one group within reach of each village first (WANDERER_NEAR_DIST), then the rest anywhere.
-  const near = stepsChord2(graph, WANDERER_NEAR_DIST * 10);
-  const firsts: number[] = [];
-  for (const t of count > 0 ? w.tribes : []) {
-    const close = spots.filter((u) => chord2(graph.topo, t.homeNode, u) <= near);
-    if (close.length > 0) firsts.push(close[rngInt(w.rng, close.length)]!);
-  }
-  for (let tries = 0; placed < count && tries < 200 + firsts.length && spots.length > 0; tries++) {
-    const c = tries < firsts.length ? firsts[tries]! : spots[rngInt(w.rng, spots.length)]!;
-    if (centres.some((o) => chord2(graph.topo, o, c) < spacing)) continue;
+  const group = (c: number, size: number) => {
     centres.push(c);
     const ring: number[] = [];
     bfs(graph, c, 2, (u) => {
       if (nodeHeight(graph, w.heights, u) > 0) ring.push(u);
       return true;
     });
-    const size = Math.min(count - placed, rngRange(w.rng, WANDERER_GROUP_MIN, WANDERER_GROUP_MAX));
-    for (let k = 0; k < size; k++) {
+    for (let k = 0; k < size && placed < count; k++) {
       const kin = spawnKinAt(w, -1, ring[rngInt(w.rng, ring.length)]!, ROLE_WANDERER);
       kin.jobNode = c;
       placed++;
     }
+  };
+  const free = (c: number) => !centres.some((o) => chord2(graph.topo, o, c) < spacing);
+  const n = w.tribes.length;
+  if (n < 2) {
+    for (let tries = 0; placed < count && tries < 200 && spots.length > 0; tries++) {
+      const c = spots[rngInt(w.rng, spots.length)]!;
+      if (!free(c)) continue;
+      group(c, Math.min(count - placed, rngRange(w.rng, WANDERER_GROUP_MIN, WANDERER_GROUP_MAX)));
+    }
+    return;
+  }
+  // Each spot's side: the tribe whose home is nearest (ties: none), and the distance to it.
+  const side = new Map<number, number>();
+  const dist = new Map<number, number>();
+  for (const u of spots) {
+    let best = -1, bestD = 0, tie = false;
+    for (const t of w.tribes) {
+      const d = chord2(graph.topo, t.homeNode, u);
+      if (best < 0 || d < bestD) { best = t.id; bestD = d; tie = false; }
+      else if (d === bestD) tie = true;
+    }
+    if (!tie) { side.set(u, best); dist.set(u, isqrt(bestD)); }
+  }
+  const cell = Math.max(1, isqrt(stepsChord2(graph, 10)));
+  const near = stepsChord2(graph, WANDERER_NEAR_DIST * 10);
+  for (let set = 0, tries = 0; placed + n <= count && tries < 200; tries++) {
+    const size = Math.min(rngRange(w.rng, WANDERER_GROUP_MIN, WANDERER_GROUP_MAX), Math.floor((count - placed) / n));
+    if (size <= 0) break;
+    // The first tribe's group, then the others' as near that distance from their homes.
+    const first = w.tribes[set % n]!;
+    const mine = spots.filter((u) => side.get(u) === first.id && free(u)
+      && (set > 0 || chord2(graph.topo, first.homeNode, u) <= near));
+    if (mine.length === 0) { set++; continue; }
+    const c0 = mine[rngInt(w.rng, mine.length)]!;
+    const d0 = dist.get(c0)!;
+    const picks = [c0];
+    for (let k = 1; k < n; k++) {
+      const t = w.tribes[(set + k) % n]!;
+      let best = -1, bestGap = 0;
+      for (const u of spots) {
+        if (side.get(u) !== t.id || !free(u) || picks.some((o) => chord2(graph.topo, o, u) < spacing)) continue;
+        const gap = Math.abs(dist.get(u)! - d0);
+        if (best < 0 || gap < bestGap || (gap === bestGap && u < best)) { best = u; bestGap = gap; }
+      }
+      if (best < 0 || bestGap > WANDERER_FAIR_SLACK * cell) break;
+      picks.push(best);
+    }
+    set++;
+    if (picks.length < n) continue;
+    for (const c of picks) group(c, size);
   }
 }
 
@@ -296,9 +346,14 @@ function die(w: World, kin: Kin): void {
   w.events.push({ type: 'death', unit: kin.id, role: kin.role, node: kin.node, tribe: kin.tribe, killer: kin.hitBy });
 }
 
-/** Damages a unit; at 0 health it dies (once it lands, if it is in the air). */
-export function damage(w: World, kin: Kin, amount: number, by = -1, byTribe = -1): void {
+/**
+ * Damages a unit at once; at 0 health it dies (once it lands, if it is in
+ * the air). Units inside a Lookout Tower can't be hurt. A Truthsinger hurt
+ * stops chanting, a Shade stops sabotaging (combat.onHurt).
+ */
+export function applyDamage(w: World, kin: Kin, amount: number, by = -1, byTribe = -1): void {
   if (!isActive(kin) && kin.state !== KIN_THROWN) return;
+  if (kin.state === KIN_TOWER) return;
   if (byTribe < 0 && by >= 0) {
     const src = w.entities.byId.get(by);
     if (src && src.kind === KIND_KIN) byTribe = src.tribe;
@@ -307,7 +362,11 @@ export function damage(w: World, kin: Kin, amount: number, by = -1, byTribe = -1
   kin.hp = Math.max(0, kin.hp - amount);
   w.events.push({ type: 'hit', unit: kin.id, damage: amount, by });
   if (kin.hp <= 0 && kin.state !== KIN_THROWN) die(w, kin);
+  else if (kin.hp > 0) onHurt(w, kin);
 }
+
+/** Damages a unit at once (spells, tests): see applyDamage. */
+export const damage = applyDamage;
 
 /** Throws a unit by (dx, dy) grid steps (16.16) on its face, in an arc lasting THROW_TICKS. */
 export function throwUnit(kin: Kin, dx: Fx, dy: Fx): void {
@@ -410,9 +469,12 @@ export function updateWandererIdle(w: World, kin: Kin): void {
 }
 
 /** Conversion: a Spiritcaller standing close for CONVERT_TICKS brings the Wanderer into her tribe. */
-export function updateConversion(w: World, kin: Kin): void {
+export function updateConversion(w: World, kin: Kin, tick = 0): void {
   let by: Tribe | null = null;
-  for (const t of w.tribes) {
+  // Stage 8: which tribe's Spiritcaller is asked first takes turns, tick by tick.
+  const n = w.tribes.length;
+  for (let k = 0; k < n; k++) {
+    const t = w.tribes[(k + tick) % n]!;
     const c = callerOf(w, t);
     if (c && isActive(c) && within(w.graph, c.node, kin.node, CONVERT_RANGE * 10)) {
       by = t;
@@ -435,7 +497,7 @@ function convert(w: World, kin: Kin, tribe: Tribe): void {
   kin.jobTree = -1;
   kin.site = -1;
   kin.task = TASK_NONE;
-  w.events.push({ type: 'converted', unit: kin.id, tribe: tribe.id, node: kin.node });
+  w.events.push({ type: 'converted', unit: kin.id, tribe: tribe.id, node: kin.node, from: -1, role: ROLE_WANDERER, by: tribe.caller, chant: false });
   // Walk home: to a lodge with room, or else to the village.
   let lodge = null;
   let bestD = 0;
@@ -639,7 +701,7 @@ function release(w: World, kin: Kin): void {
 export function boltImpact(w: World, node: number, tribe = -1): void {
   w.events.push({ type: 'boltHit', node });
   for (const e of w.entities.list) {
-    if (e.kind !== KIND_KIN || e.dead || e.state === KIN_HOME || e.state === KIN_DYING || e.state === KIN_DEAD) continue;
+    if (e.kind !== KIND_KIN || e.dead || e.state === KIN_HOME || e.state === KIN_TOWER || e.state === KIN_DYING || e.state === KIN_DEAD) continue;
     if (!FRIENDLY_FIRE && tribe >= 0 && e.tribe === tribe) continue;
     if (!within(w.graph, e.node, node, 35)) continue; // quick reject
     const [ox, oy] = offsetTo(w, e, node);

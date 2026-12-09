@@ -1104,3 +1104,163 @@ All buildings and units were checked in blue at `?debug=sprites&tribe=1`.
 - **The Heron Clan wins most AI-against-AI matches:** 5 of the 7 seeds that ended, with seeds 5 and 99 stalemating at 60 minutes. Both sides run the same AI, so the rival's side has some edge, maybe its home spot (it is picked last) or the order units are processed in. Worth a look before balancing.
 - **Stats from outside the tick are lost.** A debug hook that killed units between ticks lost their death events (the sim clears events at the start of each step), so the end-screen shots come from real AI-against-AI matches instead.
 - **Bridge friendly fire has no test.** The code wrecks any building on changed ground, own or not, but placing one in a bridge's path in a test setup proved fiddly. Only the bolt half has a test.
+
+## Stage 8: unit powers and a fair rival (2026-12-09)
+
+Prompt: [`prompts/stage-08-unit-powers-and-a-fair-rival.md`](prompts/stage-08-unit-powers-and-a-fair-rival.md)
+
+### Screenshots (`screenshots/stage-08/`)
+
+| File | Shows |
+| --- | --- |
+| `mixed-battle.png` | Both tribes' mixed armies clash: fireballs bursting, Truthsingers "hushed" by hits, health bars over the hurt, and trees burned to stumps |
+| `ember-volley.png` | Five Bison Emberthrowers loose a volley at a Heron lodge; the fireballs are in flight |
+| `truthsinger-converting.png` | Two Bison Truthsingers chanting inside their 4-cell ring; nearby Heron Spearbearers have just turned ("converted!") |
+| `shade-sabotage.png` | A Bison Shade kneeling at the wall of a Heron hut, with the purple sabotage glow |
+| `manned-tower.png` | A Lookout Tower manned by an Emberthrower, throwing a fireball from the platform |
+| `control-groups.png` | Group tabs 1–3 above the toolbar (with unit counts) and the selection panel: portraits and counts for each kind in a mixed selection |
+| `rival-wave.png` | Normal, seed 42: a mixed Heron wave (Spearbearers, an Emberthrower and a Truthsinger) at the player's burning home lodge |
+
+### What was built
+
+- **One unit table** (`src/sim/units.ts`, copied into DESIGN.md). Every warrior number is a constant there, and `MAX_HP` reads it.
+- **Emberthrower:**
+  - Fireballs are sim missiles (`match.missiles`), released on the throw sheet's release frame. They fly 8 ticks to where the target stood, so they can miss.
+  - Hits are deferred and resolved together at the start of the next tick (`prepareCombat`).
+  - 18 to the target, 8 splash within one cell (own units too), triple to buildings plus a short burn.
+  - A tree hit burns for 4 s to a stump.
+  - It steps back once before swatting.
+- **Truthsinger:**
+  - Chanting entrances enemy warriors within 4 cells (not the Spiritcaller).
+  - Converts one at a time: Kin 4 s, Spearbearers and Shades 8 s.
+  - Hushed for 2 s by any damage. Two enemy singers in range cancel each other.
+- **Shade:**
+  - Hidden is a sim fact (`canSee`) that auto-targeting, the AI and the client all read.
+  - Sabotage kneels 6 s, then burns the building for half its health over 10 s.
+- **Targeting:** closest first, preferring what a type is strong against within a 2-cell band. Ranged units shoot the closest target they can see.
+- **Groups** move at the slowest member's speed and form up: warriors in front, ranged behind.
+- **Lookout Tower:**
+  - One unit inside, drawn on the platform. It sees 10 cells.
+  - Emberthrower +3 range; a Spearbearer throws spears (5 cells, 8 every 2 s).
+  - The unit is untouchable until the tower falls, then drops out at half health.
+  - Right-click the tower to go in; right-click ground or the Exit button to come out.
+- **The rival's mixed army** (rules in DESIGN.md):
+  - Ember, Truthsinger and (Hard) Shade Lodges, plus a manned tower.
+  - Mixed waves: Emberthrowers 3 cells behind the front and aimed at clumps; Truthsingers at the biggest group; Shades raiding outlying buildings.
+  - Reacts to what it sees of the enemy's army.
+  - Bolts enemy Truthsingers first.
+  - Never targets what it can't see.
+  - From 40 minutes: a wave every 2 minutes, with everyone.
+- **Army control (client, `src/client/armyControl.ts`):**
+  - Control groups with HUD tabs.
+  - Double-click selects all of a type on screen.
+  - Tab and Enter work type by type.
+  - A selection panel with portraits; the art pipeline crops them into `public/assets/portraits/`.
+  - Shift+right-click queues orders, shown as waypoint markers.
+  - The tower panel's Exit button.
+- **Effects (`src/client/unitFx.ts`):**
+  - Fireballs: core, ember trail and firelight on the ground, then a burst and a scorch that fades over 20 s.
+  - Chant rings on the drum beat, and a gold swirl over the entranced.
+  - A tribe-coloured burst on conversion.
+  - Own hidden Shades shimmer; a dark puff when an enemy Shade is revealed.
+  - A smouldering glow at the wall while a Shade sabotages.
+  - Health bars in the tribe colour that fade 3 s after the last hit, wider for buildings.
+- **End-screen stats:** fireballs thrown, buildings sabotaged, units won and lost to chants.
+- **Shade Lodge berries:** a `tribeExclude` box keeps them red in every tribe.
+
+### Fairness: before and after (AI against AI, Normal, seeds 1 to 20, up to 60 minutes)
+
+`tools/balance/` has the runner (`SEEDS=1-20 npx vitest run --config tools/balance/balance.config.ts`) and both tables as JSON lines with every stat.
+
+| Seed | Before: winner | Before: end | After: winner | After: end |
+| --- | --- | --- | --- | --- |
+| 1 | Bison | 18:00 | Bison | 44:18 |
+| 2 | Bison | 25:20 | Heron | 36:03 |
+| 3 | Heron | 11:08 | Heron | 32:52 |
+| 4 | Bison | 28:06 | Heron | 25:44 |
+| 5 | stalemate | 60:00+ | Bison | 23:56 |
+| 6 | Heron | 20:08 | Heron | 43:20 |
+| 7 | Heron | 39:48 | Heron | 41:09 |
+| 8 | Heron | 16:52 | Bison | 28:45 |
+| 9 | Bison | 17:14 | Bison | 21:45 |
+| 10 | stalemate | 60:00+ | Heron | 45:03 |
+| 11 | Heron | 39:39 | Bison | 55:04 |
+| 12 | Bison | 16:56 | Bison | 32:49 |
+| 13 | Bison | 25:45 | Heron | 35:01 |
+| 14 | stalemate | 60:00+ | Heron | 31:33 |
+| 15 | Bison | 17:17 | Bison | 39:48 |
+| 16 | Bison | 34:48 | Bison | 42:17 |
+| 17 | Heron | 16:40 | Heron | 41:44 |
+| 18 | stalemate | 60:00+ | Bison | 31:57 |
+| 19 | Heron | 16:43 | Heron | 26:12 |
+| 20 | stalemate | 60:00+ | Bison | 49:14 |
+
+| | Bison wins | Heron wins | Stalemates | Longest match |
+| --- | --- | --- | --- | --- |
+| Before | 8 | 7 | 5 | over 60:00 (5 seeds) |
+| After | 10 | 10 | 0 | 55:04 (seed 11) |
+
+Target met: each tribe wins 8–12, and all 20 end within 60 minutes. The test suite replays all 20 seeds and checks every one gives the recorded result on two sims in step.
+
+What made the starts uneven, and the fixes:
+
+1. **Home spots.**
+   - Before, the player's home was picked first and the rival's last.
+   - Now both are picked together (`findHomePair`): the pair whose worse spot scores best, dealt out by the match RNG.
+2. **Wanderers near home.**
+   - One tribe often had a group a few cells out while the other's was 30 cells away.
+   - They are now placed in matched sets: the same group size, and the same distance from each home to within 2 cells.
+3. **Trees near home.** This was the biggest one.
+   - Even with matched spots, the forests differed a lot: 13 against 77 trees within 12 cells on seed 5, and 12 against 24 on seed 10.
+   - The tribe with more trees won 14 of the 19 decided matches.
+   - `evenForests` now plants groves on the poorer side until both match.
+   - This took the sweep from 7–13 to 10–10.
+4. **Processing order.**
+   - Same-tick commands now alternate which player goes first.
+   - Hits from both tribes resolve together, so neither strikes first.
+
+The stalemates had two causes:
+- Attackers marked buildings they were standing against as unreachable. A unit at a building's wall now counts as reaching it, and the stuck check also looks at the target's health.
+- Both AIs sat on their guards. The late-game rule (above) fixes that.
+
+### Tests
+
+All 275 tests in 27 files pass (`npx vitest run`, about 6 minutes; most of that is the 20 rivalry seeds). Typecheck and the production build are clean.
+
+New in this stage:
+
+- **`tests/sim/units.test.ts` (17):**
+  - The unit table against the design numbers.
+  - Each matchup in the counter triangle: Spearbearers beat Emberthrowers, Truthsingers win Spearbearers over, Emberthrowers beat Truthsingers, Shades beat Emberthrowers and Truthsingers, Spearbearers beat Shades.
+  - Fireballs that miss a target that turns back, and splash friendly fire.
+  - Entrancing (not the Spiritcaller), conversion times of 4 s and 8 s, hushing and cancelling.
+  - Shades hidden and never targeted. Sabotage: kneeling against the wall for 6 s, then the building burns for half its health.
+  - The tower: unhurt while it stands, the Ember range bonus, dropping out at half health.
+  - Shift-queued orders replay to the same checksum.
+  - The stage 7 loose end: a Land Bridge wrecks the caster's own building and moves its own units, exactly as it does the enemy's.
+- **`tests/sim/rivalry-1..4.test.ts` (21):**
+  - Seeds 1–20 on Normal, each played on two sims in step with both AIs, with checksums compared every tick.
+  - Each must give the recorded winner and end tick, and stay under 6 ms a tick.
+  - One more test checks the recorded table meets the fairness target.
+- **`tests/sim/combat.test.ts`:** a 200-unit mixed battle (100 a side, all four warriors) with both AIs thinking: 3.7 ms a tick, under the 6 ms limit.
+- **`tests/client/armyControl.test.ts` (3):** control groups save and recall (sorted, dead units dropped), a double press of the same number is spotted (the client flies the camera on it), and numbers out of range are refused.
+
+### Changes to earlier behaviour
+
+- **Health** comes from the unit table (unchanged values for Kin, Spearbearers and the Spiritcaller).
+- **Combat order:** hits land at the start of the next tick, for both tribes together. The stage 6 fixed 3-against-2 fight now ends `157:326=164,327=dead,328=200`: the same survivors, with new ids and health because of the matched starts.
+- **Wave sizes:** the first wave may leave with fewer units than `waveSize` when the AI has spent on lodges and the tower (at least half; the test now checks that).
+- **Kin don't flee from Truthsingers**, only from armed warriors. Before, a chant could never reach Kin.
+- **Number keys:** Ctrl+1–9 saves groups and 1–9 recalls them. While building, 1–9 still pick the building, and with a sculpt tool active 1–3 pick the tool.
+- **The "hushed" text** shows only for your own Truthsingers, and only when a chant is broken.
+
+### Problems
+
+- **Paused glows piled up.** Fireball, spear and swirl glows were respawned every frame while paused, and paused glows don't fade, so they stacked into white blobs. They are now made only while time runs.
+- **The tower test placed its foe too far.** A grid step near the middle of a cube face is about 1.25 cells, so "8 steps" was past the tower's 9-cell reach. The test now uses 6 steps.
+- **The woodpile test** took just over 5 s while the balance sweep was using every core; it now has a 30 s limit.
+- **The rival never sabotages on Normal.** The prompt puts the Shade Lodge on Hard only, so Normal sweeps show 0 sabotages. On Hard, Shades raid and mostly get caught: 25 attempts and 2 completed in one seed-1 match.
+- **Units struck or sabotaged from up to 3 cells away straight after an order.** "At the building" accepted a unit whose walk had not finished yet. It now needs a finished walk that ended next to that building; a test checks a Shade kneels against the wall.
+- **The 200-unit battle took 5.5 ms a tick**, too near the 6 ms limit. The targeting scans now go over a cached list of units (`kinOf`) instead of every entity: about 4.1 ms, with the same results.
+- **HUD overlap.** The selection panel covered the minimap and pause buttons, and the group tabs sat under the toolbar; both moved up. The sabotage glow was hidden under the hut sprite; it now sits at the wall.
+- **Truthsingers convert little in AI games:** 41 chant conversions across the 20 matches. The 8 s needed for a warrior is long in a fight where any hit hushes her (fireball splash in particular), so this is the unit to watch when balancing next.

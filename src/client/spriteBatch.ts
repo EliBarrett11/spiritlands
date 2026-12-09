@@ -489,6 +489,14 @@ export const DECAL_ENEMY = 11;
  * DECAL_TRIBE + tribe (0..3).
  */
 export const DECAL_TRIBE = 12;
+/** Stage 8: a fireball's scorch mark (alpha fades it over 20 s). */
+export const DECAL_SCORCH = 16;
+/** Stage 8: warm firelight on the ground under a fireball. */
+export const DECAL_FIRELIGHT = 17;
+/** Stage 8: a Truthsinger's chant ring (gold, spreading on each beat). */
+export const DECAL_CHANT = 18;
+/** Stage 8: a Shade's sabotage glow (violet) at the building it works on. */
+export const DECAL_SABOTAGE = 19;
 
 const decalVertex = /* glsl */ `
   attribute vec2 corner;
@@ -532,7 +540,23 @@ const decalFragment = /* glsl */ `
   void main() {
     float kind = vKind.x;
     vec4 c;
-    if (kind > 11.5) {
+    if (kind > 15.5) {
+      float r = length(vLocal);
+      if (r > 1.0) discard;
+      if (kind < 16.5) {
+        // Scorch: a ragged dark blot.
+        float n = hash(floor(vLocal * 6.0));
+        float edge = 0.7 + 0.25 * n;
+        c = vec4(0.05, 0.035, 0.02, (1.0 - smoothstep(edge - 0.35, edge, r)) * 0.75);
+      } else if (kind < 17.5) {
+        c = vec4(1.0, 0.55, 0.18, pow(1.0 - r, 1.8) * 0.8);
+      } else if (kind < 18.5) {
+        float band = smoothstep(0.8, 0.88, r) * (1.0 - smoothstep(0.93, 1.0, r));
+        c = vec4(1.0, 0.85, 0.4, band * 0.9 + (1.0 - r) * 0.06);
+      } else {
+        c = vec4(0.62, 0.3, 1.0, pow(1.0 - r, 1.4) * 0.8);
+      }
+    } else if (kind > 11.5) {
       // Tribe marker: a soft disc (an ellipse in perspective) with a brighter rim.
       float r = length(vLocal);
       if (r > 1.0) discard;

@@ -87,7 +87,7 @@ Since stage 7 the AI keeps a little memory of its own (the next wave, the attack
 | Step | Rule |
 | --- | --- |
 | Due | Wave n is due at first wave + n × interval (table below). None goes before the rival has 6 finished huts (`WAVE_MIN_HUTS`). |
-| Size | The first wave's size, +2 a wave (`WAVE_GROWTH`), at most 20 (`WAVE_MAX`). Spearbearers only. It goes once the Spearbearers beyond the home guard number the wave, or with half of it after waiting 2 minutes (`WAVE_WAIT`). The newest Spearbearers go. |
+| Size | The first wave's size, +2 a wave (`WAVE_GROWTH`), at most 20 (`WAVE_MAX`). Spearbearers only until stage 8; now the whole mixed army counts (see stage 8). It goes once the Spearbearers beyond the home guard number the wave, or with half of it after waiting 2 minutes (`WAVE_WAIT`). The newest Spearbearers go. |
 | Gather | The group walks to a point 9 cells (`GATHER_DIST`) from home toward the enemy and waits for everyone, or 30 s (`GATHER_WAIT`). |
 | Attack | It attack-moves on the enemy building nearest its home. Within 8 cells (`ENGAGE_RANGE`) of each member it attacks enemy warriors first, then buildings; Kin are fought when the attack-move meets them. A member stuck on a target it can't reach gives it up. |
 | Retreat | At 60% losses (`RETREAT_LOSS`), or with nothing left to attack, it walks home; the survivors rejoin the guard. |
@@ -113,6 +113,113 @@ The difficulty is part of the match (`createMatch(seed, { difficulty })`, in the
 ### Friendly fire
 
 **On** (`FRIENDLY_FIRE` in `spirit.ts`). A Spirit Bolt hurts every unit in the blast, the caster's own included; a Land Bridge wrecks any building whose ground it changes, whoever owns it. The AI avoids bolting its own units (above).
+
+## Warriors, the Lookout Tower and the mixed rival (stage 8)
+
+### The unit table (`src/sim/units.ts`)
+
+Every number lives in one table in `src/sim/units.ts`, one constant per value. Times are ticks (10 a second), ranges are cells, and speeds are per cent of a Kin's walk. Friendly fire is on everywhere: splash, fire and spells hurt anyone in the area, own tribe included.
+
+| Unit | Health | Speed | Attack | Strong against | Weak against |
+| --- | --- | --- | --- | --- | --- |
+| Spearbearer | 200 | 100% | melee, 12 every 1 s | Shades, Truthsingers, Emberthrowers caught up close | Emberthrower groups, Truthsingers chanting |
+| Emberthrower | 150 | 90% | fireball, range 6, every 2.5 s: 18 to the target, 8 splash within 1 cell, ×3 to buildings; 4-damage swat at melee | buildings, clumps of Spearbearers | Spearbearers that reach it |
+| Truthsinger | 120 | 90% | chant within 4 cells; 4-damage staff swat at melee | Spearbearers, enemy Kin | Emberthrowers, Shades |
+| Shade | 120 | 110% | melee, 10 every 1 s; sabotage | buildings left unguarded, Emberthrowers | Spearbearers, towers |
+
+- **Emberthrower:**
+  - The fireball leaves the hand on the throw sheet's release frame (tick 9 of the throw).
+  - It flies for 8 ticks (`FIREBALL_FLIGHT_TICKS`) to where the target stood, so a target that moves away is missed.
+  - It lands for 18 on whatever is within 0.7 cells of the spot, and 8 splash within 1.5 grid steps (one cell all round), own units included.
+  - Buildings take triple damage and catch fire: 10 more over 3 s.
+  - A tree hit burns for 4 s and becomes a stump. Its fire doesn't spread.
+  - When an enemy closes to melee range it steps back once, then swats.
+- **Truthsinger:** chants at enemies within 4 cells (`CHANT_RANGE`).
+  - Enemy warriors there stand entranced and don't attack while she chants. The Spiritcaller is immune.
+  - She converts one enemy at a time: Kin and Wanderers after 4 s, Spearbearers and Shades after 8 s. Emberthrowers, Truthsingers and the Spiritcaller can't be converted.
+  - A converted unit keeps its health and joins her tribe (event `converted` with `chant`; stats `kinWon`/`unitsTaken`).
+  - Any damage hushes her for 2 s, which frees the entranced.
+  - Two enemy Truthsingers in range of each other cancel each other's chant, and fall back on the staff.
+  - Kin don't flee from Truthsingers, only from armed warriors.
+- **Shade:** hidden from the enemy (`canSee` in `combat.ts`) unless:
+  - it is within 2 cells of an enemy unit,
+  - it is attacking or sabotaging, or was revealed in the last 3 s,
+  - or it is within 6 cells of an enemy tower or Truthsinger.
+
+  Hidden is a sim fact. Auto-targeting, the AI and the player's view all skip hidden enemies. The owner sees their own Shades half transparent.
+
+  Sabotage: ordered onto an enemy building, a Shade kneels at the wall for 6 s, then the building burns for 50% of its full health over 10 s.
+- **Targeting (every warrior):**
+  - Closest first, ties to the lowest id, as before.
+  - Within the same range band (2 cells, `TARGET_BAND`) a unit prefers the types it is strong against.
+  - Ranged units take the closest target they can see within their range, not just melee range.
+  - Guarding Emberthrowers hold their post rather than run in after a target.
+- **Groups move together.** Units given one move order (within 12 cells of each other) walk at the slowest member's pace and spread into a loose formation at the far end: warriors in front, ranged units behind, facing the way they walked.
+
+### The Lookout Tower
+
+- **Going in:**
+  - One unit fits inside a finished tower: right-click the tower with a warrior selected (an Emberthrower first, else a Spearbearer).
+  - It walks to the door, climbs in (`KIN_TOWER`), and is drawn standing on the platform.
+- **From the tower:**
+  - It sees 10 cells and reveals Shades in that range.
+  - An Emberthrower gets +3 range.
+  - A Spearbearer throws its spear at range 5 for 8 every 2 s.
+- **Safety:** the unit can't be hit until the tower falls. Then it drops out with half its health.
+- **Getting out:** right-click open ground, or press the Exit button in the tower's panel (or the selection panel).
+
+### The rival's mixed army (`src/ai/rival.ts`)
+
+- **Build order:**
+  - With a Spear Lodge: an Ember Lodge, then a Truthsinger Lodge (Normal and Hard), the tower by home, then a Shade Lodge (Hard only).
+  - Then a second Spear Lodge, with huts between, as wood allows.
+  - It keeps the tower manned (an Emberthrower first).
+- **Army mix:** it trains toward the difficulty's share of each kind. Spear / Ember / Truth / Shade per cent:
+
+  | Difficulty | Spear | Ember | Truth | Shade |
+  | --- | --- | --- | --- | --- |
+  | Easy | 70 | 30 | 0 | 0 |
+  | Normal | 55 | 25 | 20 | 0 |
+  | Hard | 45 | 25 | 15 | 15 |
+- **Reacting** to the warriors it can see (at least 4):
+  - 40% or more Emberthrowers and Shades: 20 points more Spearbearers.
+  - 60% or more Spearbearers: 20 points more Emberthrowers.
+- **Waves (mixed):**
+  - Spearbearers lead.
+  - Emberthrowers hold 3 cells behind the front Spearbearer (a short Guard). They aim at clumps first: an enemy warrior with 3 or more enemies within splash and none of their own. Then at warriors in range, then buildings.
+  - Truthsingers walk to the spot with the most enemies within chant range.
+  - Shades go separately after the first wave. They raid the enemy building farthest from its home: outlying ones (8 cells or more out) first, skipping any already burning.
+- **Seeing:** it never targets, picks a goal or bolts at what it can't see (hidden Shades), or at a unit inside a tower.
+- **Bolts:** its Spiritcaller keeps the stage 7 rules and aims at an enemy Truthsinger first when one is in range.
+- **Late game (from 40 minutes, `LATE_GAME`):**
+  - A wave every 2 minutes (`LATE_WAVE_EVERY`).
+  - No home guard: the whole army goes, joined by anyone trained while it is out.
+  - No retreat, and the Spiritcaller goes too.
+- **Stuck targets:** a member that hasn't moved, struck or hurt its target for several thinks gives the target up. A unit standing at a building's wall counts as reaching it.
+
+### Even starts
+
+- **Homes:** both homes are chosen together (`findHomePair`): the pair whose worse spot scores best, far enough apart. The match RNG then deals them out.
+- **Forests:** after the forests grow, each home's trees within 12 steps (`FOREST_FAIR_STEPS`, nearer that home than the other) are counted. Groves are planted on the poorer side until both match (`evenForests` in `trees.ts`).
+- **Wanderers:** placed in matched sets (`placeWanderers`). Each set has one size, and each tribe's group stands within 2 cells (`WANDERER_FAIR_SLACK`) of the same distance from its own home. Which tribe is placed first rotates per set.
+- **Processing order:**
+  - Commands on the same tick are applied with the players taking turns to go first.
+  - Hits from both tribes are resolved together at the start of each tick (`prepareCombat`), so neither tribe always strikes first.
+
+### Army control (client)
+
+| Input | Does |
+| --- | --- |
+| Ctrl+1–9 | Save the selection as a control group (a Ctrl-click on a group tab does the same; on Mac, Cmd works too) |
+| 1–9 | Select the group (the dead drop out); press twice within 0.35 s to fly the camera to it |
+| Group tabs | Numbered tabs along the bottom of the screen, with each group's count; click to select |
+| Double-click | Select every unit of that type on screen |
+| Tab / Shift+Tab, Enter | Move the highlight through the types in a mixed selection; Enter (or a click on the type's row) keeps just that type, for orders to it alone |
+| Selection panel | A row per type: portrait (cropped from the standing pictures by the art pipeline, `public/assets/portraits/`) and count |
+| Shift+right-click | Queue the order after the current ones; queued waypoints show as small markers while selected |
+| Right-click own tower | Send a warrior in; Exit button to bring it out |
+
+While building, 1–9 still pick the building type, and with a sculpt tool active 1–3 pick the tool.
 
 ## The match flow (stage 7, client)
 

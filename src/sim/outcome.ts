@@ -37,17 +37,29 @@ export interface TribeStats {
   kills: number;
   /** Spells released. */
   spells: number;
+  // --- stage 8
+  /** Fireballs thrown. */
+  fireballs: number;
+  /** Enemy buildings a Shade set alight. */
+  sabotaged: number;
+  /** Units won over by the tribe's Truthsingers (enemy Kin and warriors, and Wanderers). */
+  chanted: number;
+  /** Enemy Kin won over by its Truthsingers, and its own Kin won over by the enemy's. */
+  kinWon: number;
+  kinTaken: number;
+  /** Its warriors won over by the enemy's Truthsingers. */
+  unitsTaken: number;
 }
 
 export const STAT_KEYS = [
   'startKin', 'peakPop', 'born', 'converted', 'wood', 'built', 'buildingsLost', 'enlisted', 'trained', 'unitsLost',
-  'kinLost', 'kills', 'spells',
+  'kinLost', 'kills', 'spells', 'fireballs', 'sabotaged', 'chanted', 'kinWon', 'kinTaken', 'unitsTaken',
 ] as const satisfies readonly (keyof TribeStats)[];
 
 export function newStats(startKin: number): TribeStats {
   return {
     startKin, peakPop: 0, born: 0, converted: 0, wood: 0, built: 0, buildingsLost: 0, enlisted: 0, trained: 0, unitsLost: 0,
-    kinLost: 0, kills: 0, spells: 0,
+    kinLost: 0, kills: 0, spells: 0, fireballs: 0, sabotaged: 0, chanted: 0, kinWon: 0, kinTaken: 0, unitsTaken: 0,
   };
 }
 
@@ -73,7 +85,23 @@ function countEvents(w: World, events: readonly SimEvent[]): void {
   for (const ev of events) {
     switch (ev.type) {
       case 'birth': { const t = tribeOfEntity(w, ev.unit); if (t) t.stats.born++; break; }
-      case 'converted': { const t = w.tribes[ev.tribe]; if (t) t.stats.converted++; break; }
+      case 'converted': {
+        const t = w.tribes[ev.tribe];
+        if (!t) break;
+        if (ev.chant) t.stats.chanted++;
+        if (ev.from < 0) {
+          t.stats.converted++; // a Wanderer
+          break;
+        }
+        const f = w.tribes[ev.from];
+        if (ev.role === ROLE_KIN) {
+          t.stats.kinWon++;
+          if (f) f.stats.kinTaken++;
+        } else if (f) f.stats.unitsTaken++;
+        break;
+      }
+      case 'throw': { const t = w.tribes[ev.tribe]; if (t && ev.kind === 1) t.stats.fireballs++; break; }
+      case 'sabotage': { const t = w.tribes[ev.tribe]; if (t) t.stats.sabotaged++; break; }
       case 'wood': { const t = w.tribes[ev.tribe]; if (t) t.stats.wood++; break; }
       case 'lodgeDone': { const t = tribeOfEntity(w, ev.lodge); if (t) t.stats.built++; break; }
       case 'lodgeWrecked': { const t = tribeOfEntity(w, ev.lodge); if (t) t.stats.buildingsLost++; break; }
@@ -142,12 +170,13 @@ export function updateOutcome(w: World & { result: MatchResult; tick: number }, 
 }
 
 /**
- * The Kin a tribe should have by its stats: start + born + converted - Kin
+ * The Kin a tribe should have by its stats: start + born + converted (and,
+ * stage 8, + Kin won by chanting - Kin lost to enemy chanting) - Kin
  * lost - Kin who went in to train (each becomes a warrior, or is lost if the
  * lodge burns while training).
  * For tests and the debug HUD.
  */
 export function expectedKin(t: Tribe): number {
   const s = t.stats;
-  return s.startKin + s.born + s.converted - s.kinLost - s.enlisted;
+  return s.startKin + s.born + s.converted + s.kinWon - s.kinTaken - s.kinLost - s.enlisted;
 }

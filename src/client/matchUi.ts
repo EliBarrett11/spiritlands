@@ -207,6 +207,11 @@ const STAT_ROWS: { label: string; value: (s: TribeStats) => number | string }[] 
   { label: 'Warriors trained / lost', value: (s) => `${s.trained} / ${s.unitsLost}` },
   { label: 'Kills', value: (s) => s.kills },
   { label: 'Spells cast', value: (s) => s.spells },
+  // Stage 8.
+  { label: 'Fireballs thrown', value: (s) => s.fireballs },
+  { label: 'Buildings sabotaged', value: (s) => s.sabotaged },
+  { label: 'Won over by chant', value: (s) => s.chanted },
+  { label: 'Warriors taken by chant', value: (s) => s.unitsTaken },
 ];
 
 export function formatMatchTime(ticks: number): string {

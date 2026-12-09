@@ -38,6 +38,8 @@ import { BuildingFx } from './buildingFx';
 import { SPELL_BOLT, SPELL_BRIDGE, isActive, wandererCount } from '../sim/spirit';
 import { SpellTool } from './spellTool';
 import { SpellFx } from './spellFx';
+import { UnitFx } from './unitFx';
+import { ControlGroups, GroupTabs, SelectionPanel, groupCentre } from './armyControl';
 import { SpiritHud, UnitBarsOverlay } from './spiritHud';
 import { StagesDebug } from './stagesDebug';
 import { ScaleDebug } from './scaleDebug';
@@ -241,6 +243,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     endScreen?.hide();
     entityView?.reset();
     spellFx?.clear();
+    unitFx?.clear();
     spells?.set(0);
     selection?.selected.clear();
     floats?.clear();
@@ -273,6 +276,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   };
   let selection: SelectionControl | undefined;
   let spellFx: SpellFx | undefined;
+  let unitFx: UnitFx | undefined;
   let spells: SpellTool | undefined;
   let floats: FloatingText | undefined;
   let labels: LodgeLabels | undefined;
@@ -327,6 +331,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   );
   scene.add(spells.ring, spells.line);
   spellFx = new SpellFx(() => ({ match, view, entities: entityView! }), dust, floats);
+  unitFx = new UnitFx(() => ({ match, view, entities: entityView! }), spellFx, dust, floats);
   const buildingFx = new BuildingFx(dust, spellFx.glow);
   scene.add(spellFx.glow.points);
   const closeOthers = (keep: 'sculpt' | 'build' | 'spell') => {
@@ -467,6 +472,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     const s = st.seed !== '' && Number.isFinite(Number(st.seed)) ? Number(st.seed) | 0 : randomSeed();
     setUrlSeed(s);
     newWorld(s);
+    groups.clear();
   };
   /** Back to the title screen: the planet turns behind it. */
   const toMenu = () => {
@@ -486,6 +492,34 @@ export async function startGame(container: HTMLElement): Promise<void> {
     queueMicrotask(() => title.show([renderer.domElement]));
   }
   const trainPanel = new TrainPanel(document.body, issue);
+  // Stage 8: control groups (Ctrl+1-9 / 1-9), their tabs, and the selection panel.
+  const groups = new ControlGroups();
+  const ownAlive = (id: number) => {
+    const e = match.entities.byId.get(id);
+    return !!e && e.kind === KIND_KIN && isActive(e) && e.tribe === LOCAL_PLAYER && e.state !== KIN_HOME;
+  };
+  const recallGroup = (n: number) => {
+    const { ids, double } = groups.recall(n, performance.now(), ownAlive);
+    if (ids.length === 0) return;
+    selection!.selected.clear();
+    selection!.selectedLodge = -1;
+    for (const id of ids) selection!.selected.add(id);
+    if (double) {
+      const dirs = ids.map((id) => entityView!.dirOf(match, match.entities.byId.get(id)!, 1, new THREE.Vector3()));
+      const c = groupCentre(dirs);
+      if (c) controls!.flyTo(c);
+    }
+  };
+  const saveGroup = (n: number) => {
+    groups.save(n, [...selection!.selected].filter(ownAlive));
+    build.showNote(`Group ${n}: ${groups.groups[n - 1]!.length} units`);
+  };
+  const groupTabs = new GroupTabs(document.body, (n, ctrl) => (ctrl ? saveGroup(n) : recallGroup(n)));
+  const selPanel = new SelectionPanel(
+    document.body,
+    (role) => selection!.keepKind(role),
+    () => issue({ type: 'ExitTower', units: [...selection!.selected] }),
+  );
   const mouse = { x: 0, y: 0 };
   window.addEventListener('pointermove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
 
@@ -532,17 +566,33 @@ export async function startGame(container: HTMLElement): Promise<void> {
     }
     if (e.repeat) return;
     switch (e.key) {
-      case '1': case '2': case '3': case '4': case '5': case '6': {
-        // While building, 1-6 pick the building type; otherwise 1-3 are the sculpt tools.
+      case '1': case '2': case '3': case '4': case '5': case '6': case '7': case '8': case '9': {
+        // While building, 1-6 pick the building type; with a sculpt tool, 1-3
+        // switch tools; otherwise (stage 8) Ctrl+number saves a control group
+        // and the number selects it (twice: the camera flies there).
         const k = Number(e.key) - 1;
         if (build.active) {
           const t = BUILDING_TYPES[k];
           if (t) build.set(t.name);
-        } else if (k < 3) {
+        } else if (sculpt!.tool && k < 3 && !e.ctrlKey) {
           sculpt!.setTool((['raise', 'lower', 'flatten'] as const)[k]!);
+        } else if (e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          saveGroup(k + 1);
+        } else {
+          recallGroup(k + 1);
         }
         break;
       }
+      case 'Tab':
+        // Stage 8: the selection panel's highlight moves to the next kind.
+        e.preventDefault();
+        selPanel.cycle(match, selection!.selected, e.shiftKey);
+        break;
+      case 'Enter':
+        // ... and Enter keeps just that kind, for orders to it alone.
+        if (selPanel.focus >= 0) selection!.keepKind(selPanel.focus);
+        break;
       case 'b': case 'B':
         sculpt!.setTool(null);
         spells!.set(0);
@@ -693,6 +743,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     tickMs += (performance.now() - t0 - tickMs) * 0.2;
     for (const ev of match.events) {
       spellFx!.onEvent(ev);
+      unitFx!.onEvent(ev);
       if (ev.type === 'hit' || ev.type === 'buildingHit' || ev.type === 'staff') {
         // Stage 6: sparks and a small flash on every hit (and, if asked for, the damage).
         const id = ev.type === 'buildingHit' ? ev.lodge : ev.type === 'staff' ? ev.target : ev.unit;
@@ -840,6 +891,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     }
     spells!.update(alpha);
     spellFx!.update(fxDt, alpha);
+    unitFx!.update(fxDt, alpha, (now - startTime) / 1000);
     // Chopping: wood chips and a small thunk flash where the axe bites.
     for (const hit of entityView!.chopHits) {
       dust.burst(hit, hit, 6, 2, 0.9);
@@ -856,6 +908,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
     buildingFx.update(fxDt, (now - startTime) / 1000, entityView!, camera, (st, sp) => entityView!.sprites.setWind(st, sp));
     labels!.update(match, entityView!.screen, hoverLodge, mouse);
     selection!.selectedLodge = trainPanel.update(match, selection!.selectedLodge);
+    selPanel.update(match, selection!.selected);
+    groupTabs.update(groups, selection!.selected, !menuUp);
     selection!.update(dt, alpha);
     entityView!.finish();
     entityView!.sprites.setCamera(camera);
@@ -941,7 +995,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
       get match() { return match; }, get view() { return view; }, get queue() { return queue; },
       get sunPhase() { return sunPhase; }, set sunPhase(v: number) { sunPhase = v; },
       camera, controls, sculpt, scene, renderer, PLANET_RADIUS, selection, entityView, issue, build,
-      spells, spellFx, focusCaller, composer, goHome, startMatch, toMenu, title, endScreen, alerts, raiseAlert,
+      spells, spellFx, unitFx, groups, saveGroup, recallGroup, focusCaller, composer, goHome, startMatch, toMenu, title, endScreen, alerts, raiseAlert,
       get rivalAI() { return rivalAI; },
       get speed() { return speed; }, set speed(v: number) { speed = v; },
       get quality() { return quality; }, setQuality: applyQuality,
@@ -963,6 +1017,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
         for (let k = 0; k < n; k++) {
           simTick();
           spellFx!.update(TICK_MS / 1000, 0);
+          unitFx!.update(TICK_MS / 1000, 0, (performance.now() - startTime) / 1000);
           dust.update(TICK_MS / 1000);
         }
       },

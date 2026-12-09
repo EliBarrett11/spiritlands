@@ -13,7 +13,10 @@ import {
   type SimEvent, type Tribe, KIN_START, onTerrainChanged, orderGather, orderMove, placeTribeAndTrees, updateKin,
 } from './kin';
 import { updateTrees } from './trees';
-import { orderAttack, orderAttackMove, orderGuard } from './combat';
+import {
+  type Missile, type PendingConvert, type PendingHit, orderAttack, orderAttackMove, orderEnterTower, orderExitTower, orderGuard,
+  updateMissiles,
+} from './combat';
 import {
   type SpellEffect, WANDERER_COUNT, fadeCaller, orderCast, orderPray, placeWanderers, updateEffects, updateMana,
 } from './spirit';
@@ -53,6 +56,11 @@ export interface MatchState {
   blocked: Uint8Array;
   /** Spells under way. */
   effects: SpellEffect[];
+  /** Stage 8: fireballs and spears in the air. */
+  missiles: Missile[];
+  /** Stage 8: blows and conversions collected during the unit update (empty between ticks; not state). */
+  hits: PendingHit[] | null;
+  converts: PendingConvert[];
   /** Who won and when (stage 7; winner -1 while the match goes on). */
   result: MatchResult;
   /** Difficulty index (difficulty.ts), for the rival. */
@@ -95,6 +103,9 @@ export function createMatch(seed: number, options: number | MatchOptions = {}): 
     locked: new Uint8Array(graph.topo.uniqueCount),
     blocked: new Uint8Array(graph.topo.uniqueCount),
     effects: [],
+    missiles: [],
+    hits: null,
+    converts: [],
     result: { winner: RESULT_NONE, endTick: -1 },
     difficulty: DIFF_NORMAL,
   };
@@ -121,7 +132,7 @@ function applyCommand(state: MatchState, cmd: Command): void {
       applySculpt(state.planet, 'flatten', cmd, state.lastChanged, state.locked);
       break;
     case 'MoveUnits':
-      orderMove(state, cmd.player, cmd.units, cmd.face, cmd.i, cmd.j);
+      orderMove(state, cmd.player, cmd.units, cmd.face, cmd.i, cmd.j, cmd.queued === true);
       break;
     case 'GatherTree':
       orderGather(state, cmd.player, cmd.units, cmd.tree);
@@ -139,13 +150,19 @@ function applyCommand(state: MatchState, cmd: Command): void {
       orderTrain(state, cmd.player, cmd.building, cmd.count);
       break;
     case 'Attack':
-      orderAttack(state, cmd.player, cmd.units, cmd.target);
+      orderAttack(state, cmd.player, cmd.units, cmd.target, cmd.queued === true);
       break;
     case 'AttackMove':
-      orderAttackMove(state, cmd.player, cmd.units, cmd.face, cmd.i, cmd.j);
+      orderAttackMove(state, cmd.player, cmd.units, cmd.face, cmd.i, cmd.j, cmd.queued === true);
       break;
     case 'Guard':
       orderGuard(state, cmd.player, cmd.units, cmd.face, cmd.i, cmd.j, cmd.radius);
+      break;
+    case 'EnterTower':
+      orderEnterTower(state, cmd.player, cmd.units, cmd.tower);
+      break;
+    case 'ExitTower':
+      orderExitTower(state, cmd.player, cmd.units);
       break;
   }
   state.commandsApplied++;
@@ -165,6 +182,7 @@ export function step(state: MatchState, commandsForThisTick: readonly Command[])
     applyCommand(state, cmd);
   }
   updateEffects(state);
+  updateMissiles(state);
   const levelStart = terrainHooks(state);
   updateTrees(state.entities);
   updateKin(state);
@@ -198,7 +216,7 @@ export function checksumState(state: MatchState): number {
   for (const e of state.entities.list) {
     h.u32(e.id).u32(e.kind).u32(e.face).u32(e.x).u32(e.y).u32(e.node);
     if (e.kind === KIND_TREE) {
-      h.u32(e.species).u32(e.logs).u32(e.growth).u32(e.timer);
+      h.u32(e.species).u32(e.logs).u32(e.growth).u32(e.timer).u32(e.burn);
     } else if (e.kind === KIND_KIN) {
       h.u32(e.tribe).u32(e.state).u32(e.job).u32(e.jobTree).u32(e.jobNode).u32(e.carrying).u32(e.timer);
       h.u32(e.role).u32(e.hp).u32(e.convert).u32(e.spell).u32(e.spellNode).u32(e.castTimer);
@@ -207,11 +225,13 @@ export function checksumState(state: MatchState): number {
       h.array(e.path);
       h.u32(e.lodge).u32(e.site).u32(e.task).u32(e.prevJob).u32(e.prevTree);
       h.u32(e.target).u32(e.atkTimer).u32(e.post).u32(e.amove).u32(e.guard).u32(e.flee).u32(e.fleeJob).u32(e.fleeRef).u32(e.hitBy);
+      h.u32(e.hidden).u32(e.reveal).u32(e.trance).u32(e.chant).u32(e.hush).u32(e.backed).u32(e.speedCap).array(e.orders);
     } else if (e.kind === KIND_LODGE) {
       h.u32(e.tribe).u32(e.gi).u32(e.gj).u32(e.built).u32(e.phase).u32(e.levelTarget).u32(e.levelTimer);
       h.u32(e.delivered).u32(e.progress).u32(e.occupants).u32(e.breedTimer);
       h.u32(e.wreck).u32(e.door).u32(e.workers).u32(e.facing).array(e.ground);
       h.u32(e.btype).u32(e.hp).u32(e.queue).u32(e.trainTimer).u32(e.trainee);
+      h.u32(e.fire).u32(e.fireDmg).u32(e.garrison);
     } else if (e.kind === KIND_WOODPILE) {
       h.u32(e.tribe).u32(e.logs);
     } else {
@@ -226,6 +246,8 @@ export function checksumState(state: MatchState): number {
   h.u32(state.result.winner).u32(state.result.endTick).u32(state.difficulty);
   h.u32(state.effects.length);
   for (const fx of state.effects) h.u32(fx.spell).u32(fx.tribe).u32(fx.node).u32(fx.timer).array(fx.nodes).array(fx.order);
+  h.u32(state.missiles.length);
+  for (const m of state.missiles) h.u32(m.kind).u32(m.tribe).u32(m.by).u32(m.target).u32(m.from).u32(m.node).u32(m.timer);
   const pf = state.pathfinder;
   h.array(pf.queue).u32(pf.active).u32(pf.searches).u32(pf.expanded).u32(pf.start).u32(pf.goal).u32(pf.mode);
   h.u32(pf.best).u32(pf.heapN.length);

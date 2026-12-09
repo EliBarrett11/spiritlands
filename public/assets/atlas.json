@@ -853,7 +853,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 1362
+      "tribePixels": 1239
     },
     "shade_lodge_site": {
       "category": "building",
@@ -881,7 +881,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 740
+      "tribePixels": 630
     },
     "shade_lodge_frame": {
       "category": "building",
@@ -909,7 +909,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 729,
+      "tribePixels": 678,
       "padDebug": {
         "pad": "sprites/debug/shade_lodge_frame_pad.png",
         "nopad": "sprites/debug/shade_lodge_frame_nopad.png",
@@ -942,7 +942,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 1804
+      "tribePixels": 1137
     },
     "tower": {
       "category": "building",
@@ -2502,6 +2502,38 @@
       "file": "icons/icon_wood.png",
       "w": 128,
       "h": 128
+    }
+  },
+  "portraits": {
+    "kin_idle": {
+      "file": "portraits/kin_idle.png",
+      "w": 64,
+      "h": 64
+    },
+    "spiritcaller_idle": {
+      "file": "portraits/spiritcaller_idle.png",
+      "w": 64,
+      "h": 64
+    },
+    "spearbearer_idle": {
+      "file": "portraits/spearbearer_idle.png",
+      "w": 64,
+      "h": 64
+    },
+    "emberthrower_idle": {
+      "file": "portraits/emberthrower_idle.png",
+      "w": 64,
+      "h": 64
+    },
+    "truthsinger_idle": {
+      "file": "portraits/truthsinger_idle.png",
+      "w": 64,
+      "h": 64
+    },
+    "shade_idle": {
+      "file": "portraits/shade_idle.png",
+      "w": 64,
+      "h": 64
     }
   },
   "missing": []

@@ -21,13 +21,13 @@ import {
   addEntity, nodeCoords, removeEntity,
 } from './entities';
 import {
-  type Tribe, type World, KIN_HOME, JOB_BUILD, JOB_GATHER, JOB_HOME, JOB_MOVE, JOB_NONE, JOB_TRAIN, KIN_DYING, KIN_MOVING,
+  type Tribe, type World, KIN_HOME, KIN_TOWER, JOB_BUILD, JOB_GATHER, JOB_HOME, JOB_MOVE, JOB_NONE, JOB_TOWER, JOB_TRAIN, KIN_DYING, KIN_MOVING,
   KIN_THROWN, KIN_WADING, TASK_NONE,
   assignBuilder, assignTrainee, exitLodge, goIdleUnit, releaseBuilder, requestPath, spawnKinAt, startAutoGather,
 } from './kin';
 import { PATH_GOAL } from './pathfind';
 import { isActive } from './spirit';
-import { fleeNow } from './combat';
+import { burnLodge, exitTower, fleeNow } from './combat';
 import { hasWoodRoom, takeWoodNear } from './woodpiles';
 import type { PlayerId } from './commands';
 import { evictUnits, free, inPrayerRing, pathCrosses, refreshBlocked, wouldSeal } from './solid';
@@ -243,7 +243,7 @@ export function createLodge(
     built: built ? 1 : 0, phase: LODGE_LEVEL, levelTarget: target, levelTimer: 0,
     delivered: built ? type.cost : 0, progress: built ? BUILD_WORK : 0,
     ground: nodes.map((u) => h(w, u)), occupants: 0, breedTimer: 0,
-    wreck: 0, door: door >= 0 ? door : anchor, workers: 0, facing,
+    wreck: 0, door: door >= 0 ? door : anchor, workers: 0, facing, fire: 0, fireDmg: 0, garrison: -1,
   });
   if (built) {
     for (const u of nodes) setNodeHeight(w, u, target);
@@ -382,7 +382,7 @@ function updateTraining(w: World, l: Lodge): void {
  */
 function makeRoom(w: World, l: Lodge): void {
   const nodes = new Set(footprintOf(w, l));
-  evictUnits(w, (k) => k.state !== KIN_HOME && k.state !== KIN_THROWN && k.state !== KIN_DYING);
+  evictUnits(w, (k) => k.state !== KIN_HOME && k.state !== KIN_TOWER && k.state !== KIN_THROWN && k.state !== KIN_DYING);
   for (const e of w.entities.list) {
     if (e.kind !== KIND_KIN || e.dead || e.goalNode < 0) continue;
     if (e.pathPending || pathCrosses(e.path, e.pathIdx, nodes)) requestPath(w, e, e.goalNode, e.goalMode, e.stopShort);
@@ -393,7 +393,8 @@ function makeRoom(w: World, l: Lodge): void {
 function removeLodge(w: World, l: Lodge): void {
   for (const e of w.entities.list) {
     if (e.kind !== KIND_KIN || e.dead) continue;
-    if (e.lodge === l.id) exitLodge(w, e, l, true);
+    if (e.lodge === l.id && e.state === KIN_TOWER) exitTower(w, e, true);
+    else if (e.lodge === l.id) exitLodge(w, e, l, true);
     if (e.site === l.id && e.job === JOB_BUILD) releaseBuilder(w, e);
     else if (e.site === l.id && e.job === JOB_HOME) e.site = -1;
     else if (e.site === l.id && e.job === JOB_TRAIN) goIdleUnit(w, e);
@@ -410,14 +411,22 @@ function removeLodge(w: World, l: Lodge): void {
 export function wreckLodge(w: World, e: Lodge, ticks: number, raid: boolean): void {
   e.wreck = ticks;
   e.hp = 0;
+  e.fire = 0;
+  e.fireDmg = 0;
   for (const k of w.entities.list) {
     if (k.kind !== KIND_KIN || k.dead) continue;
+    if (k.lodge === e.id && k.state === KIN_TOWER) {
+      // The tower falls: whoever was up it drops out, hurt.
+      exitTower(w, k, true);
+      continue;
+    }
     if (k.lodge === e.id) {
       exitLodge(w, k, e, true);
       if (raid) fleeNow(w, k);
     }
     if (k.site === e.id && k.job === JOB_HOME) k.site = -1;
     if (k.site === e.id && k.job === JOB_TRAIN) goIdleUnit(w, k);
+    if (k.site === e.id && k.job === JOB_TOWER) goIdleUnit(w, k);
   }
   // Training stops (the wood paid for the queue is lost in the fire).
   e.queue = 0;
@@ -566,6 +575,11 @@ export function updateLodges(w: World): void {
     if (e.kind !== KIND_LODGE || e.dead) continue;
     const workers = e.workers;
     e.workers = 0;
+    // Stage 8: fire from fireballs and sabotage eats away at it.
+    if (!e.wreck && e.fire > 0) {
+      burnLodge(w, e);
+      if (e.dead) continue;
+    }
     if (e.wreck) {
       if (--e.wreck <= 0) {
         w.events.push({ type: 'lodgeGone', lodge: e.id, node: e.node });

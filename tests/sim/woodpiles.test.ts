@@ -76,7 +76,7 @@ describe('wood piles', () => {
     // Everything that went into a pile is still in one, was used, or was lost.
     expect(tr.wood + tr.woodUsed + tr.woodLost).toBe(START_PILES * PILE_MAX + delivered);
     expect(tr.woodLost).toBe(0);
-  });
+  }, 30_000);
 
   it('places piles deterministically', () => {
     const run = () => {

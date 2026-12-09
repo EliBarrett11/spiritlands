@@ -18,7 +18,7 @@ export type CommandPayload =
   | ({ type: 'LowerLand' } & BrushTarget)
   | ({ type: 'FlattenLand' } & BrushTarget)
   /** Walk the given units to a grid point (each to its own spot around it). */
-  | { type: 'MoveUnits'; units: number[]; face: number; i: number; j: number }
+  | { type: 'MoveUnits'; units: number[]; face: number; i: number; j: number; queued?: boolean }
   /** Send the given units to chop a tree and carry its logs home. */
   | { type: 'GatherTree'; units: number[]; tree: number }
   /**
@@ -34,12 +34,20 @@ export type CommandPayload =
   | { type: 'CastSpell'; spell: string; face: number; i: number; j: number }
   /** Queue `count` units at a finished unit lodge (stage 5e): each costs a Kin and wood. */
   | { type: 'Train'; building: number; count: number }
-  /** Stage 6: the Spearbearers among `units` attack an enemy unit or building. */
-  | { type: 'Attack'; units: number[]; target: number }
+  /** Stage 6: the warriors among `units` attack an enemy unit or building (stage 8: every warrior; a Shade sabotages). */
+  | { type: 'Attack'; units: number[]; target: number; queued?: boolean }
   /** Stage 6: the Spearbearers walk to a point, fighting any enemy met on the way. */
-  | { type: 'AttackMove'; units: number[]; face: number; i: number; j: number }
+  | { type: 'AttackMove'; units: number[]; face: number; i: number; j: number; queued?: boolean }
   /** Stage 6: the Spearbearers stand guard at a point, fighting enemies within `radius` cells (1 to 20). */
-  | { type: 'Guard'; units: number[]; face: number; i: number; j: number; radius: number };
+  | { type: 'Guard'; units: number[]; face: number; i: number; j: number; radius: number }
+  /**
+   * Stage 8: the first of `units` walks to the player's Lookout Tower and goes
+   * up (one unit per tower). `queued` on MoveUnits, Attack and AttackMove
+   * (Shift) runs the order after the ones a unit already has.
+   */
+  | { type: 'EnterTower'; units: number[]; tower: number }
+  /** Stage 8: the units come down from their towers. */
+  | { type: 'ExitTower'; units: number[] };
 
 export type Command = CommandPayload & {
   /** The tick on which this command is applied. */
@@ -61,8 +69,10 @@ export class CommandQueue {
   }
 
   /**
-   * Removes and returns the commands for `tick`, sorted by player and then by
-   * arrival order, so every client applies them in the same order.
+   * Removes and returns the commands for `tick`, sorted by player (on even
+   * ticks player 0 first, on odd ticks player 1, so neither always goes
+   * first) and then by arrival order, so every client applies them in the
+   * same order.
    */
   take(tick: number): Command[] {
     const list = this.byTick.get(tick);
@@ -70,7 +80,8 @@ export class CommandQueue {
     this.byTick.delete(tick);
     return list
       .map((c, i) => ({ c, i }))
-      .sort((a, b) => a.c.player - b.c.player || a.i - b.i)
+      // Stage 8: the players take turns going first, tick by tick.
+      .sort((a, b) => ((a.c.player + tick) & 1) - ((b.c.player + tick) & 1) || a.c.player - b.c.player || a.i - b.i)
       .map((e) => e.c);
   }
 

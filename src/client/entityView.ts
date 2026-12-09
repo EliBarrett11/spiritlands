@@ -26,8 +26,9 @@ import {
 } from '../sim/entities';
 import {
   KIN_BUILDING, KIN_CASTING, KIN_CHOPPING, KIN_DEAD, KIN_DYING, KIN_FIGHTING, KIN_HOME, KIN_IDLE, KIN_PRAYING, KIN_THROWN, JOB_NONE,
-  KIN_MOVING, CHOP_STRIKE_TICKS, CHOP_TICKS,
+  KIN_MOVING, CHOP_STRIKE_TICKS, CHOP_TICKS, KIN_CHANTING, KIN_SABOTAGE, KIN_TOWER,
 } from '../sim/kin';
+import { EMBER_RELOAD_TICKS, EMBER_RELEASE_TICK } from '../sim/units';
 import { BT_HUT, BUILDING_TYPES, FACING_DIRS, sideLo } from '../sim/buildings';
 import { BUILD_WORK, LODGE_BUILD, LODGE_HAUL, LODGE_LEVEL, WRECK_TICKS } from '../sim/lodges';
 import { ATTACK_TICKS, HIT_TICK } from '../sim/combat';
@@ -307,7 +308,7 @@ export interface ScreenSprite {
   depth: number;
 }
 
-/** A health bar or conversion ring to draw over a unit (screen pixels). */
+/** A health bar or conversion ring to draw over a unit or building (screen pixels). */
 export interface UnitBar {
   x: number;
   y: number;
@@ -316,7 +317,21 @@ export interface UnitBar {
   /** Conversion progress 0..1, or -1. */
   convert: number;
   caller: boolean;
+  /** Stage 8: the owner's tribe (the bar's colour; -1 none), how strongly the bar shows (it fades after the last hit), and a wide bar for a building. */
+  tribe?: number;
+  alpha?: number;
+  wide?: boolean;
 }
+
+/** Stage 8: a health bar shows this long after the last hit (and while selected), then fades over BAR_FADE_S. */
+export const BAR_HOLD_S = 3;
+export const BAR_FADE_S = 1;
+/** The Emberthrower's throw sheet plays over this many ticks of the reload, its release frame on the sim's release tick. */
+export const EMBER_THROW_ANIM_TICKS = 18;
+/** How see-through our own hidden Shades are drawn (the shimmer swings round this). */
+export const SHADE_HIDDEN_OPACITY = 0.5;
+/** A unit in a tower stands this many cells up (on its platform). */
+export const TOWER_PLATFORM_CELLS = 1.7;
 
 /** A building being placed: its type, anchor grid point, facing, and whether the spot is valid. */
 export interface BuildGhost {
@@ -654,6 +669,13 @@ export class EntityView {
       this.dirOf(match, e, alpha, _dir);
       if (e.kind === KIND_KIN) {
         if (e.state === KIN_HOME || e.state === KIN_DEAD) continue; // inside a lodge, or waiting to respawn
+        // Stage 8: an enemy Shade we can't see isn't drawn at all.
+        if (e.hidden && e.tribe !== this.localTribe) continue;
+        if (e.state === KIN_TOWER) {
+          // Up on the tower's platform.
+          const t = match.entities.byId.get(e.lodge);
+          if (t && t.kind === KIND_LODGE) buildingDir(match.planet.n, t.face, t.gi, t.gj, t.btype, t.facing, _dir);
+        }
         this.smoothKin(e.id, _dir, dt);
         this.drawKin(match, view, e, camera, time, alpha, screenW, screenH, opts, kinH);
       } else if (e.kind === KIND_TREE) {
@@ -678,6 +700,8 @@ export class EntityView {
           shake ? { pose: { sx: 1, sy: 1, shear: shake, rot: 0 } } : undefined);
         decals.add(_pos, shadowR, DECAL_SHADOW, 1, nrm);
         decals.add(_pos, shadowR * 0.45, DECAL_CONTACT, 0.8, nrm);
+        // Stage 8: a tree set alight by a fireball burns down to a stump.
+        if (e.burn > 0) this.fires.push({ pos: _pos.clone(), width: height * 0.5, t: 0.5 });
         if (e.growth === TREE_FULL) this.addScreen(e, _pos, height, frame.w / frame.h, camera, screenW, screenH);
       } else if (e.kind === KIND_CIRCLE) {
         const width = (CIRCLE_WIDTH_MILLI / 1000) * cell;
@@ -896,6 +920,8 @@ export class EntityView {
       this.decals.add(_pos, this.cell * Math.max(fam.footprint[0], fam.footprint[1]) * 0.3, selected ? DECAL_SELECT : DECAL_ENEMY, 1,
         this.groundNormal(view, _cdir, this.cell, _nrm));
     }
+    // Stage 8: set alight by a fireball or a Shade, it burns until the fire's damage is done.
+    if (!e.wreck && e.fire > 0) this.fires.push({ pos: b.pos.clone(), width: b.width * 0.8, t: 0.45 });
     if (e.wreck) {
       this.fires.push({ pos: b.pos.clone(), width: b.width, t: look.char });
       this.burning.set(e.id, { dir: _cdir.clone(), face: e.face, facing: e.facing, tribe: e.tribe, btype: e.btype });
@@ -905,7 +931,16 @@ export class EntityView {
     }
     const frame = this.atlas.get(b.set).frames[0]!;
     const shown = stage === 'site' ? 0.45 : stage === 'frame' ? 0.8 : 1;
-    this.addScreen(e, b.pos, Math.max(b.height * 0.6 * shown, this.cell), frame.w / frame.h / 0.6, camera, w, h);
+    const scr = this.addScreen(e, b.pos, Math.max(b.height * 0.6 * shown, this.cell), frame.w / frame.h / 0.6, camera, w, h);
+    // Stage 8: a health bar over a hurt building, in its tribe's colour, fading after the last hit.
+    const max = BUILDING_TYPES[e.btype]!.hp;
+    const last = this.lastHp.get(e.id);
+    if (last !== undefined && e.hp < last) this.hitTime.set(e.id, time);
+    this.lastHp.set(e.id, e.hp);
+    if (scr && !e.wreck && e.built && e.hp < max) {
+      const strength = this.barStrength(e.id, time, selected);
+      if (strength > 0) this.bars.push({ x: scr.x, y: scr.top - 6, hp: e.hp / max, convert: -1, caller: false, tribe: e.tribe, alpha: strength, wide: true });
+    }
   }
 
   /**
@@ -1005,6 +1040,14 @@ export class EntityView {
   finish(): void {
     this.sprites.end();
     this.decals.end();
+  }
+
+  /** Stage 8: how strongly a health bar shows: full for a while after the last hit (or while selected), then fading. */
+  barStrength(id: number, time: number, selected: boolean): number {
+    if (selected) return 1;
+    const since = time - (this.hitTime.get(id) ?? -99);
+    if (since < BAR_HOLD_S) return 1;
+    return Math.max(0, 1 - (since - BAR_HOLD_S) / BAR_FADE_S);
   }
 
   /** What a unit is doing, for its pose, and how far through a timed state it is. */
@@ -1118,6 +1161,10 @@ export class EntityView {
       base.addScaledVector(up, Math.sin(Math.PI * t) * this.cell * THROW_ARC_CELLS);
     }
     base.addScaledVector(up, pose.lift * height);
+    // Stage 8: a unit in a tower stands on its platform.
+    if (e.state === KIN_TOWER) base.addScaledVector(up, this.cell * TOWER_PLATFORM_CELLS);
+    // Our own hidden Shades are drawn see-through, shimmering.
+    if (e.hidden && e.state !== KIN_DYING) pose.opacity *= SHADE_HIDDEN_OPACITY + 0.12 * Math.sin(time * 5 + phase * 9);
     const hover = opts.hoverId === e.id;
     const nrm = this.groundNormal(view, dir, this.cell * 0.2, _nrm);
     // Pose angles are in facing terms; the shader works in screen terms (+rot turns the top left).
@@ -1211,11 +1258,16 @@ export class EntityView {
       this.castGlows.push({ pos: at(0.62, 0.9, new THREE.Vector3()), strength: pose.glow });
     }
 
-    // Health bars over the hurt, conversion rings over Wanderers being won over.
+    // Health bars over the hurt (in the tribe's colour, fading a few seconds
+    // after the last hit), conversion rings over Wanderers being won over.
     if (s) {
       const max = MAX_HP[e.role] ?? 100;
       const convert = e.role === ROLE_WANDERER && e.convert > 0 ? Math.min(1, (e.convert + alpha) / CONVERT_TICKS) : -1;
-      if (e.hp < max || convert >= 0) this.bars.push({ x: s.x, y: s.top, hp: e.hp / max, convert, caller: e.role === ROLE_CALLER });
+      const strength = e.hp < max ? this.barStrength(e.id, time, opts.selected.has(e.id)) : 0;
+      if (strength > 0 || convert >= 0) {
+        this.bars.push({ x: s.x, y: s.top, hp: strength > 0 ? e.hp / max : 1, convert, caller: e.role === ROLE_CALLER,
+          tribe: tribe, alpha: strength });
+      }
     }
 
     // Wood chips, a thunk and a small tree shake when the axe bites: on the
@@ -1271,6 +1323,22 @@ export class EntityView {
         const t = art.actionMode === 'strike' ? strikeTime(d, loopTime(d, time - shown)) : loopTime(d, time - shown);
         return at(art.action, t);
       }
+    }
+    if (e.state === KIN_CHANTING || e.state === KIN_SABOTAGE) {
+      // Stage 8: the chant (its beats ring out) and the Shade's kneel, looped.
+      const id = e.state === KIN_CHANTING ? 'truthsinger_chant' : 'shade_kneel';
+      const d = get(id);
+      if (d) return at(id, loopTime(d, time - since));
+    }
+    if (e.state === KIN_FIGHTING && e.role === ROLE_EMBER) {
+      // Stage 8: the throw, its release frame on the sim's release tick; the
+      // still between throws.
+      const d = get('emberthrower_throw');
+      const into = EMBER_RELOAD_TICKS - e.atkTimer + alpha;
+      if (d && e.atkTimer > 0 && into < EMBER_THROW_ANIM_TICKS) {
+        return at('emberthrower_throw', onceTime(d, into / EMBER_THROW_ANIM_TICKS, EMBER_RELEASE_TICK / EMBER_THROW_ANIM_TICKS));
+      }
+      return null;
     }
     if (e.state === KIN_FIGHTING) {
       // A strike a second (stage 6): the thrust frame lands on the sim's hit tick.

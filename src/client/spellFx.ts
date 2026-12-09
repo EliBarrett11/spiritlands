@@ -271,6 +271,7 @@ export class SpellFx {
         break;
       }
       case 'converted': {
+        if (ev.chant) break; // won by a Truthsinger's chant: unitFx shows that one
         const p = this.unitPos(ev.unit, cell * 0.35);
         if (!p) break;
         this.glow.burst(p, p, 26, CYAN, cell * 0.9, 0.2, 0.9);

@@ -44,19 +44,26 @@ import type { Command, CommandPayload, PlayerId } from '../sim/commands';
 import type { MatchState } from '../sim/state';
 import { bfs } from '../sim/graph';
 import { chord2 } from '../sim/topology';
+import { isqrt } from '../sim/fixed';
 import { nodeHeight } from '../sim/pathfind';
 import {
-  type Kin, type Lodge, KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_CALLER, ROLE_KIN, ROLE_SPEAR, ROLE_WANDERER,
+  type Kin, type Lodge, KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_CALLER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SPEAR, ROLE_TRUTH,
+  ROLE_WANDERER,
 } from '../sim/entities';
 import { TREE_FULL } from '../sim/trees';
-import { BT_HUT, BT_SPEAR, BUILDING_TYPES } from '../sim/buildings';
-import { JOB_NONE, JOB_PRAY, KIN_FIGHTING, KIN_HOME, KIN_IDLE, stepsChord2 } from '../sim/kin';
+import { BT_EMBER, BT_HUT, BT_SHADE, BT_SPEAR, BT_TOWER, BT_TRUTH, BUILDING_TYPES } from '../sim/buildings';
+import {
+  JOB_NONE, JOB_PRAY, JOB_TOWER, KIN_FIGHTING, KIN_HOME, KIN_IDLE, KIN_SABOTAGE, KIN_TOWER, stepsChord2,
+} from '../sim/kin';
 import { SPOT_OK, checkLodgeSpot, defaultFacing } from '../sim/lodges';
 import {
   MAX_HP, SECOND, SPELL_BOLT, SPELL_BRIDGE, SPELL_COST, SPELL_IDS, SPELL_RANGE, isActive,
 } from '../sim/spirit';
-import { isWarrior } from '../sim/combat';
-import { DIFFICULTIES, DIFF_NORMAL, type Difficulty, waveSize } from '../sim/difficulty';
+import { canSee, isWarrior } from '../sim/combat';
+import {
+  DIFFICULTIES, DIFF_NORMAL, LATE_GAME, LATE_WAVE_EVERY, WAVE_MAX, type Difficulty, waveSize,
+} from '../sim/difficulty';
+import { CHANT_RANGE, EMBER_RANGE } from '../sim/units';
 
 /** The AI looks at the match this often (2 seconds). */
 export const AI_THINK_TICKS = 2 * SECOND;
@@ -106,6 +113,19 @@ export const BOLT_COUNT_TENTHS = 22;
 export const REACH_STEPS = 160;
 /** A retreat ends when the group is home or after this long. */
 export const RETREAT_MAX = 90 * SECOND;
+// --- stage 8: the mixed army
+/** Emberthrowers keep this many cells behind the front of the group. */
+export const EMBER_BEHIND = 3;
+/** Emberthrowers aim at a clump: an enemy warrior with at least this many enemy units within the splash. */
+export const CLUMP_MIN = 3;
+/** Reacting: with at least REACT_MIN enemy warriors seen, REACT_SHARE per cent of them Emberthrowers and Shades means
+ * REACT_SHIFT per cent more Spearbearers; REACT_MASS per cent Spearbearers means that much more Emberthrowers. */
+export const REACT_MIN = 4;
+export const REACT_SHARE = 40;
+export const REACT_MASS = 60;
+export const REACT_SHIFT = 20;
+/** Shades raid buildings at least this many cells from their tribe's Spirit Circle when there are any (outlying ones). */
+export const RAID_OUTLYING = 8;
 
 export const PHASE_HOME = 0;
 export const PHASE_GATHER = 1;
@@ -132,6 +152,10 @@ function gridOf(m: MatchState, u: number): { face: number; i: number; j: number 
 
 const land = (m: MatchState, u: number) => nodeHeight(m.graph, m.heights, u) > 0;
 
+/** Lodge types for each trained role, Spearbearer to Shade. */
+const ROLE_LODGES = [BT_SPEAR, BT_EMBER, BT_TRUTH, BT_SHADE] as const;
+const ARMY_ROLES = [ROLE_SPEAR, ROLE_EMBER, ROLE_TRUTH, ROLE_SHADE] as const;
+
 export class RivalAI {
   readonly diff: Difficulty;
   readonly attacks: boolean;
@@ -151,15 +175,20 @@ export class RivalAI {
   cut = false;
   /** Tick the last wave set out (-1: none yet), for the client's alert. */
   launchedAt = -1;
+  /** Stage 8: Shades sent on their own to sabotage outlying buildings. */
+  raiders: number[] = [];
+  /** Stage 8: the share of each kind it trains now (the difficulty's mix, shifted by what the enemy fields). */
+  mix: number[] = [];
   /** Targets the group couldn't get to (cleared each wave), and each member's last spot and target. */
   unreachable = new Set<number>();
-  private last = new Map<number, { node: number; target: number; still: number }>();
+  private last = new Map<number, { node: number; target: number; still: number; hp: number }>();
   /** Spells the AI has ordered (for tests and the debug HUD). */
-  spellOrders: { tick: number; spell: number; node: number; enemies: number; own: number }[] = [];
+  spellOrders: { tick: number; spell: number; node: number; enemies: number; own: number; singer?: boolean }[] = [];
 
   constructor(readonly player: PlayerId, opts: RivalOptions = {}) {
     this.diff = DIFFICULTIES[opts.difficulty ?? DIFF_NORMAL] ?? DIFFICULTIES[DIFF_NORMAL]!;
     this.attacks = opts.attacks ?? true;
+    this.mix = [...this.diff.mix];
   }
 
   /** Whether the AI thinks on this tick. */
@@ -167,9 +196,16 @@ export class RivalAI {
     return m.tick % AI_THINK_TICKS === 0;
   }
 
-  /** Tick the next wave is due. */
+  /** Tick the next wave is due (stage 8: every LATE_WAVE_EVERY once the match passes LATE_GAME). */
   nextWaveAt(): number {
-    return this.diff.firstWave + this.waves * this.diff.waveEvery;
+    const due = this.diff.firstWave + this.waves * this.diff.waveEvery;
+    if (due <= LATE_GAME) return due;
+    return Math.max(LATE_GAME, this.launchedAt + LATE_WAVE_EVERY);
+  }
+
+  /** Whether the match has dragged on into the late game (whole army, no holding back). */
+  late(m: MatchState): boolean {
+    return m.tick >= LATE_GAME;
   }
 
   /** The commands for this tick's look at the match (empty when it isn't due). */
@@ -188,40 +224,50 @@ export class RivalAI {
       else if (e.kind === KIND_LODGE && e.tribe === tribe.id && !e.wreck) lodges.push(e);
     }
     const kin = units.filter((k) => k.role === ROLE_KIN);
-    const spears = units.filter((k) => k.role === ROLE_SPEAR);
+    const army = units.filter(isWarrior);
     const huts = lodges.filter((l) => l.btype === BT_HUT);
-    const spearLodges = lodges.filter((l) => l.btype === BT_SPEAR);
     const site = lodges.some((l) => !l.built);
 
     // Build: one site at a time. Lost buildings are rebuilt by the same rules.
     if (!site) {
-      let want = -1;
-      const spearWanted = huts.length >= SPEAR_AFTER_LODGES
-        && (spearLodges.length === 0 || (this.attacks && huts.length >= SECOND_SPEAR_HUTS && spearLodges.length < 2));
-      if (spearWanted) {
-        if (tribe.wood >= BUILDING_TYPES[BT_SPEAR]!.cost) want = BT_SPEAR;
-      } else if (huts.length < MAX_LODGES && tribe.wood >= BUILDING_TYPES[BT_HUT]!.cost) {
-        want = BT_HUT;
-      }
-      if (want >= 0) {
+      const want = this.nextBuilding(lodges, huts.length);
+      if (want >= 0 && tribe.wood >= BUILDING_TYPES[want]!.cost) {
         const spot = this.buildSpot(m, tribe.homeNode, tribe.id, want);
         if (spot) out.push({ type: 'PlaceBuilding', building: BUILDING_TYPES[want]!.name, ...spot });
       }
     }
 
-    // Train Spearbearers: one at a time per Spear Lodge.
-    const groupSet = new Set(this.group);
-    const wantSpears = this.attacks ? HOME_GUARD + waveSize(this.diff, this.waves) : MAX_SPEARS;
-    const atHome = spears.filter((k) => !groupSet.has(k.id));
-    let queued = 0;
-    for (const l of spearLodges) queued += l.queue;
+    // Train: one at a time per unit lodge, toward the army mix.
+    this.react(m, tribe.id);
+    const groupSet = new Set([...this.group, ...this.raiders]);
+    const atHome = army.filter((k) => !groupSet.has(k.id));
+    const wantArmy = this.attacks ? (this.late(m) ? WAVE_MAX : HOME_GUARD + waveSize(this.diff, this.waves)) : MAX_SPEARS;
+    const counts = [0, 0, 0, 0];
+    for (const k of atHome) counts[ARMY_ROLES.indexOf(k.role as (typeof ARMY_ROLES)[number])]!++;
+    let total = atHome.length;
+    for (const l of lodges) {
+      const r = ROLE_LODGES.indexOf(l.btype as (typeof ROLE_LODGES)[number]);
+      if (r >= 0) { counts[r]! += l.queue; total += l.queue; }
+    }
     let wood = tribe.wood;
-    for (const l of spearLodges) {
-      if (!l.built || l.queue > 0 || kin.length <= TRAIN_MIN_POP) continue;
-      if (atHome.length + queued >= wantSpears || wood < BUILDING_TYPES[BT_SPEAR]!.trainWood) continue;
+    const free = lodges.filter((l) => l.built && l.queue === 0 && ROLE_LODGES.includes(l.btype as (typeof ROLE_LODGES)[number]));
+    while (free.length > 0 && kin.length > TRAIN_MIN_POP && total < wantArmy) {
+      // The kind furthest below its share whose lodge is free.
+      let pick = -1, bestGap = -0x7fffffff;
+      for (let r = 0; r < 4; r++) {
+        if (this.mix[r]! <= 0 || !free.some((l) => l.btype === ROLE_LODGES[r])) continue;
+        const gap = this.mix[r]! * (total + 1) - counts[r]! * 100;
+        if (gap > bestGap) { bestGap = gap; pick = r; }
+      }
+      if (pick < 0) break;
+      const l = free.find((x) => x.btype === ROLE_LODGES[pick])!;
+      const cost = BUILDING_TYPES[l.btype]!.trainWood;
+      if (wood < cost) break;
       out.push({ type: 'Train', building: l.id, count: 1 });
-      queued++;
-      wood -= BUILDING_TYPES[BT_SPEAR]!.trainWood;
+      free.splice(free.indexOf(l), 1);
+      wood -= cost;
+      counts[pick]!++;
+      total++;
     }
 
     // Prayer.
@@ -232,13 +278,28 @@ export class RivalAI {
       const tree = this.nearestTree(m, tribe.homeNode);
       if (tree >= 0) out.push({ type: 'GatherTree', units: prayers.map((k) => k.id), tree });
     } else if (praying < PRAYERS && kin.length >= PRAY_MIN_POP) {
-      const free = kin.filter((k) => k.state === KIN_IDLE && k.job === JOB_NONE && !k.carrying);
-      const pick = free.slice(0, PRAYERS - praying).map((k) => k.id);
+      const idleKin = kin.filter((k) => k.state === KIN_IDLE && k.job === JOB_NONE && !k.carrying);
+      const pick = idleKin.slice(0, PRAYERS - praying).map((k) => k.id);
       if (pick.length > 0) out.push({ type: 'Pray', units: pick });
     }
 
+    // The tower by home: kept manned (an Emberthrower if one is home, else a Spearbearer).
+    const towers = lodges.filter((l) => l.btype === BT_TOWER && l.built);
+    const climbing = new Set(atHome.filter((k) => k.job === JOB_TOWER).map((k) => k.site));
+    const posted = new Set<number>();
+    for (const t of towers) {
+      if (t.garrison >= 0 || climbing.has(t.id)) continue;
+      const pool = atHome.filter((k) => k.state !== KIN_TOWER && k.job !== JOB_TOWER && !posted.has(k.id));
+      const who = pool.find((k) => k.role === ROLE_EMBER) ?? pool.find((k) => k.role === ROLE_SPEAR);
+      if (who) {
+        posted.add(who.id);
+        out.push({ type: 'EnterTower', units: [who.id], tower: t.id });
+      }
+    }
+
     // Waves.
-    if (this.attacks) this.waveOrders(m, tribe.id, tribe.homeNode, atHome, out);
+    const home = atHome.filter((k) => k.state !== KIN_TOWER && k.job !== JOB_TOWER && !posted.has(k.id));
+    if (this.attacks) this.waveOrders(m, tribe.id, tribe.homeNode, home, out);
 
     // The Spiritcaller: with the wave, or converting Wanderers near home.
     const caller = units.find((k) => k.role === ROLE_CALLER);
@@ -251,24 +312,95 @@ export class RivalAI {
       } else if (!hurt) this.convertOrders(m, tribe.homeNode, caller, out);
     }
 
-    // Spearbearers at home (not in the group) go and guard it.
-    const idle = atHome.filter((k) => k.guard !== GUARD_RADIUS && k.target < 0).map((k) => k.id);
+    // Warriors at home (not in the group, the raid or the tower) go and guard it.
+    const inWave = new Set([...this.group, ...this.raiders]);
+    const idle = home.filter((k) => !inWave.has(k.id) && k.guard !== GUARD_RADIUS && k.target < 0 && k.job !== JOB_TOWER)
+      .map((k) => k.id);
     if (idle.length > 0) out.push({ type: 'Guard', units: idle, ...gridOf(m, tribe.homeNode), radius: GUARD_RADIUS });
 
     return out.map((c) => ({ ...c, tick, player: this.player }) as Command);
   }
 
+  /**
+   * The next building it wants (or -1): huts first, then the Spear Lodge, the
+   * Ember Lodge, the Truthsinger Lodge (Normal and Hard), the tower by home,
+   * the Shade Lodge (Hard), and a second Spear Lodge, with huts between, up
+   * to MAX_LODGES huts. Lodges for kinds its mix doesn't use are skipped.
+   */
+  nextBuilding(lodges: readonly Lodge[], huts: number): number {
+    const has = (bt: number) => lodges.filter((l) => l.btype === bt).length;
+    const uses = (r: number) => this.mix[r]! > 0 || this.diff.mix[r]! > 0;
+    const steps: [number, number][] = [
+      [SPEAR_AFTER_LODGES, BT_SPEAR], [SPEAR_AFTER_LODGES + 1, BT_EMBER], [SPEAR_AFTER_LODGES + 2, BT_TRUTH],
+      [SPEAR_AFTER_LODGES + 2, BT_TOWER], [SPEAR_AFTER_LODGES + 3, BT_SHADE],
+    ];
+    for (const [needHuts, bt] of steps) {
+      if (huts < needHuts) return BT_HUT;
+      const r = ROLE_LODGES.indexOf(bt as (typeof ROLE_LODGES)[number]);
+      if (r >= 0 && !uses(r)) continue;
+      if (bt === BT_TOWER && !this.attacks) continue;
+      if (has(bt) === 0) return bt;
+    }
+    if (this.attacks && huts >= SECOND_SPEAR_HUTS && has(BT_SPEAR) < 2) return BT_SPEAR;
+    return huts < MAX_LODGES ? BT_HUT : -1;
+  }
+
+  /**
+   * Shifts the mix toward what beats the enemy's army: more Spearbearers
+   * against many Emberthrowers or Shades, more Emberthrowers against massed
+   * Spearbearers. Hidden Shades aren't counted (it can't see them).
+   */
+  react(m: MatchState, tribe: number): void {
+    const seen = [0, 0, 0, 0];
+    let all = 0;
+    for (const e of m.entities.list) {
+      if (e.kind !== KIND_KIN || e.dead || e.tribe < 0 || e.tribe === tribe || !isWarrior(e) || !isActive(e)) continue;
+      if (!canSee(tribe, e)) continue;
+      seen[ARMY_ROLES.indexOf(e.role as (typeof ARMY_ROLES)[number])]!++;
+      all++;
+    }
+    const mix = [...this.diff.mix];
+    const shift = (to: number, by: number) => {
+      // Taken evenly from the other kinds it uses.
+      let left = by;
+      for (let r = 0; r < 4 && left > 0; r++) {
+        if (r === to) continue;
+        const take = Math.min(mix[r]!, Math.ceil(by / 3));
+        mix[r]! -= take;
+        left -= take;
+      }
+      mix[to]! += by - left;
+    };
+    if (all >= REACT_MIN && (seen[1]! + seen[3]!) * 100 >= all * REACT_SHARE) shift(0, REACT_SHIFT);
+    else if (all >= REACT_MIN && seen[0]! * 100 >= all * REACT_MASS && this.diff.mix[1]! > 0) shift(1, REACT_SHIFT);
+    this.mix = mix;
+  }
+
   // --- waves
 
-  private waveOrders(m: MatchState, tribe: number, home: number, atHome: Kin[], out: CommandPayload[]): void {
-    const alive = this.group
-      .map((id) => m.entities.byId.get(id))
-      .filter((e): e is Kin => !!e && e.kind === KIND_KIN && isActive(e));
+  private waveOrders(m: MatchState, tribe: number, home: number, atHome0: Kin[], out: CommandPayload[]): void {
+    const late = this.late(m);
+    // Shades don't march with the wave: once the first wave is out they raid on their own.
+    if (this.waves > 0 || late) {
+      for (const k of atHome0) if (k.role === ROLE_SHADE && !this.raiders.includes(k.id)) this.raiders.push(k.id);
+    }
+    this.raidOrders(m, tribe, out);
+    const atHome = atHome0.filter((k) => !this.raiders.includes(k.id));
+    const alive = this.members(m, tribe, this.group);
+    this.group = alive.map((k) => k.id);
     if (this.phase !== PHASE_HOME && alive.length === 0) {
       this.endWave(m.tick);
       return;
     }
     const topo = m.graph.topo;
+    // Late in the match everyone at home joins the wave that's out.
+    if (late && (this.phase === PHASE_GATHER || this.phase === PHASE_ATTACK) && atHome.length > 0) {
+      const join = atHome.map((k) => k.id);
+      this.group = [...this.group, ...join].sort((x, y) => x - y);
+      this.groupStart += join.length;
+      const to = this.phase === PHASE_GATHER ? this.gather : this.goalNode(m, this.goal);
+      if (to >= 0) out.push({ type: 'AttackMove', units: join, ...gridOf(m, to) });
+    }
     switch (this.phase) {
       case PHASE_HOME: {
         const due = this.nextWaveAt();
@@ -276,23 +408,24 @@ export class RivalAI {
         // Not before the economy is going: WAVE_MIN_HUTS finished huts.
         let huts = 0;
         for (const e of m.entities.list) if (e.kind === KIND_LODGE && e.tribe === tribe && e.btype === BT_HUT && e.built && !e.wreck) huts++;
-        if (huts < WAVE_MIN_HUTS) return;
-        const need = waveSize(this.diff, this.waves);
-        const spare = atHome.length - HOME_GUARD;
-        const late = m.tick >= due + WAVE_WAIT;
-        if (spare < need && !(late && spare * 2 >= need)) return;
+        if (huts < WAVE_MIN_HUTS && !late) return;
+        // Late: the whole army goes, as soon as there is anyone.
+        const need = late ? 1 : waveSize(this.diff, this.waves);
+        const spare = atHome.length - (late ? 0 : HOME_GUARD);
+        const waited = m.tick >= due + WAVE_WAIT;
+        if (spare < need && !(waited && spare * 2 >= need)) return;
         const goal = this.pickGoal(m, tribe, home);
         if (goal < 0) return;
-        // The newest Spearbearers go; the oldest stay as the guard.
-        const go = atHome.slice().sort((a, b) => b.id - a.id).slice(0, Math.min(need, spare));
-        this.group = go.map((k) => k.id).sort((a, b) => a - b);
+        // The newest go; the oldest stay as the guard.
+        const go = late ? atHome : atHome.slice().sort((x, y) => y.id - x.id).slice(0, Math.min(need, spare));
+        this.group = go.map((k) => k.id).sort((x, y) => x - y);
         this.unreachable.clear();
         this.last.clear();
         this.groupStart = this.group.length;
         this.goal = goal;
         this.gather = this.gatherPoint(m, home, this.goalNode(m, goal));
         const across = !this.reachable(m, home, this.goalNode(m, goal));
-        this.withCaller = this.diff.spells && (this.groupStart >= CALLER_WAVE_MIN || across);
+        this.withCaller = this.diff.spells && (this.groupStart >= CALLER_WAVE_MIN || across || late);
         this.phase = PHASE_GATHER;
         this.phaseTick = m.tick;
         this.launchedAt = m.tick;
@@ -308,14 +441,15 @@ export class RivalAI {
         this.phaseTick = m.tick;
         const goal = this.pickGoal(m, tribe, home);
         if (goal >= 0) this.goal = goal;
-        out.push({ type: 'AttackMove', units: alive.map((k) => k.id), ...gridOf(m, this.goalNode(m, this.goal)) });
+        out.push({ type: 'AttackMove', units: this.group, ...gridOf(m, this.goalNode(m, this.goal)) });
         return;
       }
       case PHASE_ATTACK: {
-        if (alive.length * 100 <= this.groupStart * (100 - RETREAT_LOSS)) {
+        // (Late in the match it never falls back.)
+        if (!late && alive.length * 100 <= this.groupStart * (100 - RETREAT_LOSS)) {
           this.phase = PHASE_RETREAT;
           this.phaseTick = m.tick;
-          out.push({ type: 'MoveUnits', units: alive.map((k) => k.id), ...gridOf(m, home) });
+          out.push({ type: 'MoveUnits', units: this.group, ...gridOf(m, home) });
           return;
         }
         const goalNode = this.goalNode(m, this.goal);
@@ -324,7 +458,7 @@ export class RivalAI {
           // Cut off by water with no one to bridge it: this wave can't get there.
           this.phase = PHASE_RETREAT;
           this.phaseTick = m.tick;
-          out.push({ type: 'MoveUnits', units: alive.map((k) => k.id), ...gridOf(m, home) });
+          out.push({ type: 'MoveUnits', units: this.group, ...gridOf(m, home) });
           return;
         }
         this.fightOrders(m, tribe, home, alive, out);
@@ -337,6 +471,35 @@ export class RivalAI {
         return;
       }
     }
+  }
+
+  /** The units of `ids` still alive, active and still ours (a converted one leaves). */
+  private members(m: MatchState, tribe: number, ids: readonly number[]): Kin[] {
+    return ids
+      .map((id) => m.entities.byId.get(id))
+      .filter((e): e is Kin => !!e && e.kind === KIND_KIN && !e.dead && e.tribe === tribe && isActive(e));
+  }
+
+  /** Shades: each without work goes to sabotage the enemy building farthest out from its Spirit Circle. */
+  private raidOrders(m: MatchState, tribe: number, out: CommandPayload[]): void {
+    const alive = this.members(m, tribe, this.raiders);
+    this.raiders = alive.map((k) => k.id);
+    const idle = alive.filter((k) => k.state !== KIN_SABOTAGE && (k.target < 0 || !m.entities.byId.get(k.target)));
+    if (idle.length === 0) return;
+    const topo = m.graph.topo;
+    const far2 = stepsChord2(m.graph, RAID_OUTLYING * 10);
+    let best = -1, bestD = -1, bestOut = false;
+    for (const e of m.entities.list) {
+      if (e.kind !== KIND_LODGE || e.dead || e.wreck || e.tribe < 0 || e.tribe === tribe || e.fire > 0) continue;
+      if (this.unreachable.has(e.id)) continue;
+      const d = chord2(topo, m.tribes[e.tribe]!.homeNode, e.node);
+      const isOut = d >= far2;
+      if (bestOut && !isOut) continue;
+      if (best < 0 || (isOut && !bestOut) || d > bestD || (d === bestD && e.id < best)) {
+        best = e.id; bestD = d; bestOut = isOut;
+      }
+    }
+    if (best >= 0) out.push({ type: 'Attack', units: idle.map((k) => k.id), target: best });
   }
 
   private endWave(tick: number): void {
@@ -368,56 +531,140 @@ export class RivalAI {
     return !!c && c.kind === KIND_KIN && !c.dead && c.hp * 100 >= MAX_HP[ROLE_CALLER]! * CALLER_RETREAT_HP;
   }
 
-  /** Target priority in the fight: warriors, then buildings, then on to the goal (meeting Kin on the way). */
+  /**
+   * Orders in the fight, by kind. Spearbearers (and anyone else): enemy
+   * warriors it can see, then buildings, then on to the goal. Emberthrowers:
+   * clumps of enemies with none of ours near, then warriors, then buildings,
+   * keeping EMBER_BEHIND cells behind the front Spearbearer. Truthsingers: the
+   * biggest group of enemies in sight.
+   */
   private fightOrders(m: MatchState, tribe: number, home: number, alive: Kin[], out: CommandPayload[]): void {
     const topo = m.graph.topo;
     // A member that hasn't moved for STUCK_THINKS looks while going for the same
     // target can't get there (water, or walled in): that target is dropped.
+    // (Stage 8: only its own target counts, and only while that target isn't
+    // losing health: someone in the group is getting at it.)
     for (const k of alive) {
-      const want = k.target >= 0 ? k.target : this.goal;
+      const want = k.target;
+      const te = want >= 0 ? m.entities.byId.get(want) : undefined;
+      const hp = te && (te.kind === KIND_KIN || te.kind === KIND_LODGE) ? te.hp : -1;
       const prev = this.last.get(k.id);
-      const still = prev && prev.node === k.node && prev.target === want && k.state !== KIN_FIGHTING ? prev.still + 1 : 0;
-      this.last.set(k.id, { node: k.node, target: want, still });
-      // (Not while she bridges the water: then they wait on the shore.)
-      if (still >= STUCK_THINKS && want >= 0 && !this.cut) this.unreachable.add(want);
+      const still = prev && want >= 0 && prev.node === k.node && prev.target === want && prev.hp === hp
+        && k.state !== KIN_FIGHTING && k.guard <= 0 ? prev.still + 1 : 0;
+      this.last.set(k.id, { node: k.node, target: want, still, hp });
+      // (Not while she bridges the water: then they wait on the shore, nor for singers, who stand to chant.)
+      if (still >= STUCK_THINKS && !this.cut && k.role !== ROLE_TRUTH) this.unreachable.add(want);
     }
     const r2 = stepsChord2(m.graph, ENGAGE_RANGE * 10);
+    const emberR2 = stepsChord2(m.graph, (EMBER_RANGE + 2) * 10);
+    const splash2 = stepsChord2(m.graph, 15);
     const warriors: Kin[] = [];
+    const enemies: Kin[] = [];
+    const own: Kin[] = [];
     const buildings: Lodge[] = [];
     for (const e of m.entities.list) {
       if (e.dead) continue;
+      if (e.kind === KIND_KIN && e.tribe === tribe && isActive(e)) own.push(e);
       if (this.unreachable.has(e.id)) continue;
-      if (e.kind === KIND_KIN && e.tribe >= 0 && e.tribe !== tribe && isWarrior(e) && isActive(e)) warriors.push(e);
-      else if (e.kind === KIND_LODGE && e.tribe !== tribe && !e.wreck) buildings.push(e);
+      if (e.kind === KIND_KIN && e.tribe >= 0 && e.tribe !== tribe && isActive(e) && e.state !== KIN_TOWER
+        && e.state !== KIN_HOME && canSee(tribe, e)) {
+        enemies.push(e);
+        if (isWarrior(e)) warriors.push(e);
+      } else if (e.kind === KIND_LODGE && e.tribe !== tribe && !e.wreck) buildings.push(e);
+    }
+    const nearest = <T extends Kin | Lodge>(k: Kin, list: readonly T[], max2: number, ok: (e: T) => boolean = () => true) => {
+      let best = -1, bestD = 0;
+      for (const e of list) {
+        const d = chord2(topo, k.node, e.node);
+        if (d <= max2 && ok(e) && (best < 0 || d < bestD || (d === bestD && e.id < best))) { best = e.id; bestD = d; }
+      }
+      return best;
+    };
+    const count = (list: readonly Kin[], node: number, max2: number) => {
+      let n = 0;
+      for (const e of list) if (chord2(topo, node, e.node) <= max2) n++;
+      return n;
+    };
+    // The front of the group: the Spearbearer nearest the goal.
+    const goalNode = this.goalNode(m, this.goal);
+    const lin = (a: number, b: number) => isqrt(chord2(topo, a, b));
+    const cell = isqrt(stepsChord2(m.graph, 10));
+    let front: Kin | null = null, frontD = 0;
+    if (goalNode >= 0) {
+      for (const k of alive) {
+        if (k.role !== ROLE_SPEAR) continue;
+        const d = lin(k.node, goalNode);
+        if (!front || d < frontD) { front = k; frontD = d; }
+      }
     }
     const orders = new Map<number, number[]>();
+    const order = (target: number, k: Kin) => {
+      if (k.target === target) return;
+      const list = orders.get(target) ?? [];
+      list.push(k.id);
+      orders.set(target, list);
+    };
     const moving: number[] = [];
+    const hold: number[] = [];
+    const singerTo = new Map<number, number[]>();
     for (const k of alive) {
       const cur = k.target >= 0 && !this.unreachable.has(k.target) ? m.entities.byId.get(k.target) : undefined;
-      const onWarrior = !!cur && cur.kind === KIND_KIN && isWarrior(cur) && isActive(cur);
-      if (onWarrior) continue;
-      let best = -1, bestD = 0;
-      for (const w of warriors) {
-        const d = chord2(topo, k.node, w.node);
-        if (d <= r2 && (best < 0 || d < bestD || (d === bestD && w.id < best))) { best = w.id; bestD = d; }
-      }
-      if (best < 0 && !(cur && cur.kind === KIND_LODGE && !cur.wreck)) {
-        for (const l of buildings) {
-          const d = chord2(topo, k.node, l.node);
-          if (d <= r2 && (best < 0 || d < bestD || (d === bestD && l.id < best))) { best = l.id; bestD = d; }
+      const onWarrior = !!cur && cur.kind === KIND_KIN && isWarrior(cur) && isActive(cur) && canSee(tribe, cur);
+      if (k.role === ROLE_TRUTH) {
+        // To the biggest group of enemies in sight (she chants by herself once there).
+        let best = -1, bestN = 0;
+        const chant2 = stepsChord2(m.graph, CHANT_RANGE * 10);
+        for (const e of enemies) {
+          if (chord2(topo, k.node, e.node) > r2 * 2) continue;
+          const n = count(enemies, e.node, chant2);
+          if (n > bestN || (n === bestN && best >= 0 && e.id < best)) { best = e.node; bestN = n; }
         }
-      }
-      if (best >= 0) {
-        if (k.target !== best) {
-          const list = orders.get(best) ?? [];
+        if (best >= 0) {
+          if (chord2(topo, k.node, best) > stepsChord2(m.graph, (CHANT_RANGE - 1) * 10)) {
+            const list = singerTo.get(best) ?? [];
+            list.push(k.id);
+            singerTo.set(best, list);
+          }
+        } else if (front && lin(k.node, front.node) > 4 * cell) {
+          const list = singerTo.get(front.node) ?? [];
           list.push(k.id);
-          orders.set(best, list);
-        }
-      } else if ((k.target < 0 && k.amove < 0) || (k.target >= 0 && !cur)) {
-        moving.push(k.id);
+          singerTo.set(front.node, list);
+        } else if (k.target < 0 && k.amove < 0 && !front) moving.push(k.id);
+        continue;
       }
+      if (k.role === ROLE_EMBER) {
+        // A clump: CLUMP_MIN enemies round one, none of ours.
+        const clump = nearest(k, warriors, emberR2,
+          (e) => count(enemies, e.node, splash2) >= CLUMP_MIN && count(own, e.node, splash2) === 0);
+        if (clump >= 0) { order(clump, k); continue; }
+        if (onWarrior) continue;
+        const w = nearest(k, warriors, emberR2);
+        if (w >= 0) { order(w, k); continue; }
+        if (cur && cur.kind === KIND_LODGE && !cur.wreck) continue;
+        // Keep behind the front.
+        if (front && goalNode >= 0 && lin(k.node, goalNode) < frontD + EMBER_BEHIND * cell) {
+          const b = nearest(k, buildings, emberR2);
+          if (b >= 0) order(b, k);
+          else if (k.guard <= 0) hold.push(k.id);
+          continue;
+        }
+        const b = nearest(k, buildings, r2);
+        if (b >= 0) { order(b, k); continue; }
+        if ((k.target < 0 && k.amove < 0) || (k.target >= 0 && !cur)) moving.push(k.id);
+        continue;
+      }
+      if (onWarrior) continue;
+      let best = nearest(k, warriors, r2);
+      if (best < 0 && !(cur && cur.kind === KIND_LODGE && !cur.wreck)) best = nearest(k, buildings, r2);
+      if (best >= 0) order(best, k);
+      else if ((k.target < 0 && k.amove < 0) || (k.target >= 0 && !cur)) moving.push(k.id);
     }
     for (const [target, units] of [...orders].sort((a, b) => a[0] - b[0])) out.push({ type: 'Attack', units, target });
+    for (const [node, units] of [...singerTo].sort((a, b) => a[0] - b[0])) out.push({ type: 'AttackMove', units, ...gridOf(m, node) });
+    for (const id of hold) {
+      const k = m.entities.byId.get(id) as Kin;
+      out.push({ type: 'Guard', units: [id], ...gridOf(m, k.node), radius: EMBER_RANGE });
+    }
     if (moving.length > 0) {
       const goal = this.pickGoal(m, tribe, home);
       if (goal < 0) {
@@ -432,7 +679,7 @@ export class RivalAI {
     }
   }
 
-  /** The enemy building nearest home (lowest id on ties), else the nearest enemy unit; -1 if none. */
+  /** The enemy building nearest home (lowest id on ties), else the nearest enemy unit it can see; -1 if none. */
   private pickGoal(m: MatchState, tribe: number, home: number): number {
     const topo = m.graph.topo;
     let best = -1, bestD = 0, bestIsLodge = false;
@@ -441,7 +688,7 @@ export class RivalAI {
       let isLodge: boolean;
       if (e.kind === KIND_LODGE && e.tribe !== tribe && !e.wreck) isLodge = true;
       else if (e.kind === KIND_KIN && e.tribe >= 0 && e.tribe !== tribe && e.role !== ROLE_WANDERER && isActive(e)
-        && e.state !== KIN_HOME) isLodge = false;
+        && e.state !== KIN_HOME && e.state !== KIN_TOWER && canSee(tribe, e)) isLodge = false;
       else continue;
       if (bestIsLodge && !isLodge) continue;
       const d = chord2(topo, home, e.node);
@@ -494,7 +741,7 @@ export class RivalAI {
       }
     }
     // Follow the group, a little behind its first member.
-    const lead = this.group.map((id) => m.entities.byId.get(id)).find((e): e is Kin => !!e && e.kind === KIND_KIN && isActive(e));
+    const lead = this.members(m, tribe, this.group)[0];
     if (lead && chord2(topo, caller.node, lead.node) > stepsChord2(m.graph, 40)) {
       out.push({ type: 'MoveUnits', units: [caller.id], ...gridOf(m, lead.node) });
     }
@@ -506,7 +753,7 @@ export class RivalAI {
    * as enemies. Null if nowhere is worth it or the mana isn't there.
    */
   boltTarget(m: MatchState, tribe: number, caller: Kin, mana: number):
-    { node: number; enemies: number; own: number } | null {
+    { node: number; enemies: number; own: number; singer?: boolean } | null {
     if (!this.diff.spells || mana < SPELL_COST[SPELL_BOLT]!) return null;
     const topo = m.graph.topo;
     const range2 = stepsChord2(m.graph, SPELL_RANGE[SPELL_BOLT]! * 10);
@@ -514,11 +761,11 @@ export class RivalAI {
     const enemies: Kin[] = [];
     const own: Kin[] = [];
     for (const e of m.entities.list) {
-      if (e.kind !== KIND_KIN || e.dead || !isActive(e) || e.state === KIN_HOME || e.tribe < 0) continue;
+      if (e.kind !== KIND_KIN || e.dead || !isActive(e) || e.state === KIN_HOME || e.state === KIN_TOWER || e.tribe < 0) continue;
       if (e.tribe === tribe) own.push(e);
-      else if (e.role !== ROLE_WANDERER) enemies.push(e);
+      else if (e.role !== ROLE_WANDERER && canSee(tribe, e)) enemies.push(e);
     }
-    let best: { node: number; enemies: number; own: number } | null = null;
+    let best: { node: number; enemies: number; own: number; singer?: boolean } | null = null;
     let bestScore = 0;
     for (const c of enemies) {
       if (chord2(topo, caller.node, c.node) > range2) continue;
@@ -526,8 +773,10 @@ export class RivalAI {
       for (const e of enemies) if (chord2(topo, c.node, e.node) <= hit2) ne++;
       for (const e of own) if (chord2(topo, c.node, e.node) <= hit2) no++;
       if (no >= ne) continue;
-      const score = ne * 2 - no * 3;
-      if (score > bestScore) { best = { node: c.node, enemies: ne, own: no }; bestScore = score; }
+      // Enemy Truthsingers first: they would take her warriors.
+      const singer = c.role === ROLE_TRUTH;
+      const score = ne * 2 - no * 3 + (singer ? 100 : 0);
+      if (score > bestScore) { best = { node: c.node, enemies: ne, own: no, ...(singer ? { singer } : {}) }; bestScore = score; }
     }
     return best;
   }

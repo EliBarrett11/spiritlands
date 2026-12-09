@@ -5,8 +5,8 @@
 
 import type { MatchState } from '../sim/state';
 import type { CommandPayload } from '../sim/commands';
-import { KIND_LODGE, type Lodge } from '../sim/entities';
-import { BUILDING_TYPES, TRAIN_QUEUE_MAX } from '../sim/buildings';
+import { KIND_KIN, KIND_LODGE, type Lodge } from '../sim/entities';
+import { BT_TOWER, BUILDING_TYPES, TRAIN_QUEUE_MAX } from '../sim/buildings';
 import { TICK_RATE } from '../sim/state';
 import { BUILDING_INFO, UNIT_NAMES } from './buildTool';
 
@@ -46,7 +46,14 @@ export class TrainPanel {
     this.bar = document.createElement('i');
     barBox.appendChild(this.bar);
     this.button = document.createElement('button');
-    this.button.addEventListener('click', (e) => this.train(e.shiftKey ? TRAIN_QUEUE_MAX : 1));
+    this.button.addEventListener('click', (e) => {
+      // Stage 8: a manned Lookout Tower's button brings its unit down.
+      if (this.lodge && this.lodge.btype === BT_TOWER && this.lodge.garrison >= 0) {
+        this.issue({ type: 'ExitTower', units: [this.lodge.garrison] });
+        return;
+      }
+      this.train(e.shiftKey ? TRAIN_QUEUE_MAX : 1);
+    });
     this.root.append(this.title, this.info, barBox, this.button);
     parent.appendChild(this.root);
   }
@@ -89,6 +96,15 @@ export class TrainPanel {
       this.button.textContent = `Train ${unit} (T)  1 Kin + ${t.trainWood} wood, ${t.trainTicks / TICK_RATE} s`;
       this.button.title = 'Shift-click or Shift+T queues up to 5';
       this.button.disabled = e.queue >= TRAIN_QUEUE_MAX || wood < t.trainWood;
+    } else if (e.btype === BT_TOWER && e.built) {
+      // Stage 8: who is up the tower, and the way down.
+      const g = e.garrison >= 0 ? match.entities.byId.get(e.garrison) : undefined;
+      const who = g && g.kind === KIND_KIN ? UNIT_NAMES[g.role] ?? 'unit' : '';
+      lines.push(who ? `up the tower: ${who}` : 'empty: right-click it with a Spearbearer or Emberthrower selected');
+      this.button.style.display = who ? 'block' : 'none';
+      this.button.textContent = 'Exit tower';
+      this.button.title = 'Bring the unit down';
+      this.button.disabled = false;
     } else {
       this.button.style.display = 'none';
       if (!e.built) lines.push(`wood ${e.delivered}/${t.cost}`);

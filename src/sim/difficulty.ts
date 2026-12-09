@@ -19,18 +19,31 @@ export interface Difficulty {
   spells: boolean;
   /** The rival's training time, in per cent of normal. */
   trainPercent: number;
+  /**
+   * Stage 8: the rival's army mix, per cent of each kind it trains:
+   * Spearbearers, Emberthrowers, Truthsingers, Shades (adding to 100). It
+   * builds the lodges for the kinds it uses.
+   */
+  mix: readonly [number, number, number, number];
 }
 
 /** A minute in ticks (10 a second; a plain number, so this module imports nothing). */
 const MIN = 600;
 
 export const DIFFICULTIES: readonly Difficulty[] = [
-  { name: 'Easy', firstWave: 12 * MIN, waveEvery: 6 * MIN, firstSize: 4, spells: false, trainPercent: 100 },
-  { name: 'Normal', firstWave: 8 * MIN, waveEvery: 5 * MIN, firstSize: 6, spells: true, trainPercent: 100 },
-  { name: 'Hard', firstWave: 5 * MIN, waveEvery: 4 * MIN, firstSize: 8, spells: true, trainPercent: 80 },
+  { name: 'Easy', firstWave: 12 * MIN, waveEvery: 6 * MIN, firstSize: 4, spells: false, trainPercent: 100, mix: [70, 30, 0, 0] },
+  { name: 'Normal', firstWave: 8 * MIN, waveEvery: 5 * MIN, firstSize: 6, spells: true, trainPercent: 100, mix: [55, 25, 20, 0] },
+  { name: 'Hard', firstWave: 5 * MIN, waveEvery: 4 * MIN, firstSize: 8, spells: true, trainPercent: 80, mix: [45, 25, 15, 15] },
 ];
 
-/** Each wave is this many Spearbearers bigger than the one before... */
+/**
+ * Stage 8: after this long the match is dragging on: waves come every
+ * LATE_WAVE_EVERY and the rival sends its whole army, home guard included.
+ */
+export const LATE_GAME = 40 * MIN;
+export const LATE_WAVE_EVERY = 2 * MIN;
+
+/** Each wave is this many units bigger than the one before... */
 export const WAVE_GROWTH = 2;
 /** ...up to this many. */
 export const WAVE_MAX = 20;

@@ -67,6 +67,7 @@
     },
     {
       "id": "kin_idle",
+      "portrait": true,
       "file": "kin_idle.png",
       "dir": "v4",
       "kind": "sprite",
@@ -85,6 +86,7 @@
     },
     {
       "id": "spiritcaller_idle",
+      "portrait": true,
       "file": "spiritcaller_idle.png",
       "dir": "v4",
       "kind": "sprite",
@@ -102,6 +104,7 @@
     },
     {
       "id": "spearbearer_idle",
+      "portrait": true,
       "file": "spearbearer_idle.png",
       "dir": "v4",
       "kind": "sprite",
@@ -111,6 +114,7 @@
     },
     {
       "id": "emberthrower_idle",
+      "portrait": true,
       "file": "emberthrower_idle.png",
       "dir": "v4",
       "kind": "sprite",
@@ -120,6 +124,7 @@
     },
     {
       "id": "truthsinger_idle",
+      "portrait": true,
       "file": "truthsinger_idle.png",
       "dir": "v4",
       "kind": "sprite",
@@ -129,6 +134,7 @@
     },
     {
       "id": "shade_idle",
+      "portrait": true,
       "file": "shade_idle.png",
       "dir": "v4",
       "kind": "sprite",
@@ -503,7 +509,8 @@
       "dir": "v4",
       "tribeColour": true,
       "tribeAccent": { "finished": [{ "a": [0.545, 0.55], "b": [0.705, 0.55], "width": 0.065 }] },
-      "$comment": "Stage 5e. The wisp from the smoke hole is trimmed (code smoke takes over).",
+      "tribeExclude": [[0.1, 0.08, 0.95, 0.46], [0.33, 0.66, 0.45, 0.88]],
+      "$comment": "Stage 5e. The wisp from the smoke hole is trimmed (code smoke takes over). Stage 8: the red berries on the roof twigs and the painted mask keep their own colours (tribeExclude); the sash in the door takes the tribe colour.",
       "stages": {
         "finished": {
           "id": "shade_lodge",

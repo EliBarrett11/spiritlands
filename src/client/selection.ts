@@ -9,11 +9,20 @@
 // attack-move there. A right-click is told apart from a right-drag (which turns the
 // view) by how far the pointer moved. Orders become sim commands stamped
 // INPUT_DELAY ticks ahead, like every other input.
+//
+// Stage 8: every fighting kind attacks (not only Spearbearers); Shift with a
+// right-click queues the order after the ones already given, and the queued
+// waypoints of the selected units show on the ground; double-clicking a unit
+// selects every unit of that kind on screen; right-clicking one of our
+// Lookout Towers sends a selected Spearbearer or Emberthrower up it.
 
 import * as THREE from 'three';
 import type { MatchState } from '../sim/state';
 import type { CommandPayload, PlayerId } from '../sim/commands';
-import { KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_SPEAR, ROLE_WANDERER } from '../sim/entities';
+import { KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_EMBER, ROLE_SPEAR, ROLE_WANDERER, ORDER_ATTACK, ORDER_MOVE } from '../sim/entities';
+import { isWarrior } from '../sim/combat';
+import { BT_TOWER } from '../sim/buildings';
+import { KIN_MOVING } from '../sim/kin';
 import { isActive } from '../sim/spirit';
 import { PLANET_RADIUS, HEIGHT_SCALE, type PlanetView } from './planetMesh';
 import { type EntityView, type ScreenSprite, positionDir } from './entityView';
@@ -135,7 +144,7 @@ export class SelectionControl {
     if (e.button === 2 && this.right) {
       const moved = this.right.moved;
       this.right = null;
-      if (moved <= CLICK_SLOP && this.active()) this.order(x, y);
+      if (moved <= CLICK_SLOP && this.active()) this.order(x, y, e.shiftKey);
     }
   };
 
@@ -162,14 +171,9 @@ export class SelectionControl {
     const double = own >= 0 && time - this.lastClick.time < DOUBLE_CLICK_MS && this.lastClick.id === own;
     this.lastClick = { time, id: own };
     if (double) {
-      // Every one of our Kin on screen.
-      const w = this.dom.clientWidth, h = this.dom.clientHeight;
-      if (!shift) this.selected.clear();
-      for (const s of this.host().entities.screen) {
-        if (s.kind === KIND_KIN && s.x >= 0 && s.y >= 0 && s.x <= w && s.y <= h && this.isOwn(match, s.id)) {
-          this.selected.add(s.id);
-        }
-      }
+      // Stage 8: every one of our units of that kind on screen.
+      const role = (match.entities.byId.get(own) as { role?: number } | undefined)?.role ?? -1;
+      this.selectKindOnScreen(role, shift);
       return;
     }
     if (own < 0) {
@@ -193,6 +197,28 @@ export class SelectionControl {
     } else {
       this.selected.clear();
       this.selected.add(own);
+    }
+  }
+
+  /** Every unit of ours of `role` on screen (Shift: added to the selection). */
+  selectKindOnScreen(role: number, add = false): void {
+    const { match } = this.host();
+    const w = this.dom.clientWidth, h = this.dom.clientHeight;
+    if (!add) this.selected.clear();
+    this.selectedLodge = -1;
+    for (const s of this.host().entities.screen) {
+      if (s.kind !== KIND_KIN || s.x < 0 || s.y < 0 || s.x > w || s.y > h || !this.isOwn(match, s.id)) continue;
+      const e = match.entities.byId.get(s.id);
+      if (e && e.kind === KIND_KIN && e.role === role) this.selected.add(s.id);
+    }
+  }
+
+  /** Keeps only the selected units of `role` (the selection panel). */
+  keepKind(role: number): void {
+    const { match } = this.host();
+    for (const id of [...this.selected]) {
+      const e = match.entities.byId.get(id);
+      if (!e || e.kind !== KIND_KIN || e.role !== role) this.selected.delete(id);
     }
   }
 
@@ -226,24 +252,38 @@ export class SelectionControl {
     return [...this.selected].filter((id) => this.isOwn(match, id)).sort((a, b) => a - b);
   }
 
-  private order(x: number, y: number): void {
+  private order(x: number, y: number, queued = false): void {
     const units = this.units();
     if (units.length === 0) return;
     const { match, view, entities } = this.host();
     const spears = this.spears();
-    // An enemy under the cursor: the Spearbearers attack it, everyone else walks there.
+    const q = queued ? { queued: true } : {};
+    // An enemy under the cursor: the fighters attack it, everyone else walks there.
     const enemy = this.enemyAt(x, y);
     if (enemy >= 0) {
       this.attackMode = false;
       const e = match.entities.byId.get(enemy);
-      if (spears.length > 0) this.issue({ type: 'Attack', units: spears, target: enemy });
+      if (spears.length > 0) this.issue({ type: 'Attack', units: spears, target: enemy, ...q });
       const rest = units.filter((id) => !spears.includes(id));
       const g = this.groundAt(x, y);
-      if (rest.length > 0 && g) this.issue({ type: 'MoveUnits', units: rest, face: g.face, i: g.i, j: g.j });
+      if (rest.length > 0 && g) this.issue({ type: 'MoveUnits', units: rest, face: g.face, i: g.i, j: g.j, ...q });
       if (e) this.markers.push({ pos: entities.worldPos(match, view, e, 1), age: 0, kind: DECAL_ENEMY });
       return;
     }
-    const tree = this.attackMode ? null : this.pick(x, y, KIND_TREE);
+    // One of our towers: a Spearbearer or Emberthrower goes up (an Emberthrower first).
+    const tower = this.ownTowerAt(x, y);
+    if (tower >= 0) {
+      const up = units.map((id) => match.entities.byId.get(id)).filter((e) => e && e.kind === KIND_KIN
+        && (e.role === ROLE_EMBER || e.role === ROLE_SPEAR)) as { id: number; role: number }[];
+      const who = up.find((e) => e.role === ROLE_EMBER) ?? up[0];
+      if (who) {
+        this.issue({ type: 'EnterTower', units: [who.id], tower });
+        const t = match.entities.byId.get(tower);
+        if (t) this.markers.push({ pos: entities.worldPos(match, view, t, 1), age: 0, kind: DECAL_MARKER });
+        return;
+      }
+    }
+    const tree = this.attackMode || queued ? null : this.pick(x, y, KIND_TREE);
     if (tree) {
       this.issue({ type: 'GatherTree', units, tree: tree.id });
       const e = match.entities.byId.get(tree.id);
@@ -255,8 +295,8 @@ export class SelectionControl {
     const attack = this.attackMode;
     this.attackMode = false;
     const rest = attack ? units.filter((id) => !spears.includes(id)) : units;
-    if (attack && spears.length > 0) this.issue({ type: 'AttackMove', units: spears, face: g.face, i: g.i, j: g.j });
-    if (rest.length > 0) this.issue({ type: 'MoveUnits', units: rest, face: g.face, i: g.i, j: g.j });
+    if (attack && spears.length > 0) this.issue({ type: 'AttackMove', units: spears, face: g.face, i: g.i, j: g.j, ...q });
+    if (rest.length > 0) this.issue({ type: 'MoveUnits', units: rest, face: g.face, i: g.i, j: g.j, ...q });
     const d = g.point.clone().normalize();
     this.markers.push({
       pos: d.multiplyScalar(PLANET_RADIUS + Math.max(0, view.heightAt(d)) * HEIGHT_SCALE), age: 0,
@@ -287,16 +327,30 @@ export class SelectionControl {
     return best ? best.id : -1;
   }
 
-  /** The selected Spearbearers (they can fight). */
+  /** One of our finished Lookout Towers under a screen point, or -1. */
+  ownTowerAt(x: number, y: number): number {
+    const { match } = this.host();
+    let best: ScreenSprite | null = null;
+    for (const s of this.host().entities.screen) {
+      if (s.kind !== KIND_LODGE) continue;
+      if (Math.abs(x - s.x) > s.halfW * 0.8 || y < s.top || y > s.y + 4) continue;
+      const e = match.entities.byId.get(s.id);
+      if (!e || e.kind !== KIND_LODGE || e.btype !== BT_TOWER || !e.built || e.wreck || match.tribes[e.tribe]?.player !== this.player) continue;
+      if (!best || s.depth < best.depth) best = s;
+    }
+    return best ? best.id : -1;
+  }
+
+  /** The selected units that fight (stage 8: every warrior kind; before, only Spearbearers). */
   private spears(): number[] {
     const { match } = this.host();
     return this.units().filter((id) => {
       const e = match.entities.byId.get(id);
-      return !!e && e.kind === KIND_KIN && e.role === ROLE_SPEAR;
+      return !!e && e.kind === KIND_KIN && isWarrior(e);
     });
   }
 
-  /** A: arm an attack-move (only with Spearbearers selected). Returns whether it armed. */
+  /** A: arm an attack-move (only with fighters selected). Returns whether it armed. */
   armAttack(): boolean {
     this.attackMode = this.spears().length > 0;
     return this.attackMode;
@@ -333,8 +387,43 @@ export class SelectionControl {
       const t = m.age / MARKER_LIFE;
       entities.decals.add(m.pos, entities.cell * (0.7 - 0.35 * t), m.kind, 1 - t * t);
     }
+    this.drawWaypoints(match, view, entities);
 
     this.updatePaths(match, view, entities, alpha);
+  }
+
+  /**
+   * Stage 8: the queued orders of the selected units, as small markers on the
+   * ground (where each is going now, then each queued stop; red for an attack).
+   */
+  private drawWaypoints(match: MatchState, view: PlanetView, entities: EntityView): void {
+    const seen = new Set<string>();
+    const n = match.planet.n;
+    const d = new THREE.Vector3();
+    const mark = (node: number, attack: boolean) => {
+      const key = `${node}:${attack ? 1 : 0}`;
+      if (node < 0 || seen.has(key)) return;
+      seen.add(key);
+      const g = match.graph.g0[node]!;
+      const face = Math.floor(g / (n * n));
+      const rem = g - face * n * n;
+      const j = Math.floor(rem / n);
+      positionDir(n, face, (rem - j * n) * 65536, j * 65536, d);
+      const p = d.clone().multiplyScalar(PLANET_RADIUS + Math.max(0, view.heightAt(d)) * HEIGHT_SCALE);
+      entities.decals.add(p, entities.cell * 0.32, attack ? DECAL_ENEMY : DECAL_MARKER, 0.75);
+    };
+    for (const id of this.selected) {
+      const e = match.entities.byId.get(id);
+      if (!e || e.kind !== KIND_KIN || e.orders.length === 0) continue;
+      if (e.state === KIN_MOVING && e.goalNode >= 0) mark(e.goalNode, e.amove >= 0);
+      for (let k = 0; k + 1 < e.orders.length; k += 2) {
+        const kind = e.orders[k]!, arg = e.orders[k + 1]!;
+        if (kind === ORDER_ATTACK) {
+          const t = match.entities.byId.get(arg);
+          if (t) mark(t.node, true);
+        } else mark(arg, kind !== ORDER_MOVE);
+      }
+    }
   }
 
   private updatePaths(match: MatchState, view: PlanetView, entities: EntityView, alpha: number): void {

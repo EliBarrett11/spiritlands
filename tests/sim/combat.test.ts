@@ -5,7 +5,7 @@ import { createMatch, step, checksumState, type MatchState } from '../../src/sim
 import { CommandQueue, type Command, type CommandPayload } from '../../src/sim/commands';
 import { bfs, type Graph } from '../../src/sim/graph';
 import {
-  KIND_KIN, KIND_LODGE, ROLE_CALLER, ROLE_KIN, ROLE_SPEAR, removeEntity, type Kin, type Lodge,
+  KIND_KIN, KIND_LODGE, ROLE_CALLER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SPEAR, ROLE_TRUTH, removeEntity, type Kin, type Lodge,
 } from '../../src/sim/entities';
 import { BT_HUT, BT_SPEAR, BUILDING_TYPES } from '../../src/sim/buildings';
 import { SPOT_OK, WRECK_TICKS, checkLodgeSpot, createLodge } from '../../src/sim/lodges';
@@ -166,7 +166,8 @@ describe('Spearbearer fights', () => {
     }
     expect(results[0]).toBe(results[1]);
     // Blue focuses one red Spearbearer (17 hits kill it) and lands 2 more on the next.
-    expect(results[0]).toBe('154:311=176,312=dead,313=200');
+    // (Stage 8: blows are dealt together after the unit update, so the end comes on tick 156, was 154.)
+    expect(results[0]).toBe('157:326=164,327=dead,328=200');
   }, 30000);
 
   it('strikes once a second, a melee cell away, and picks the closest enemy (lowest id on ties)', () => {
@@ -390,6 +391,40 @@ describe('stage 6 determinism and speed', () => {
     for (let t = 0; t < TICKS; t++) tick();
     const ms = (performance.now() - t0) / TICKS;
     expect(unitsOf(s, 0).length + unitsOf(s, 1).length).toBeGreaterThan(250);
+    expect(ms).toBeLessThan(6);
+  }, 120000);
+
+  it('a 200-unit mixed battle averages under 6 ms a tick with both AIs thinking', () => {
+    const s = createMatch(42, { rival: true });
+    const q = new CommandQueue();
+    const ais = [new RivalAI(0), new RivalAI(1)];
+    // 100 a side: 40 Spearbearers, 25 Emberthrowers, 15 Truthsingers, 20 Shades.
+    const mix = [[ROLE_SPEAR, 40], [ROLE_EMBER, 25], [ROLE_TRUTH, 15], [ROLE_SHADE, 20]] as const;
+    // Tribe 0 arrives at tribe 1's home, where tribe 1's army stands.
+    const home1 = s.tribes[1]!.homeNode;
+    for (const tribe of [0, 1]) {
+      const spots = tribe === 0 ? openAround(s, home1, 9, 16) : openAround(s, home1, 3, 8);
+      let k = 0;
+      for (const [role, n] of mix) for (let c = 0; c < n; c++) spawnKinAt(s, tribe, spots[k++]!, role);
+    }
+    const warriors = (t: number) => unitsOf(s, t).filter((u) => u.role >= ROLE_SPEAR);
+    expect(warriors(0).length + warriors(1).length).toBe(200);
+    for (const t of [0, 1]) {
+      const c = gridLoc(s.graph, s.tribes[1 - t]!.homeNode);
+      q.push(cmd(s, t, { type: 'AttackMove', units: warriors(t).map((u) => u.id), face: c.face, i: c.i, j: c.j }));
+    }
+    const tick = () => {
+      for (const ai of ais) if (ai.due(s)) for (const c2 of ai.think(s)) q.push(c2);
+      step(s, q.take(s.tick));
+    };
+    for (let t = 0; t < 200; t++) tick(); // warm up
+    const t0 = performance.now();
+    const TICKS = 1000;
+    for (let t = 0; t < TICKS; t++) tick();
+    const ms = (performance.now() - t0) / TICKS;
+    const kills = s.tribes.reduce((n, t) => n + t.stats.kills, 0);
+    process.stderr.write(`mixed battle: ${ms.toFixed(2)} ms/tick, ${kills} kills\n`);
+    expect(kills).toBeGreaterThan(20); // they did fight
     expect(ms).toBeLessThan(6);
   }, 120000);
 });
