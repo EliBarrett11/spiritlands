@@ -205,10 +205,18 @@ export function nearestEnemy(w: World, kin: Kin, from: number, cells: number, bu
   const strong = UNITS[kin.role]?.strong ?? [];
   let best: Kin | Lodge | null = null;
   let bestD = 0, bestBand = 0, bestWeak = 0;
+  const tribe = kin.tribe;
+  const dir = w.graph.topo.dir;
+  const fx = dir[from * 3]!, fy = dir[from * 3 + 1]!, fz = dir[from * 3 + 2]!;
   for (const e of kinOf(w.entities)) {
-    if (!enemyUnit(kin.tribe, e)) continue;
-    const d = chord2(w.graph.topo, from, e.node);
+    // Cheap tests first (own side, then range), the full enemy test last: the
+    // same answer as testing in any order, since none of them changes anything.
+    if (e.tribe === tribe || e.tribe < 0) continue;
+    const n3 = e.node * 3;
+    const dx = fx - dir[n3]!, dy = fy - dir[n3 + 1]!, dz = fz - dir[n3 + 2]!;
+    const d = dx * dx + dy * dy + dz * dz; // chord2(from, e.node)
     if (d > r2) continue;
+    if (!enemyUnit(tribe, e)) continue;
     const band = bandOf(w, d);
     const weak = strong.includes(e.role) ? 0 : 1;
     if (best && (band > bestBand || (band === bestBand && (weak > bestWeak || (weak === bestWeak && d >= bestD))))) continue;
@@ -786,9 +794,11 @@ function meleeFoe(w: World, k: Kin, tenths: number): Kin | null {
   const r2 = stepsChord2(w.graph, tenths);
   let best: Kin | null = null, bestD = 0;
   for (const e of kinOf(w.entities)) {
-    if (!enemyUnit(k.tribe, e) || !isWarrior(e)) continue;
+    // Cheap tests first, as in nearestEnemy.
+    if (e.tribe === k.tribe || e.tribe < 0 || !isWarrior(e)) continue;
     const d = chord2(w.graph.topo, k.node, e.node);
-    if (d <= r2 && (!best || d < bestD)) { best = e; bestD = d; }
+    if (d > r2 || !enemyUnit(k.tribe, e)) continue;
+    if (!best || d < bestD) { best = e; bestD = d; }
   }
   return best;
 }

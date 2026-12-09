@@ -1242,7 +1242,7 @@ New in this stage:
   - Seeds 1–20 on Normal, each played on two sims in step with both AIs, with checksums compared every tick.
   - Each must give the recorded winner and end tick, and stay under 6 ms a tick.
   - One more test checks the recorded table meets the fairness target.
-- **`tests/sim/combat.test.ts`:** a 200-unit mixed battle (100 a side, all four warriors) with both AIs thinking: 3.7 ms a tick, under the 6 ms limit.
+- **`tests/sim/combat.test.ts`:** a 200-unit mixed battle (100 a side, all four warriors) with both AIs thinking: about 2.3 ms a tick, under the 6 ms limit.
 - **`tests/client/armyControl.test.ts` (3):** control groups save and recall (sorted, dead units dropped), a double press of the same number is spotted (the client flies the camera on it), and numbers out of range are refused.
 
 ### Changes to earlier behaviour
@@ -1261,6 +1261,6 @@ New in this stage:
 - **The woodpile test** took just over 5 s while the balance sweep was using every core; it now has a 30 s limit.
 - **The rival never sabotages on Normal.** The prompt puts the Shade Lodge on Hard only, so Normal sweeps show 0 sabotages. On Hard, Shades raid and mostly get caught: 25 attempts and 2 completed in one seed-1 match.
 - **Units struck or sabotaged from up to 3 cells away straight after an order.** "At the building" accepted a unit whose walk had not finished yet. It now needs a finished walk that ended next to that building; a test checks a Shade kneels against the wall.
-- **The 200-unit battle took 5.5 ms a tick**, too near the 6 ms limit. The targeting scans now go over a cached list of units (`kinOf`) instead of every entity: about 4.1 ms, with the same results.
+- **The 200-unit battle took 5.5 ms a tick**, too near the 6 ms limit. The targeting scans now go over a cached list of units (`kinOf`) instead of every entity, and test own side and range before the full enemy check. It now takes about 2.3 ms here, with the same results. (The first push failed GitHub's deploy check at 7.4 ms on its slower, busier runner, before the second change.)
 - **HUD overlap.** The selection panel covered the minimap and pause buttons, and the group tabs sat under the toolbar; both moved up. The sabotage glow was hidden under the hut sprite; it now sits at the wall.
 - **Truthsingers convert little in AI games:** 41 chant conversions across the 20 matches. The 8 s needed for a warrior is long in a fight where any hit hushes her (fireball splash in particular), so this is the unit to watch when balancing next.
