@@ -25,7 +25,7 @@ import {
 import { footprintGrid } from './buildings';
 import { FOREST_FAIR_STEPS, TREE_FULL, evenForests, generateTrees, takeLog, goodTreeSpot, removeSunkTrees } from './trees';
 import {
-  type SpellEffect, MANA_START, MAX_HP, casterArrived, foldPosition, isActive, isWorker, spawnCaller, startPraying, unfoldNode,
+  MANA_START, MAX_HP, casterArrived, foldPosition, isActive, isWorker, spawnCaller, startPraying, unfoldNode,
   updateBody, updateCaster, updateConversion, updateWandererIdle,
 } from './spirit';
 import type { PlayerId } from './commands';
@@ -34,6 +34,8 @@ import { busy, exitTower, isWarrior, nextQueued, prepareCombat, resolveCombat, t
 import { UNITS } from './units';
 import { type TribeStats, newStats } from './outcome';
 import type { Missile, PendingConvert, PendingHit } from './combat';
+import { type SpellEffect, addQueuedEffects, updatePanic, updateSink } from './spellbook';
+import { SPELL_COUNT } from './spells';
 
 /** Kin in a new tribe. */
 export const KIN_START = 10;
@@ -148,6 +150,12 @@ export interface Tribe {
   trainPercent: number;
   /** End-of-match stats (outcome.ts). */
   stats: TribeStats;
+  /** Stage 9: the highest spell tier unlocked (spellbook.updateTiers; it never goes back). */
+  tier: number;
+  /** Stage 9: per spell (by SPELL_*): casts released, units it killed, buildings it wrecked. */
+  spellCasts: number[];
+  spellKills: number[];
+  spellWrecks: number[];
 }
 
 /** Things that happened during a tick, for the renderer. Not part of the checksum. */
@@ -163,7 +171,7 @@ export type SimEvent =
   | { type: 'trainQueued' | 'trainFailed' | 'trainStart'; lodge: number; node: number }
   | { type: 'trained'; lodge: number; unit: number; node: number }
   | { type: 'castStart'; unit: number; spell: number; node: number }
-  | { type: 'spellRelease'; unit: number; spell: number; node: number; from: number }
+  | { type: 'spellRelease'; unit: number; spell: number; node: number; from: number; tribe: number }
   | { type: 'fizzle'; unit: number; node: number }
   | { type: 'boltHit' | 'splash' | 'bridgeDone'; node: number }
   | { type: 'hit'; unit: number; damage: number; by: number }
@@ -193,7 +201,16 @@ export type SimEvent =
   | { type: 'hushed'; unit: number; node: number }
   | { type: 'towerIn' | 'towerOut'; unit: number; lodge: number; node: number }
   /** An Emberthrower steps back from an enemy at its side. */
-  | { type: 'stepBack'; unit: number; node: number };
+  | { type: 'stepBack'; unit: number; node: number }
+  // --- stage 9: spells
+  /** A tribe unlocked a spell tier. */
+  | { type: 'tierUp'; tribe: number; tier: number }
+  /** A unit (or building) a spell killed (or wrecked), for the per-spell counts. */
+  | { type: 'spellKill'; spell: number; tribe: number; unit: number; node: number }
+  | { type: 'spellWreck'; spell: number; tribe: number; lodge: number; node: number }
+  | { type: 'skyStrike' | 'lavaFlow'; node: number; tribe: number }
+  | { type: 'panic' | 'warded' | 'sinking' | 'knockdown' | 'whirlThrow'; unit: number; node: number }
+  | { type: 'uproot'; tree: number; node: number };
 
 export interface World {
   /** The tick being played (used to take turns between tribes where one must go first). */
@@ -225,6 +242,15 @@ export interface World {
    */
   hits: PendingHit[] | null;
   converts: PendingConvert[];
+  /**
+   * Stage 9: the ground spells leave on each graph node (GROUND_* in
+   * spells.ts: mire, lava, cooled rock). Part of the state.
+   */
+  terrain: Uint8Array;
+  /** Spells released this tick, added to `effects` in cast order after the unit update (empty between ticks). */
+  newEffects: SpellEffect[];
+  /** Points a spell changed the height of this tick, and which (not state: for crediting wrecks). */
+  spellTouch: Map<number, { spell: number; tribe: number }>;
 }
 
 // --- small helpers
@@ -422,6 +448,7 @@ export function spawnKinAt(w: World, tribe: number, u: number, role = ROLE_KIN):
     lodge: -1, site: -1, task: TASK_NONE, prevJob: JOB_NONE, prevTree: -1,
     target: -1, atkTimer: 0, post: -1, amove: -1, guard: 0, flee: 0, fleeJob: JOB_NONE, fleeRef: -1, hitBy: -1,
     hidden: 0, reveal: 0, trance: 0, chant: 0, hush: 0, backed: 0, speedCap: 0, orders: [],
+    panic: 0, ward: 0, sink: 0, stun: 0,
   });
   const j = (FX_ONE * 3) / 10;
   placeAtNode(w.graph, kin, u, rngRange(w.rng, -j, j), rngRange(w.rng, -j, j));
@@ -441,6 +468,8 @@ function placeVillage(w: World, player: PlayerId, home: number, blocked: Uint8Ar
   const tribe: Tribe = {
     id: w.tribes.length, player, homeNode: home, circle: circle.id, wood: 0, woodUsed: 0, woodLost: 0,
     mana: MANA_START, manaAcc: 0, caller: -1, defeated: -1, trainPercent: 100, stats: newStats(0),
+    tier: 1, spellCasts: new Array<number>(SPELL_COUNT).fill(0), spellKills: new Array<number>(SPELL_COUNT).fill(0),
+    spellWrecks: new Array<number>(SPELL_COUNT).fill(0),
   };
   w.tribes.push(tribe);
 
@@ -572,6 +601,7 @@ export function runPaths(w: World): void {
     },
     undefined,
     w.blocked,
+    w.terrain,
   );
 }
 
@@ -1053,6 +1083,10 @@ export function updateKin(w: World): void {
   for (const e of w.entities.list) {
     if (e.kind !== KIND_KIN || e.dead || e.state === KIN_HOME) continue;
     if (updateBody(w, e)) continue;
+    // Stage 9: knocked down, sinking or panicking, a unit does nothing else.
+    if (e.stun > 0) { e.stun--; continue; }
+    if (e.sink > 0) { updateSink(w, e); continue; }
+    if (e.panic > 0) { updatePanic(w, e); continue; }
     if (e.tribe >= 0 && updateCombat(w, e, warriors)) continue;
     if (e.role === ROLE_WANDERER) {
       updateConversion(w, e, tick);
@@ -1073,6 +1107,7 @@ export function updateKin(w: World): void {
     }
   }
   resolveCombat(w);
+  addQueuedEffects(w);
   runPaths(w);
 }
 
@@ -1255,6 +1290,11 @@ export function onTerrainChanged(w: World, changed: Uint8Array): void {
   }
   checkLodgeGround(w, changed);
   for (const p of removeSunkPiles(w, changed)) w.events.push({ type: 'pileSunk', pile: p.id, node: p.node });
+  repathAcross(w, changed);
+}
+
+/** Units whose path (still ahead) crosses a point in `changed` look for a new one. */
+export function repathAcross(w: World, changed: Uint8Array): void {
   restartActive(w.pathfinder);
   for (const e of w.entities.list) {
     if (e.kind !== KIND_KIN || e.dead || e.pathPending) continue;

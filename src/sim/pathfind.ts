@@ -10,6 +10,7 @@
 import { isqrt } from './fixed';
 import { chord2 } from './topology';
 import { COST_DIAGONAL, COST_STRAIGHT, MAX_NEIGHBOURS, type Graph } from './graph';
+import { GROUND_LAVA, GROUND_MIRE } from './spells';
 
 /** Nodes expanded per tick, shared by every unit. */
 export const PATH_NODE_BUDGET = 2500;
@@ -170,8 +171,11 @@ function buildPath(pf: Pathfinder, end: number): number[] {
  */
 function continueSearch(
   pf: Pathfinder, graph: Graph, heights: Int32Array, budget: { left: number }, blocked: Uint8Array | null,
+  ground: Uint8Array | null,
 ): number[] | null {
   const toLand = pf.mode === PATH_TO_LAND;
+  // Stage 9: paths go round mire and lava, unless the walk starts in it (then any way out).
+  const avoid = ground && ground[pf.start] !== GROUND_MIRE && ground[pf.start] !== GROUND_LAVA ? ground : null;
   while (budget.left > 0) {
     if (pf.heapN.length === 0 || pf.expanded >= SEARCH_NODE_CAP) {
       // Unreachable (or too far): walk to the closest point found.
@@ -202,6 +206,7 @@ function continueSearch(
       if (pf.closed[v] === pf.gen) continue;
       // Buildings are walls (stage 5d).
       if (blocked && blocked[v]) continue;
+      if (avoid && (avoid[v] === GROUND_MIRE || avoid[v] === GROUND_LAVA)) continue;
       const diag = graph.nbrDiag[base + s] === 1;
       let cost = diag ? COST_DIAGONAL : COST_STRAIGHT;
       const hv = nodeHeight(graph, heights, v);
@@ -255,6 +260,7 @@ export function runPathfinder(
   deliver: (unit: number, path: number[]) => void,
   nodeBudget: number = PATH_NODE_BUDGET,
   blocked: Uint8Array | null = null,
+  ground: Uint8Array | null = null,
 ): void {
   const budget = { left: nodeBudget };
   while (budget.left > 0) {
@@ -269,7 +275,7 @@ export function runPathfinder(
       pf.active = next;
       beginSearch(pf, graph, req);
     }
-    const path = continueSearch(pf, graph, heights, budget, blocked);
+    const path = continueSearch(pf, graph, heights, budget, blocked, ground);
     if (path) {
       const unit = pf.active;
       pf.active = -1;

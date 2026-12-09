@@ -400,11 +400,13 @@ export function prepareCombat(w: World): void {
     if (e.kind !== KIND_KIN || e.dead) continue;
     if (e.reveal > 0) e.reveal--;
     if (e.hush > 0) e.hush--;
+    if (e.ward > 0) e.ward--;
     e.trance = 0;
     e.chant = 0;
     if (!isActive(e) || e.state === KIN_HOME) continue;
     units.push(e);
-    if (e.role === ROLE_TRUTH && e.tribe >= 0) singers.push(e);
+    // (A Truthsinger panicking, knocked down or sinking can't chant.)
+    if (e.role === ROLE_TRUTH && e.tribe >= 0 && e.panic === 0 && e.stun === 0 && e.sink === 0) singers.push(e);
     else if (e.role === ROLE_SHADE && e.tribe >= 0) shades.push(e);
   }
   const topo = w.graph.topo;
@@ -448,7 +450,7 @@ export function prepareCombat(w: World): void {
       if (chord2(topo, s.node, e.node) > range2) continue;
       if (e.role === ROLE_TRUTH && e.tribe >= 0 && e.hush === 0) { rival = true; break; }
       // Only someone she could win over sets her chanting (not an Emberthrower alone, say).
-      if (convertTicks(e.role) > 0 && (e.tribe < 0 || canSee(s.tribe, e))) subject = true;
+      if (convertTicks(e.role) > 0 && e.ward === 0 && (e.tribe < 0 || canSee(s.tribe, e))) subject = true;
     }
     if (subject && !rival) s.chant = 1;
   }
@@ -456,7 +458,7 @@ export function prepareCombat(w: World): void {
   for (const s of singers) {
     if (!s.chant) continue;
     for (const e of units) {
-      if (e.tribe < 0 || e.tribe === s.tribe || (e.role !== ROLE_SPEAR && e.role !== ROLE_EMBER)) continue;
+      if (e.tribe < 0 || e.tribe === s.tribe || (e.role !== ROLE_SPEAR && e.role !== ROLE_EMBER) || e.ward > 0) continue;
       if (chord2(topo, s.node, e.node) <= range2) e.trance = 1;
     }
   }
@@ -499,9 +501,10 @@ export function resolveCombat(w: World): void {
   }
 }
 
-/** What being hurt does to a unit besides its health: it stops chanting or sabotaging. */
-export function onHurt(w: World, k: Kin): void {
-  if (k.role === ROLE_TRUTH && isActive(k)) {
+/** What being hurt does to a unit besides its health: it stops chanting (a direct hit) or sabotaging. */
+export function onHurt(w: World, k: Kin, direct = true): void {
+  // Stage 9: only a direct hit hushes a Truthsinger (not splash), and never one under a Spirit Ward.
+  if (k.role === ROLE_TRUTH && isActive(k) && direct && k.ward === 0) {
     // (Shown only when it breaks off a chant, not for every blow in a fight.)
     if (k.state === KIN_CHANTING) w.events.push({ type: 'hushed', unit: k.id, node: k.node });
     k.hush = CHANT_HUSH_TICKS;
@@ -627,7 +630,7 @@ function fireballLands(w: World, m: Missile): void {
     if (d > splash2) continue;
     const square = e.id === m.target && d <= direct2;
     if (square) hit = true;
-    applyDamage(w, e, square ? FIREBALL_DAMAGE : FIREBALL_SPLASH, m.by, m.tribe);
+    applyDamage(w, e, square ? FIREBALL_DAMAGE : FIREBALL_SPLASH, m.by, m.tribe, square);
   }
   // A grown tree right where it lands burns down to a stump (the fire doesn't spread).
   for (const e of w.entities.list) {
@@ -957,7 +960,7 @@ function chantTick(w: World, k: Kin): void {
   const range2 = stepsChord2(w.graph, CHANT_RANGE * 10);
   const ok = (e: Entity | undefined): e is Kin =>
     !!e && e.kind === KIND_KIN && !e.dead && isActive(e) && e.state !== KIN_HOME && e.state !== KIN_TOWER
-    && e.tribe !== k.tribe && convertTicks(e.role) > 0 && e.role !== ROLE_CALLER
+    && e.tribe !== k.tribe && convertTicks(e.role) > 0 && e.role !== ROLE_CALLER && e.ward === 0
     && (e.tribe < 0 || canSee(k.tribe, e)) && chord2(w.graph.topo, k.node, e.node) <= range2;
   let subject = ok(w.entities.byId.get(k.target)) ? (w.entities.byId.get(k.target) as Kin) : null;
   if (!subject) {

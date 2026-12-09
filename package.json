@@ -8,6 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:full": "vitest run --config vitest.full.config.ts",
+    "balance": "node tools/balance/balance.mjs",
     "art": "node tools/process-art.mjs"
   },
   "dependencies": {

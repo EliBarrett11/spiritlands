@@ -171,6 +171,15 @@ export interface Kin extends EntityBase {
   speedCap: number;
   /** Queued orders (Shift): pairs of [ORDER_*, node or target id], run in turn. */
   orders: number[];
+  // --- spells (stage 9)
+  /** Ticks left panicking (Stinging Swarm): it runs from the cloud and does nothing else. */
+  panic: number;
+  /** Ticks left under a Spirit Ward: half damage, and no conversion, trance or hush. */
+  ward: number;
+  /** Ticks left sinking in a Sinking Mire (it dies at 0). */
+  sink: number;
+  /** Ticks left knocked down (Earthshake). */
+  stun: number;
 }
 
 export interface Building extends EntityBase {

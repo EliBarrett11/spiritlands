@@ -20,6 +20,9 @@ import {
 import {
   type SpellEffect, WANDERER_COUNT, fadeCaller, orderCast, orderPray, placeWanderers, updateEffects, updateMana,
 } from './spirit';
+import { updateTiers } from './spellbook';
+import { GROUND_ROCK, GROUND_PLAIN } from './spells';
+import { footprintOf } from './lodges';
 import { type MatchResult, RESULT_NONE, STAT_KEYS, updateOutcome } from './outcome';
 import { DIFFICULTIES, DIFF_NORMAL } from './difficulty';
 
@@ -65,6 +68,12 @@ export interface MatchState {
   result: MatchResult;
   /** Difficulty index (difficulty.ts), for the rival. */
   difficulty: number;
+  /** Stage 9: ground left by spells, per graph node (GROUND_*; mire, lava, cooled rock). */
+  terrain: Uint8Array;
+  /** Spells released this tick, joining `effects` after the unit update (empty between ticks). */
+  newEffects: SpellEffect[];
+  /** Points spells changed this tick (not state: for crediting the buildings they wreck). */
+  spellTouch: Map<number, { spell: number; tribe: number }>;
 }
 
 export interface MatchOptions {
@@ -108,6 +117,9 @@ export function createMatch(seed: number, options: number | MatchOptions = {}): 
     converts: [],
     result: { winner: RESULT_NONE, endTick: -1 },
     difficulty: DIFF_NORMAL,
+    terrain: new Uint8Array(graph.topo.uniqueCount),
+    newEffects: [],
+    spellTouch: new Map(),
   };
   placeTribeAndTrees(state, 0, Math.max(0, Math.min(5000, (opts.kinCount ?? KIN_START) | 0)), opts.rival === true);
   placeWanderers(state, Math.max(0, Math.min(1000, (opts.wanderers ?? WANDERER_COUNT) | 0)));
@@ -188,6 +200,7 @@ export function step(state: MatchState, commandsForThisTick: readonly Command[])
   updateKin(state);
   updateLodges(state);
   updateMana(state);
+  updateTiers(state);
   // Levelling building sites changes the ground too.
   terrainHooks(state, levelStart);
   updateOutcome(state, (t) => fadeCaller(state, t));
@@ -200,9 +213,28 @@ export function step(state: MatchState, commandsForThisTick: readonly Command[])
 function terrainHooks(state: MatchState, from = 0): number {
   if (state.lastChanged.length > from) {
     const changed = new Uint8Array(state.graph.topo.uniqueCount);
-    for (let k = from; k < state.lastChanged.length; k++) changed[state.graph.topo.uniqueOf[state.lastChanged[k]!]!] = 1;
-
+    for (let k = from; k < state.lastChanged.length; k++) {
+      const u = state.graph.topo.uniqueOf[state.lastChanged[k]!]!;
+      changed[u] = 1;
+      // Stage 9: cooled lava whose height changes counts as levelled.
+      if (state.terrain[u] === GROUND_ROCK) state.terrain[u] = GROUND_PLAIN;
+    }
+    // Buildings standing before, to credit the ones a spell's ground change wrecks to that spell.
+    const touch = state.spellTouch;
+    const standing = touch.size > 0
+      ? state.entities.list.filter((e) => e.kind === KIND_LODGE && !e.dead && !e.wreck) : [];
+    const feet = standing.map((l) => (l.kind === KIND_LODGE ? footprintOf(state, l) : []));
     onTerrainChanged(state, changed);
+    standing.forEach((l, k) => {
+      if (l.kind !== KIND_LODGE || (!l.dead && !l.wreck)) return;
+      for (const u of feet[k]!) {
+        const by = touch.get(u);
+        if (by) {
+          state.events.push({ type: 'spellWreck', spell: by.spell, tribe: by.tribe, lodge: l.id, node: l.node });
+          break;
+        }
+      }
+    });
   }
   return state.lastChanged.length;
 }
@@ -226,6 +258,7 @@ export function checksumState(state: MatchState): number {
       h.u32(e.lodge).u32(e.site).u32(e.task).u32(e.prevJob).u32(e.prevTree);
       h.u32(e.target).u32(e.atkTimer).u32(e.post).u32(e.amove).u32(e.guard).u32(e.flee).u32(e.fleeJob).u32(e.fleeRef).u32(e.hitBy);
       h.u32(e.hidden).u32(e.reveal).u32(e.trance).u32(e.chant).u32(e.hush).u32(e.backed).u32(e.speedCap).array(e.orders);
+      h.u32(e.panic).u32(e.ward).u32(e.sink).u32(e.stun);
     } else if (e.kind === KIND_LODGE) {
       h.u32(e.tribe).u32(e.gi).u32(e.gj).u32(e.built).u32(e.phase).u32(e.levelTarget).u32(e.levelTimer);
       h.u32(e.delivered).u32(e.progress).u32(e.occupants).u32(e.breedTimer);
@@ -242,10 +275,16 @@ export function checksumState(state: MatchState): number {
     h.u32(t.id).u32(t.player).u32(t.homeNode).u32(t.circle).u32(t.wood).u32(t.woodUsed).u32(t.woodLost);
     h.u32(t.mana).u32(t.manaAcc).u32(t.caller).u32(t.defeated).u32(t.trainPercent);
     for (const k of STAT_KEYS) h.u32(t.stats[k]);
+    h.u32(t.tier).array(t.spellCasts).array(t.spellKills).array(t.spellWrecks);
   }
   h.u32(state.result.winner).u32(state.result.endTick).u32(state.difficulty);
   h.u32(state.effects.length);
-  for (const fx of state.effects) h.u32(fx.spell).u32(fx.tribe).u32(fx.node).u32(fx.timer).array(fx.nodes).array(fx.order);
+  for (const fx of state.effects) {
+    h.u32(fx.spell).u32(fx.tribe).u32(fx.caster).u32(fx.node).u32(fx.timer).array(fx.nodes).array(fx.order).array(fx.data);
+  }
+  // Ground spells left: only the points that aren't plain (most are).
+  const ground = state.terrain;
+  for (let u = 0; u < ground.length; u++) if (ground[u] !== 0) h.u32(u).u32(ground[u]!);
   h.u32(state.missiles.length);
   for (const m of state.missiles) h.u32(m.kind).u32(m.tribe).u32(m.by).u32(m.target).u32(m.from).u32(m.node).u32(m.timer);
   const pf = state.pathfinder;

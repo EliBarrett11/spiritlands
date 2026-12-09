@@ -56,10 +56,10 @@ export const TRUTH_HP = 120;
 export const TRUTH_SPEED = 90;
 /** Chanting reaches enemies within this many cells. */
 export const CHANT_RANGE = 4;
-/** Conversion times: Kin and Wanderers, then Spearbearers and Shades. */
+/** Conversion times: Kin and Wanderers, then Spearbearers and Shades (8 s until stage 9). */
 export const CONVERT_KIN_TICKS = 4 * S;
-export const CONVERT_WARRIOR_TICKS = 8 * S;
-/** Taking damage stops the chant this long (which frees the entranced). */
+export const CONVERT_WARRIOR_TICKS = 6 * S;
+/** A direct hit (not splash; stage 9) stops the chant this long (which frees the entranced). */
 export const CHANT_HUSH_TICKS = 2 * S;
 export const TRUTH_SWAT = 4;
 

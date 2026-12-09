@@ -13,7 +13,7 @@ import {
 } from '../../src/sim/kin';
 import {
   BOLT_FLIGHT_TICKS, BRIDGE_HEIGHT, CAST_RELEASE_TICK, CONVERT_TICKS, DEATH_TICKS, MANA_CAP, MAX_HP, RESPAWN_TICKS,
-  SECOND, SPELL_COST, SPELL_BOLT, WANDERER_COUNT, WANDERER_GROUP_MAX, WANDERER_MIN_DIST, callerOf, damage,
+  SECOND, SPELL_COST, SPELL_BOLT, applyDamage, WANDERER_COUNT, WANDERER_GROUP_MAX, WANDERER_MIN_DIST, callerOf, damage,
   foldPosition, manaIncome, unfoldNode, wandererCount,
 } from '../../src/sim/spirit';
 
@@ -366,19 +366,25 @@ describe('determinism with stage 5', () => {
     }
     const ws = units(s, ROLE_WANDERER);
     const c = caller(s);
-    c.hp = 50; // so her own bolt kills her
+    c.hp = 50;
     s.tribes[0]!.mana = 600 * 100;
     const push = (tick: number, p: CommandPayload) => q.push({ ...p, tick, player: 0 } as Command);
     const kin = units(s, ROLE_KIN).map((k) => k.id);
     push(5, { type: 'Pray', units: kin.slice(0, 4) });
     if (water >= 0) push(20, { type: 'CastSpell', spell: 'land_bridge', ...loc(water) });
-    // Her own bolt at her feet kills her; she respawns 30 seconds later.
+    // Her own bolt at her feet leaves her standing (a caster is immune to her own
+    // spells) but hurts the Kin around her; a blow at tick 320 kills her and she
+    // respawns 30 seconds later.
     // Weak Kin, so the next bolt kills some.
     for (const k of units(s, ROLE_KIN)) k.hp = 30;
     // After she respawns, walk her to the Wanderers.
     push(900, { type: 'MoveUnits', units: [c.id], ...loc(ws[0]!.node) });
     for (let t = 0; t < 5000; t++) {
       if (s.tick === 300) push(302, { type: 'CastSpell', spell: 'spirit_bolt', ...loc(c.node) });
+      if (s.tick === 320) {
+        expect(c.dead).toBeFalsy();
+        applyDamage(s, c, 1000, -1, -1);
+      }
       // Once she is back, a bolt on the praying Kin (aimed where they kneel now).
       if (s.tick === 700) push(702, { type: 'CastSpell', spell: 'spirit_bolt', ...loc(units(s, ROLE_KIN).find((k) => k.state === KIN_PRAYING)!.node) });
       sums.push(step(s, q.take(s.tick)));

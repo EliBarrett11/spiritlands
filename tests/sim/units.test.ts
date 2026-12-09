@@ -28,14 +28,14 @@ describe('the unit table', () => {
   it('holds the numbers from the design', () => {
     expect([SPEAR_HP, SPEAR_DAMAGE, UNITS[ROLE_SPEAR]!.speed]).toEqual([200, 12, 100]);
     expect([EMBER_HP, EMBER_SPEED, EMBER_RANGE, EMBER_RELOAD_TICKS, FIREBALL_DAMAGE, FIREBALL_SPLASH, EMBER_SWAT]).toEqual([150, 90, 6, 25, 18, 8, 4]);
-    expect([TRUTH_HP, TRUTH_SPEED, CHANT_RANGE, TRUTH_SWAT, CONVERT_KIN_TICKS, CONVERT_WARRIOR_TICKS, CHANT_HUSH_TICKS]).toEqual([120, 90, 4, 4, 40, 80, 20]);
+    expect([TRUTH_HP, TRUTH_SPEED, CHANT_RANGE, TRUTH_SWAT, CONVERT_KIN_TICKS, CONVERT_WARRIOR_TICKS, CHANT_HUSH_TICKS]).toEqual([120, 90, 4, 4, 40, 60, 20]);
     expect([SHADE_HP, SHADE_SPEED, SHADE_DAMAGE, SABOTAGE_TICKS]).toEqual([120, 110, 10, 60]);
     for (const r of [ROLE_SPEAR, ROLE_EMBER, ROLE_TRUTH, ROLE_SHADE]) expect(MAX_HP[r]).toBe(UNITS[r]!.hp);
     expect(UNITS[ROLE_SPEAR]!.strong).toEqual([ROLE_SHADE, ROLE_TRUTH, ROLE_EMBER]);
     expect(UNITS[ROLE_EMBER]!.strong).toEqual([ROLE_SPEAR]);
     expect(UNITS[ROLE_TRUTH]!.strong).toEqual([ROLE_SPEAR, ROLE_KIN]);
     expect(UNITS[ROLE_SHADE]!.strong).toEqual([ROLE_EMBER]);
-    expect([ROLE_KIN, ROLE_SPEAR, ROLE_SHADE, ROLE_EMBER, ROLE_TRUTH, ROLE_CALLER].map(convertTicks)).toEqual([40, 80, 80, 0, 0, 0]);
+    expect([ROLE_KIN, ROLE_SPEAR, ROLE_SHADE, ROLE_EMBER, ROLE_TRUTH, ROLE_CALLER].map(convertTicks)).toEqual([40, 60, 60, 0, 0, 0]);
   });
 });
 
@@ -65,7 +65,7 @@ describe('pairings (fixed small fights, exact and repeatable)', () => {
     const r = fight([ROLE_TRUTH, ROLE_TRUTH], [ROLE_SPEAR, ROLE_SPEAR, ROLE_SPEAR, ROLE_SPEAR], 6);
     expect(r.winner).toBe(0);
     expect(fight([ROLE_TRUTH, ROLE_TRUTH], [ROLE_SPEAR, ROLE_SPEAR, ROLE_SPEAR, ROLE_SPEAR], 6).text).toBe(r.text);
-    expect(r.text).toMatchInlineSnapshot(`"230:0:120,0:120|0:200,0:104,dead,0:200"`);
+    expect(r.text).toMatchInlineSnapshot(`"190:0:120,0:120|0:200,0:128,dead,0:200"`);
   });
 
   it('an Emberthrower beats a Truthsinger, and a Spearbearer beats a Shade', () => {

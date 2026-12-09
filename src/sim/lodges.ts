@@ -31,6 +31,7 @@ import { burnLodge, exitTower, fleeNow } from './combat';
 import { hasWoodRoom, takeWoodNear } from './woodpiles';
 import type { PlayerId } from './commands';
 import { evictUnits, free, inPrayerRing, pathCrosses, refreshBlocked, wouldSeal } from './solid';
+import { GROUND_PLAIN } from './spells';
 
 /** The hut's footprint half-width in grid steps: 1 means 3 x 3 points. */
 export const LODGE_HALF = 1;
@@ -79,6 +80,8 @@ export const SPOT_BLOCKED = 4;
 export const SPOT_DOOR = 5;
 /** The building would wall off land (a pocket of ground, or someone's door). */
 export const SPOT_SEALS = 6;
+/** Stage 9: mire, lava, or cooled lava not yet levelled. */
+export const SPOT_GROUND = 7;
 
 function h(w: World, u: number): number {
   return nodeHeight(w.graph, w.heights, u);
@@ -139,6 +142,7 @@ export function checkLodgeSpot(w: World, face: number, i: number, j: number, fac
     if (hu > hi) hi = hu;
   }
   if (hi - lo > LODGE_MAX_SLOPE) return SPOT_STEEP;
+  for (const u of nodes) if (w.terrain[u] !== GROUND_PLAIN) return SPOT_GROUND;
   if (spotBlocked(w, nodes, blockedNodes(w))) return SPOT_BLOCKED;
   if (coversDoor(w, nodes)) return SPOT_DOOR;
   if (findDoor(w, nodes, face, i, j, f, btype) < 0) return SPOT_DOOR;

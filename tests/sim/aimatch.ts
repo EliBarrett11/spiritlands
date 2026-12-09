@@ -12,7 +12,7 @@ import { RivalAI } from '../../src/ai/rival';
  * pair of AIs. Returns the result, tick cost, and checks along the way.
  */
 export function aiMatch(seed: number, maxTicks: number): {
-  a: MatchState; b: MatchState; diverged: number; badIdentity: string[]; boltErrors: string[]; ms: number; ticks: number;
+  a: MatchState; b: MatchState; diverged: number; badIdentity: string[]; spellErrors: string[]; ms: number; ticks: number;
   callerDeaths: number;
 } {
   const mk = () => {
@@ -22,7 +22,7 @@ export function aiMatch(seed: number, maxTicks: number): {
   const A = mk(), B = mk();
   let diverged = -1;
   const badIdentity: string[] = [];
-  const boltErrors: string[] = [];
+  const spellErrors: string[] = [];
   let ms = 0;
   let ticks = 0;
   let callerDeaths = 0;
@@ -34,8 +34,8 @@ export function aiMatch(seed: number, maxTicks: number): {
     A.ais.forEach((ai, k) => {
       for (const o of ai.spellOrders.slice(seen[k])) {
         if (o.spell !== SPELL_BOLT) continue;
-        if (A.m.tribes[k]!.mana < SPELL_COST[SPELL_BOLT]!) boltErrors.push(`tick ${o.tick}: no mana`);
-        if (o.own >= o.enemies) boltErrors.push(`tick ${o.tick}: own ${o.own} >= enemies ${o.enemies}`);
+        if (A.m.tribes[k]!.mana < SPELL_COST[SPELL_BOLT]!) spellErrors.push(`tick ${o.tick}: no mana`);
+        if (o.own >= o.enemies) spellErrors.push(`tick ${o.tick}: own ${o.own} >= enemies ${o.enemies}`);
       }
     });
     const ca = step(A.m, A.q.take(A.m.tick));
@@ -52,5 +52,5 @@ export function aiMatch(seed: number, maxTicks: number): {
       }
     }
   }
-  return { a: A.m, b: B.m, diverged, badIdentity, boltErrors, ms, ticks, callerDeaths };
+  return { a: A.m, b: B.m, diverged, badIdentity, spellErrors, ms, ticks, callerDeaths };
 }

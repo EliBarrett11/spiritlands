@@ -1,6 +1,6 @@
-// Stage 8 AI-against-AI seeds 1-5 (see rivalry.ts), and the target on the whole table.
+// The full AI-against-AI sweep (npm run test:full), seeds 1 and 2: see tests/sim/rivalry.ts.
 import { describe, expect, it } from 'vitest';
-import { RECORDED, meetsTarget, rivalrySeeds } from './rivalry';
+import { RECORDED, meetsTarget, rivalrySeeds } from '../sim/rivalry';
 
 describe('the recorded seeds 1-20', () => {
   it('meet the target: each tribe wins 8-12, at least 18 end within 60 minutes', () => {
@@ -14,4 +14,4 @@ describe('the recorded seeds 1-20', () => {
   });
 });
 
-rivalrySeeds([1, 2, 3, 4, 5]);
+rivalrySeeds([1, 2]);

@@ -18,13 +18,16 @@ import {
   type Kin, KIND_KIN, KIND_LODGE, ROLE_CALLER, ROLE_KIN, ROLE_WANDERER, nearestNode, removeEntity, placeAtNode,
 } from './entities';
 import {
-  type Tribe, type World, IDLE_MAX, IDLE_MIN, JOB_HOME, KIN_HOME, JOB_MOVE, JOB_NONE, JOB_PRAY, KIN_CASTING, KIN_DEAD, KIN_DYING,
+  type Tribe, type World, IDLE_MAX, IDLE_MIN, JOB_HOME, JOB_MOVE, JOB_NONE, JOB_PRAY, KIN_CASTING, KIN_DEAD, KIN_DYING,
   KIN_IDLE, KIN_MOVING, KIN_PRAYING, KIN_THROWN, KIN_TOWER, KIN_WADING, TASK_NONE, ownUnits, requestPath, resume, spawnKinAt,
   stepsChord2, within,
 } from './kin';
-import { capacityOf, footprintOf } from './lodges';
+import { capacityOf } from './lodges';
 import { UNIT_HP } from './units';
 import { onHurt } from './combat';
+import * as SP from './spells';
+import { SPELLS, SPELL_NAMES, SPELL_NONE, WARD_DAMAGE_PERCENT } from './spells';
+import { queueEffect, spellUnlocked } from './spellbook';
 
 /** Sim ticks per second. Must equal state.TICK_RATE (a test checks); kept here to avoid an import cycle. */
 export const SECOND = 10;
@@ -51,17 +54,15 @@ export const MANA_PER_PRAYER = 30;
 /** Mana a new tribe starts with. */
 export const MANA_START = 0;
 
-// --- casting
+// --- casting (stage 9: every spell number is in spells.ts)
 
-export const SPELL_NONE = 0;
-export const SPELL_BOLT = 1;
-export const SPELL_BRIDGE = 2;
+export { SPELL_NONE, SPELL_BOLT, SPELL_BRIDGE, BOLT_FLIGHT_TICKS, BRIDGE_HEIGHT, BRIDGE_ROLL_TICKS, BRIDGE_RISE, BRIDGE_MAX_TICKS } from './spells';
 /** Spell ids as commands name them, by SPELL_*. */
-export const SPELL_IDS = ['', 'spirit_bolt', 'land_bridge'] as const;
-/** Mana cost (hundredths), range (grid steps) and most stored charges of each spell, by SPELL_*. */
-export const SPELL_COST = [0, 50 * 100, 120 * 100] as const;
-export const SPELL_RANGE = [0, 12, 15] as const;
-export const SPELL_MAX_CHARGES = [0, 4, 2] as const;
+export const SPELL_IDS: readonly string[] = SPELL_NAMES;
+/** Mana cost (hundredths), range (cells) and most stored charges of each spell, by SPELL_*. */
+export const SPELL_COST: readonly number[] = SPELLS.map((sp) => sp.cost * 100);
+export const SPELL_RANGE: readonly number[] = SPELLS.map((sp) => sp.range);
+export const SPELL_MAX_CHARGES: readonly number[] = SPELLS.map((sp) => sp.charges);
 /** The cast animation: 8 frames of this many ticks; the spell is released on the 4th frame. */
 export const CAST_FRAMES = 8;
 export const CAST_FRAME_TICKS = 2;
@@ -69,35 +70,22 @@ export const CAST_RELEASE_FRAME = 3;
 export const CAST_RELEASE_TICK = CAST_RELEASE_FRAME * CAST_FRAME_TICKS;
 export const CAST_TICKS = CAST_FRAMES * CAST_FRAME_TICKS;
 
-// --- Spirit Bolt
+// --- Spirit Bolt (the numbers in spells.ts, in 16.16 grid steps here)
 
-/** Ticks the orb flies from the staff to the target. */
-export const BOLT_FLIGHT_TICKS = 5;
 /** Blast radius (grid steps, 16.16) and the damage at its centre (half that at the edge). */
-export const BOLT_RADIUS: Fx = 2 * FX_ONE;
-export const BOLT_DAMAGE = 60;
+export const BOLT_RADIUS: Fx = SP.BOLT_RADIUS * FX_ONE;
+export const BOLT_DAMAGE = SP.BOLT_DAMAGE;
 /**
  * Spells hurt every unit, the caster's own tribe included (stage 7: Elliott's
- * choice, "part of the chaos"). A Spirit Bolt damages and throws everyone in
- * its blast; a Land Bridge wrecks any building whose ground it raises.
+ * choice, "part of the chaos"); stage 9: every spell, but never the
+ * Spiritcaller who cast it.
  */
 export const FRIENDLY_FIRE = true;
 /** Units are thrown this far: the most at the centre, the least at the edge (16.16 steps). */
-export const BOLT_THROW_MAX: Fx = 3 * FX_ONE;
-export const BOLT_THROW_MIN: Fx = 2 * FX_ONE;
+export const BOLT_THROW_MAX: Fx = SP.BOLT_THROW_MAX * FX_ONE;
+export const BOLT_THROW_MIN: Fx = SP.BOLT_THROW_MIN * FX_ONE;
 /** Ticks a thrown unit is in the air. */
 export const THROW_TICKS = 6;
-
-// --- Land Bridge
-
-/** Height the strip is raised to (2 steps of the raise brush above sea level). It never lowers land. */
-export const BRIDGE_HEIGHT = 8;
-/** Ticks the rising front takes to roll from the near end to the far end. */
-export const BRIDGE_ROLL_TICKS = 20;
-/** Height a point under the front rises per tick. */
-export const BRIDGE_RISE = 8;
-/** Longest a bridge effect runs (ticks), whatever happens. */
-export const BRIDGE_MAX_TICKS = 40;
 
 // --- Wanderers
 
@@ -118,18 +106,8 @@ export const WANDERER_FAIR_SLACK = 2;
 export const CONVERT_RANGE = 4;
 export const CONVERT_TICKS = 3 * SECOND;
 
-/** A spell under way: a Spirit Bolt in flight or a Land Bridge rising. Part of the sim state. */
-export interface SpellEffect {
-  spell: number;
-  tribe: number;
-  /** Target node (the bolt's impact point, the bridge's far end). */
-  node: number;
-  /** Bolt: ticks until impact. Bridge: ticks since it started. */
-  timer: number;
-  /** Bridge: the strip's nodes and each one's place along it (0 at the near end). */
-  nodes: number[];
-  order: number[];
-}
+export type { SpellEffect } from './spellbook';
+export { boltImpact, updateEffects } from './spellbook';
 
 // ---------------------------------------------------------------------------
 // Positions across face edges
@@ -342,27 +320,34 @@ function die(w: World, kin: Kin): void {
   kin.jobTree = -1;
   kin.target = -1;
   kin.atkTimer = 0;
+  kin.panic = 0;
+  kin.stun = 0;
+  kin.sink = 0;
+  kin.ward = 0;
   if (kin.role === ROLE_CALLER) kin.convert = RESPAWN_TICKS;
   w.events.push({ type: 'death', unit: kin.id, role: kin.role, node: kin.node, tribe: kin.tribe, killer: kin.hitBy });
 }
 
 /**
  * Damages a unit at once; at 0 health it dies (once it lands, if it is in
- * the air). Units inside a Lookout Tower can't be hurt. A Truthsinger hurt
- * stops chanting, a Shade stops sabotaging (combat.onHurt).
+ * the air). Units inside a Lookout Tower can't be hurt. A Truthsinger hit
+ * directly (`direct`; stage 9: not by splash) stops chanting, a Shade stops
+ * sabotaging (combat.onHurt).
  */
-export function applyDamage(w: World, kin: Kin, amount: number, by = -1, byTribe = -1): void {
+export function applyDamage(w: World, kin: Kin, amount: number, by = -1, byTribe = -1, direct = true): void {
   if (!isActive(kin) && kin.state !== KIN_THROWN) return;
   if (kin.state === KIN_TOWER) return;
   if (byTribe < 0 && by >= 0) {
     const src = w.entities.byId.get(by);
     if (src && src.kind === KIND_KIN) byTribe = src.tribe;
   }
+  // Stage 9: a Spirit Ward halves it (rounding up, so a blow never does nothing).
+  if (kin.ward > 0) amount = idiv(amount * WARD_DAMAGE_PERCENT + 99, 100);
   kin.hitBy = byTribe;
   kin.hp = Math.max(0, kin.hp - amount);
   w.events.push({ type: 'hit', unit: kin.id, damage: amount, by });
   if (kin.hp <= 0 && kin.state !== KIN_THROWN) die(w, kin);
-  else if (kin.hp > 0) onHurt(w, kin);
+  else if (kin.hp > 0) onHurt(w, kin, direct);
 }
 
 /** Damages a unit at once (spells, tests): see applyDamage. */
@@ -607,12 +592,12 @@ function nodeAt(w: World, face: unknown, i: unknown, j: unknown): number {
 
 /** CastSpell: the player's Spiritcaller walks into range of the target, then casts. */
 export function orderCast(w: World, player: number, spell: unknown, face: unknown, i: unknown, j: unknown): void {
-  const s = SPELL_IDS.indexOf(spell as (typeof SPELL_IDS)[number]);
+  const s = typeof spell === 'string' ? SPELL_IDS.indexOf(spell) : -1;
   if (s <= 0) return;
   const target = nodeAt(w, face, i, j);
   if (target < 0) return;
   const tribe = w.tribes.find((t) => t.player === player);
-  if (!tribe) return;
+  if (!tribe || !spellUnlocked(tribe, s)) return;
   const caller = callerOf(w, tribe);
   if (!caller || !isActive(caller)) return;
   caller.spell = s;
@@ -680,144 +665,13 @@ export function casterArrived(w: World, kin: Kin): boolean {
 function release(w: World, kin: Kin): void {
   const tribe = w.tribes[kin.tribe]!;
   const cost = SPELL_COST[kin.spell]!;
-  if (tribe.mana < cost) {
+  if (tribe.mana < cost || !spellUnlocked(tribe, kin.spell)) {
     w.events.push({ type: 'fizzle', unit: kin.id, node: kin.node });
     return;
   }
   tribe.mana -= cost;
-  const fx: SpellEffect = { spell: kin.spell, tribe: tribe.id, node: kin.spellNode, timer: 0, nodes: [], order: [] };
-  if (kin.spell === SPELL_BOLT) fx.timer = BOLT_FLIGHT_TICKS;
-  else bridgeStrip(w, kin, fx);
-  w.effects.push(fx);
-  w.events.push({ type: 'spellRelease', unit: kin.id, spell: kin.spell, node: kin.spellNode, from: kin.node });
-}
-
-// --- Spirit Bolt
-
-/**
- * The bolt lands on `node`: damage and throw every unit within BOLT_RADIUS,
- * the caster's own tribe included while FRIENDLY_FIRE is on.
- */
-export function boltImpact(w: World, node: number, tribe = -1): void {
-  w.events.push({ type: 'boltHit', node });
-  for (const e of w.entities.list) {
-    if (e.kind !== KIND_KIN || e.dead || e.state === KIN_HOME || e.state === KIN_TOWER || e.state === KIN_DYING || e.state === KIN_DEAD) continue;
-    if (!FRIENDLY_FIRE && tribe >= 0 && e.tribe === tribe) continue;
-    if (!within(w.graph, e.node, node, 35)) continue; // quick reject
-    const [ox, oy] = offsetTo(w, e, node);
-    const dx = -ox, dy = -oy; // from the impact to the unit
-    const d = isqrt(dx * dx + dy * dy);
-    if (d > BOLT_RADIUS) continue;
-    const dmg = BOLT_DAMAGE - idiv((BOLT_DAMAGE >> 1) * d, BOLT_RADIUS);
-    const dist = BOLT_THROW_MAX - idiv((BOLT_THROW_MAX - BOLT_THROW_MIN) * d, BOLT_RADIUS);
-    // Straight under the blast: thrown along the face's +x.
-    const tx = d > 0 ? idiv(dx * dist, d) : dist;
-    const ty = d > 0 ? idiv(dy * dist, d) : 0;
-    damage(w, e, dmg, -1, tribe);
-    if (e.state !== KIN_DYING) throwUnit(e, tx, ty);
-  }
-}
-
-// --- Land Bridge
-
-/**
- * The strip a Land Bridge raises: two cells wide, from the shore nearest the
- * Spiritcaller toward the target, up to the target.
- */
-function bridgeStrip(w: World, kin: Kin, fx: SpellEffect): void {
-  const n = w.graph.n;
-  const [tx, ty] = offsetTo(w, kin, kin.spellNode);
-  const len = isqrt(tx * tx + ty * ty);
-  if (len === 0) return;
-  // Samples every half step along the line, each with two points half a step to either side.
-  const half = FX_ONE >> 1;
-  const count = idiv(len, half) + 1;
-  const px = idiv(-ty * half, len), py = idiv(tx * half, len);
-  const centre: number[] = [];
-  const pairs: number[][] = [];
-  for (let k = 0; k < count; k++) {
-    const s = Math.min(len, k * half);
-    const x = kin.x + idiv(tx * s, len), y = kin.y + idiv(ty * s, len);
-    const at = (ox: number, oy: number) => {
-      const [f, fx2, fy2] = foldPosition(n, kin.face, x + ox, y + oy);
-      return nearestNode(w.graph, f, fx2, fy2);
-    };
-    centre.push(at(0, 0));
-    pairs.push([at(px, py), at(-px, -py)]);
-  }
-  // Start at the shore: a step before the first sample in the water.
-  let start = 0;
-  for (let k = 0; k < count; k++) {
-    if (nodeHeight(w.graph, w.heights, centre[k]!) <= 0) {
-      start = Math.max(0, k - 2);
-      break;
-    }
-  }
-  const seen = new Map<number, number>();
-  for (let k = start; k < count; k++) {
-    for (const u of pairs[k]!) if (!seen.has(u)) seen.set(u, k - start);
-  }
-  for (const [u, o] of seen) {
-    fx.nodes.push(u);
-    fx.order.push(o);
-  }
-}
-
-/** Nodes under a tribe's buildings. */
-function ownFootprints(w: World, tribe: number): Set<number> {
-  const out = new Set<number>();
-  for (const e of w.entities.list) {
-    if (e.kind === KIND_LODGE && !e.dead && e.tribe === tribe) for (const u of footprintOf(w, e)) out.add(u);
-  }
-  return out;
-}
-
-/** One tick of a rising bridge. Returns true when it has finished. */
-function bridgeTick(w: World, fx: SpellEffect): boolean {
-  fx.timer++;
-  let last = 0;
-  for (const o of fx.order) if (o > last) last = o;
-  const front = idiv(fx.timer * (last + 1), BRIDGE_ROLL_TICKS);
-  const topo = w.graph.topo;
-  // Friendly fire off: the bridge would leave the caster's own buildings alone.
-  const spare = FRIENDLY_FIRE ? null : ownFootprints(w, fx.tribe);
-  let rising = false;
-  for (let k = 0; k < fx.nodes.length; k++) {
-    if (fx.order[k]! > front) {
-      rising = true;
-      continue;
-    }
-    const u = fx.nodes[k]!;
-    if (w.locked[u] || spare?.has(u)) continue;
-    const hu = nodeHeight(w.graph, w.heights, u);
-    if (hu >= BRIDGE_HEIGHT) continue;
-    const next = Math.min(BRIDGE_HEIGHT, hu + BRIDGE_RISE);
-    if (hu <= 0 && next > 0) w.events.push({ type: 'splash', node: u });
-    for (let a = topo.aliasStart[u]!; a < topo.aliasStart[u + 1]!; a++) {
-      const g = topo.aliasList[a]!;
-      w.heights[g] = next;
-      w.lastChanged.push(g);
-    }
-    if (next < BRIDGE_HEIGHT) rising = true;
-  }
-  return !rising || fx.timer >= BRIDGE_MAX_TICKS;
-}
-
-/** Advances spells under way: bolts in flight, bridges rising. */
-export function updateEffects(w: World): void {
-  let k = 0;
-  for (const fx of w.effects) {
-    let done: boolean;
-    if (fx.spell === SPELL_BOLT) {
-      done = --fx.timer <= 0;
-      if (done) boltImpact(w, fx.node, fx.tribe);
-    } else {
-      done = bridgeTick(w, fx);
-      if (done) w.events.push({ type: 'bridgeDone', node: fx.node });
-    }
-    if (!done) w.effects[k++] = fx;
-  }
-  w.effects.length = k;
+  queueEffect(w, kin, kin.spell);
+  w.events.push({ type: 'spellRelease', unit: kin.id, spell: kin.spell, node: kin.spellNode, from: kin.node, tribe: tribe.id });
 }
 
 /**

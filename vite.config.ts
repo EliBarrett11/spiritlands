@@ -9,6 +9,8 @@ export default defineConfig({
   },
   test: {
     include: ['tests/**/*.test.ts'],
+    // The 20-seed AI sweep runs with `npm run test:full` (vitest.full.config.ts) and nightly.
+    exclude: ['tests/full/**', '**/node_modules/**'],
     environment: 'node',
     // The 20 rivalry seeds keep every core busy, so ordinary sim tests can
     // run a few times slower than alone (the deploy runner hit 5.8 s on a

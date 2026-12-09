@@ -107,7 +107,13 @@ function countEvents(w: World, events: readonly SimEvent[]): void {
       case 'lodgeWrecked': { const t = tribeOfEntity(w, ev.lodge); if (t) t.stats.buildingsLost++; break; }
       case 'trainStart': { const t = tribeOfEntity(w, ev.lodge); if (t) t.stats.enlisted++; break; }
       case 'trained': { const t = tribeOfEntity(w, ev.unit); if (t) t.stats.trained++; break; }
-      case 'spellRelease': { const t = tribeOfEntity(w, ev.unit); if (t) t.stats.spells++; break; }
+      case 'spellRelease': {
+        const t = w.tribes[ev.tribe];
+        if (t) { t.stats.spells++; t.spellCasts[ev.spell]!++; }
+        break;
+      }
+      case 'spellKill': { const t = w.tribes[ev.tribe]; if (t) t.spellKills[ev.spell]!++; break; }
+      case 'spellWreck': { const t = w.tribes[ev.tribe]; if (t) t.spellWrecks[ev.spell]!++; break; }
       case 'death': {
         if (ev.tribe < 0 || ev.role === ROLE_WANDERER) break;
         const t = w.tribes[ev.tribe];

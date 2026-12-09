@@ -1,4 +1,4 @@
 import { defineConfig } from 'vitest/config';
-// Runs the AI-against-AI balance sweep (not part of `npm test`):
-//   SEEDS=1-20 npx vitest run --config tools/balance/balance.config.ts
-export default defineConfig({ test: { include: ['tools/balance/*.run.ts'], environment: 'node', testTimeout: 3_600_000 } });
+// One worker of the AI-against-AI balance sweep (not part of `npm test`):
+// run through `npm run balance` (balance.mjs), which sets SEEDS and OUT.
+export default defineConfig({ test: { include: ['tools/balance/*.run.ts'], environment: 'node', testTimeout: 7_200_000 } });

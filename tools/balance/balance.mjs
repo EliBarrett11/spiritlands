@@ -1,0 +1,66 @@
+// `npm run balance`: the AI-against-AI balance sweep (Normal, seeds 1-20, plus
+// the quick seeds `npm test` plays), split over one process per core. It
+// writes every seed's row to tools/balance/latest.jsonl and rewrites the
+// recorded results the tests check (tests/sim/rivalry-recorded.json), then
+// prints the table.
+//
+//   npm run balance                 the whole sweep
+//   npm run balance -- 3,7,12       just these seeds (printed, nothing rewritten)
+import { spawn } from 'node:child_process';
+import { availableParallelism } from 'node:os';
+import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const SWEEP = Array.from({ length: 20 }, (_, k) => k + 1);
+/**
+ * The quick seeds for `npm test`: short matches, one of them with homes
+ * split by water so the Spiritcaller has to bridge (see BUILD_LOG stage 9).
+ */
+export const QUICK = [21, 33, 42];
+
+const only = process.argv[2] ? process.argv[2].split(',').map(Number) : null;
+const seeds = only ?? [...SWEEP, ...QUICK.filter((s) => !SWEEP.includes(s))];
+const workers = Math.max(1, Math.min(seeds.length, availableParallelism()));
+const dir = mkdtempSync(join(tmpdir(), 'spirit-balance-'));
+
+// Deal the seeds out round robin.
+const lots = Array.from({ length: workers }, () => []);
+seeds.forEach((s, k) => lots[k % workers].push(s));
+
+const t0 = Date.now();
+await Promise.all(lots.map((lot, k) => new Promise((resolve, reject) => {
+  const out = join(dir, `w${k}.jsonl`);
+  const p = spawn('npx', ['vitest', 'run', '--config', 'tools/balance/balance.config.ts'], {
+    cwd: root, stdio: ['ignore', 'ignore', 'inherit'], shell: process.platform === 'win32',
+    env: { ...process.env, SEEDS: lot.join(','), OUT: out },
+  });
+  p.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`sweep worker ${k} failed (${code})`))));
+})));
+
+const rows = [];
+for (let k = 0; k < workers; k++) {
+  const f = join(dir, `w${k}.jsonl`);
+  if (!existsSync(f)) continue;
+  for (const line of readFileSync(f, 'utf8').split('\n')) if (line.trim()) rows.push(JSON.parse(line));
+}
+rows.sort((a, b) => a.seed - b.seed);
+
+const mmss = (t) => (t < 0 ? '60:00+' : `${Math.floor(t / 600)}:${String(Math.floor((t % 600) / 10)).padStart(2, '0')}`);
+const name = (w) => (w === 0 ? 'Bison' : w === 1 ? 'Heron' : 'none');
+for (const r of rows) console.log(`seed ${String(r.seed).padStart(4)}  ${name(r.winner).padEnd(6)} ${mmss(r.end).padStart(7)}  ${r.ms} ms/tick`);
+console.log(`${rows.length} seeds in ${Math.round((Date.now() - t0) / 1000)} s`);
+
+if (!only) {
+  writeFileSync(join(root, 'tools/balance/latest.jsonl'), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  const pick = (list) => Object.fromEntries(rows.filter((r) => list.includes(r.seed)).map((r) => [r.seed, { winner: r.winner, end: r.end }]));
+  const recorded = {
+    $comment: 'Written by `npm run balance` (tools/balance/balance.mjs): AI against AI on Normal. Do not edit by hand.',
+    sweep: pick(SWEEP),
+    quick: pick(QUICK),
+  };
+  writeFileSync(join(root, 'tests/sim/rivalry-recorded.json'), JSON.stringify(recorded, null, 1) + '\n');
+  console.log('wrote tests/sim/rivalry-recorded.json and tools/balance/latest.jsonl');
+}

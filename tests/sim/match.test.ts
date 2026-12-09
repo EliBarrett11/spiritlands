@@ -17,7 +17,6 @@ import {
 import { RESULT_NONE } from '../../src/sim/outcome';
 import { DIFFICULTIES, DIFF_EASY, DIFF_HARD, DIFF_NORMAL, WAVE_MAX, waveSize } from '../../src/sim/difficulty';
 import { PHASE_ATTACK, PHASE_RETREAT, RivalAI } from '../../src/ai/rival';
-import { aiMatch } from './aimatch';
 
 const N = 64;
 const MIN = 600;
@@ -213,35 +212,7 @@ describe('defeat', () => {
 });
 
 describe('AI against AI', () => {
-  // Seeds whose homes are joined by land (42, 4242) and split by water (7: bridges needed).
-  for (const seed of [42, 4242, 7]) {
-    it(`seed ${seed}: someone wins within 60 minutes, the same on two sims, and the stats add up`, () => {
-      const r = aiMatch(seed, 60 * MIN);
-      expect(r.a.result.winner).toBeGreaterThanOrEqual(0);
-      expect(r.a.result.endTick).toBeLessThanOrEqual(60 * MIN);
-      expect(r.diverged).toBe(-1);
-      expect(checksumState(r.a)).toBe(checksumState(r.b));
-      expect(r.b.result).toEqual(r.a.result);
-      expect(r.badIdentity).toEqual([]);
-      expect(r.boltErrors).toEqual([]);
-      // The loser is defeated by the rule, the winner isn't.
-      const loser = r.a.tribes[1 - r.a.result.winner]!;
-      expect(loser.defeated).toBe(r.a.result.endTick);
-      expect(liveUnits(r.a, loser.id).length).toBe(0);
-      expect(r.a.entities.list.some((e) => e.kind === KIND_LODGE && e.tribe === loser.id && !e.wreck)).toBe(false);
-      // Stats that must hold whatever happened.
-      for (const t of r.a.tribes) {
-        expect(t.stats.trained).toBeLessThanOrEqual(t.stats.enlisted);
-        expect(t.stats.peakPop).toBeGreaterThanOrEqual(t.stats.startKin);
-      }
-      const kills = r.a.tribes.reduce((n, t) => n + t.stats.kills, 0);
-      // Every kill is someone's loss (Spiritcallers count as kills but not as Kin or units lost).
-      const lost = r.a.tribes.reduce((n, t) => n + t.stats.kinLost + t.stats.unitsLost, 0) + r.callerDeaths;
-      expect(kills).toBeLessThanOrEqual(lost);
-      // Speed: both AIs thinking and the sim stepping, on average.
-      expect(r.ms / r.ticks).toBeLessThan(6);
-    }, 600_000);
-  }
+  // Whole matches on two sims (stage 7) moved to rivalry-quick-*.test.ts (stage 9), with recorded results.
 
   it('commands go through the queue, stamped ahead', () => {
     // A quick replay check from a recorded command log: the same commands give the same match.
