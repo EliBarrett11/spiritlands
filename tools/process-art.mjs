@@ -1066,7 +1066,7 @@ export async function processArt({ raw, out, manifest }) {
         }
         const anim = await buildAnimation([px.img], () => 1);
         let tribePixels = 0;
-        if (item.tribeColour) tribePixels = markTribeColour(anim.frames[0], cat === 'unit').count;
+        if (item.tribeColour) tribePixels = markTribeColour(anim.frames[0], cat === 'unit', tribeOptions(item)).count;
         const file = `sprites/${item.id}.png`;
         await savePng(anim.frames[0], join(out, file));
         refs.set(item.id, { contentHeight: contentHeight(anim.frames[0]), area: opaqueArea(anim.frames[0]) });
@@ -1193,29 +1193,163 @@ export function isTribeColour(r, g, b, loose = false) {
 }
 
 /**
+ * The wide tribe-red range a marked patch grows through: reds from deep
+ * crimson to orange-red. Skin (soft orange-reds), wood (darker, browner) and
+ * fire (bright orange) fall outside it, and the patch only grows from seeds
+ * (isTribeColour), so a lone reddish pixel elsewhere is never marked.
+ */
+const TRIBE_GROW = { hueLow: -24, hueHigh: 18, sat: 0.5, val: 0.2, skinHue: 8, skinSat: 0.62, includeHue: 34, includeSat: 0.35 };
+
+/** Whether an opaque pixel is in the wide tribe-red range a marked patch grows through. */
+export function isTribeRedWide(r, g, b, included = false) {
+  const [hh, ss, vv] = hsv(r, g, b);
+  const h = hh > 180 ? hh - 360 : hh;
+  // Inside a tribeInclude box (a flag known to be all tribe cloth) the patch
+  // also takes its orange highlights.
+  if (h < TRIBE_GROW.hueLow || h > (included ? TRIBE_GROW.includeHue : TRIBE_GROW.hueHigh)) return false;
+  if (ss < (included ? TRIBE_GROW.includeSat : TRIBE_GROW.sat) || vv < TRIBE_GROW.val) return false;
+  if (!included && h >= TRIBE_GROW.skinHue && ss < TRIBE_GROW.skinSat) return false; // skin, tan leather
+  return true;
+}
+
+/** Whether pixel (x, y) of a frame cell lies in one of `boxes` (fractions of the cell: [x0, y0, x1, y1]). */
+function inBoxes(boxes, x, y, cw, ch) {
+  if (!boxes) return false;
+  const fx = (x % cw) / cw, fy = y / ch;
+  return boxes.some((b) => fx >= b[0] && fx < b[2] && fy >= b[1] && fy < b[3]);
+}
+
+/**
  * Marks tribe-colour pixels for the game to recolour: they keep their red
  * (brightness) and lose green and blue, so (r, 0, 0) means "tribe colour at
- * this brightness". Returns how many were marked and which colours were
- * caught (5-bit buckets), to check nothing else got recoloured.
+ * this brightness". Seeds (pixels close to the key, isTribeColour) grow to
+ * the whole connected red patch (isTribeRedWide), so a flag or sash shaded
+ * into crimson or orange is recoloured as one piece.
+ *
+ * Options, per image from art/manifest.json:
+ *   exclude: boxes never marked, e.g. painted flames that should stay
+ *     fire-coloured (fractions of a frame cell, [x0, y0, x1, y1]);
+ *   include: boxes whose reds and orange-reds are all marked (a flag known
+ *     to be all tribe cloth);
+ *   colours: [[r, g, b, tolerance]] always marked;
+ *   accents: bands painted in code (see paintAccents);
+ *   cellW: width of one frame cell in a strip (default the whole image).
+ * Returns how many were marked and which colours were caught (5-bit
+ * buckets), to check nothing else got recoloured.
  */
-export function markTribeColour(img, loose = false) {
+export function markTribeColour(img, loose = false, opts = {}) {
+  const { w, h, data } = img;
+  const cw = opts.cellW ?? w;
+  const n = w * h;
+  const mark = new Uint8Array(n); // 1 = seed or grown
+  const wide = new Uint8Array(n);
+  const stack = [];
+  for (let i = 0; i < n; i++) {
+    const p = i * 4;
+    if (data[p + 3] === 0) continue;
+    const x = i % w, y = (i / w) | 0;
+    if (inBoxes(opts.exclude, x, y, cw, h)) continue;
+    const r = data[p], g = data[p + 1], b = data[p + 2];
+    const forced = opts.colours?.some(([cr, cg, cb, tol]) => Math.hypot(r - cr, g - cg, b - cb) <= tol);
+    const included = inBoxes(opts.include, x, y, cw, h);
+    if (isTribeRedWide(r, g, b, included)) wide[i] = 1;
+    if (forced || isTribeColour(r, g, b, loose) || (wide[i] && included)) {
+      mark[i] = 1;
+      stack.push(i);
+    }
+  }
+  // Grow each seed through 4-connected wide-range reds in the same frame cell.
+  while (stack.length) {
+    const i = stack.pop();
+    const x = i % w, y = (i / w) | 0;
+    const tryN = (j) => { if (!mark[j] && wide[j]) { mark[j] = 1; stack.push(j); } };
+    if (x % cw > 0) tryN(i - 1);
+    if (x % cw < cw - 1 && x + 1 < w) tryN(i + 1);
+    if (y > 0) tryN(i - w);
+    if (y < h - 1) tryN(i + w);
+  }
+  // Accents drawn in code (a sash, a door cloth) where the art has too little tribe colour.
+  const accent = paintAccents(img, opts.accents, cw);
   let count = 0;
   const caught = new Map();
-  for (let p = 0; p < img.data.length; p += 4) {
-    if (img.data[p + 3] === 0) continue;
-    const r = img.data[p], g = img.data[p + 1], b = img.data[p + 2];
-    if (!isTribeColour(r, g, b, loose)) {
-      if (g === 0 && b === 0) img.data[p + 1] = 1; // keep stray pure reds out of the key
+  for (let i = 0; i < n; i++) {
+    const p = i * 4;
+    if (data[p + 3] === 0) continue;
+    if (accent[i]) { count++; continue; }
+    const r = data[p], g = data[p + 1], b = data[p + 2];
+    if (!mark[i]) {
+      if (g === 0 && b === 0) data[p + 1] = 1; // keep stray pure reds out of the key
       continue;
     }
     count++;
     const key = `${r >> 3 << 3},${g >> 3 << 3},${b >> 3 << 3}`;
     caught.set(key, (caught.get(key) ?? 0) + 1);
-    img.data[p + 1] = 0;
-    img.data[p + 2] = 0;
-    if (img.data[p] === 0) img.data[p] = 1;
+    // Brightness: the red channel, or the brightest channel for orange-reds.
+    data[p] = Math.max(1, r);
+    data[p + 1] = 0;
+    data[p + 2] = 0;
   }
   return { count, caught };
+}
+
+/**
+ * Paints tribe-colour accents in code onto a picture's opaque pixels: each
+ * is a band (a sash, a cloth) from `a` to `b`, `width` thick, all given as
+ * fractions of the frame cell's content box, so it follows the figure from
+ * frame to frame. Each painted pixel keeps the art's shading (its
+ * brightness) in tribe key colour, so it lights like the art. Returns which
+ * pixels were painted.
+ */
+function paintAccents(img, accents, cw) {
+  const { w, h, data } = img;
+  const painted = new Uint8Array(w * h);
+  if (!accents?.length) return painted;
+  for (let x0 = 0; x0 < w; x0 += cw) {
+    // Content box of this cell.
+    let minX = Infinity, minY = Infinity, maxX = -1, maxY = -1;
+    for (let y = 0; y < h; y++) {
+      for (let x = x0; x < Math.min(w, x0 + cw); x++) {
+        if (data[(y * w + x) * 4 + 3] < 128) continue;
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+      }
+    }
+    if (maxX < 0) continue;
+    const bw = maxX - minX + 1, bh = maxY - minY + 1;
+    for (const ac of accents) {
+      const ax = minX + ac.a[0] * bw, ay = minY + ac.a[1] * bh;
+      const bx = minX + ac.b[0] * bw, by = minY + ac.b[1] * bh;
+      const half = (ac.width * bh) / 2;
+      const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy || 1;
+      const lo = Math.max(x0, Math.floor(Math.min(ax, bx) - half)), hi = Math.min(x0 + cw - 1, w - 1, Math.ceil(Math.max(ax, bx) + half));
+      for (let y = Math.max(0, Math.floor(Math.min(ay, by) - half)); y <= Math.min(h - 1, Math.ceil(Math.max(ay, by) + half)); y++) {
+        for (let x = lo; x <= hi; x++) {
+          const i = y * w + x, p = i * 4;
+          if (data[p + 3] < 200) continue;
+          const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2));
+          const ex = x - (ax + t * dx), ey = y - (ay + t * dy);
+          if (ex * ex + ey * ey > half * half) continue;
+          // The art's brightness, lifted a little (dark fur would make a dull cloth), as key red.
+          const lum = 0.3 * data[p] + 0.59 * data[p + 1] + 0.11 * data[p + 2];
+          data[p] = Math.max(1, Math.min(240, Math.round(70 + lum * 1.1)));
+          data[p + 1] = 0;
+          data[p + 2] = 0;
+          painted[i] = 1;
+        }
+      }
+    }
+  }
+  return painted;
+}
+
+/** markTribeColour's options for a manifest item (and view, for building views). */
+export function tribeOptions(item, view) {
+  const pick = (v) => {
+    if (!v) return undefined;
+    if (Array.isArray(v)) return v;
+    return [...(v.all ?? []), ...(view ? v[view] ?? [] : [])];
+  };
+  return { exclude: pick(item.tribeExclude), include: pick(item.tribeInclude), colours: item.tribeColours, accents: pick(item.tribeAccent) };
 }
 
 /**
@@ -1344,7 +1478,7 @@ async function processViews(item, raw, out, atlas, report) {
       const frame = makeImage(fw, fh);
       blit(frame, b.img, left - b.x, up - b.y);
       if (item.tribeColour) {
-        const t = markTribeColour(frame);
+        const t = markTribeColour(frame, false, tribeOptions(item, view));
         tribePixels += t.count;
         for (const [key, n] of t.caught) caughtAll.set(key, (caughtAll.get(key) ?? 0) + n);
       }

@@ -258,7 +258,7 @@
    8
   ],
   "inBetweens": 0,
-  "tribePixels": 2737
+  "tribePixels": 3322
  },
  {
   "id": "kin_carry_walk",
@@ -518,7 +518,7 @@
    8
   ],
   "inBetweens": 0,
-  "tribePixels": 2088
+  "tribePixels": 3075
  },
  {
   "id": "kin_chop",
@@ -812,7 +812,7 @@
    8
   ],
   "inBetweens": 0,
-  "tribePixels": 3685
+  "tribePixels": 5033
  },
  {
   "id": "kin_pray",
@@ -1076,7 +1076,7 @@
    8
   ],
   "inBetweens": 0,
-  "tribePixels": 4901
+  "tribePixels": 6473
  },
  {
   "id": "spiritcaller_walk",
@@ -1341,7 +1341,7 @@
    8
   ],
   "inBetweens": 0,
-  "tribePixels": 2406
+  "tribePixels": 7060
  },
  {
   "id": "spiritcaller_cast",
@@ -1634,7 +1634,7 @@
    8
   ],
   "inBetweens": 0,
-  "tribePixels": 2001
+  "tribePixels": 3209
  },
  {
   "id": "wanderer_walk",
@@ -2173,7 +2173,7 @@
    2
   ],
   "inBetweens": 0,
-  "tribePixels": 4436
+  "tribePixels": 6829
  },
  {
   "id": "kin_build",
@@ -2398,7 +2398,7 @@
    6
   ],
   "inBetweens": 2,
-  "tribePixels": 3176
+  "tribePixels": 4383
  },
  {
   "id": "kin_die",
@@ -2617,7 +2617,7 @@
    6
   ],
   "inBetweens": 0,
-  "tribePixels": 2385
+  "tribePixels": 3113
  },
  {
   "id": "spiritcaller_idle_loop",
@@ -2886,7 +2886,7 @@
    8
   ],
   "inBetweens": 0,
-  "tribePixels": 2741
+  "tribePixels": 5916
  },
  {
   "id": "spiritcaller_die",
@@ -3097,7 +3097,7 @@
    6
   ],
   "inBetweens": 0,
-  "tribePixels": 1329
+  "tribePixels": 2421
  },
  {
   "id": "spearbearer_idle_loop",
@@ -3368,7 +3368,7 @@
    8
   ],
   "inBetweens": 0,
-  "tribePixels": 4703
+  "tribePixels": 7016
  },
  {
   "id": "spearbearer_attack",
@@ -3594,7 +3594,7 @@
    6
   ],
   "inBetweens": 0,
-  "tribePixels": 3612
+  "tribePixels": 4208
  },
  {
   "id": "spearbearer_die",
@@ -3801,7 +3801,7 @@
    6
   ],
   "inBetweens": 0,
-  "tribePixels": 3037
+  "tribePixels": 4477
  },
  {
   "id": "emberthrower_idle_loop",
@@ -4072,7 +4072,7 @@
    7
   ],
   "inBetweens": 0,
-  "tribePixels": 7258
+  "tribePixels": 12653
  },
  {
   "id": "emberthrower_throw",
@@ -4278,7 +4278,7 @@
    6
   ],
   "inBetweens": 0,
-  "tribePixels": 4149
+  "tribePixels": 6820
  },
  {
   "id": "emberthrower_die",
@@ -4487,7 +4487,7 @@
    6
   ],
   "inBetweens": 0,
-  "tribePixels": 4817
+  "tribePixels": 8311
  },
  {
   "id": "truthsinger_idle_loop",
@@ -4763,7 +4763,7 @@
    8
   ],
   "inBetweens": 0,
-  "tribePixels": 6498
+  "tribePixels": 9002
  },
  {
   "id": "truthsinger_chant",
@@ -4970,7 +4970,7 @@
    6
   ],
   "inBetweens": 0,
-  "tribePixels": 3838
+  "tribePixels": 5397
  },
  {
   "id": "truthsinger_die",
@@ -5177,7 +5177,7 @@
    6
   ],
   "inBetweens": 0,
-  "tribePixels": 3963
+  "tribePixels": 5568
  },
  {
   "id": "shade_prowl",
@@ -5440,7 +5440,7 @@
    8
   ],
   "inBetweens": 0,
-  "tribePixels": 946
+  "tribePixels": 4694
  },
  {
   "id": "shade_kneel",
@@ -5646,6 +5646,6 @@
    6
   ],
   "inBetweens": 0,
-  "tribePixels": 621
+  "tribePixels": 2851
  }
 ]

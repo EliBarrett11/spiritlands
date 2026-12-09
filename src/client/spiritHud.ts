@@ -86,8 +86,8 @@ export class SpiritHud {
 
     this.portrait = document.createElement('button');
     this.portrait.className = 'por';
-    this.portrait.title = 'Spiritcaller (H)';
-    this.portrait.innerHTML = `<img src="${ASSET_BASE}sprites/spiritcaller_idle.png" alt=""><div class="t"></div><div class="k">H</div>`;
+    this.portrait.title = 'Spiritcaller (C)';
+    this.portrait.innerHTML = `<img src="${ASSET_BASE}sprites/spiritcaller_idle.png" alt=""><div class="t"></div><div class="k">C</div>`;
     this.portrait.addEventListener('click', () => actions.focus());
 
     const col = document.createElement('div');
@@ -149,7 +149,12 @@ export class SpiritHud {
     const down = !caller || caller.state === KIN_DYING || caller.state === KIN_DEAD;
     this.portrait.classList.toggle('dead', down);
     const t = this.portrait.querySelector('.t')!;
-    if (down) {
+    if (down && tribe.defeated >= 0) {
+      // Stage 7: the tribe is defeated; she has faded for good.
+      if (t.textContent !== '') t.textContent = '';
+      this.hpText.textContent = 'gone';
+      this.hpFill.style.width = '0%';
+    } else if (down) {
       const left = caller ? Math.ceil(caller.convert / SECOND) : 0;
       const text = `${left}s`;
       if (t.textContent !== text) t.textContent = text;

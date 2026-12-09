@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 // @ts-expect-error: plain JS module without type declarations
-import { processArt, normalizeName, findRawFile, countMagentaPixels, UNIT_HEIGHT, BUILDING_WIDTH, TEXTURE_SIZE, keyMagenta, splitByGrid, isMagentaShadow, detectGrid, pixelDownsample, findBase, isTribeColour } from '../../tools/process-art.mjs';
+import { processArt, normalizeName, findRawFile, countMagentaPixels, UNIT_HEIGHT, BUILDING_WIDTH, TEXTURE_SIZE, keyMagenta, splitByGrid, isMagentaShadow, detectGrid, pixelDownsample, findBase, isTribeColour, markTribeColour, makeImage } from '../../tools/process-art.mjs';
 
 // Synthetic "AI pixel art on magenta" fixtures: chunky pixels, a magenta
 // background that drifts across the image, and pink-blended edge pixels.
@@ -365,5 +365,58 @@ describe('art pipeline: building views', () => {
     expect(isTribeColour(150, 100, 60)).toBe(false); // brown
     expect(isTribeColour(120, 20, 15)).toBe(false); // too dark
     expect(isTribeColour(240, 120, 110)).toBe(false); // too pale
+  });
+});
+
+describe('tribe colour masks (stage 7)', () => {
+  /** A 20 x 10 picture: a red patch shading from key red into crimson and orange-red, skin and fire beside it. */
+  function picture() {
+    const img = makeImage(20, 10);
+    const set = (x: number, y: number, c: number[]) => {
+      const p = (y * 20 + x) * 4;
+      img.data[p] = c[0]!; img.data[p + 1] = c[1]!; img.data[p + 2] = c[2]!; img.data[p + 3] = 255;
+    };
+    for (let y = 0; y < 10; y++) {
+      for (let x = 0; x < 20; x++) set(x, y, [120, 90, 60]); // brown wood
+      set(2, y, [214, 32, 26]); // key red
+      set(3, y, [110, 10, 25]); // deep crimson shade, touching it
+      set(4, y, [230, 70, 30]); // orange-red highlight, touching it
+      set(10, y, [110, 10, 25]); // the same crimson, but alone
+      set(14, y, [225, 150, 120]); // skin
+      set(16, y, [250, 160, 40]); // fire
+    }
+    return img;
+  }
+  const marked = (img: { data: Uint8ClampedArray | Uint8Array }, x: number, y = 5) => {
+    const p = (y * 20 + x) * 4;
+    return img.data[p + 1] === 0 && img.data[p + 2] === 0;
+  };
+
+  it('grow from the key colour to the whole connected red patch, and no further', () => {
+    const img = picture();
+    expect(isTribeColour(110, 10, 25)).toBe(false);
+    markTribeColour(img);
+    expect(marked(img, 2)).toBe(true);
+    expect(marked(img, 3)).toBe(true);
+    expect(marked(img, 4)).toBe(true);
+    expect(marked(img, 10)).toBe(false); // crimson with no key red in its patch
+    expect(marked(img, 14)).toBe(false); // skin
+    expect(marked(img, 16)).toBe(false); // fire
+    expect(marked(img, 0)).toBe(false); // wood
+  });
+
+  it('obey tribeExclude and tribeInclude boxes, and paint accents in code', () => {
+    const ex = picture();
+    markTribeColour(ex, false, { exclude: [[0, 0, 1, 0.5]] });
+    expect(marked(ex, 2, 2)).toBe(false);
+    expect(marked(ex, 2, 7)).toBe(true);
+    const inc = picture();
+    markTribeColour(inc, false, { include: [[0.45, 0, 0.6, 1]] });
+    expect(marked(inc, 10)).toBe(true);
+    const acc = picture();
+    const n = markTribeColour(acc, false, { accents: [{ a: [0.8, 0.5], b: [0.95, 0.5], width: 0.2 }] }).count;
+    expect(marked(acc, 17)).toBe(true);
+    expect(marked(acc, 18)).toBe(true);
+    expect(n).toBeGreaterThan(markTribeColour(picture()).count);
   });
 });

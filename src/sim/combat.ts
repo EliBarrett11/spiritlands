@@ -35,6 +35,8 @@ export const HIT_TICK = 5;
 export const STAFF_DAMAGE = 6;
 /** Cells within which an idle or guarding warrior picks a fight (unless its guard order says otherwise). */
 export const AUTO_RANGE = 6;
+/** How far (tenths) a chase path's end may be from a building's centre point. */
+export const CHASE_LODGE_SLACK = 50;
 /** A fight picked up automatically is dropped once the enemy is this many cells past the warrior's range from its post. */
 export const LEASH_EXTRA = 4;
 /** Kin flee from an enemy warrior within this many cells... */
@@ -228,7 +230,12 @@ function engage(w: World, k: Kin, t: Kin | Lodge): void {
     k.state = KIN_IDLE;
   }
   const goal = t.node;
-  const far = k.goalNode < 0 || !within(w.graph, k.goalNode, goal, 20);
+  // A building's centre is inside it, so the path ends at the nearest free
+  // point outside, up to CHASE_LODGE_SLACK tenths away: only a moving unit
+  // needs the path re-planned when it drifts (stage 7 fix: re-planning every
+  // tick froze units chasing big buildings).
+  const slack = t.kind === KIND_LODGE ? CHASE_LODGE_SLACK : 20;
+  const far = k.goalNode < 0 || !within(w.graph, k.goalNode, goal, slack);
   if (!k.pathPending && (k.state !== KIN_MOVING || far || k.pathIdx >= k.path.length)) {
     k.state = KIN_MOVING;
     requestPath(w, k, goal, PATH_GOAL, 1);

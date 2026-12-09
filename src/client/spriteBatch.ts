@@ -80,6 +80,11 @@ abstract class Batch {
 }
 
 /** A colour given in sRGB 0-255, as the shaders' linear value. */
+/** The tribe colours (sRGB 0..255): red, blue, gold, violet. Sprites, ground markers and the minimap all use these. */
+export const TRIBE_RGB: readonly (readonly [number, number, number])[] = [[214, 32, 26], [52, 110, 214], [214, 186, 40], [140, 70, 200]];
+/** How much brighter than the cloth colour the ground markers (and minimap dots) are drawn. */
+export const TRIBE_MARKER_GAIN = 1.15;
+
 function srgb(r: number, g: number, b: number): THREE.Color {
   return new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 }
@@ -340,10 +345,10 @@ export class SpriteBatch extends Batch {
         uLean: { value: 0.85 },
         uCamUp: { value: new THREE.Vector3(0, 1, 0) },
         uGrounded: { value: 1 },
-        uTribe0: { value: srgb(214, 32, 26) },
-        uTribe1: { value: srgb(52, 110, 214) },
-        uTribe2: { value: srgb(214, 186, 40) },
-        uTribe3: { value: srgb(140, 70, 200) },
+        uTribe0: { value: srgb(...TRIBE_RGB[0]!) },
+        uTribe1: { value: srgb(...TRIBE_RGB[1]!) },
+        uTribe2: { value: srgb(...TRIBE_RGB[2]!) },
+        uTribe3: { value: srgb(...TRIBE_RGB[3]!) },
         uTribeKey: { value: srgb(214, 0, 0).r },
         uBackLean: { value: THREE.MathUtils.degToRad(GROUNDED_LEAN_DEG) },
         uDepthPull: { value: GROUNDED_DEPTH_PULL },
@@ -478,6 +483,12 @@ export const DECAL_GLOW = 9;
 export const DECAL_RING = 10;
 /** An enemy under the cursor (stage 6): a dashed red ring. */
 export const DECAL_ENEMY = 11;
+/**
+ * A tribe's ground marker (stage 7): a soft ellipse in the tribe's colour
+ * under each of its units, so a crowd reads by tribe when zoomed out.
+ * DECAL_TRIBE + tribe (0..3).
+ */
+export const DECAL_TRIBE = 12;
 
 const decalVertex = /* glsl */ `
   attribute vec2 corner;
@@ -513,11 +524,24 @@ const decalFragment = /* glsl */ `
   varying vec3 vUp;
   varying vec3 vN;
   varying float vAspect;
+  uniform vec3 uTribe0;
+  uniform vec3 uTribe1;
+  uniform vec3 uTribe2;
+  uniform vec3 uTribe3;
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   void main() {
     float kind = vKind.x;
     vec4 c;
-    if (kind > 3.5 && kind < 4.5) {
+    if (kind > 11.5) {
+      // Tribe marker: a soft disc (an ellipse in perspective) with a brighter rim.
+      float r = length(vLocal);
+      if (r > 1.0) discard;
+      float t = kind - 12.0;
+      vec3 col = t < 0.5 ? uTribe0 : t < 1.5 ? uTribe1 : t < 2.5 ? uTribe2 : uTribe3;
+      float fill = (1.0 - smoothstep(0.25, 1.0, r)) * 0.55;
+      float rim = smoothstep(0.72, 0.82, r) * (1.0 - smoothstep(0.9, 1.0, r)) * 0.5;
+      c = vec4(col * ${TRIBE_MARKER_GAIN.toFixed(2)}, max(fill, rim));
+    } else if (kind > 3.5 && kind < 4.5) {
       // (Building pads were removed in stage 5d: buildings stand on the terrain.)
       discard;
     } else if (kind > 6.5 && kind < 7.5) {
@@ -578,7 +602,13 @@ const decalFragment = /* glsl */ `
 export class DecalBatch extends Batch {
   constructor() {
     const material = new THREE.ShaderMaterial({
-      uniforms: { ...lighting },
+      uniforms: {
+        ...lighting,
+        uTribe0: { value: srgb(...TRIBE_RGB[0]!) },
+        uTribe1: { value: srgb(...TRIBE_RGB[1]!) },
+        uTribe2: { value: srgb(...TRIBE_RGB[2]!) },
+        uTribe3: { value: srgb(...TRIBE_RGB[3]!) },
+      },
       vertexShader: decalVertex,
       fragmentShader: decalFragment,
       side: THREE.DoubleSide,

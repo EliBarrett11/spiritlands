@@ -331,7 +331,9 @@ export function traineeArrived(w: World, kin: Kin): boolean {
   l.trainee = -1;
   // Kin update before lodges, so the lodge counts this tick down too: one
   // extra makes it exactly trainTicks from going in to coming out.
-  l.trainTimer = BUILDING_TYPES[l.btype]!.trainTicks + 1;
+  // The Hard rival trains faster (stage 7): trainPercent of the normal time.
+  const tribe = w.tribes[l.tribe];
+  l.trainTimer = idiv(BUILDING_TYPES[l.btype]!.trainTicks * (tribe ? tribe.trainPercent : 100), 100) + 1;
   w.events.push({ type: 'trainStart', lodge: l.id, node: l.door });
   removeEntity(w.entities, kin);
   return true;

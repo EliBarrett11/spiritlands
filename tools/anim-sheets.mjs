@@ -24,7 +24,7 @@ import { join } from 'node:path';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import {
-  makeImage, crop, blit, contentBounds, keyMagenta, removeSpecks, hardenAlpha, savePng, toSharp, markTribeColour,
+  makeImage, crop, blit, contentBounds, keyMagenta, removeSpecks, hardenAlpha, savePng, toSharp, markTribeColour, tribeOptions,
 } from './process-art.mjs';
 
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -787,7 +787,7 @@ export async function processSheet(item, raw, ref, out) {
   // The strip, tribe colour, the data file.
   const stripImg = makeImage(fw * strip.length, fh);
   strip.forEach((f, k) => blit(stripImg, f, k * fw, 0));
-  if (item.tribeColour) report.tribePixels = markTribeColour(stripImg, true).count;
+  if (item.tribeColour) report.tribePixels = markTribeColour(stripImg, true, { ...tribeOptions(item), cellW: fw }).count;
   await savePng(stripImg, join(out, `anims/${item.id}.png`));
   // Debug pictures for ?debug=sprites: the raw sheet and the cleaned frames in drawn order.
   const dbg = join(out, 'anims/debug');
@@ -1044,11 +1044,11 @@ export function markWind(img, masks) {
 }
 
 /** markTribeColour for a frame whose wind pixels have alpha below 255 (they're marked too). */
-function markTribeColourKeepWind(img) {
+function markTribeColourKeepWind(img, opts) {
   const d = img.data;
   const alphas = [];
   for (let p = 3; p < d.length; p += 4) if (d[p] > 0 && d[p] < 255) { alphas.push(p, d[p]); d[p] = 255; }
-  const n = markTribeColour(img).count;
+  const n = markTribeColour(img, false, opts).count;
   for (let k = 0; k < alphas.length; k += 2) d[alphas[k]] = alphas[k + 1];
   return n;
 }
@@ -1136,7 +1136,7 @@ export async function processStages(item, raw, out, atlas, report, lib) {
       const tx = (x) => Math.round((x - s.b.x) * s.k + ox), ty = (y) => Math.round((y - s.b.y) * s.k + oy);
       windPixels = markWind(frame, s.st.wind.map((m) => ({ ...m, box: [tx(m.box[0]), ty(m.box[1]), tx(m.box[2]), ty(m.box[3])] })));
     }
-    if (item.tribeColour) tribePixels = markTribeColourKeepWind(frame);
+    if (item.tribeColour) tribePixels = markTribeColourKeepWind(frame, tribeOptions(item, stage));
     if (windPixels) s.notes.push(`${windPixels} px wave in the wind`);
     const file = `sprites/${s.st.id}_front.png`;
     await savePng(frame, join(out, file));

@@ -22,7 +22,7 @@ import {
   KIN_IDLE, KIN_MOVING, KIN_PRAYING, KIN_THROWN, KIN_WADING, TASK_NONE, ownUnits, requestPath, resume, spawnKinAt,
   stepsChord2, within,
 } from './kin';
-import { capacityOf } from './lodges';
+import { capacityOf, footprintOf } from './lodges';
 
 /** Sim ticks per second. Must equal state.TICK_RATE (a test checks); kept here to avoid an import cycle. */
 export const SECOND = 10;
@@ -74,6 +74,12 @@ export const BOLT_FLIGHT_TICKS = 5;
 /** Blast radius (grid steps, 16.16) and the damage at its centre (half that at the edge). */
 export const BOLT_RADIUS: Fx = 2 * FX_ONE;
 export const BOLT_DAMAGE = 60;
+/**
+ * Spells hurt every unit, the caster's own tribe included (stage 7: Elliott's
+ * choice, "part of the chaos"). A Spirit Bolt damages and throws everyone in
+ * its blast; a Land Bridge wrecks any building whose ground it raises.
+ */
+export const FRIENDLY_FIRE = true;
 /** Units are thrown this far: the most at the centre, the least at the edge (16.16 steps). */
 export const BOLT_THROW_MAX: Fx = 3 * FX_ONE;
 export const BOLT_THROW_MIN: Fx = 2 * FX_ONE;
@@ -287,12 +293,17 @@ function die(w: World, kin: Kin): void {
   kin.target = -1;
   kin.atkTimer = 0;
   if (kin.role === ROLE_CALLER) kin.convert = RESPAWN_TICKS;
-  w.events.push({ type: 'death', unit: kin.id, role: kin.role, node: kin.node });
+  w.events.push({ type: 'death', unit: kin.id, role: kin.role, node: kin.node, tribe: kin.tribe, killer: kin.hitBy });
 }
 
 /** Damages a unit; at 0 health it dies (once it lands, if it is in the air). */
-export function damage(w: World, kin: Kin, amount: number, by = -1): void {
+export function damage(w: World, kin: Kin, amount: number, by = -1, byTribe = -1): void {
   if (!isActive(kin) && kin.state !== KIN_THROWN) return;
+  if (byTribe < 0 && by >= 0) {
+    const src = w.entities.byId.get(by);
+    if (src && src.kind === KIND_KIN) byTribe = src.tribe;
+  }
+  kin.hitBy = byTribe;
   kin.hp = Math.max(0, kin.hp - amount);
   w.events.push({ type: 'hit', unit: kin.id, damage: amount, by });
   if (kin.hp <= 0 && kin.state !== KIN_THROWN) die(w, kin);
@@ -347,8 +358,13 @@ function updateDying(w: World, kin: Kin): void {
 }
 
 function updateDead(w: World, kin: Kin): void {
-  if (--kin.convert > 0) return;
   const tribe = w.tribes[kin.tribe]!;
+  // A defeated tribe's Spiritcaller has faded away for good (stage 7).
+  if (tribe.defeated >= 0) {
+    kin.convert = 0;
+    return;
+  }
+  if (--kin.convert > 0) return;
   const spot = circleSpot(w, tribe);
   placeAtNode(w.graph, kin, spot);
   kin.hp = MAX_HP[ROLE_CALLER];
@@ -616,11 +632,15 @@ function release(w: World, kin: Kin): void {
 
 // --- Spirit Bolt
 
-/** The bolt lands on `node`: damage and throw every unit within BOLT_RADIUS. */
-export function boltImpact(w: World, node: number): void {
+/**
+ * The bolt lands on `node`: damage and throw every unit within BOLT_RADIUS,
+ * the caster's own tribe included while FRIENDLY_FIRE is on.
+ */
+export function boltImpact(w: World, node: number, tribe = -1): void {
   w.events.push({ type: 'boltHit', node });
   for (const e of w.entities.list) {
     if (e.kind !== KIND_KIN || e.dead || e.state === KIN_HOME || e.state === KIN_DYING || e.state === KIN_DEAD) continue;
+    if (!FRIENDLY_FIRE && tribe >= 0 && e.tribe === tribe) continue;
     if (!within(w.graph, e.node, node, 35)) continue; // quick reject
     const [ox, oy] = offsetTo(w, e, node);
     const dx = -ox, dy = -oy; // from the impact to the unit
@@ -631,7 +651,7 @@ export function boltImpact(w: World, node: number): void {
     // Straight under the blast: thrown along the face's +x.
     const tx = d > 0 ? idiv(dx * dist, d) : dist;
     const ty = d > 0 ? idiv(dy * dist, d) : 0;
-    damage(w, e, dmg);
+    damage(w, e, dmg, -1, tribe);
     if (e.state !== KIN_DYING) throwUnit(e, tx, ty);
   }
 }
@@ -681,6 +701,15 @@ function bridgeStrip(w: World, kin: Kin, fx: SpellEffect): void {
   }
 }
 
+/** Nodes under a tribe's buildings. */
+function ownFootprints(w: World, tribe: number): Set<number> {
+  const out = new Set<number>();
+  for (const e of w.entities.list) {
+    if (e.kind === KIND_LODGE && !e.dead && e.tribe === tribe) for (const u of footprintOf(w, e)) out.add(u);
+  }
+  return out;
+}
+
 /** One tick of a rising bridge. Returns true when it has finished. */
 function bridgeTick(w: World, fx: SpellEffect): boolean {
   fx.timer++;
@@ -688,6 +717,8 @@ function bridgeTick(w: World, fx: SpellEffect): boolean {
   for (const o of fx.order) if (o > last) last = o;
   const front = idiv(fx.timer * (last + 1), BRIDGE_ROLL_TICKS);
   const topo = w.graph.topo;
+  // Friendly fire off: the bridge would leave the caster's own buildings alone.
+  const spare = FRIENDLY_FIRE ? null : ownFootprints(w, fx.tribe);
   let rising = false;
   for (let k = 0; k < fx.nodes.length; k++) {
     if (fx.order[k]! > front) {
@@ -695,7 +726,7 @@ function bridgeTick(w: World, fx: SpellEffect): boolean {
       continue;
     }
     const u = fx.nodes[k]!;
-    if (w.locked[u]) continue;
+    if (w.locked[u] || spare?.has(u)) continue;
     const hu = nodeHeight(w.graph, w.heights, u);
     if (hu >= BRIDGE_HEIGHT) continue;
     const next = Math.min(BRIDGE_HEIGHT, hu + BRIDGE_RISE);
@@ -717,7 +748,7 @@ export function updateEffects(w: World): void {
     let done: boolean;
     if (fx.spell === SPELL_BOLT) {
       done = --fx.timer <= 0;
-      if (done) boltImpact(w, fx.node);
+      if (done) boltImpact(w, fx.node, fx.tribe);
     } else {
       done = bridgeTick(w, fx);
       if (done) w.events.push({ type: 'bridgeDone', node: fx.node });
@@ -725,6 +756,16 @@ export function updateEffects(w: World): void {
     if (!done) w.effects[k++] = fx;
   }
   w.effects.length = k;
+}
+
+/**
+ * A defeated tribe's Spiritcaller fades away: she dies (if she isn't already
+ * dead) and never respawns.
+ */
+export function fadeCaller(w: World, tribe: Tribe): void {
+  const c = callerOf(w, tribe);
+  if (!c) return;
+  if (isActive(c) || c.state === KIN_THROWN) die(w, c);
 }
 
 /** Remaining Wanderers (for the debug HUD and tests). */

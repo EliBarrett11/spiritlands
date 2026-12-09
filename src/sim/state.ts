@@ -14,7 +14,11 @@ import {
 } from './kin';
 import { updateTrees } from './trees';
 import { orderAttack, orderAttackMove, orderGuard } from './combat';
-import { type SpellEffect, WANDERER_COUNT, orderCast, orderPray, placeWanderers, updateEffects, updateMana } from './spirit';
+import {
+  type SpellEffect, WANDERER_COUNT, fadeCaller, orderCast, orderPray, placeWanderers, updateEffects, updateMana,
+} from './spirit';
+import { type MatchResult, RESULT_NONE, STAT_KEYS, updateOutcome } from './outcome';
+import { DIFFICULTIES, DIFF_NORMAL } from './difficulty';
 
 /** Simulation ticks per second. The renderer interpolates between ticks. */
 export const TICK_RATE = 10;
@@ -49,6 +53,10 @@ export interface MatchState {
   blocked: Uint8Array;
   /** Spells under way. */
   effects: SpellEffect[];
+  /** Who won and when (stage 7; winner -1 while the match goes on). */
+  result: MatchResult;
+  /** Difficulty index (difficulty.ts), for the rival. */
+  difficulty: number;
 }
 
 export interface MatchOptions {
@@ -59,6 +67,8 @@ export interface MatchOptions {
   wanderers?: number;
   /** Stage 6: a rival tribe (player 1) on the far side of the world. Off unless asked for. */
   rival?: boolean;
+  /** Stage 7: the rival's difficulty (DIFF_EASY, DIFF_NORMAL or DIFF_HARD; default Normal). */
+  difficulty?: number;
 }
 
 export function createMatch(seed: number, options: number | MatchOptions = {}): MatchState {
@@ -85,9 +95,15 @@ export function createMatch(seed: number, options: number | MatchOptions = {}): 
     locked: new Uint8Array(graph.topo.uniqueCount),
     blocked: new Uint8Array(graph.topo.uniqueCount),
     effects: [],
+    result: { winner: RESULT_NONE, endTick: -1 },
+    difficulty: DIFF_NORMAL,
   };
   placeTribeAndTrees(state, 0, Math.max(0, Math.min(5000, (opts.kinCount ?? KIN_START) | 0)), opts.rival === true);
   placeWanderers(state, Math.max(0, Math.min(1000, (opts.wanderers ?? WANDERER_COUNT) | 0)));
+  const d = opts.difficulty;
+  state.difficulty = typeof d === 'number' && DIFFICULTIES[d] ? d : DIFF_NORMAL;
+  // Only the rival gets the difficulty's training discount.
+  if (state.tribes[1]) state.tribes[1].trainPercent = DIFFICULTIES[state.difficulty]!.trainPercent;
   return state;
 }
 
@@ -156,6 +172,7 @@ export function step(state: MatchState, commandsForThisTick: readonly Command[])
   updateMana(state);
   // Levelling building sites changes the ground too.
   terrainHooks(state, levelStart);
+  updateOutcome(state, (t) => fadeCaller(state, t));
   compactEntities(state.entities);
   state.tick++;
   return checksumState(state);
@@ -189,7 +206,7 @@ export function checksumState(state: MatchState): number {
       h.u32(e.pathIdx).u32(e.atNode).u32(e.pathPending).u32(e.goalNode).u32(e.goalMode).u32(e.stopShort);
       h.array(e.path);
       h.u32(e.lodge).u32(e.site).u32(e.task).u32(e.prevJob).u32(e.prevTree);
-      h.u32(e.target).u32(e.atkTimer).u32(e.post).u32(e.amove).u32(e.guard).u32(e.flee).u32(e.fleeJob).u32(e.fleeRef);
+      h.u32(e.target).u32(e.atkTimer).u32(e.post).u32(e.amove).u32(e.guard).u32(e.flee).u32(e.fleeJob).u32(e.fleeRef).u32(e.hitBy);
     } else if (e.kind === KIND_LODGE) {
       h.u32(e.tribe).u32(e.gi).u32(e.gj).u32(e.built).u32(e.phase).u32(e.levelTarget).u32(e.levelTimer);
       h.u32(e.delivered).u32(e.progress).u32(e.occupants).u32(e.breedTimer);
@@ -203,8 +220,10 @@ export function checksumState(state: MatchState): number {
   }
   for (const t of state.tribes) {
     h.u32(t.id).u32(t.player).u32(t.homeNode).u32(t.circle).u32(t.wood).u32(t.woodUsed).u32(t.woodLost);
-    h.u32(t.mana).u32(t.manaAcc).u32(t.caller);
+    h.u32(t.mana).u32(t.manaAcc).u32(t.caller).u32(t.defeated).u32(t.trainPercent);
+    for (const k of STAT_KEYS) h.u32(t.stats[k]);
   }
+  h.u32(state.result.winner).u32(state.result.endTick).u32(state.difficulty);
   h.u32(state.effects.length);
   for (const fx of state.effects) h.u32(fx.spell).u32(fx.tribe).u32(fx.node).u32(fx.timer).array(fx.nodes).array(fx.order);
   const pf = state.pathfinder;

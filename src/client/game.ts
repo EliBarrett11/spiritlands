@@ -21,13 +21,15 @@ import { SculptTool, DustPuffs, INPUT_DELAY } from './sculptTool';
 import { createToolbar } from './toolbar';
 import { RivalHud, TribeHud } from './hud';
 import { Minimap } from './minimap';
-import { RivalAI } from '../ai/rival';
+import { RivalAI, PHASE_ATTACK } from '../ai/rival';
+import { DIFF_NORMAL, difficultyIndex } from '../sim/difficulty';
+import { Alerts, EndScreen, MatchControls, PauseMenu, TitleScreen, matchOver, type MatchSettings } from './matchUi';
 import { packAtlas } from './spriteAtlas';
 import { EntityView, SPRITE_IDS, positionDir } from './entityView';
 import { SelectionControl } from './selection';
 import { FloatingText } from './floatText';
 import { BuildTool, LodgeLabels } from './buildTool';
-import { KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_KIN, ROLE_SPEAR, type Kin } from '../sim/entities';
+import { KIND_CIRCLE, KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_KIN, ROLE_SPEAR, ROLE_WANDERER, type Kin } from '../sim/entities';
 import { KIN_HOME, KIN_IDLE, KIN_MOVING, JOB_NONE } from '../sim/kin';
 import { housingOf } from '../sim/lodges';
 import { BUILDING_TYPES, TRAIN_QUEUE_MAX } from '../sim/buildings';
@@ -69,6 +71,23 @@ function speedFromUrl(): number {
   return Number.isFinite(n) ? Math.max(0.25, Math.min(16, n)) : 1;
 }
 
+/**
+ * Stage 7: match options in the URL skip the title screen: ?seed=, ?rival=off,
+ * ?difficulty=easy|normal|hard, ?quality=low|high (and any ?debug= page).
+ */
+function urlSkipsTitle(): boolean {
+  const q = new URLSearchParams(location.search);
+  return ['seed', 'rival', 'difficulty', 'quality', 'debug', 'kin', 'speed', 'autoplay'].some((k) => q.has(k));
+}
+
+/** The rival's difficulty from ?difficulty=, else `fallback`. */
+function difficultyFromUrl(fallback: number): number {
+  const raw = new URLSearchParams(location.search).get('difficulty');
+  if (!raw) return fallback;
+  const d = difficultyIndex(raw);
+  return d >= 0 ? d : fallback;
+}
+
 const QUALITY_KEY = 'spiritlands.quality';
 
 /** Graphics quality: ?quality=low|high, else the last choice, else High. */
@@ -105,6 +124,12 @@ export function sunDirection(tick: number, out: THREE.Vector3, phase = 0): THREE
 
 /** Camera distance when a world starts: close enough to see the village. */
 const START_DIST = 55;
+/** Camera distance behind the title screen: the whole planet. */
+const TITLE_DIST = 300;
+/** "Your village is under attack": enemy warriors this many cells from one of our buildings... */
+const ATTACK_ALERT_CELLS = 15;
+/** ...at most this often (seconds). */
+const ATTACK_ALERT_EVERY_S = 25;
 
 const ZERO = new THREE.Vector3();
 const THUNK_COLOR = new THREE.Color(1.0, 0.86, 0.55);
@@ -175,8 +200,11 @@ export async function startGame(container: HTMLElement): Promise<void> {
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
+  // Stage 7: with no match options in the URL the title screen comes first
+  // (the planet turns behind it); its settings pick the next match.
+  const showTitle = !urlSkipsTitle();
   let seed = seedFromUrl();
-  setUrlSeed(seed);
+  if (!showTitle) setUrlSeed(seed);
   let match: MatchState;
   let view: PlanetView;
   let queue: CommandQueue;
@@ -189,16 +217,28 @@ export async function startGame(container: HTMLElement): Promise<void> {
   const LOCAL_PLAYER = 0;
   const kinCount = kinFromUrl();
   // Stage 6: the Heron Clan (player 1, blue) on the far side, run by the AI. ?rival=off for sandbox play.
-  const rivalOn = new URLSearchParams(location.search).get('rival') !== 'off';
-  const rivalAI = rivalOn ? new RivalAI(1) : null;
+  let rivalOn = new URLSearchParams(location.search).get('rival') !== 'off';
+  let difficulty = difficultyFromUrl(DIFF_NORMAL);
+  let rivalAI: RivalAI | null = null;
+  /** Debug: ?autoplay=1 lets an AI play our tribe too (AI against AI, for testing and screenshots). */
+  const autoplay = new URLSearchParams(location.search).get('autoplay') === '1';
+  let selfAI: RivalAI | null = null;
   /** Floating damage numbers (debug: ?debug=damage, or the D key). */
   let damageNumbers = new URLSearchParams(location.search).get('debug') === 'damage';
-  const speed = speedFromUrl();
+  /** Game speed: 1x or 2x from the HUD (F); ?speed= sets any (a debug option). */
+  let speed = speedFromUrl();
 
   /** Builds the world for a seed. With keepView, the camera and sun stay put (used by reset). */
   const newWorld = (s: number, keepView = false) => {
     seed = s;
-    match = createMatch(seed, { kinCount, rival: rivalOn });
+    match = createMatch(seed, { kinCount, rival: rivalOn, difficulty });
+    rivalAI = rivalOn ? new RivalAI(1, { difficulty }) : null;
+    selfAI = autoplay ? new RivalAI(LOCAL_PLAYER, { difficulty, attacks: rivalOn }) : null;
+    lastPhase = 0;
+    attackAlertAt = -999;
+    endShownFor = null;
+    alerts?.clear();
+    endScreen?.hide();
     entityView?.reset();
     spellFx?.clear();
     spells?.set(0);
@@ -236,6 +276,15 @@ export async function startGame(container: HTMLElement): Promise<void> {
   let spells: SpellTool | undefined;
   let floats: FloatingText | undefined;
   let labels: LodgeLabels | undefined;
+  let alerts: Alerts | undefined;
+  let endScreen: EndScreen | undefined;
+  /** The rival AI's wave phase last tick (for "The Heron Clan is coming"). */
+  let lastPhase = 0;
+  /** Seconds (page time) of the last "under attack" alert. */
+  let attackAlertAt = -999;
+  let attackCheckAt = -999;
+  /** The match whose end screen is up (or queued). */
+  let endShownFor: MatchState | null = null;
   newWorld(seed);
   controls = new GlobeCamera(camera, renderer.domElement, view!);
   {
@@ -255,6 +304,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
   entityView = new EntityView(packed, match!.planet.n, anims);
   scene.add(entityView.sprites.mesh, entityView.decals.mesh);
   const issue = (cmd: CommandPayload) => {
+    // Stage 7: once the match is over, no more orders (the world keeps animating).
+    if (matchOver(match)) return;
     queue.push({ ...cmd, tick: match.tick + INPUT_DELAY, player: LOCAL_PLAYER } as Command);
   };
   selection = new SelectionControl(
@@ -291,7 +342,9 @@ export async function startGame(container: HTMLElement): Promise<void> {
     const e = t ? match.entities.byId.get(t.caller) : undefined;
     return e && e.kind === KIND_KIN ? e : null;
   };
-  /** H or the portrait: select her and glide the camera to her. */
+  /** H: glide the camera home (our village). */
+  const goHome = () => controls!.flyTo(villageDir(match, view));
+  /** C or the portrait: select her and glide the camera to her. */
   const focusCaller = () => {
     const c = caller();
     if (!c) return;
@@ -350,6 +403,88 @@ export async function startGame(container: HTMLElement): Promise<void> {
     controls.targetDist = 44;
   }
   labels = new LodgeLabels(document.body);
+  // Stage 7: the match flow (title, pause, end screen, alerts, speed).
+  alerts = new Alerts(document.body, (t) => controls!.flyTo(t as THREE.Vector3));
+  const raiseAlert = (text: string, at: THREE.Vector3) => {
+    alerts!.show(text, at.clone(), (performance.now() - startTime) / 1000);
+    minimap.ping(at);
+  };
+  /** "Your village is under attack": enemy warriors within ATTACK_ALERT_CELLS of any of our buildings. */
+  const checkUnderAttack = (nowS: number) => {
+    if (match.tribes.length < 2 || matchOver(match) || nowS - attackAlertAt < ATTACK_ALERT_EVERY_S) return;
+    // Twice a second is plenty.
+    if (nowS - attackCheckAt < 0.5) return;
+    attackCheckAt = nowS;
+    const n = match.planet.n;
+    // A face spans a quarter turn in n - 1 steps.
+    const reach = Math.cos((ATTACK_ALERT_CELLS * Math.PI) / (2 * (n - 1)));
+    const ours: THREE.Vector3[] = [];
+    for (const e of match.entities.list) {
+      if ((e.kind === KIND_LODGE && !e.wreck || e.kind === KIND_CIRCLE) && e.tribe === LOCAL_PLAYER) {
+        ours.push(positionDir(n, e.face, e.x, e.y, new THREE.Vector3()));
+      }
+    }
+    const d = new THREE.Vector3();
+    for (const e of match.entities.list) {
+      if (e.kind !== KIND_KIN || e.tribe === LOCAL_PLAYER || e.role < ROLE_SPEAR || e.role === ROLE_WANDERER || !isActive(e)) continue;
+      positionDir(n, e.face, e.x, e.y, d);
+      if (ours.some((o) => o.dot(d) > reach)) {
+        attackAlertAt = nowS;
+        raiseAlert('Your village is under attack', d.clone());
+        return;
+      }
+    }
+  };
+  endScreen = new EndScreen(document.body, {
+    again: () => startMatch({ ...title.settings, seed: '' }),
+    menu: () => toMenu(),
+  });
+  const pauseMenu = new PauseMenu(document.body, {
+    resume: () => togglePause(),
+    restart: () => { pauseMenu.hide(); newWorld(seed); },
+    menu: () => { pauseMenu.hide(); toMenu(); },
+  });
+  const togglePause = () => {
+    if (title.visible || endScreen!.visible) return;
+    if (pauseMenu.visible) pauseMenu.hide();
+    else {
+      closeOthers('sculpt');
+      sculpt!.setTool(null);
+      pauseMenu.show();
+    }
+  };
+  const toggleSpeed = () => { speed = speed >= 2 ? 1 : 2; };
+  const matchControls = new MatchControls(document.body, { pause: togglePause, speed: toggleSpeed });
+  /** Starts a match with the title screen's settings. */
+  const startMatch = (st: MatchSettings) => {
+    title.hide();
+    endScreen!.hide();
+    controls!.keySpin.set(0, 0);
+    rivalOn = st.rival;
+    difficulty = difficultyIndex(st.difficulty);
+    if (difficulty < 0) difficulty = DIFF_NORMAL;
+    if (st.quality !== quality) applyQuality(st.quality);
+    const s = st.seed !== '' && Number.isFinite(Number(st.seed)) ? Number(st.seed) | 0 : randomSeed();
+    setUrlSeed(s);
+    newWorld(s);
+  };
+  /** Back to the title screen: the planet turns behind it. */
+  const toMenu = () => {
+    endScreen!.hide();
+    pauseMenu.hide();
+    alerts!.clear();
+    selection!.selected.clear();
+    closeOthers('sculpt');
+    sculpt!.setTool(null);
+    controls!.targetDist = TITLE_DIST;
+    title.show([renderer.domElement]);
+  };
+  const title = new TitleScreen(document.body, startMatch);
+  if (showTitle) {
+    controls.targetDist = TITLE_DIST;
+    // After the rest of the HUD is built (below), so it is hidden too.
+    queueMicrotask(() => title.show([renderer.domElement]));
+  }
   const trainPanel = new TrainPanel(document.body, issue);
   const mouse = { x: 0, y: 0 };
   window.addEventListener('pointermove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
@@ -378,6 +513,12 @@ export async function startGame(container: HTMLElement): Promise<void> {
 
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement) return;
+    // Menus up: only P / Esc (close the pause menu) get through.
+    if (title.visible || endScreen!.visible) return;
+    if (pauseMenu.visible) {
+      if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') togglePause();
+      return;
+    }
     if (e.code === 'Space') {
       spaceHeld = true;
       e.preventDefault();
@@ -409,7 +550,9 @@ export async function startGame(container: HTMLElement): Promise<void> {
         break;
       case 'z': case 'Z': pickSpell(SPELL_BOLT); break;
       case 'x': case 'X': pickSpell(SPELL_BRIDGE); break;
-      case 'h': case 'H': focusCaller(); break;
+      case 'h': case 'H': goHome(); break;
+      case 'c': case 'C': focusCaller(); break;
+      case 'f': case 'F': toggleSpeed(); break;
       case 'g': case 'G': applyQuality(quality === 'high' ? 'low' : 'high'); break;
       case 'Escape':
         if (spells!.active) spells!.set(0);
@@ -435,7 +578,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
         build.showNote(`Damage numbers ${damageNumbers ? 'on' : 'off'}`);
         break;
       case 't': case 'T': trainPanel.train(e.shiftKey ? TRAIN_QUEUE_MAX : 1); break;
-      case 'p': case 'P': selection!.showPaths = !selection!.showPaths; break;
+      case 'p': case 'P': togglePause(); break;
+      case 'o': case 'O': selection!.showPaths = !selection!.showPaths; break;
       case '[': sculpt!.setSize(sculpt!.sizeIndex - 1); break;
       case ']': sculpt!.setSize(sculpt!.sizeIndex + 1); break;
       case 'r': case 'R':
@@ -529,9 +673,19 @@ export async function startGame(container: HTMLElement): Promise<void> {
   let paused = false;
   const simTick = () => {
     // Input goes through the command queue, stamped INPUT_DELAY ticks ahead.
-    sculpt!.issueCommands(match.tick, queue);
+    if (!matchOver(match)) sculpt!.issueCommands(match.tick, queue);
     // The rival's AI reads the match and sends commands through the same queue.
-    if (rivalAI) for (const c of rivalAI.think(match)) queue.push(c);
+    if (selfAI) for (const c of selfAI.think(match)) queue.push(c);
+    if (rivalAI) {
+      for (const c of rivalAI.think(match)) queue.push(c);
+      // A wave sets off: "The Heron Clan is coming".
+      if (rivalAI.phase === PHASE_ATTACK && lastPhase !== PHASE_ATTACK && match.tribes.length > 1) {
+        const lead = rivalAI.group.map((id) => match.entities.byId.get(id)).find((e) => e && e.kind === KIND_KIN && isActive(e));
+        const at = lead ? entityView!.dirOf(match, lead, 1, new THREE.Vector3()) : null;
+        if (at) raiseAlert('The Heron Clan is coming', at);
+      }
+      lastPhase = rivalAI.phase;
+    }
     const applied = queue.take(match.tick);
     entityView!.snapshot(match);
     const t0 = performance.now();
@@ -627,7 +781,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
   const frame = (now: number) => {
     const dt = Math.min((now - last) / 1000, 0.25);
     last = now;
-    acc += paused ? 0 : dt * 1000 * speed;
+    const menuUp = title.visible || pauseMenu.visible;
+    acc += paused || menuUp ? 0 : dt * 1000 * speed;
     let steps = 0;
     const maxSteps = Math.ceil(5 * speed);
     while (acc >= TICK_MS && steps < maxSteps) {
@@ -638,7 +793,18 @@ export async function startGame(container: HTMLElement): Promise<void> {
     if (steps === maxSteps) acc = 0; // fell far behind (tab was hidden): don't spiral
     const alpha = acc / TICK_MS;
     // Effects run on real time; while paused, `advance` steps them with the sim.
-    const fxDt = paused ? 0 : dt;
+    const fxDt = paused || pauseMenu.visible ? 0 : dt;
+    const nowS = (now - startTime) / 1000;
+    if (title.visible) controls!.keySpin.set(0.06, 0);
+    // The end: the defeated caller fades, the circle goes dark, then the end screen.
+    if (matchOver(match) && endShownFor !== match) {
+      endShownFor = match;
+      const m = match;
+      setTimeout(() => { if (match === m && !title.visible) endScreen!.show(m, LOCAL_PLAYER); }, 2500);
+    }
+    if (!menuUp) checkUnderAttack(nowS);
+    alerts!.update(nowS);
+    matchControls.update(speed);
 
     view.update(dt);
     controls!.update(dt);
@@ -654,6 +820,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     }
     const r = renderer.domElement.getBoundingClientRect();
     const hoverLodge = build.active || sculpt!.tool ? -1 : LodgeLabels.pick(entityView!.screen, mouse.x - r.left, mouse.y - r.top);
+    entityView!.zoomT = controls!.zoomT;
     entityView!.update(match, view, camera, alpha, (now - startTime) / 1000, w, h, {
       selected: selection!.selected, hoverId: selection!.hoverId, targetTree: selection!.targetTree,
       hoverEnemy: selection!.hoverEnemy,
@@ -774,7 +941,9 @@ export async function startGame(container: HTMLElement): Promise<void> {
       get match() { return match; }, get view() { return view; }, get queue() { return queue; },
       get sunPhase() { return sunPhase; }, set sunPhase(v: number) { sunPhase = v; },
       camera, controls, sculpt, scene, renderer, PLANET_RADIUS, selection, entityView, issue, build,
-      spells, spellFx, focusCaller, composer,
+      spells, spellFx, focusCaller, composer, goHome, startMatch, toMenu, title, endScreen, alerts, raiseAlert,
+      get rivalAI() { return rivalAI; },
+      get speed() { return speed; }, set speed(v: number) { speed = v; },
       get quality() { return quality; }, setQuality: applyQuality,
       /** Debug: turn the sun so it is just above the horizon (evening) over a direction. */
       setSunsetAt(dir: THREE.Vector3, height = 0.08) {

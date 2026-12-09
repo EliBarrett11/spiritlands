@@ -43,7 +43,7 @@ import { HEIGHT_SCALE, PLANET_RADIUS, type PlanetView } from './planetMesh';
 import type { PackedAtlas, SpriteFrame } from './spriteAtlas';
 import { cameraAngle, chooseView, facingVector, VIEW_FADE_S, VIEW_NAMES } from './buildingViews';
 import {
-  DECAL_ARROW, DECAL_CONTACT, DECAL_ENEMY, DECAL_HOVER, DECAL_SELECT, DECAL_SHADOW, DecalBatch, GROUNDED_LEAN_DEG, SpriteBatch,
+  DECAL_ARROW, DECAL_CONTACT, DECAL_TRIBE, DECAL_ENEMY, DECAL_HOVER, DECAL_SELECT, DECAL_SHADOW, DecalBatch, GROUNDED_LEAN_DEG, SpriteBatch,
 } from './spriteBatch';
 
 const TREE_SPRITES = ['tree_orange', 'tree_spirit', 'tree_pine'];
@@ -94,6 +94,18 @@ const BUILD_PERIOD_S = 0.95;
 
 /** A soft contact shadow under buildings (the pad is gone); false turns it off. */
 export const CONTACT_SHADOWS = true;
+/**
+ * Tribe ground markers (stage 7): the soft ellipse under each tribe unit.
+ * Its strength is TRIBE_MARKER_NEAR fully zoomed in, rising to
+ * TRIBE_MARKER_FAR zoomed out (where faces and sashes are too small to read).
+ * Shown on ?debug=anims.
+ */
+export const TRIBE_MARKER_NEAR = 0.35;
+export const TRIBE_MARKER_FAR = 0.95;
+/** The marker's radius in cells: TRIBE_MARKER_CELLS fully zoomed in, growing to TRIBE_MARKER_CELLS_FAR zoomed out. */
+export const TRIBE_MARKER_CELLS = 0.3;
+export const TRIBE_MARKER_CELLS_FAR = 0.6;
+
 /** Own units hidden behind a building or tree are drawn as a faint tribe-coloured silhouette. */
 export const SILHOUETTES = true;
 /** How long a burnt-out lodge's charred remains stay after the sim removes it (seconds), and their fade. */
@@ -388,6 +400,16 @@ export class EntityView {
   readonly anims: AnimLibrary;
   /** The tribe whose units get silhouettes when hidden. */
   localTribe = 0;
+  /** 0 zoomed out .. 1 zoomed in (set each frame), for the tribe markers' strength. */
+  zoomT = 1;
+  /** The tribe markers' strength at the current zoom. */
+  get markerStrength(): number {
+    return TRIBE_MARKER_FAR + (TRIBE_MARKER_NEAR - TRIBE_MARKER_FAR) * this.zoomT;
+  }
+  /** The tribe markers' radius (cells) at the current zoom. */
+  get markerCells(): number {
+    return TRIBE_MARKER_CELLS_FAR + (TRIBE_MARKER_CELLS - TRIBE_MARKER_CELLS_FAR) * this.zoomT;
+  }
   /** What each unit showed last frame, for cross-fading to the next animation. */
   private clips = new Map<number, { cur: Shown; prev: Shown | null; t0: number }>();
   /** When each unit stopped praying (for the prayer's ease out). */
@@ -659,8 +681,10 @@ export class EntityView {
         if (e.growth === TREE_FULL) this.addScreen(e, _pos, height, frame.w / frame.h, camera, screenW, screenH);
       } else if (e.kind === KIND_CIRCLE) {
         const width = (CIRCLE_WIDTH_MILLI / 1000) * cell;
+        // Stage 7: a defeated tribe's circle goes dark (charred, its fire out).
+        const out = (match.tribes[e.tribe]?.defeated ?? -1) >= 0;
         const b = this.drawBuilding(view, e.id, _dir, 'spirit_circle', width / cell, e.face, e.facing, camera, time, {
-          tribe: e.tribe, shadow: 0.5,
+          tribe: e.tribe, shadow: 0.5, char: out ? 0.85 : undefined,
         });
         // On screen too (not for picking): it can hide units behind it, for silhouettes.
         const cf = atlas.get(b.set).frames[0]!;
@@ -1123,6 +1147,9 @@ export class EntityView {
     });
     const shadowR = this.cell * (e.role === ROLE_CALLER ? 0.26 : 0.2);
     this.decals.add(ground, shadowR, DECAL_SHADOW, (e.state === KIN_THROWN ? 0.6 : 1) * pose.opacity, nrm);
+    if (tribe >= 0 && e.state !== KIN_THROWN) {
+      this.decals.add(ground, this.cell * this.markerCells * scale, DECAL_TRIBE + tribe, this.markerStrength * pose.opacity, nrm);
+    }
     if (opts.selected.has(e.id)) this.decals.add(ground, this.cell * 0.36 * scale, DECAL_SELECT, 1);
     else if (hover) this.decals.add(ground, this.cell * 0.36 * scale, DECAL_HOVER, 1);
     else if (opts.hoverEnemy === e.id && isActive(e)) this.decals.add(ground, this.cell * 0.4 * scale, DECAL_ENEMY, 1);

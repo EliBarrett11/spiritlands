@@ -4,15 +4,19 @@
 // camera to that spot. Client only: it reads the sim, nothing more.
 
 import * as THREE from 'three';
+import { TRIBE_MARKER_GAIN, TRIBE_RGB } from './spriteBatch';
 import type { MatchState } from '../sim/state';
 import { KIND_CIRCLE, KIND_KIN, KIND_LODGE, ROLE_WANDERER } from '../sim/entities';
 import { positionDir } from './entityView';
 
 const SIZE = 168;
 /** Redraw this often (seconds): dots move slowly at this scale. */
+/** How long an alert ping lasts on the minimap. */
+const PING_S = 5;
 const REFRESH_S = 0.2;
 /** Tribe colours, as the sprite shader draws them (red, blue, then spares). */
-export const TRIBE_CSS = ['#e0331f', '#3b7ce0', '#e0c030', '#9050d0'];
+/** Tribe colours for the minimap: the same as the ground markers under units. */
+export const TRIBE_CSS = TRIBE_RGB.map((c) => `rgb(${c.map((v) => Math.min(255, Math.round(v * TRIBE_MARKER_GAIN))).join(', ')})`);
 
 export class Minimap {
   readonly el: HTMLCanvasElement;
@@ -25,6 +29,14 @@ export class Minimap {
   private right = new THREE.Vector3();
   private up = new THREE.Vector3();
   private back = new THREE.Vector3();
+  /** Alert pings (stage 7): where, and seconds since. */
+  private pings: { dir: THREE.Vector3; age: number }[] = [];
+
+  /** Flashes a ping at `dir` (an attack): rings for a few seconds, on the rim if it's round the back. */
+  ping(dir: THREE.Vector3): void {
+    this.pings.push({ dir: dir.clone().normalize(), age: 0 });
+    this.wait = 0;
+  }
 
   constructor(parent: HTMLElement, private onPick: (dir: THREE.Vector3) => void) {
     this.el = document.createElement('canvas');
@@ -74,8 +86,11 @@ export class Minimap {
 
   update(dt: number, match: MatchState, camera: THREE.Camera, localTribe: number, landVersion: number): void {
     this.wait -= dt;
+    for (const p of this.pings) p.age += dt;
+    this.pings = this.pings.filter((p) => p.age < PING_S);
     if (this.wait > 0) return;
-    this.wait = REFRESH_S;
+    // Pings animate: redraw every frame while there are any.
+    this.wait = this.pings.length > 0 ? 0 : REFRESH_S;
     if (landVersion !== this.landKey || match !== this.landOf) {
       this.landKey = landVersion;
       this.landOf = match;
@@ -136,6 +151,23 @@ export class Minimap {
           ctx.arc(x, y, 1.6, 0, Math.PI * 2);
           ctx.fill();
         }
+      }
+    }
+    // Alert pings: red rings, pinned to the rim when round the back.
+    for (const p of this.pings) {
+      let [x, y, z] = project(p.dir);
+      if (z <= 0) {
+        const dx = x - R, dy = y - R, l = Math.hypot(dx, dy) || 1;
+        x = R + (dx / l) * (R - 6);
+        y = R + (dy / l) * (R - 6);
+      }
+      for (const off of [0, 0.5]) {
+        const k = ((p.age / 1.0 + off) % 1);
+        ctx.strokeStyle = `rgba(255, 70, 50, ${(1 - k) * Math.min(1, (PING_S - p.age) / 0.6)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x, y, 3 + k * 16, 0, Math.PI * 2);
+        ctx.stroke();
       }
     }
     // The view's centre, and a soft rim.

@@ -55,7 +55,7 @@ A cube-sphere: 6 faces of `PLANET_N` × `PLANET_N` (64) integer height points. S
 ## Tribes, combat and the rival AI (stage 6)
 
 - **Two tribes.** The player is the Bison Clan (tribe 0, red); with a rival (`createMatch(seed, { rival: true })`, on in the game unless the page has `?rival=off`) the Heron Clan is tribe 1 (blue). The rival's home is the flat spot scoring at least 3/4 of the best home score that lies farthest from the player's (walking distance), and it starts with the same kit: circle, Spiritcaller, Kin, wood and two forests nearby. One group of Wanderers starts near each home.
-- **Tribe colour** is drawn by the sprite shader: pixels the art pipeline marked as pure (r, 0, 0) take the tribe colour at the same brightness. Kin, the Spiritcaller, all four trained units and all buildings are recoloured; Wanderers, trees and stumps never are.
+- **Tribe colour** is drawn by the sprite shader: pixels the art pipeline marked as pure (r, 0, 0) take the tribe colour at the same brightness. Kin, the Spiritcaller, all four trained units and all buildings are recoloured; Wanderers, trees and stumps never are. Since stage 7 the pipeline marks a pixel if it is close to the key red, then grows each mark through the whole connected patch of reds (deep crimson to orange-red, not skin, wood or fire). `art/manifest.json` can add `tribeExclude` boxes (never marked, e.g. the Ember Lodge's painted flames), `tribeInclude` boxes (all reds and orange-reds marked, e.g. the tower's flag), `tribeColours` and `tribeAccent` bands painted in code (the Shade's sash, the Shade Lodge's door cloth).
 - **Health:** Kin 100, Spearbearer 200, Spiritcaller 300, hut 300, Spear Lodge 400. The Spirit Circle can't be damaged.
 - **Spearbearers** (`src/sim/combat.ts`) hit for 12 (`SPEAR_DAMAGE`) once a second (`ATTACK_TICKS` = 10). The blow lands `HIT_TICK` (5) ticks into the swing, matching the attack animation. Reach is 1.6 steps (`MELEE_TENTHS`), so one cell including diagonals. A building's distance is to its nearest footprint point.
 - **Orders:** `Attack` (units, target: a unit or building) and `AttackMove` (units, point: walk there, fighting anything met on the way). In the game: right-click an enemy to attack; A then right-click the ground to attack-move. `Guard` (units, point, radius ≤ 20) is used by the AI: the units hold the point and fight anything within the radius.
@@ -76,9 +76,54 @@ The AI runs in the client. It only reads the match and returns commands for play
 | Pray | Up to 3 Kin (`PRAYERS`) pray, only from 10 Kin (`PRAY_MIN_POP`); below that, praying Kin are sent back to chop. |
 | Convert | The Spiritcaller walks to the nearest Wanderer within 20 cells of home (`CONVERT_RADIUS`), then walks home. |
 | Guard | Spearbearers get `Guard` at home with radius 12 (`GUARD_RADIUS`). |
-| Never | It casts no spells and never attacks the player. |
+| Rebuild | Lost huts and Spear Lodges are rebuilt by the same Build rule. |
 
 From seeds 42, 7 and 4242 it reaches 10 huts, a Spear Lodge and 6 Spearbearers in about 15 minutes, at roughly 1 ms of thinking every 2 s.
+
+Since stage 7 the AI keeps a little memory of its own (the next wave, the attack group and its phase), changed only when it thinks, so two AIs watching the same match give the same commands. With attacks on (`new RivalAI(1, { difficulty })`; `attacks: false` gives the stage 6 behaviour) it also trains a second Spear Lodge from 8 huts and keeps a home guard of 3 (`HOME_GUARD`) plus the next wave's size.
+
+### Attack waves (stage 7)
+
+| Step | Rule |
+| --- | --- |
+| Due | Wave n is due at first wave + n × interval (table below). None goes before the rival has 6 finished huts (`WAVE_MIN_HUTS`). |
+| Size | The first wave's size, +2 a wave (`WAVE_GROWTH`), at most 20 (`WAVE_MAX`). Spearbearers only. It goes once the Spearbearers beyond the home guard number the wave, or with half of it after waiting 2 minutes (`WAVE_WAIT`). The newest Spearbearers go. |
+| Gather | The group walks to a point 9 cells (`GATHER_DIST`) from home toward the enemy and waits for everyone, or 30 s (`GATHER_WAIT`). |
+| Attack | It attack-moves on the enemy building nearest its home. Within 8 cells (`ENGAGE_RANGE`) of each member it attacks enemy warriors first, then buildings; Kin are fought when the attack-move meets them. A member stuck on a target it can't reach gives it up. |
+| Retreat | At 60% losses (`RETREAT_LOSS`), or with nothing left to attack, it walks home; the survivors rejoin the guard. |
+| Spiritcaller | She goes with waves of 8 or more (`CALLER_WAVE_MIN`), or when water cuts the target off, if the difficulty allows spells. She casts Spirit Bolt at the enemy unit in range with the most enemies round it, only with the mana, and never where her own units would be as many as the enemies in the blast. When water cuts the army off she casts Land Bridge toward the target, in hops if the gap is wider than one bridge. Below 30% health (`CALLER_RETREAT_HP`) she goes home. |
+
+### Difficulty (`src/sim/difficulty.ts`)
+
+| Level | First wave | Interval | First size | Spells | Training |
+| --- | --- | --- | --- | --- | --- |
+| Easy | 12 min | 6 min | 4 | no | normal |
+| Normal | 8 min | 5 min | 6 | yes | normal |
+| Hard | 5 min | 4 min | 8 | yes | 20% faster |
+
+The difficulty is part of the match (`createMatch(seed, { difficulty })`, in the checksum); Hard's faster training is the rival tribe's `trainPercent` (80).
+
+### Winning and losing (`src/sim/outcome.ts`)
+
+- **Defeat:** a tribe with no Kin, no warriors and no buildings (building sites count; the Spirit Circle doesn't) is defeated on that tick. Its Spiritcaller fades and never respawns, and its circle goes dark.
+- **The result:** with one tribe left it wins; if the last tribes fall on the same tick it's a draw. The winner and the end tick are in the checksum. The world goes on animating, but the game issues no more commands.
+- **Sandbox:** with one tribe (`?rival=off`) there is no win or lose.
+- **Stats** per tribe, counted from the sim's own events: peak population, Kin born, Wanderers converted, Kin lost, wood, buildings built and lost, Kin enlisted for training, warriors trained and lost, kills (including Spiritcallers) and spells cast. The Kin alive always equal start + born + converted − Kin lost − enlisted (a test checks this all through whole matches).
+
+### Friendly fire
+
+**On** (`FRIENDLY_FIRE` in `spirit.ts`). A Spirit Bolt hurts every unit in the blast, the caster's own included; a Land Bridge wrecks any building whose ground it changes, whoever owns it. The AI avoids bolting its own units (above).
+
+## The match flow (stage 7, client)
+
+- **Title screen** over the turning planet: Play, and settings for the rival's difficulty, rival on or off (sandbox), graphics and the world seed (blank for a random one). They are remembered in `localStorage` (`spiritlands.settings`).
+- **URL options skip the title:** `?seed=`, `?rival=off`, `?difficulty=easy|normal|hard`, `?quality=low|high` (also any `?debug=`, `?kin=`, `?speed=` or `?autoplay=1`, a debug option where an AI plays the Bison Clan too).
+- **Pause:** P or the II button (above the minimap): Resume, Restart (same seed), Main menu. Esc still cancels the current tool.
+- **Speed:** F or the 1x/2x button. `?speed=` still sets any speed.
+- **Keys:** H flies home, C selects the Spiritcaller (it was H), O shows paths (it was P).
+- **Alerts:** "The Heron Clan is coming" when a wave sets off, and "Your village is under attack" when enemy warriors come within 15 cells of one of our buildings (at most every 25 s). Each flashes the screen edge red, pings the minimap and shows a banner; clicking the banner flies there.
+- **End screen:** Victory, Defeat or a draw, the match time and both tribes' stats, with Play again (a new seed) and Main menu.
+- **Tribe markers:** a soft ellipse in the tribe colour under every tribe unit, faint close up and stronger and wider zoomed out (`TRIBE_MARKER_*` in `entityView.ts`, shown on `?debug=anims`). Selection rings draw on top. Minimap dots use the same colours.
 
 ## The Spiritcaller, mana and spells
 

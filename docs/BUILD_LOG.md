@@ -1009,3 +1009,98 @@ Every unit and building was checked in both colours (`5-units-red-blue.png`, `5b
 - **The AI starved itself:** training and prayer used up its Kin. It now trains only above 8 Kin, prays only from 10, and sends praying Kin back to chop below that.
 - **Speed:** a full scan for wood storage every tick (added for log dropping) pushed the big fight to 6.5 ms. A cheap `hasWoodRoom` check that stops at the first answer brought it to about 3–4 ms.
 - **Screenshots:** the renderer here is software only (about 4 fps), and the rival's home is on the night side for seed 4242, so the raid shots are dim. A scripted browser check confirmed that hovering an enemy with a Spearbearer selected sets the hover and gives the sword cursor. The minimap shows in every shot.
+
+## Stage 7: rival attacks, winning and losing, and a full match (2026-12-09)
+
+Prompt: [`prompts/stage-07-rival-attacks-and-a-full-match.md`](prompts/stage-07-rival-attacks-and-a-full-match.md)
+
+### Screenshots (`screenshots/stage-07/`)
+
+| File | Shows |
+| --- | --- |
+| `before/village-zoom-28.png`, `before/village-zoom-45.png` | Seed 42 at tick 1500, before: tribe colour only from the Kin's small sashes |
+| `after/village-zoom-28.png`, `-45.png`, `-90.png` | The same after: tribe markers under every Kin, wider and stronger as the camera pulls out |
+| `before/sprite-*.png`, `after/sprite-*.png` | `?debug=sprites&tribe=1`: the tower, Ember Lodge, Truthsinger Lodge, Shade Lodge, the Shade and its prowl sheet, in blue |
+| `after/title.png` | The title screen over the turning planet |
+| `after/wave-arriving.png` | Hard, seed 42: the first wave (8 Spearbearers and the Spiritcaller) reaches the village; the alert banner and the red edge flash |
+| `after/caller-casting.png`, `after/caller-bolt-lands.png` | Her Spirit Bolt from release to impact on the Bison Kin by the circle |
+| `after/victory.png`, `after/defeat.png` | End screens from real AI-against-AI matches (`?autoplay=1`): seed 1 (Bison Clan wins at 18:00) and seed 4242 (Heron Clan wins at 15:05) |
+
+The end-screen matches are the same ones the headless test plays, and the browser reached the same winner on the same tick (10800 and 9051), which also checks that the client plays the sim unchanged.
+
+### What was built
+
+- **Friendly fire is on** (`FRIENDLY_FIRE = true`). Bolts hurt the caster's own units, and a hit records which tribe struck it (`hitBy`), so kills are credited.
+- **Tribe markers (client):**
+  - A soft ellipse in the tribe colour under every tribe unit.
+  - Strength 0.35 close to 0.95 zoomed out; radius 0.3 to 0.6 cells (`TRIBE_MARKER_*`, shown on `?debug=anims`).
+  - Selection rings draw on top.
+  - The minimap reads the same colour table (`TRIBE_RGB`).
+- **Recolour masks (art pipeline):**
+  - Seeds (the old key-red test) now grow through each connected patch of reds, from deep crimson to orange-red, excluding skin, tan and fire.
+  - New per-image overrides in `art/manifest.json`: `tribeExclude` and `tribeInclude` boxes (fractions of the frame, per stage if needed), `tribeColours`, and `tribeAccent` bands painted in code.
+  - The tower's flag has include boxes.
+  - The Ember Lodge's painted flames are excluded, so they stay fire-red (before, they were half blue in speckles).
+  - The Shade has a sash painted across every idle, prowl and kneel frame, and the Shade Lodge has a cloth over its door.
+- **Attack waves and the rival's Spiritcaller (`src/ai/rival.ts`):** the rules, the difficulty table and the defeat rule are in DESIGN.md. Some details:
+  - Waves gather at the base edge, then attack-move. They fight warriors, then buildings, then Kin, and retreat at 60% losses.
+  - Stuck members give up unreachable targets.
+  - Homes split by water are reached with chained Land Bridges.
+- **Winning and losing (`src/sim/outcome.ts`):**
+  - Exact defeat, the result in the checksum, and per-tribe stats.
+  - A defeated caller fades for good, and the circle goes dark.
+- **Match flow (`src/client/matchUi.ts`, `game.ts`):**
+  - A title screen, pause menu and end screen.
+  - Alerts with a flash, a minimap ping and click-to-jump.
+  - 1x/2x speed, and the URL options.
+  - Keys: H home, C Spiritcaller, P pause, O paths, F speed.
+  - Debug: `?autoplay=1` plays the Bison Clan with a second AI.
+
+### Tests (232 in all; new: `tests/sim/match.test.ts` 10, `tests/tools/art.test.ts` +2)
+
+- **Friendly fire:** a bolt hits an own Spearbearer as well as the enemy beside it.
+- **Difficulty table.**
+- **Normal first wave (seed 42, the player passive behind 14 guards):**
+  - Launched at exactly 8:00 and attacking within the 30 s gather.
+  - 6 strong, reaches within 10 cells of home, and retreats at 2 of 6 left.
+- **Bolts:** `boltTarget` returns nothing without the mana, nothing with as many own units as enemies, nothing on Easy, and a 3-enemy cluster otherwise.
+- **Defeat:**
+  - A lone site keeps a tribe alive; removing it defeats the tribe on that exact tick.
+  - The result and its tick change the checksum.
+  - The caller never returns.
+  - The sandbox never ends.
+- **AI against AI** (seeds 42, 4242 and 7; 7 needs bridges), each played on two sims side by side:
+  - A winner within 60 minutes (15971, 9051 and 23889 ticks), identical on both sims every tick.
+  - The loser meets the defeat rule.
+  - Every bolt had the mana and fewer own units than enemies.
+  - The Kin identity holds every 100 ticks.
+  - Kills ≤ deaths.
+  - About 1 ms a tick for both AIs plus the sim (limit 6).
+- **Masks:** growth stops at the patch edge and ignores lone crimson, skin and fire; exclude, include and accents work.
+
+### Changes to earlier behaviour
+
+- **Chasing a building:** units re-planned their path every tick and froze. They now re-plan only when the goal moves more than 5 steps (`CHASE_LODGE_SLACK`).
+- **The `death` event** now carries the dead unit's tribe and killer.
+- **New stat `enlisted`:** a Kin who goes in to train leaves the map before the warrior comes out, and one inside a burning lodge used to vanish uncounted.
+- **Hotkeys moved:** the Spiritcaller is C (was H), and paths are O (was P).
+
+### Recolour check: what is left
+
+All buildings and units were checked in blue at `?debug=sprites&tribe=1`.
+
+- **Clean:**
+  - The tower (flag, zigzags and leg bands in all three stages).
+  - The huts, the Spear Lodge (bands, curtains, pennant) and the Truthsinger Lodge (its zigzags; the rest of its colour is painted teal and isn't tribe colour).
+  - All units.
+- **Ember Lodge:** its tribe colour is now the door curtain, the phoenix's wings and the pots. Its flame bands are fire-red in both tribes, as the prompt asked. If the bands should be tribe cloth with flames on top, the picture needs redrawing with the panels a separate colour from the flames.
+- **Shade Lodge:** the door cloth and cord carry the colour. A few red berries on its roof twigs turn blue, which is harmless.
+- **Shade:** the sash is code-painted, so it sits on whatever the frame has there. It reads well in all 15 frames, but it is a flat band, not drawn cloth.
+
+### Problems
+
+- **Units froze** next to a building they were attacking (the path re-plan above), and waves stood still on targets they couldn't reach. Fixed with the slack and a stuck check.
+- **Seed 7's homes are 46 cells apart over water.** A bridge reaches 15 cells, so the Spiritcaller now chains bridges, and she joins any wave whose target is across water.
+- **The Heron Clan wins most AI-against-AI matches:** 5 of the 7 seeds that ended, with seeds 5 and 99 stalemating at 60 minutes. Both sides run the same AI, so the rival's side has some edge, maybe its home spot (it is picked last) or the order units are processed in. Worth a look before balancing.
+- **Stats from outside the tick are lost.** A debug hook that killed units between ticks lost their death events (the sim clears events at the start of each step), so the end-screen shots come from real AI-against-AI matches instead.
+- **Bridge friendly fire has no test.** The code wrecks any building on changed ground, own or not, but placing one in a bridge's path in a test setup proved fiddly. Only the bolt half has a test.

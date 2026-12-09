@@ -31,6 +31,7 @@ import {
 import type { PlayerId } from './commands';
 import { evictUnits, nearestFree, refreshBlocked } from './solid';
 import { isWarrior, updateCombat } from './combat';
+import { type TribeStats, newStats } from './outcome';
 
 /** Kin in a new tribe. */
 export const KIN_START = 10;
@@ -131,6 +132,12 @@ export interface Tribe {
   manaAcc: number;
   /** Entity id of the tribe's Spiritcaller (-1 for none). */
   caller: number;
+  /** Tick the tribe was defeated on (-1 while it stands; stage 7). */
+  defeated: number;
+  /** Training time in per cent of normal (the Hard rival trains faster). */
+  trainPercent: number;
+  /** End-of-match stats (outcome.ts). */
+  stats: TribeStats;
 }
 
 /** Things that happened during a tick, for the renderer. Not part of the checksum. */
@@ -154,7 +161,9 @@ export type SimEvent =
   | { type: 'staff'; unit: number; target: number; node: number }
   | { type: 'flee'; unit: number; node: number }
   | { type: 'landed' | 'respawn'; unit: number; node: number }
-  | { type: 'death'; unit: number; role: number; node: number }
+  | { type: 'death'; unit: number; role: number; node: number; tribe: number; killer: number }
+  | { type: 'defeated'; tribe: number }
+  | { type: 'matchOver'; winner: number }
   | { type: 'converted'; unit: number; tribe: number; node: number };
 
 export interface World {
@@ -299,7 +308,7 @@ export function spawnKinAt(w: World, tribe: number, u: number, role = ROLE_KIN):
     timer: rngRange(w.rng, 5, IDLE_MAX), path: [], pathIdx: 0, atNode: -1, pathPending: 0,
     goalNode: -1, goalMode: PATH_GOAL, stopShort: 0,
     lodge: -1, site: -1, task: TASK_NONE, prevJob: JOB_NONE, prevTree: -1,
-    target: -1, atkTimer: 0, post: -1, amove: -1, guard: 0, flee: 0, fleeJob: JOB_NONE, fleeRef: -1,
+    target: -1, atkTimer: 0, post: -1, amove: -1, guard: 0, flee: 0, fleeJob: JOB_NONE, fleeRef: -1, hitBy: -1,
   });
   const j = (FX_ONE * 3) / 10;
   placeAtNode(w.graph, kin, u, rngRange(w.rng, -j, j), rngRange(w.rng, -j, j));
@@ -318,7 +327,7 @@ function placeVillage(w: World, player: PlayerId, home: number, blocked: Uint8Ar
   placeAtNode(graph, circle, home);
   const tribe: Tribe = {
     id: w.tribes.length, player, homeNode: home, circle: circle.id, wood: 0, woodUsed: 0, woodLost: 0,
-    mana: MANA_START, manaAcc: 0, caller: -1,
+    mana: MANA_START, manaAcc: 0, caller: -1, defeated: -1, trainPercent: 100, stats: newStats(0),
   };
   w.tribes.push(tribe);
 
@@ -381,6 +390,7 @@ export function placeTribeAndTrees(w: World, player: PlayerId, kinCount: number,
     });
     if (spots.length === 0) spots.push(t.homeNode);
     for (let k = 0; k < kinCount; k++) spawnKinAt(w, t.id, spots[k % spots.length]!);
+    t.stats.startKin = kinCount;
     spawnCaller(w, t);
   }
   return tribes[0]!;

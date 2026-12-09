@@ -146,6 +146,8 @@ export interface Kin extends EntityBase {
   /** What a fleeing Kin was doing (JOB_*) and its tree, site or prayer spot, to go back to. */
   fleeJob: number;
   fleeRef: number;
+  /** Tribe whose blow or spell last hurt this unit (-1: none), for kill counts (stage 7). */
+  hitBy: number;
 }
 
 export interface Building extends EntityBase {

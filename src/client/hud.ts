@@ -96,10 +96,11 @@ export class DebugHud {
       `wanderers ${info.wanderers} left\n` +
       `\n` +
       `click/drag: select Kin  dbl-click: all on screen\n` +
-      `right-click: move / chop tree  P: show paths\n` +
+      `right-click: move / chop tree  O: show paths\n` +
       `1/2/3 raise/lower/flatten  Esc camera\n` +
       `B build lodge (shift-click: several, R turns it)\n` +
-      `H Spiritcaller  Z Spirit Bolt  X Land Bridge\n` +
+      `C Spiritcaller  Z Spirit Bolt  X Land Bridge\n` +
+      `H home  P pause  F 1x/2x speed\n` +
       `right-click enemy: attack  A + right-click: attack-move\n` +
       `[ ] brush size  Shift+R reset  N new seed\n` +
       `G graphics quality (High / Low)\n` +

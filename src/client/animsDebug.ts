@@ -9,7 +9,8 @@
 
 import * as THREE from 'three';
 import { PLANET_RADIUS, type PlanetView } from './planetMesh';
-import { ROLE_ART, type EntityView } from './entityView';
+import { ROLE_ART, TRIBE_MARKER_CELLS, TRIBE_MARKER_CELLS_FAR, TRIBE_MARKER_FAR, TRIBE_MARKER_NEAR, type EntityView } from './entityView';
+import { DECAL_TRIBE } from './spriteBatch';
 import { deathTime, idleTime, loopTime, strikeTime, walkTime, periodOf } from './anims';
 import {
   ROLE_CALLER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SPEAR, ROLE_TRUTH, ROLE_WANDERER,
@@ -53,7 +54,8 @@ export class AnimsDebug {
     this.caption.textContent =
       `?debug=anims  rows: ${ROLES.map((r) => r.name).join(', ')}\n` +
       `columns: ${COLUMNS.slice(0, 4).join(', ')} (Kin also: chop, carry walk, pray)\n` +
-      '"code" = no sheet: the still is posed in code in the game.  In the game, select units and press A to play their action.';
+      '"code" = no sheet: the still is posed in code in the game.  In the game, select units and press A to play their action.\n' +
+      `tribe markers: strength ${TRIBE_MARKER_NEAR} zoomed in .. ${TRIBE_MARKER_FAR} zoomed out, radius ${TRIBE_MARKER_CELLS} .. ${TRIBE_MARKER_CELLS_FAR} cells (TRIBE_MARKER_* in entityView.ts)`;
     parent.appendChild(this.caption);
   }
 
@@ -171,6 +173,9 @@ export class AnimsDebug {
         } else {
           pos = entities.drawStill(view, d, c.still ?? 'kin_idle').pos;
           text = c.col === 1 ? 'walk: code' : 'idle: still';
+        }
+        if (row.role !== ROLE_WANDERER) {
+          entities.decals.add(pos, entities.cell * entities.markerCells * (row.role === ROLE_CALLER ? 1.25 : 1), DECAL_TRIBE, entities.markerStrength * (c.opacity ?? 1));
         }
         const key = `${r}:${c.col}`;
         seen.add(key);

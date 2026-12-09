@@ -76,7 +76,7 @@
       "pixelBlock": 9.83,
       "blocksPerPixel": 1,
       "smooth": true,
-      "tribePixels": 511
+      "tribePixels": 616
     },
     "kin_carry_idle": {
       "file": "sprites/kin_carry_idle.png",
@@ -91,7 +91,7 @@
       "pixelBlock": 9.84,
       "blocksPerPixel": 1,
       "smooth": true,
-      "tribePixels": 453
+      "tribePixels": 542
     },
     "spiritcaller_idle": {
       "file": "sprites/spiritcaller_idle.png",
@@ -106,7 +106,7 @@
       "pixelBlock": 10.02,
       "blocksPerPixel": 1,
       "smooth": true,
-      "tribePixels": 195
+      "tribePixels": 276
     },
     "wanderer_idle": {
       "file": "sprites/wanderer_idle.png",
@@ -136,7 +136,7 @@
       "pixelBlock": 9.91,
       "blocksPerPixel": 1,
       "smooth": true,
-      "tribePixels": 574
+      "tribePixels": 707
     },
     "emberthrower_idle": {
       "file": "sprites/emberthrower_idle.png",
@@ -151,7 +151,7 @@
       "pixelBlock": 9.98,
       "blocksPerPixel": 1,
       "smooth": true,
-      "tribePixels": 830
+      "tribePixels": 1233
     },
     "truthsinger_idle": {
       "file": "sprites/truthsinger_idle.png",
@@ -166,7 +166,7 @@
       "pixelBlock": 10.02,
       "blocksPerPixel": 1,
       "smooth": true,
-      "tribePixels": 638
+      "tribePixels": 813
     },
     "shade_idle": {
       "file": "sprites/shade_idle.png",
@@ -181,7 +181,7 @@
       "pixelBlock": 9.99,
       "blocksPerPixel": 1,
       "smooth": true,
-      "tribePixels": 121
+      "tribePixels": 543
     },
     "tree_spirit": {
       "file": "sprites/tree_spirit.png",
@@ -281,7 +281,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 1564,
+      "tribePixels": 2328,
       "tribeCaughtFar": [
         {
           "rgb": [
@@ -325,6 +325,14 @@
         },
         {
           "rgb": [
+            112,
+            16,
+            16
+          ],
+          "n": 13
+        },
+        {
+          "rgb": [
             128,
             16,
             16
@@ -333,15 +341,7 @@
         },
         {
           "rgb": [
-            128,
-            8,
-            16
-          ],
-          "n": 11
-        },
-        {
-          "rgb": [
-            144,
+            96,
             16,
             16
           ],
@@ -375,7 +375,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 3523
+      "tribePixels": 7535
     },
     "lodge_site": {
       "category": "building",
@@ -403,7 +403,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 662,
+      "tribePixels": 1594,
       "padDebug": {
         "pad": "sprites/debug/lodge_site_pad.png",
         "nopad": "sprites/debug/lodge_site_nopad.png",
@@ -436,7 +436,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 1498,
+      "tribePixels": 3090,
       "padDebug": {
         "pad": "sprites/debug/lodge_frame_pad.png",
         "nopad": "sprites/debug/lodge_frame_nopad.png",
@@ -469,7 +469,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 1014
+      "tribePixels": 2767
     },
     "spear_lodge": {
       "category": "building",
@@ -497,7 +497,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 3086
+      "tribePixels": 4795
     },
     "spear_lodge_site": {
       "category": "building",
@@ -525,7 +525,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 1255
+      "tribePixels": 2444
     },
     "spear_lodge_frame": {
       "category": "building",
@@ -553,7 +553,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 1202,
+      "tribePixels": 3766,
       "padDebug": {
         "pad": "sprites/debug/spear_lodge_frame_pad.png",
         "nopad": "sprites/debug/spear_lodge_frame_nopad.png",
@@ -586,7 +586,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 1923
+      "tribePixels": 5196
     },
     "ember_lodge": {
       "category": "building",
@@ -614,7 +614,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 4558
+      "tribePixels": 6396
     },
     "ember_lodge_frame": {
       "category": "building",
@@ -642,7 +642,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 734,
+      "tribePixels": 4971,
       "padDebug": {
         "pad": "sprites/debug/ember_lodge_frame_pad.png",
         "nopad": "sprites/debug/ember_lodge_frame_nopad.png",
@@ -675,7 +675,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 3496
+      "tribePixels": 6795
     },
     "ember_lodge_site": {
       "category": "building",
@@ -703,7 +703,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 115
+      "tribePixels": 1111
     },
     "truth_lodge": {
       "category": "building",
@@ -731,7 +731,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 1809,
+      "tribePixels": 3034,
       "padDebug": {
         "pad": "sprites/debug/truth_lodge_pad.png",
         "nopad": "sprites/debug/truth_lodge_nopad.png",
@@ -764,7 +764,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 395
+      "tribePixels": 776
     },
     "truth_lodge_frame": {
       "category": "building",
@@ -792,7 +792,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 693,
+      "tribePixels": 1862,
       "padDebug": {
         "pad": "sprites/debug/truth_lodge_frame_pad.png",
         "nopad": "sprites/debug/truth_lodge_frame_nopad.png",
@@ -825,7 +825,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 1214
+      "tribePixels": 4194
     },
     "shade_lodge": {
       "category": "building",
@@ -853,7 +853,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 358
+      "tribePixels": 1362
     },
     "shade_lodge_site": {
       "category": "building",
@@ -881,7 +881,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 349
+      "tribePixels": 740
     },
     "shade_lodge_frame": {
       "category": "building",
@@ -909,7 +909,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 293,
+      "tribePixels": 729,
       "padDebug": {
         "pad": "sprites/debug/shade_lodge_frame_pad.png",
         "nopad": "sprites/debug/shade_lodge_frame_nopad.png",
@@ -942,7 +942,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 234
+      "tribePixels": 1804
     },
     "tower": {
       "category": "building",
@@ -970,7 +970,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 843
+      "tribePixels": 7663
     },
     "tower_site": {
       "category": "building",
@@ -998,7 +998,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 675
+      "tribePixels": 5821
     },
     "tower_frame": {
       "category": "building",
@@ -1026,7 +1026,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 497
+      "tribePixels": 6243
     }
   },
   "animations": {
