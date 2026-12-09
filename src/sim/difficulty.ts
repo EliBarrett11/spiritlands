@@ -2,6 +2,11 @@
 // wave rules; the sim reads only the training discount (it changes how long
 // the rival's lodges take, so it has to be part of the deterministic state).
 
+import {
+  SPELL_BOLT, SPELL_BRIDGE, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_SHAKE, SPELL_SKY, SPELL_SWARM, SPELL_WARD,
+  SPELL_WHIRL,
+} from './spells';
+
 export const DIFF_EASY = 0;
 export const DIFF_NORMAL = 1;
 export const DIFF_HARD = 2;
@@ -15,8 +20,10 @@ export interface Difficulty {
   waveEvery: number;
   /** Spearbearers in the first wave. */
   firstSize: number;
-  /** Whether the rival Spiritcaller casts spells. */
-  spells: boolean;
+  /** Stage 9: the spells the rival's Spiritcaller may cast (once her tribe has unlocked them). */
+  spells: readonly number[];
+  /** Stage 9: tier 3 spells she may cast per wave (-1: no limit). */
+  tier3PerWave: number;
   /** The rival's training time, in per cent of normal. */
   trainPercent: number;
   /**
@@ -27,13 +34,25 @@ export interface Difficulty {
   mix: readonly [number, number, number, number];
 }
 
-/** A minute in ticks (10 a second; a plain number, so this module imports nothing). */
+/** A minute in ticks (10 a second). */
 const MIN = 600;
 
+const TIER_1_2 = [SPELL_BOLT, SPELL_SWARM, SPELL_BRIDGE, SPELL_LEVEL, SPELL_SKY, SPELL_WARD] as const;
+const TIER_3 = [SPELL_WHIRL, SPELL_MIRE, SPELL_SHAKE] as const;
+
 export const DIFFICULTIES: readonly Difficulty[] = [
-  { name: 'Easy', firstWave: 12 * MIN, waveEvery: 6 * MIN, firstSize: 4, spells: false, trainPercent: 100, mix: [70, 30, 0, 0] },
-  { name: 'Normal', firstWave: 8 * MIN, waveEvery: 5 * MIN, firstSize: 6, spells: true, trainPercent: 100, mix: [55, 25, 20, 0] },
-  { name: 'Hard', firstWave: 5 * MIN, waveEvery: 4 * MIN, firstSize: 8, spells: true, trainPercent: 80, mix: [45, 25, 15, 15] },
+  {
+    name: 'Easy', firstWave: 12 * MIN, waveEvery: 6 * MIN, firstSize: 4, spells: [SPELL_BOLT], tier3PerWave: 0,
+    trainPercent: 100, mix: [70, 30, 0, 0],
+  },
+  {
+    name: 'Normal', firstWave: 8 * MIN, waveEvery: 5 * MIN, firstSize: 6, spells: [...TIER_1_2, ...TIER_3], tier3PerWave: 1,
+    trainPercent: 100, mix: [55, 25, 20, 0],
+  },
+  {
+    name: 'Hard', firstWave: 5 * MIN, waveEvery: 4 * MIN, firstSize: 8, spells: [...TIER_1_2, ...TIER_3, SPELL_MOUNTAIN],
+    tier3PerWave: -1, trainPercent: 80, mix: [45, 25, 15, 15],
+  },
 ];
 
 /**

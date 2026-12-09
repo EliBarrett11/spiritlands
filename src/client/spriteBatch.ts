@@ -497,6 +497,16 @@ export const DECAL_FIRELIGHT = 17;
 export const DECAL_CHANT = 18;
 /** Stage 8: a Shade's sabotage glow (violet) at the building it works on. */
 export const DECAL_SABOTAGE = 19;
+/** Stage 9: ground left by spells, one per point (radius about a cell): bubbling mire, flowing lava, cooled rock. */
+export const DECAL_MIRE = 20;
+export const DECAL_LAVA = 21;
+export const DECAL_ROCK = 22;
+/** Stage 9: Earthshake's cracks (jagged dark lines). */
+export const DECAL_CRACK = 23;
+/** Stage 9: Sky Spear's scorch (a glowing ember-ringed blot). */
+export const DECAL_SKYSCORCH = 24;
+/** Stage 9: a Spirit Ward's rune ring on the ground under its dome. */
+export const DECAL_RUNES = 25;
 
 const decalVertex = /* glsl */ `
   attribute vec2 corner;
@@ -540,7 +550,50 @@ const decalFragment = /* glsl */ `
   void main() {
     float kind = vKind.x;
     vec4 c;
-    if (kind > 15.5) {
+    if (kind > 19.5) {
+      // Stage 9 spell ground. (Seeded by world position so neighbouring points join up.)
+      float r = length(vLocal);
+      if (r > 1.0) discard;
+      vec2 w = vLocal + vUp.xy * 61.0 + vUp.z * 17.0;
+      float edge = 1.0 - smoothstep(0.55, 1.0, r);
+      if (kind < 20.5) {
+        // Mire: dark wet mud, slow rings spreading from bubbling points.
+        float ring = sin(length(fract(w * 0.9) - 0.5) * 30.0 - uTime * 2.2) * 0.5 + 0.5;
+        float bub = step(0.93, hash(floor(w * 3.0) + floor(uTime * 1.5)));
+        vec3 mud = mix(vec3(0.12, 0.09, 0.05), vec3(0.2, 0.16, 0.09), ring * 0.6);
+        c = vec4(mud + bub * vec3(0.18, 0.15, 0.08), edge * 0.92);
+      } else if (kind < 21.5) {
+        // Lava: bright orange channels under a dark crust that cracks and flows.
+        vec2 q = w * 1.6 + vec2(uTime * 0.35, uTime * 0.2);
+        float n = hash(floor(q)) * 0.6 + hash(floor(q * 2.3)) * 0.4;
+        float crust = smoothstep(0.45, 0.75, n);
+        float pulse = 0.85 + 0.15 * sin(uTime * 3.0 + n * 9.0);
+        vec3 hot = mix(vec3(1.0, 0.85, 0.3), vec3(1.0, 0.35, 0.05), n) * pulse * 1.6;
+        c = vec4(mix(hot, vec3(0.16, 0.07, 0.04), crust * 0.8), edge);
+      } else if (kind < 22.5) {
+        // Cooled rock: dark basalt with a faint glow in its cracks (fading as it cools, vKind.y).
+        float n = hash(floor(w * 4.0));
+        float crack = step(0.9, hash(floor(w * 7.0)));
+        c = vec4(mix(vec3(0.09, 0.08, 0.08), vec3(0.17, 0.15, 0.14), n) + crack * vec3(0.5, 0.15, 0.03) * 0.5, edge * 0.95);
+      } else if (kind < 23.5) {
+        // Cracks: jagged dark lines across the ground.
+        float a = atan(vLocal.y, vLocal.x);
+        float spokes = abs(sin(a * 3.0 + hash(vUp.xy) * 6.0 + r * 4.0 * (hash(vUp.yz) - 0.5)));
+        float line = 1.0 - smoothstep(0.0, 0.08 + 0.05 * r, spokes);
+        c = vec4(0.05, 0.035, 0.02, line * (1.0 - smoothstep(0.75, 1.0, r)) * 0.95);
+      } else if (kind < 24.5) {
+        // Sky Spear scorch: black blot, an ember rim.
+        float n = hash(floor(vLocal * 7.0));
+        float rim = smoothstep(0.45, 0.7, r) * (1.0 - smoothstep(0.75, 0.95, r));
+        c = vec4(mix(vec3(0.03, 0.02, 0.02), vec3(1.0, 0.45, 0.1) * 1.5, rim * (0.5 + 0.5 * n)), (1.0 - smoothstep(0.75, 1.0, r)) * 0.9);
+      } else {
+        // Ward runes: a ring of turning marks.
+        float a = atan(vLocal.y, vLocal.x) + uTime * 0.25;
+        float marks = step(0.55, fract(a * 2.546)) * step(fract(a * 2.546), 0.8);
+        float band = smoothstep(0.78, 0.84, r) * (1.0 - smoothstep(0.94, 0.99, r));
+        c = vec4(0.6, 1.0, 0.95, max(band * marks, band * 0.25) * 0.9 + (1.0 - r) * 0.05);
+      }
+    } else if (kind > 15.5) {
       float r = length(vLocal);
       if (r > 1.0) discard;
       if (kind < 16.5) {

@@ -1,4 +1,9 @@
-// 32-bit FNV-1a checksum over integer sim state.
+// 32-bit checksum over integer sim state: FNV-1a's offset and prime, mixing
+// a whole 32-bit word per step (stage 9; it was byte by byte) and turning the
+// bits, which costs a quarter of the multiplies. Each step is a bijection of
+// the running hash for a given word, so a difference in the state can't
+// vanish later; the hash runs over every tick's whole state, so its speed
+// matters.
 
 export const FNV_OFFSET = 0x811c9dc5;
 const FNV_PRIME = 0x01000193;
@@ -6,20 +11,21 @@ const FNV_PRIME = 0x01000193;
 export class Fnv1a {
   hash = FNV_OFFSET;
 
-  /** Mixes one 32-bit integer, byte by byte (little-endian). */
+  /** Mixes one 32-bit integer. */
   u32(v: number): this {
-    let h = this.hash;
-    h = Math.imul(h ^ (v & 0xff), FNV_PRIME);
-    h = Math.imul(h ^ ((v >>> 8) & 0xff), FNV_PRIME);
-    h = Math.imul(h ^ ((v >>> 16) & 0xff), FNV_PRIME);
-    h = Math.imul(h ^ ((v >>> 24) & 0xff), FNV_PRIME);
-    this.hash = h;
+    const h = Math.imul(this.hash ^ v, FNV_PRIME);
+    this.hash = (h << 13) | (h >>> 19);
     return this;
   }
 
   array(a: ArrayLike<number>): this {
-    this.u32(a.length);
-    for (let i = 0; i < a.length; i++) this.u32(a[i]!);
+    let h = Math.imul(this.hash ^ a.length, FNV_PRIME);
+    h = (h << 13) | (h >>> 19);
+    for (let i = 0; i < a.length; i++) {
+      h = Math.imul(h ^ a[i]!, FNV_PRIME);
+      h = (h << 13) | (h >>> 19);
+    }
+    this.hash = h;
     return this;
   }
 

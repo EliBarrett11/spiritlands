@@ -59,6 +59,11 @@ import { SPOT_OK, checkLodgeSpot, defaultFacing } from '../sim/lodges';
 import {
   MAX_HP, SECOND, SPELL_BOLT, SPELL_BRIDGE, SPELL_COST, SPELL_IDS, SPELL_RANGE, isActive,
 } from '../sim/spirit';
+import * as SP from '../sim/spells';
+import {
+  SPELLS, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_SHAKE, SPELL_SKY, SPELL_SWARM, SPELL_WARD, SPELL_WHIRL,
+} from '../sim/spells';
+import { spellUnlocked } from '../sim/spellbook';
 import { canSee, isWarrior } from '../sim/combat';
 import {
   DIFFICULTIES, DIFF_NORMAL, LATE_GAME, LATE_WAVE_EVERY, WAVE_MAX, type Difficulty, waveSize,
@@ -127,6 +132,30 @@ export const REACT_SHIFT = 20;
 /** Shades raid buildings at least this many cells from their tribe's Spirit Circle when there are any (outlying ones). */
 export const RAID_OUTLYING = 8;
 
+// --- stage 9: spells
+/** Spirit Ward goes up once an enemy warrior is this close (cells) to the wave, on at least WARD_MIN of it. */
+export const WARD_FIGHT = 6;
+export const WARD_MIN = 3;
+/** Stinging Swarm: on at least SWARM_MIN enemies with her warriors within SWARM_FIGHT cells, or a lodge with SWARM_LODGE_MIN Kin in. */
+export const SWARM_MIN = 3;
+export const SWARM_FIGHT = 5;
+export const SWARM_LODGE_MIN = 3;
+/** Whirlwind and Earthshake: on at least CLUSTER_MIN enemy buildings. */
+export const CLUSTER_MIN = 3;
+/** Whirlwind's reach, counted round its start (it wanders up to 5 cells), in tenths. */
+export const WHIRL_COUNT_TENTHS = 55;
+/** Fire Mountain: counted over its cone and the lava's first steps (tenths); at least MOUNTAIN_CLEAR cells from their circle. */
+export const MOUNTAIN_COUNT_TENTHS = 60;
+export const MOUNTAIN_CLEAR = 4;
+/** ...and only when the target is at most this many cells beyond her range. */
+export const MOUNTAIN_WALK = 10;
+/** Sinking Mire: at least MIRE_MIN enemy warriors between MIRE_INNER and MIRE_WATCH cells of home. */
+export const MIRE_MIN = 3;
+export const MIRE_WATCH = 22;
+export const MIRE_INNER = 7;
+/** Level Ground: at least this far from home (cells), clear of the circle's ring. */
+export const LEVEL_MIN = 7;
+
 export const PHASE_HOME = 0;
 export const PHASE_GATHER = 1;
 export const PHASE_ATTACK = 2;
@@ -139,6 +168,14 @@ export interface RivalOptions {
   /** Whether it attacks (stage 7). Default true. */
   attacks?: boolean;
 }
+
+/** What a spell would catch at a spot, as the AI counts it. */
+export interface AreaCount { enemies: number; own: number; enemyLodges: number; ownLodges: number }
+const NO_COUNT: AreaCount = { enemies: 0, own: 0, enemyLodges: 0, ownLodges: 0 };
+/** One spell order the AI gave (for tests and the debug HUD). */
+export interface SpellOrder extends AreaCount { tick: number; spell: number; node: number; singer?: boolean }
+/** What the AI sees for spells: units up and about (own without the Spiritcaller) and standing buildings. */
+interface Sight { enemies: Kin[]; own: Kin[]; enemyLodges: Lodge[]; ownLodges: Lodge[] }
 
 /** (face, i, j) of a node, on its first face. */
 function gridOf(m: MatchState, u: number): { face: number; i: number; j: number } {
@@ -182,8 +219,14 @@ export class RivalAI {
   /** Targets the group couldn't get to (cleared each wave), and each member's last spot and target. */
   unreachable = new Set<number>();
   private last = new Map<number, { node: number; target: number; still: number; hp: number }>();
-  /** Spells the AI has ordered (for tests and the debug HUD). */
-  spellOrders: { tick: number; spell: number; node: number; enemies: number; own: number; singer?: boolean }[] = [];
+  /** Spells the AI has ordered, with what it counted at the target (for tests and the debug HUD). */
+  spellOrders: SpellOrder[] = [];
+  /** Stage 9: tier 3 spells cast since the last wave set out. */
+  tier3 = 0;
+  /** Stage 9: the last look found no spot for the building it wants (she levels ground). */
+  noRoom = false;
+  /** Stage 9: the wave a Fire Mountain was last called for (-1: none). */
+  mountainWave = -1;
 
   constructor(readonly player: PlayerId, opts: RivalOptions = {}) {
     this.diff = DIFFICULTIES[opts.difficulty ?? DIFF_NORMAL] ?? DIFFICULTIES[DIFF_NORMAL]!;
@@ -234,6 +277,8 @@ export class RivalAI {
       if (want >= 0 && tribe.wood >= BUILDING_TYPES[want]!.cost) {
         const spot = this.buildSpot(m, tribe.homeNode, tribe.id, want);
         if (spot) out.push({ type: 'PlaceBuilding', building: BUILDING_TYPES[want]!.name, ...spot });
+        // Stage 9: out of flat land, the Spiritcaller levels some.
+        this.noRoom = !spot;
       }
     }
 
@@ -309,7 +354,7 @@ export class RivalAI {
       if (away && !hurt) this.callerOrders(m, tribe.id, tribe.mana, caller, out);
       else if (hurt && chord2(m.graph.topo, caller.node, tribe.homeNode) > stepsChord2(m.graph, 50)) {
         out.push({ type: 'MoveUnits', units: [caller.id], ...gridOf(m, tribe.homeNode) });
-      } else if (!hurt) this.convertOrders(m, tribe.homeNode, caller, out);
+      } else if (!hurt && !this.homeSpells(m, tribe.id, tribe.mana, caller, out)) this.convertOrders(m, tribe.homeNode, caller, out);
     }
 
     // Warriors at home (not in the group, the raid or the tower) go and guard it.
@@ -425,11 +470,12 @@ export class RivalAI {
         this.goal = goal;
         this.gather = this.gatherPoint(m, home, this.goalNode(m, goal));
         const across = !this.reachable(m, home, this.goalNode(m, goal));
-        this.withCaller = this.diff.spells && (this.groupStart >= CALLER_WAVE_MIN || across || late);
+        this.withCaller = this.diff.spells.length > 0 && (this.groupStart >= CALLER_WAVE_MIN || across || late);
         this.phase = PHASE_GATHER;
         this.phaseTick = m.tick;
         this.launchedAt = m.tick;
         this.waves++;
+        this.tier3 = 0;
         out.push({ type: 'MoveUnits', units: this.group, ...gridOf(m, this.gather) });
         return;
       }
@@ -525,7 +571,7 @@ export class RivalAI {
 
   /** Whether the tribe's Spiritcaller could bridge for the group (spells on, she's with it and up). */
   private canBridge(m: MatchState, tribe: number): boolean {
-    if (!this.diff.spells || !this.withCaller) return false;
+    if (!this.diff.spells.includes(SPELL_BRIDGE) || !this.withCaller) return false;
     const t = m.tribes[tribe]!;
     const c = m.entities.byId.get(t.caller);
     return !!c && c.kind === KIND_KIN && !c.dead && c.hp * 100 >= MAX_HP[ROLE_CALLER]! * CALLER_RETREAT_HP;
@@ -722,21 +768,16 @@ export class RivalAI {
 
   // --- the Spiritcaller
 
+  /** With the wave: spells on the fight, a bridge over water, else follow the group. */
   private callerOrders(m: MatchState, tribe: number, mana: number, caller: Kin, out: CommandPayload[]): void {
     const topo = m.graph.topo;
-    const bolt = this.boltTarget(m, tribe, caller, mana);
-    if (bolt) {
-      this.spellOrders.push({ tick: m.tick, spell: SPELL_BOLT, ...bolt });
-      out.push({ type: 'CastSpell', spell: SPELL_IDS[SPELL_BOLT], ...gridOf(m, bolt.node) });
-      return;
-    }
+    if (this.spellAtFight(m, tribe, mana, caller, -1, out)) return;
     const goalNode = this.goalNode(m, this.goal);
     const building = m.effects.some((fx) => fx.tribe === tribe && fx.spell === SPELL_BRIDGE);
-    if (this.phase === PHASE_ATTACK && this.cut && !building && goalNode >= 0 && mana >= SPELL_COST[SPELL_BRIDGE]!) {
+    if (this.phase === PHASE_ATTACK && this.cut && !building && goalNode >= 0 && this.may(m, tribe, SPELL_BRIDGE, mana)) {
       const bridge = this.bridgeTarget(m, caller.node, goalNode);
       if (bridge >= 0) {
-        this.spellOrders.push({ tick: m.tick, spell: SPELL_BRIDGE, node: bridge, enemies: 0, own: 0 });
-        out.push({ type: 'CastSpell', spell: SPELL_IDS[SPELL_BRIDGE], ...gridOf(m, bridge) });
+        this.cast(m, SPELL_BRIDGE, bridge, NO_COUNT, out);
         return;
       }
     }
@@ -747,16 +788,268 @@ export class RivalAI {
     }
   }
 
+  /** Whether the difficulty and the tribe allow a spell now, and the mana is there (tier 3: one a wave on Normal). */
+  may(m: MatchState, tribe: number, spell: number, mana: number): boolean {
+    const t = m.tribes[tribe]!;
+    if (!this.diff.spells.includes(spell) || !spellUnlocked(t, spell) || mana < SPELL_COST[spell]!) return false;
+    if (SPELLS[spell]!.tier === 3 && this.diff.tier3PerWave >= 0 && this.tier3 >= this.diff.tier3PerWave) return false;
+    if (spell === SPELL_MOUNTAIN && this.mountainWave === this.waves) return false; // one a wave
+    // Hard, with Fire Mountain awake and not yet called this wave: she saves for it.
+    if (spell !== SPELL_MOUNTAIN && spell !== SPELL_BOLT && this.savingForMountain(m, tribe)
+      && mana - SPELL_COST[spell]! < SPELL_COST[SPELL_MOUNTAIN]!) return false;
+    return true;
+  }
+
+  private savingForMountain(m: MatchState, tribe: number): boolean {
+    return this.diff.spells.includes(SPELL_MOUNTAIN) && spellUnlocked(m.tribes[tribe]!, SPELL_MOUNTAIN) && this.mountainWave !== this.waves;
+  }
+
+  private cast(m: MatchState, spell: number, node: number, c: AreaCount, out: CommandPayload[], singer = false): void {
+    this.spellOrders.push({ tick: m.tick, spell, node, ...c, ...(singer ? { singer } : {}) });
+    if (SPELLS[spell]!.tier === 3) this.tier3++;
+    if (spell === SPELL_MOUNTAIN) this.mountainWave = this.waves;
+    out.push({ type: 'CastSpell', spell: SPELL_IDS[spell], ...gridOf(m, node) });
+  }
+
+  /** Units and buildings the AI can see, for choosing where spells go. Own units leave out the Spiritcaller (she's immune). */
+  private sight(m: MatchState, tribe: number): Sight {
+    const enemies: Kin[] = [], own: Kin[] = [], enemyLodges: Lodge[] = [], ownLodges: Lodge[] = [];
+    for (const e of m.entities.list) {
+      if (e.dead) continue;
+      if (e.kind === KIND_LODGE) {
+        if (e.wreck) continue;
+        if (e.tribe === tribe) ownLodges.push(e);
+        else if (e.tribe >= 0) enemyLodges.push(e);
+        continue;
+      }
+      if (e.kind !== KIND_KIN || !isActive(e) || e.state === KIN_HOME || e.state === KIN_TOWER || e.tribe < 0) continue;
+      if (e.tribe === tribe) { if (e.role !== ROLE_CALLER) own.push(e); }
+      else if (e.role !== ROLE_WANDERER && canSee(tribe, e)) enemies.push(e);
+    }
+    return { enemies, own, enemyLodges, ownLodges };
+  }
+
+  /**
+   * What a spell at `node` would catch: enemy and own units within `tenths`,
+   * enemy buildings within it, and own buildings within it plus 2 cells (a
+   * building's footprint reaches about that far from its node).
+   */
+  countAt(m: MatchState, v: Sight, node: number, tenths: number): AreaCount {
+    const topo = m.graph.topo;
+    const r2 = stepsChord2(m.graph, tenths);
+    const wide2 = stepsChord2(m.graph, tenths + 20);
+    let enemies = 0, own = 0, enemyLodges = 0, ownLodges = 0;
+    for (const e of v.enemies) if (chord2(topo, node, e.node) <= r2) enemies++;
+    for (const e of v.own) if (chord2(topo, node, e.node) <= wide2) own++;
+    for (const l of v.enemyLodges) if (chord2(topo, node, l.node) <= r2) enemyLodges++;
+    for (const l of v.ownLodges) if (chord2(topo, node, l.node) <= wide2) ownLodges++;
+    return { enemies, own, enemyLodges, ownLodges };
+  }
+
+  /**
+   * Spells on a fight, from where she stands (within `nearHome` cells of home
+   * if that isn't -1), in order: Fire Mountain on the enemy's home (Hard),
+   * Spirit Ward on her wave as the fighting starts, Sky Spear on Truthsingers
+   * and Emberthrowers, Stinging Swarm on enemies fighting her warriors or on
+   * lodges full of enemy Kin, Whirlwind and Earthshake on clusters of enemy
+   * buildings, Sky Spear on enemy buildings, then Spirit Bolt on the biggest
+   * cluster. Never where her own units would be as many as the enemies hit
+   * (a spell on buildings: none of hers there at all), never on her own buildings.
+   */
+  private spellAtFight(m: MatchState, tribe: number, mana: number, caller: Kin, nearHome: number, out: CommandPayload[]): boolean {
+    const topo = m.graph.topo;
+    const v = this.sight(m, tribe);
+    if (v.enemies.length === 0 && v.enemyLodges.length === 0) return false;
+    const home = m.tribes[tribe]!.homeNode;
+    const reach = (spell: number, u: number) => {
+      if (chord2(topo, caller.node, u) > stepsChord2(m.graph, SPELL_RANGE[spell]! * 10)) return false;
+      return nearHome < 0 || chord2(topo, home, u) <= stepsChord2(m.graph, nearHome * 10);
+    };
+    // A spell that hurts units: fewer of hers than enemies; one on buildings: none of hers.
+    const fair = (c: AreaCount, onBuildings: boolean) =>
+      c.ownLodges === 0 && (c.own < c.enemies || (onBuildings && c.own === 0));
+
+    // Fire Mountain on the enemy's home (Hard, once a wave, when it's awake).
+    if (nearHome < 0 && this.phase === PHASE_ATTACK && this.may(m, tribe, SPELL_MOUNTAIN, mana)) {
+      const target = this.mountainTarget(m, tribe, v);
+      // (Only when she is near: not a walk across the planet.)
+      if (target >= 0 && chord2(topo, caller.node, target) <= stepsChord2(m.graph, (SPELL_RANGE[SPELL_MOUNTAIN]! + MOUNTAIN_WALK) * 10)) {
+        const c = this.countAt(m, v, target, MOUNTAIN_COUNT_TENTHS);
+        if (fair(c, true)) { this.cast(m, SPELL_MOUNTAIN, target, c, out); return true; }
+      }
+    }
+    // Spirit Ward on her wave as the fighting starts (its dome on the most of them).
+    if (nearHome < 0 && this.phase === PHASE_ATTACK && this.may(m, tribe, SPELL_WARD, mana)) {
+      const group = this.members(m, tribe, this.group);
+      const r2 = stepsChord2(m.graph, SP.WARD_RADIUS * 10);
+      const fight2 = stepsChord2(m.graph, WARD_FIGHT * 10);
+      const warded = group.filter((k) => k.ward > 0).length;
+      const fighting = group.some((k) => v.enemies.some((e) => isWarrior(e) && chord2(topo, k.node, e.node) <= fight2));
+      if (fighting && warded * 2 < group.length) {
+        let best = -1, bestN = 0;
+        for (const k of group) {
+          if (!reach(SPELL_WARD, k.node)) continue;
+          let n = 0;
+          for (const o of group) if (o.ward === 0 && chord2(topo, k.node, o.node) <= r2) n++;
+          if (n > bestN) { best = k.node; bestN = n; }
+        }
+        if (best >= 0 && bestN >= WARD_MIN) { this.cast(m, SPELL_WARD, best, { enemies: 0, own: bestN, enemyLodges: 0, ownLodges: 0 }, out); return true; }
+      }
+    }
+    // Sky Spear on Truthsingers, then Emberthrowers.
+    if (this.may(m, tribe, SPELL_SKY, mana)) {
+      for (const role of [ROLE_TRUTH, ROLE_EMBER]) {
+        for (const e of v.enemies) {
+          if (e.role !== role || !reach(SPELL_SKY, e.node)) continue;
+          const c = this.countAt(m, v, e.node, SP.SKY_SPLASH_TENTHS);
+          if (fair(c, false)) { this.cast(m, SPELL_SKY, e.node, c, out, role === ROLE_TRUTH); return true; }
+        }
+      }
+    }
+    // Stinging Swarm on enemies fighting her warriors, or on a lodge full of enemy Kin.
+    if (this.may(m, tribe, SPELL_SWARM, mana)) {
+      const near2 = stepsChord2(m.graph, SWARM_FIGHT * 10);
+      let best = -1, bestC: AreaCount | null = null;
+      for (const e of v.enemies) {
+        if (!reach(SPELL_SWARM, e.node)) continue;
+        if (!v.own.some((o) => isWarrior(o) && chord2(topo, o.node, e.node) <= near2)) continue;
+        const c = this.countAt(m, v, e.node, SP.SWARM_RADIUS * 10);
+        if (c.enemies >= SWARM_MIN && fair(c, false) && (!bestC || c.enemies - c.own > bestC.enemies - bestC.own)) { best = e.node; bestC = c; }
+      }
+      if (!bestC) {
+        for (const l of v.enemyLodges) {
+          if (!l.built || l.occupants < SWARM_LODGE_MIN || !reach(SPELL_SWARM, l.node)) continue;
+          const c = this.countAt(m, v, l.node, SP.SWARM_RADIUS * 10);
+          if (c.ownLodges === 0 && c.own <= c.enemies) { best = l.node; bestC = { ...c, enemies: c.enemies + l.occupants }; break; }
+        }
+      }
+      if (bestC) { this.cast(m, SPELL_SWARM, best, bestC, out); return true; }
+    }
+    // Whirlwind and Earthshake on clusters of enemy buildings.
+    for (const [spell, tenths] of [[SPELL_SHAKE, SP.SHAKE_RADIUS * 10], [SPELL_WHIRL, WHIRL_COUNT_TENTHS]] as const) {
+      if (!this.may(m, tribe, spell, mana)) continue;
+      let best = -1, bestC: AreaCount | null = null;
+      for (const l of v.enemyLodges) {
+        if (!reach(spell, l.node)) continue;
+        const c = this.countAt(m, v, l.node, tenths);
+        if (c.enemyLodges >= CLUSTER_MIN && fair(c, true) && (!bestC || c.enemyLodges > bestC.enemyLodges)) { best = l.node; bestC = c; }
+      }
+      if (bestC) { this.cast(m, spell, best, bestC, out); return true; }
+    }
+    // Sky Spear on an enemy building (not already alight).
+    if (this.may(m, tribe, SPELL_SKY, mana)) {
+      for (const l of v.enemyLodges) {
+        if (!l.built || l.fire > 0 || !reach(SPELL_SKY, l.node)) continue;
+        const c = this.countAt(m, v, l.node, SP.SKY_SPLASH_TENTHS);
+        if (fair(c, true)) { this.cast(m, SPELL_SKY, l.node, c, out); return true; }
+      }
+    }
+    // Spirit Bolt on the biggest cluster.
+    if (this.may(m, tribe, SPELL_BOLT, mana)) {
+      const bolt = this.boltTarget(m, tribe, caller, mana, nearHome);
+      if (bolt) {
+        this.spellOrders.push({ tick: m.tick, spell: SPELL_BOLT, enemyLodges: 0, ownLodges: 0, ...bolt });
+        out.push({ type: 'CastSpell', spell: SPELL_IDS[SPELL_BOLT], ...gridOf(m, bolt.node) });
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Fire Mountain's spot: the enemy building nearest their Spirit Circle but clear of it (its ground can't move). */
+  private mountainTarget(m: MatchState, tribe: number, v: Sight): number {
+    const topo = m.graph.topo;
+    const enemy = m.tribes.find((t) => t.id !== tribe && t.defeated < 0);
+    if (!enemy) return -1;
+    const clear2 = stepsChord2(m.graph, MOUNTAIN_CLEAR * 10);
+    let best = -1, bestD = 0;
+    for (const l of v.enemyLodges) {
+      if (l.tribe !== enemy.id || m.locked[l.node]) continue;
+      const d = chord2(topo, enemy.homeNode, l.node);
+      if (d < clear2) continue;
+      if (best < 0 || d < bestD) { best = l.node; bestD = d; }
+    }
+    return best;
+  }
+
+  /**
+   * At home: Sinking Mire in front of an enemy wave heading for home, and
+   * Level Ground when there's no flat spot left to build on. Returns true if
+   * she was given an order.
+   */
+  private homeSpells(m: MatchState, tribe: number, mana: number, caller: Kin, out: CommandPayload[]): boolean {
+    if (this.diff.spells.length === 0) return false;
+    const topo = m.graph.topo;
+    const home = m.tribes[tribe]!.homeNode;
+    const v = this.sight(m, tribe);
+    // An enemy wave coming: warriors within MIRE_WATCH cells of home but not yet in it.
+    if (this.may(m, tribe, SPELL_MIRE, mana)) {
+      const watch2 = stepsChord2(m.graph, MIRE_WATCH * 10);
+      const inner2 = stepsChord2(m.graph, MIRE_INNER * 10);
+      const coming = v.enemies.filter((e) => isWarrior(e) && chord2(topo, home, e.node) <= watch2 && chord2(topo, home, e.node) > inner2);
+      if (coming.length >= MIRE_MIN && !m.effects.some((fx) => fx.tribe === tribe && fx.spell === SPELL_MIRE)) {
+        // The leader (nearest home), and the point 2 cells on toward home.
+        let lead = coming[0]!;
+        for (const e of coming) if (chord2(topo, home, e.node) < chord2(topo, home, lead.node)) lead = e;
+        let spot = lead.node, spotD = chord2(topo, home, lead.node);
+        bfs(m.graph, lead.node, 2, (u) => {
+          if (!land(m, u)) return false;
+          const d = chord2(topo, home, u);
+          if (d < spotD) { spot = u; spotD = d; }
+          return true;
+        });
+        const c = this.countAt(m, v, spot, SP.MIRE_RADIUS * 10);
+        if (c.ownLodges === 0 && c.own < c.enemies && chord2(topo, caller.node, spot) <= stepsChord2(m.graph, (SP.MIRE_RANGE + 6) * 10)) {
+          this.cast(m, SPELL_MIRE, spot, c, out);
+          return true;
+        }
+      }
+    }
+    // (No other spells at home: as in stage 7, she fights with her waves. Casting at every
+    // raid on home made attacks stall and matches run past an hour.)
+    // No room to build: level the first empty patch of land.
+    if (this.noRoom && this.may(m, tribe, SPELL_LEVEL, mana) && !m.effects.some((fx) => fx.tribe === tribe && fx.spell === SPELL_LEVEL)) {
+      const spot = this.levelSpot(m, home, v);
+      if (spot >= 0) {
+        this.cast(m, SPELL_LEVEL, spot, this.countAt(m, v, spot, SP.LEVEL_RADIUS * 10), out);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Where to level: a land point LEVEL_MIN to BUILD_RADIUS cells from home, nothing built or standing within reach, the bumpiest first. */
+  private levelSpot(m: MatchState, home: number, v: Sight): number {
+    const topo = m.graph.topo;
+    const min2 = stepsChord2(m.graph, LEVEL_MIN * 10);
+    const clear2 = stepsChord2(m.graph, (SP.LEVEL_RADIUS + 3) * 10);
+    let best = -1, bestBump = 0;
+    bfs(m.graph, home, BUILD_RADIUS, (u, d) => {
+      if (!land(m, u)) return false;
+      if (d % 2 !== 0 || chord2(topo, home, u) < min2 || m.locked[u]) return true;
+      for (const l of [...v.ownLodges, ...v.enemyLodges]) if (chord2(topo, u, l.node) <= clear2) return true;
+      const h0 = nodeHeight(m.graph, m.heights, u);
+      if (h0 <= 0) return true;
+      let bump = 0;
+      for (let k = 0; k < m.graph.count[u]!; k++) bump += Math.abs(nodeHeight(m.graph, m.heights, m.graph.nbr[u * 8 + k]!) - h0);
+      if (bump > bestBump) { best = u; bestBump = bump; }
+      return true;
+    });
+    return best;
+  }
+
   /**
    * Where to bolt: the enemy unit within range with the most enemies round it,
    * counting own units against it; never where it would hit as many own units
    * as enemies. Null if nowhere is worth it or the mana isn't there.
    */
-  boltTarget(m: MatchState, tribe: number, caller: Kin, mana: number):
+  boltTarget(m: MatchState, tribe: number, caller: Kin, mana: number, nearHome = -1):
     { node: number; enemies: number; own: number; singer?: boolean } | null {
-    if (!this.diff.spells || mana < SPELL_COST[SPELL_BOLT]!) return null;
+    if (!this.diff.spells.includes(SPELL_BOLT) || mana < SPELL_COST[SPELL_BOLT]!) return null;
     const topo = m.graph.topo;
     const range2 = stepsChord2(m.graph, SPELL_RANGE[SPELL_BOLT]! * 10);
+    const home2 = nearHome < 0 ? 0 : stepsChord2(m.graph, nearHome * 10);
+    const home = m.tribes[tribe]!.homeNode;
     const hit2 = stepsChord2(m.graph, BOLT_COUNT_TENTHS);
     const enemies: Kin[] = [];
     const own: Kin[] = [];
@@ -769,6 +1062,7 @@ export class RivalAI {
     let bestScore = 0;
     for (const c of enemies) {
       if (chord2(topo, caller.node, c.node) > range2) continue;
+      if (nearHome >= 0 && chord2(topo, home, c.node) > home2) continue;
       let ne = 0, no = 0;
       for (const e of enemies) if (chord2(topo, c.node, e.node) <= hit2) ne++;
       for (const e of own) if (chord2(topo, c.node, e.node) <= hit2) no++;

@@ -15,7 +15,10 @@ import { JOB_FLEE, JOB_GATHER, spawnKinAt, type SimEvent } from '../../src/sim/k
 import {
   ATTACK_TICKS, AUTO_RANGE, BURN_TICKS, FLEE_RANGE, FLEE_TICKS, HIT_TICK, SPEAR_DAMAGE, STAFF_DAMAGE,
 } from '../../src/sim/combat';
-import { AI_THINK_TICKS, COMMAND_LEAD, RivalAI } from '../../src/ai/rival';
+import { AI_THINK_TICKS, COMMAND_LEAD, PHASE_ATTACK, RivalAI } from '../../src/ai/rival';
+import { placeAtNode as placeAt } from '../../src/sim/entities';
+import { MANA_CAP, callerOf } from '../../src/sim/spirit';
+import { DIFF_HARD } from '../../src/sim/difficulty';
 
 const N = 64;
 
@@ -394,10 +397,10 @@ describe('stage 6 determinism and speed', () => {
     expect(ms).toBeLessThan(6);
   }, 120000);
 
-  it('a 200-unit mixed battle averages under 6 ms a tick with both AIs thinking', () => {
-    const s = createMatch(42, { rival: true });
+  it('a 200-unit mixed battle averages under 6 ms a tick with both AIs thinking and casting', () => {
+    const s = createMatch(42, { rival: true, difficulty: DIFF_HARD });
     const q = new CommandQueue();
-    const ais = [new RivalAI(0), new RivalAI(1)];
+    const ais = [new RivalAI(0, { difficulty: DIFF_HARD }), new RivalAI(1, { difficulty: DIFF_HARD })];
     // 100 a side: 40 Spearbearers, 25 Emberthrowers, 15 Truthsingers, 20 Shades.
     const mix = [[ROLE_SPEAR, 40], [ROLE_EMBER, 25], [ROLE_TRUTH, 15], [ROLE_SHADE, 20]] as const;
     // Tribe 0 arrives at tribe 1's home, where tribe 1's army stands.
@@ -413,9 +416,19 @@ describe('stage 6 determinism and speed', () => {
       const c = gridLoc(s.graph, s.tribes[1 - t]!.homeNode);
       q.push(cmd(s, t, { type: 'AttackMove', units: warriors(t).map((u) => u.id), face: c.face, i: c.i, j: c.j }));
     }
+    // Both Spiritcallers in it with a full pool, every spell awake (100 followers a side), each with
+    // her army (each AI is told its army is its attack group).
+    for (const t of s.tribes) t.mana = MANA_CAP;
+    placeAt(s.graph, callerOf(s, s.tribes[0]!)!, openAround(s, home1, 9, 16)[120]!);
+    placeAt(s.graph, callerOf(s, s.tribes[1]!)!, openAround(s, home1, 3, 8)[110]!);
+    for (const t of [0, 1]) {
+      Object.assign(ais[t]!, { group: warriors(t).map((u) => u.id), groupStart: 100, phase: PHASE_ATTACK, withCaller: true, goal: -1 });
+    }
+    const casts = [0, 0];
     const tick = () => {
       for (const ai of ais) if (ai.due(s)) for (const c2 of ai.think(s)) q.push(c2);
       step(s, q.take(s.tick));
+      for (const e of s.events) if (e.type === 'spellRelease') casts[e.tribe]!++;
     };
     for (let t = 0; t < 200; t++) tick(); // warm up
     const t0 = performance.now();
@@ -423,8 +436,9 @@ describe('stage 6 determinism and speed', () => {
     for (let t = 0; t < TICKS; t++) tick();
     const ms = (performance.now() - t0) / TICKS;
     const kills = s.tribes.reduce((n, t) => n + t.stats.kills, 0);
-    process.stderr.write(`mixed battle: ${ms.toFixed(2)} ms/tick, ${kills} kills\n`);
+    process.stderr.write(`mixed battle: ${ms.toFixed(2)} ms/tick, ${kills} kills, spells ${casts.join('/')}, ${ais.map((a) => a.spellOrders.map((o) => o.spell).join(',')).join(' | ')}\n`);
     expect(kills).toBeGreaterThan(20); // they did fight
+    expect(Math.min(...casts)).toBeGreaterThan(2); // and both cast
     expect(ms).toBeLessThan(6);
   }, 120000);
 });

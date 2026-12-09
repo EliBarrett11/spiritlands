@@ -17,6 +17,7 @@ import {
 import { RESULT_NONE } from '../../src/sim/outcome';
 import { DIFFICULTIES, DIFF_EASY, DIFF_HARD, DIFF_NORMAL, WAVE_MAX, waveSize } from '../../src/sim/difficulty';
 import { PHASE_ATTACK, PHASE_RETREAT, RivalAI } from '../../src/ai/rival';
+import { SPELLS } from '../../src/sim/spells';
 
 const N = 64;
 const MIN = 600;
@@ -75,9 +76,16 @@ describe('friendly fire', () => {
 describe('difficulty', () => {
   it('has the stage 7 table: first wave, interval, size, spells and training speed', () => {
     const e = DIFFICULTIES[DIFF_EASY]!, n = DIFFICULTIES[DIFF_NORMAL]!, h = DIFFICULTIES[DIFF_HARD]!;
-    expect([e.firstWave, e.waveEvery, e.firstSize, e.spells, e.trainPercent]).toEqual([12 * MIN, 6 * MIN, 4, false, 100]);
-    expect([n.firstWave, n.waveEvery, n.firstSize, n.spells, n.trainPercent]).toEqual([8 * MIN, 5 * MIN, 6, true, 100]);
-    expect([h.firstWave, h.waveEvery, h.firstSize, h.spells, h.trainPercent]).toEqual([5 * MIN, 4 * MIN, 8, true, 80]);
+    expect([e.firstWave, e.waveEvery, e.firstSize, e.trainPercent]).toEqual([12 * MIN, 6 * MIN, 4, 100]);
+    expect([n.firstWave, n.waveEvery, n.firstSize, n.trainPercent]).toEqual([8 * MIN, 5 * MIN, 6, 100]);
+    expect([h.firstWave, h.waveEvery, h.firstSize, h.trainPercent]).toEqual([5 * MIN, 4 * MIN, 8, 80]);
+    // Stage 9: Easy casts Spirit Bolt only; Normal tiers 1 and 2 and one tier 3 spell a wave; Hard everything.
+    const tiers = (d: typeof e) => d.spells.map((sp) => SPELLS[sp]!.tier);
+    expect(e.spells).toEqual([SPELL_BOLT]);
+    expect(tiers(n).sort()).toEqual([1, 1, 1, 2, 2, 2, 3, 3, 3]);
+    expect(n.tier3PerWave).toBe(1);
+    expect(tiers(h).sort()).toEqual([1, 1, 1, 2, 2, 2, 3, 3, 3, 4]);
+    expect(h.tier3PerWave).toBe(-1);
     expect(waveSize(n, 0)).toBe(6);
     expect(waveSize(n, 1)).toBe(8);
     expect(waveSize(n, 50)).toBe(WAVE_MAX);
@@ -153,11 +161,13 @@ describe('the rival Spiritcaller', () => {
     put(s, 1, ROLE_SPEAR, face, 27, 32);
     put(s, 1, ROLE_SPEAR, face, 29, 33);
     expect(ai.boltTarget(s, 1, c, cost * 10)).toBeNull();
-    // Off Easy: no spells at all.
+    // Stage 9: Easy bolts too (Spirit Bolt is its one spell), by the same rule.
     const easy = new RivalAI(1, { difficulty: DIFF_EASY });
+    expect(easy.boltTarget(s, 1, c, cost * 10)).toBeNull();
+    removeEntity(s.entities, s.entities.list.find((e) => e.kind === KIND_KIN && e.tribe === 1 && e.role === ROLE_SPEAR)!);
     removeEntity(s.entities, s.entities.list.find((e) => e.kind === KIND_KIN && e.tribe === 1 && e.role === ROLE_SPEAR)!);
     compactEntities(s.entities);
-    expect(easy.boltTarget(s, 1, c, cost * 10)).toBeNull();
+    expect(easy.boltTarget(s, 1, c, cost * 10)).not.toBeNull();
   });
 });
 

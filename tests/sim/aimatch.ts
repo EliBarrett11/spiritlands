@@ -2,10 +2,28 @@
 import { createMatch, step, type MatchState } from '../../src/sim/state';
 import { CommandQueue, type Command } from '../../src/sim/commands';
 import { KIND_KIN, ROLE_CALLER, ROLE_KIN } from '../../src/sim/entities';
-import { SPELL_BOLT, SPELL_COST } from '../../src/sim/spirit';
+import { SPELL_COST } from '../../src/sim/spirit';
+import { SPELL_BRIDGE, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_SHAKE, SPELL_SKY, SPELL_WARD, SPELL_WHIRL, SPELLS } from '../../src/sim/spells';
+import { spellUnlocked } from '../../src/sim/spellbook';
 import { RESULT_NONE, expectedKin } from '../../src/sim/outcome';
 import { DIFF_NORMAL } from '../../src/sim/difficulty';
-import { RivalAI } from '../../src/ai/rival';
+import { RivalAI, type SpellOrder } from '../../src/ai/rival';
+
+/** What is wrong with a spell order the AI just gave (nothing, if it keeps the rules). */
+export function spellOrderErrors(m: MatchState, ai: RivalAI, tribe: number, o: SpellOrder): string[] {
+  const out: string[] = [];
+  const name = SPELLS[o.spell]!.name;
+  const at = `tick ${o.tick} ${name}`;
+  if (!ai.diff.spells.includes(o.spell)) out.push(`${at}: not allowed on ${ai.diff.name}`);
+  if (!spellUnlocked(m.tribes[tribe]!, o.spell)) out.push(`${at}: locked`);
+  if (m.tribes[tribe]!.mana < SPELL_COST[o.spell]!) out.push(`${at}: no mana`);
+  if (o.spell === SPELL_WARD || o.spell === SPELL_BRIDGE) return out;
+  if (o.ownLodges > 0) out.push(`${at}: on ${o.ownLodges} own buildings`);
+  if (o.spell === SPELL_LEVEL) return out;
+  const onBuildings = o.spell === SPELL_WHIRL || o.spell === SPELL_SHAKE || o.spell === SPELL_MOUNTAIN || o.spell === SPELL_SKY;
+  if (!(o.own < o.enemies || (onBuildings && o.own === 0))) out.push(`${at}: own ${o.own} >= enemies ${o.enemies}`);
+  return out;
+}
 
 /**
  * Plays an AI-against-AI match on two sims side by side, each with its own
@@ -30,13 +48,10 @@ export function aiMatch(seed: number, maxTicks: number): {
     const t0 = performance.now();
     const seen = A.ais.map((ai) => ai.spellOrders.length);
     for (const ai of A.ais) for (const c of ai.think(A.m)) A.q.push(c as Command);
-    // Each new bolt order: the mana was there, and fewer own units than enemies in the blast.
+    // Each new spell order: allowed by the difficulty and unlocked, the mana there, and (spells that hurt)
+    // fewer own units than enemies in the area, or none on a spell at buildings; never on own buildings.
     A.ais.forEach((ai, k) => {
-      for (const o of ai.spellOrders.slice(seen[k])) {
-        if (o.spell !== SPELL_BOLT) continue;
-        if (A.m.tribes[k]!.mana < SPELL_COST[SPELL_BOLT]!) spellErrors.push(`tick ${o.tick}: no mana`);
-        if (o.own >= o.enemies) spellErrors.push(`tick ${o.tick}: own ${o.own} >= enemies ${o.enemies}`);
-      }
+      for (const o of ai.spellOrders.slice(seen[k])) spellErrors.push(...spellOrderErrors(A.m, ai, k, o));
     });
     const ca = step(A.m, A.q.take(A.m.tick));
     ms += performance.now() - t0;

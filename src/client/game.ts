@@ -35,12 +35,14 @@ import { housingOf } from '../sim/lodges';
 import { BUILDING_TYPES, TRAIN_QUEUE_MAX } from '../sim/buildings';
 import { TrainPanel } from './trainPanel';
 import { BuildingFx } from './buildingFx';
-import { SPELL_BOLT, SPELL_BRIDGE, isActive, wandererCount } from '../sim/spirit';
+import { isActive, wandererCount } from '../sim/spirit';
+import { SPELLS, SPELL_BAR, SPELL_KEYS } from '../sim/spells';
 import { SpellTool } from './spellTool';
 import { SpellFx } from './spellFx';
 import { UnitFx } from './unitFx';
 import { ControlGroups, GroupTabs, SelectionPanel, groupCentre } from './armyControl';
 import { SpiritHud, UnitBarsOverlay } from './spiritHud';
+import { SpellBar } from './spellBar';
 import { StagesDebug } from './stagesDebug';
 import { ScaleDebug } from './scaleDebug';
 import { AnimsDebug } from './animsDebug';
@@ -330,7 +332,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
     (x, y) => selection!.groundAt(x, y), issue, () => spaceHeld,
   );
   scene.add(spells.ring, spells.line);
-  spellFx = new SpellFx(() => ({ match, view, entities: entityView! }), dust, floats);
+  spellFx = new SpellFx(() => ({ match, view, entities: entityView! }), dust, floats, camera);
+  scene.add(spellFx.show.group);
   unitFx = new UnitFx(() => ({ match, view, entities: entityView! }), spellFx, dust, floats);
   const buildingFx = new BuildingFx(dust, spellFx.glow);
   scene.add(spellFx.glow.points);
@@ -376,7 +379,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
     }
     if (units.length > 0) issue({ type: 'Pray', units });
   };
-  const spiritHud = new SpiritHud(document.body, { focus: focusCaller, pickSpell, pray });
+  const spiritHud = new SpiritHud(document.body, { focus: focusCaller, pray });
+  const spellBar = new SpellBar(document.body, pickSpell);
   const unitBars = new UnitBarsOverlay(document.body);
   const debugPage = new URLSearchParams(location.search).get('debug');
   const stagesDebug = debugPage === 'stages' ? new StagesDebug(document.body) : null;
@@ -536,6 +540,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     // The showcase fills the screen: no tool bar or Spiritcaller panel over it.
     for (const el of document.querySelectorAll<HTMLElement>('.tb')) el.style.display = 'none';
     spiritHud.hide();
+    spellBar.hide();
   }
   const arrows = new Set<string>();
   const syncArrows = () => {
@@ -550,7 +555,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     // Menus up: only P / Esc (close the pause menu) get through.
     if (title.visible || endScreen!.visible) return;
     if (pauseMenu.visible) {
-      if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') togglePause();
+      if (e.key === 'm' || e.key === 'M' || e.key === 'Escape') togglePause();
       return;
     }
     if (e.code === 'Space') {
@@ -598,8 +603,11 @@ export async function startGame(container: HTMLElement): Promise<void> {
         spells!.set(0);
         build.toggle();
         break;
-      case 'z': case 'Z': pickSpell(SPELL_BOLT); break;
-      case 'x': case 'X': pickSpell(SPELL_BRIDGE); break;
+      // Stage 9: the spell bar's keys, Q to P in tier order (Shift+R still resets the world).
+      case 'q': case 'Q': case 'w': case 'W': case 'e': case 'E': case 't': case 'T': case 'y': case 'Y':
+      case 'u': case 'U': case 'i': case 'I': case 'o': case 'O': case 'p': case 'P':
+        pickSpell(SPELL_BAR[SPELL_KEYS.indexOf(e.key.toUpperCase())]!);
+        break;
       case 'h': case 'H': goHome(); break;
       case 'c': case 'C': focusCaller(); break;
       case 'f': case 'F': toggleSpeed(); break;
@@ -627,15 +635,16 @@ export async function startGame(container: HTMLElement): Promise<void> {
         damageNumbers = !damageNumbers;
         build.showNote(`Damage numbers ${damageNumbers ? 'on' : 'off'}`);
         break;
-      case 't': case 'T': trainPanel.train(e.shiftKey ? TRAIN_QUEUE_MAX : 1); break;
-      case 'p': case 'P': togglePause(); break;
-      case 'o': case 'O': selection!.showPaths = !selection!.showPaths; break;
+      case 'k': case 'K': trainPanel.train(e.shiftKey ? TRAIN_QUEUE_MAX : 1); break;
+      case 'm': case 'M': togglePause(); break;
+      case 'l': case 'L': selection!.showPaths = !selection!.showPaths; break;
+      case 'v': case 'V': if (build.active) build.rotate(); break;
       case '[': sculpt!.setSize(sculpt!.sizeIndex - 1); break;
       case ']': sculpt!.setSize(sculpt!.sizeIndex + 1); break;
       case 'r': case 'R':
-        // Shift+R resets the world; R alone only turns the build ghost.
+        // Shift+R resets the world; R alone is Level Ground (stage 9; V turns the build ghost now).
         if (e.shiftKey) newWorld(seed, true);
-        else if (build.active) build.rotate();
+        else pickSpell(SPELL_BAR[SPELL_KEYS.indexOf('R')]!);
         break;
       case 'n': case 'N': {
         const s = randomSeed();
@@ -687,6 +696,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     }
     hud.setQuality(q);
     buildingFx.setQuality(q);
+    spellFx!.show.setQuality(q);
   };
   hud.onQuality = () => applyQuality(quality === 'high' ? 'low' : 'high');
   applyQuality(quality);
@@ -744,6 +754,16 @@ export async function startGame(container: HTMLElement): Promise<void> {
     for (const ev of match.events) {
       spellFx!.onEvent(ev);
       unitFx!.onEvent(ev);
+      if (ev.type === 'tierUp' && ev.tribe === LOCAL_PLAYER) {
+        // Stage 9: "Sky Spear awakened", for each spell of the new tier.
+        const c = match.entities.byId.get(match.tribes[LOCAL_PLAYER]!.caller);
+        const at = c && c.kind === KIND_KIN ? entityView!.dirOf(match, c, 1, new THREE.Vector3()) : villageDir(match, view);
+        for (const sp of SPELL_BAR) {
+          if (SPELLS[sp]!.tier !== ev.tier) continue;
+          spellBar.awaken(sp);
+          raiseAlert(`${SPELLS[sp]!.name} awakened`, at);
+        }
+      }
       if (ev.type === 'hit' || ev.type === 'buildingHit' || ev.type === 'staff') {
         // Stage 6: sparks and a small flash on every hit (and, if asked for, the damage).
         const id = ev.type === 'buildingHit' ? ev.lodge : ev.type === 'staff' ? ev.target : ev.unit;
@@ -916,7 +936,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
     floats!.update(fxDt, camera, w, h);
     dust.update(fxDt);
     unitBars.update(entityView!.bars, w, h, (now - startTime) / 1000);
-    spiritHud.update(match, spells!.spell);
+    spiritHud.update(match);
+    spellBar.update(match, spells!.spell);
 
     // A gentle rumble while the land moves under our brush.
     if (hud.shake && sculpt!.sinceChange < 0.15 && sculpt!.tool !== 'flatten') {

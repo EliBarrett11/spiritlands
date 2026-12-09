@@ -6,6 +6,7 @@
 // my-order toggle and the pipeline's report; and the lodge pads before and
 // after the attempt to clear them.
 
+import { SPELLS, SPELL_BAR, SPELL_KEYS } from '../sim/spells';
 import { ASSET_BASE, loadAtlas, type Atlas } from './assets';
 import { unitPose, type PoseState } from './poses';
 import type { AnimData } from './anims';
@@ -295,6 +296,18 @@ export async function startSpriteDebug(root: HTMLElement): Promise<void> {
     const { ctx, canvas } = makeCard(gIcons, id, `${s.w}x${s.h}`, s.w / 2, s.h / 2);
     checker(ctx, canvas.width, canvas.height);
     if (img) ctx.drawImage(img, 16, 16, s.w, s.h);
+  }
+
+  // Stage 9: the spell icons, drawn in code by tools/spell-icons.mjs (and the two stage 5 ones they replace).
+  const spellIcons = [...SPELL_BAR.map((sp) => SPELLS[sp]!.id), 'spirit_bolt_v1', 'land_bridge_v1'];
+  const gSpell = section(`Spell icons (${SPELL_BAR.length}, made in code; the last two are the stage 5 originals)`);
+  for (const id of spellIcons) {
+    const img = await loadImage(`${ASSET_BASE}icons/icon_${id}.png`).catch(() => null);
+    const name = SPELLS.find((sp) => sp.id === id)?.name ?? id;
+    const key = SPELL_KEYS[SPELL_BAR.findIndex((sp) => SPELLS[sp]!.id === id)];
+    const { ctx, canvas } = makeCard(gSpell, name, key ? `key ${key} · 128x128` : 'kept, not used', 128 / SCALE, 128 / SCALE);
+    checker(ctx, canvas.width, canvas.height);
+    if (img) ctx.drawImage(img, 16, 16, 128, 128);
   }
 
   // Textures, tiled 2x2 to show seams.

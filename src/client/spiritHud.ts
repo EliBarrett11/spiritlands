@@ -1,28 +1,19 @@
 // The Spiritcaller's panel (bottom left): her portrait, health or respawn
-// timer, the tribe's mana with its income, the spell buttons and Pray.
+// timer, the tribe's mana with its income, and Pray. (Since stage 9 the
+// spells have their own bar along the bottom: spellBar.ts.)
 // Also the overlay that draws health bars and conversion rings over units.
 
 import { TRIBE_CSS } from './minimap';
 import type { MatchState } from '../sim/state';
 import { KIND_KIN, ROLE_CALLER, type Kin } from '../sim/entities';
-import {
-  MANA_CAP, MAX_HP, SPELL_BOLT, SPELL_BRIDGE, SPELL_COST, SPELL_MAX_CHARGES, SECOND,
-  chargesOf, manaIncome,
-} from '../sim/spirit';
+import { MANA_CAP, MAX_HP, SECOND, manaIncome } from '../sim/spirit';
 import { KIN_DEAD, KIN_DYING } from '../sim/kin';
 import { ASSET_BASE } from './assets';
 import type { UnitBar } from './entityView';
 
-const SPELLS = [
-  { spell: SPELL_BOLT, name: 'Spirit Bolt', key: 'Z', icon: 'icon_spirit_bolt.png' },
-  { spell: SPELL_BRIDGE, name: 'Land Bridge', key: 'X', icon: 'icon_land_bridge.png' },
-];
-
 export interface SpiritHudActions {
   /** Portrait click: select her and move the camera to her. */
   focus(): void;
-  /** A spell button: pick (or drop) that spell. */
-  pickSpell(spell: number): void;
   /** The Pray button: send the selected Kin (or idle ones) to pray. */
   pray(): void;
 }
@@ -34,7 +25,6 @@ export class SpiritHud {
   private portrait: HTMLButtonElement;
   private manaFill: HTMLDivElement;
   private manaText: HTMLDivElement;
-  private spellBtns: { b: HTMLButtonElement; charges: HTMLDivElement; spell: number }[] = [];
   private prayBtn: HTMLButtonElement;
 
 
@@ -74,7 +64,7 @@ export class SpiritHud {
       .sc .sp .c { color: #8ff7ee; }
       .sc .sp .n { position: absolute; top: 2px; right: 3px; font-weight: bold; color: #fff; text-shadow: 0 1px 0 #000; }
       .sc .sp .key { position: absolute; top: 2px; left: 4px; opacity: .6; }
-      .sc .pray { flex: 1; border-radius: 7px; border: 1px solid rgba(255,210,140,.3); color: #ffe2b0; text-align: center;
+      .sc .pray { flex: 1; padding: 5px 0; border-radius: 7px; border: 1px solid rgba(255,210,140,.3); color: #ffe2b0; text-align: center;
         display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
       .sc .pray:hover { background: rgba(255,210,140,.1); }
       .sc .pray svg { width: 26px; height: 26px; image-rendering: pixelated; }
@@ -116,18 +106,6 @@ export class SpiritHud {
 
     const row = document.createElement('div');
     row.className = 'row';
-    for (const s of SPELLS) {
-      const b = document.createElement('button');
-      b.className = 'sp';
-      b.title = `${s.name} (${s.key}): ${SPELL_COST[s.spell]! / 100} mana`;
-      b.innerHTML = `<span class="key">${s.key}</span><img src="${ASSET_BASE}icons/${s.icon}" alt=""><div class="c">${SPELL_COST[s.spell]! / 100}</div>`;
-      const charges = document.createElement('div');
-      charges.className = 'n';
-      b.appendChild(charges);
-      b.addEventListener('click', () => actions.pickSpell(s.spell));
-      row.appendChild(b);
-      this.spellBtns.push({ b, charges, spell: s.spell });
-    }
     this.prayBtn = document.createElement('button');
     this.prayBtn.className = 'pray';
     this.prayBtn.title = 'Pray: selected Kin (or idle Kin) pray at the Spirit Circle for more mana';
@@ -142,7 +120,7 @@ export class SpiritHud {
     parent.appendChild(this.el);
   }
 
-  update(match: MatchState, picked: number): void {
+  update(match: MatchState): void {
     const tribe = match.tribes[0];
     if (!tribe) return;
     const e = match.entities.byId.get(tribe.caller);
@@ -171,12 +149,6 @@ export class SpiritHud {
     const full = tribe.mana >= MANA_CAP;
     this.manaText.textContent = `${Math.floor(tribe.mana / 100)}/${MANA_CAP / 100}  ${full ? 'full' : `+${(inc / 100).toFixed(1)}/s`}`;
     this.manaFill.style.width = `${(100 * tribe.mana) / MANA_CAP}%`;
-    for (const s of this.spellBtns) {
-      const n = chargesOf(tribe, s.spell);
-      s.charges.textContent = `${n}/${SPELL_MAX_CHARGES[s.spell]}`;
-      s.b.classList.toggle('off', n === 0 || down);
-      s.b.classList.toggle('on', picked === s.spell);
-    }
   }
 }
 

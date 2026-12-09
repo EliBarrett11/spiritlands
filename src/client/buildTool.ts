@@ -62,7 +62,7 @@ export class BuildTool {
   ok = false;
   /** Placement check result for the hovered spot. */
   reason = SPOT_OK;
-  /** Quarter turns (R) added to the default facing, which points the door at the Spirit Circle. */
+  /** Quarter turns (V; R before stage 9) added to the default facing, which points the door at the Spirit Circle. */
   turns = 0;
   /** performance.now() when the tool last closed (to swallow the closing right-click). */
   closedAt = -Infinity;
@@ -277,7 +277,7 @@ export class BuildTool {
     return { btype: this.btype, face: this.hover.face, i: this.hover.i, j: this.hover.j, facing: this.facing(match), ok: this.ok };
   }
 
-  /** The facing for the hovered spot: door toward the Spirit Circle, plus the R turns. */
+  /** The facing for the hovered spot: door toward the Spirit Circle, plus the V turns. */
   facing(match: MatchState): number {
     const tribe = match.tribes[0];
     if (!this.hover || !tribe) return this.turns & 3;

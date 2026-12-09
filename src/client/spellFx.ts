@@ -15,8 +15,10 @@ import type { DustPuffs } from './sculptTool';
 import type { FloatingText } from './floatText';
 import { lighting } from './shaders';
 import { DECAL_GLOW, DECAL_SHOCK } from './spriteBatch';
+import { SpellShow } from './spellShow';
 
-const GLOW_MAX = 1200;
+/** Stage 9: room for the swarm's hundreds of specks and the lava's embers. */
+const GLOW_MAX = 4096;
 
 /** Additive glowing points: orbs, flashes and sparks. */
 class GlowPoints {
@@ -160,11 +162,16 @@ interface GroundFx {
 }
 
 const CYAN = new THREE.Color(0.35, 1.0, 0.95);
+/** The light as shaders.ts sets it (Sky Spear dims it for a beat). */
+const SUN_BASE = lighting.uSunColor.value.clone();
+const AMBIENT_BASE = lighting.uAmbient.value.clone();
 const PALE = new THREE.Color(0.75, 1.0, 1.0);
 const GOLD = new THREE.Color(1.0, 0.85, 0.45);
 
 export class SpellFx {
   readonly glow = new GlowPoints();
+  /** Stage 9: the new spells' spectacle (spellShow.ts). */
+  readonly show: SpellShow;
   private orbs: Orb[] = [];
   private ground: GroundFx[] = [];
   /** Camera shake strength (decays), and the rumble while a bridge rises. */
@@ -177,13 +184,17 @@ export class SpellFx {
     private host: () => { match: MatchState; view: PlanetView; entities: EntityView },
     private dust: DustPuffs,
     private floats: FloatingText,
-  ) {}
+    camera?: THREE.Camera,
+  ) {
+    this.show = new SpellShow(() => ({ ...this.host(), camera }), this.glow, dust);
+  }
 
   setPixelScale(heightPx: number, fovDeg: number): void {
     this.glow.setPixelScale(heightPx, fovDeg);
   }
 
   clear(): void {
+    this.show.clear();
     this.orbs = [];
     this.ground = [];
     this.shake = this.rumble = this.flash = 0;
@@ -211,6 +222,13 @@ export class SpellFx {
 
   /** Reacts to one sim event (called after each tick). */
   onEvent(ev: SimEvent): void {
+    this.show.onEvent(ev);
+    const f = this.show.pendingFlash;
+    if (f) {
+      this.flash = Math.max(this.flash, f.strength);
+      this.flashDir.copy(f.dir);
+      this.show.pendingFlash = null;
+    }
     const { match, entities } = this.host();
     const cell = entities.cell;
     switch (ev.type) {
@@ -344,6 +362,12 @@ export class SpellFx {
     }
     this.shake = Math.max(0, this.shake - dt * 1.4);
     this.flash = Math.max(0, this.flash - dt * 4);
+    this.show.update(dt, alpha);
+    this.shake = Math.max(this.shake, this.show.shake);
+    // Sky Spear's beat of darkness before the strike.
+    const dim = 1 - this.show.dim;
+    lighting.uSunColor.value.copy(SUN_BASE).multiplyScalar(dim);
+    lighting.uAmbient.value.copy(AMBIENT_BASE).multiplyScalar(0.4 + 0.6 * dim);
     lighting.uFlash.value = this.flash;
     lighting.uFlashDir.value.copy(this.flashDir);
     lighting.uFlashRadius.value = ((BOLT_RADIUS / FX_ONE) * cell * 2.4) / PLANET_RADIUS;

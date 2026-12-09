@@ -19,10 +19,12 @@ const SWEEP = Array.from({ length: 20 }, (_, k) => k + 1);
  * The quick seeds for `npm test`: short matches, one of them with homes
  * split by water so the Spiritcaller has to bridge (see BUILD_LOG stage 9).
  */
-export const QUICK = [21, 33, 42];
+export const QUICK = [24, 26, 28];
 
 const only = process.argv[2] ? process.argv[2].split(',').map(Number) : null;
-const seeds = only ?? [...SWEEP, ...QUICK.filter((s) => !SWEEP.includes(s))];
+// (QUICK_TRY=21,22,...: extra seeds to play while choosing new quick seeds; they go into latest.jsonl only.)
+const tryQuick = process.env.QUICK_TRY ? process.env.QUICK_TRY.split(',').map(Number) : [];
+const seeds = only ?? [...new Set([...SWEEP, ...QUICK, ...tryQuick])];
 const workers = Math.max(1, Math.min(seeds.length, availableParallelism()));
 const dir = mkdtempSync(join(tmpdir(), 'spirit-balance-'));
 

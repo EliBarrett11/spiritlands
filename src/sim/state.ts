@@ -239,7 +239,7 @@ function terrainHooks(state: MatchState, from = 0): number {
   return state.lastChanged.length;
 }
 
-/** 32-bit FNV-1a over all sim state. */
+/** A 32-bit checksum over all sim state (checksum.ts). */
 export function checksumState(state: MatchState): number {
   const h = new Fnv1a();
   h.u32(state.seed).u32(state.tick).u32(state.rng.state).u32(state.commandsApplied);

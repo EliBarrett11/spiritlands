@@ -24,6 +24,7 @@ import {
   KIND_CIRCLE, KIND_KIN, KIND_LODGE, KIND_TREE, KIND_WOODPILE, ROLE_CALLER, ROLE_KIN, ROLE_WANDERER, TREE_ORANGE, TREE_PINE,
   ROLE_EMBER, ROLE_SHADE, ROLE_SPEAR, ROLE_TRUTH,
 } from '../sim/entities';
+import { MIRE_SINK_TICKS } from '../sim/spells';
 import {
   KIN_BUILDING, KIN_CASTING, KIN_CHOPPING, KIN_DEAD, KIN_DYING, KIN_FIGHTING, KIN_HOME, KIN_IDLE, KIN_PRAYING, KIN_THROWN, JOB_NONE,
   KIN_MOVING, CHOP_STRIKE_TICKS, CHOP_TICKS, KIN_CHANTING, KIN_SABOTAGE, KIN_TOWER,
@@ -1159,6 +1160,15 @@ export class EntityView {
       // Thrown: an arc through the air.
       const t = THREE.MathUtils.clamp(progress, 0, 1);
       base.addScaledVector(up, Math.sin(Math.PI * t) * this.cell * THROW_ARC_CELLS);
+    }
+    // Stage 9: sinking into a mire (down to the shoulders, then gone), or knocked flat by an Earthshake.
+    if (e.sink > 0) {
+      const t = THREE.MathUtils.clamp(1 - (e.sink - alpha) / MIRE_SINK_TICKS, 0, 1);
+      base.addScaledVector(up, -t * height * 0.85);
+      pose.opacity *= 1 - Math.max(0, t - 0.75) * 4;
+    } else if (e.stun > 0 && e.state !== KIN_DYING) {
+      pose.rot = (phase > 0.5 ? 1 : -1) * 1.35;
+      pose.lift = 0;
     }
     base.addScaledVector(up, pose.lift * height);
     // Stage 8: a unit in a tower stands on its platform.

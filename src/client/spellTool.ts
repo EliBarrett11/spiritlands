@@ -1,12 +1,15 @@
-// Spell targeting (client side only): Z picks Spirit Bolt, X picks Land
-// Bridge. While a spell is picked, a ring shows the Spiritcaller's range and
-// a marker follows the cursor. Left-click casts (a CastSpell command, stamped
-// INPUT_DELAY ticks ahead like every other input); Esc or right-click cancels.
+// Spell targeting (client side only): a spell bar button or its key (Q to P)
+// picks a spell. While a spell is picked, a ring shows the Spiritcaller's
+// range and the spell's area follows the cursor, both red when the target is
+// out of range (she would walk there first) or the mana isn't there.
+// Left-click casts (a CastSpell command, stamped INPUT_DELAY ticks ahead like
+// every other input); Esc or right-click cancels.
 
 import * as THREE from 'three';
 import type { MatchState } from '../sim/state';
 import type { CommandPayload } from '../sim/commands';
-import { SPELL_BOLT, SPELL_BRIDGE, SPELL_IDS, SPELL_RANGE, BOLT_RADIUS, callerOf, isActive } from '../sim/spirit';
+import { SPELL_BOLT, SPELL_BRIDGE, SPELL_COST, SPELL_IDS, SPELL_RANGE, BOLT_RADIUS, callerOf, isActive } from '../sim/spirit';
+import { SPELLS } from '../sim/spells';
 import { FX_ONE } from '../sim/fixed';
 import { HEIGHT_SCALE, PLANET_RADIUS, type PlanetView } from './planetMesh';
 import type { EntityView } from './entityView';
@@ -31,6 +34,8 @@ export class SpellTool {
   private target: { face: number; i: number; j: number; point: THREE.Vector3 } | null = null;
   /** Whether the target is in range now (she casts at once) or she must walk first. */
   inRange = false;
+  /** Whether the mana covers the spell now. */
+  affordable = false;
 
   constructor(
     dom: HTMLElement,
@@ -140,13 +145,20 @@ export class SpellTool {
     if (!this.target) return;
     const tdir = this.target.point.clone().normalize();
     this.inRange = cdir.angleTo(tdir) * PLANET_RADIUS <= range;
-    this.ringMat.color.setHex(this.inRange ? 0x7ff5ee : 0xffc06a);
+    this.affordable = tribe!.mana >= SPELL_COST[this.spell]!;
+    const ok = this.inRange && this.affordable;
+    this.ringMat.color.setHex(ok ? 0x7ff5ee : 0xff4a3a);
     const gp = entities.groundPos(view, tdir, new THREE.Vector3());
     if (this.spell === SPELL_BOLT) {
       const blast = (BOLT_RADIUS / FX_ONE) * entities.cell;
-      entities.decals.add(gp, blast, DECAL_RING, 1);
+      entities.decals.add(gp, blast, DECAL_RING, ok ? 1 : 0.55);
       entities.decals.add(gp, entities.cell * 0.5, DECAL_MARKER, 0.9);
-    } else if (this.spell === SPELL_BRIDGE) {
+    } else if (this.spell !== SPELL_BRIDGE) {
+      // The spell's area round the target (Fire Mountain: its cone).
+      const r = Math.max(0.6, SPELLS[this.spell]!.radius) * entities.cell;
+      entities.decals.add(gp, r, DECAL_RING, ok ? 1 : 0.55);
+      entities.decals.add(gp, entities.cell * 0.5, DECAL_MARKER, 0.9);
+    } else {
       // The strip she will raise: from her toward the target.
       for (let k = 0; k < LINE_POINTS; k++) {
         const s = k / (LINE_POINTS - 1);

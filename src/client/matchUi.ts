@@ -6,6 +6,7 @@
 // Plain DOM, styled to match the rest of the HUD. None of it touches the
 // sim: game.ts decides what each button does.
 
+import { SPELLS, SPELL_BAR } from '../sim/spells';
 import type { MatchState } from '../sim/state';
 import type { TribeStats } from '../sim/outcome';
 import { RESULT_DRAW, RESULT_NONE } from '../sim/outcome';
@@ -264,6 +265,14 @@ export class EndScreen {
       for (const t of match.tribes) tr.appendChild(el('td', '', String(row.value(t.stats))));
       table.appendChild(tr);
     }
+    // Stage 9: each spell any tribe cast: casts, units killed and buildings wrecked by it.
+    for (const sp of SPELL_BAR) {
+      if (!match.tribes.some((t) => t.spellCasts[sp]! > 0)) continue;
+      const tr = el('tr');
+      tr.appendChild(el('td', '', `${SPELLS[sp]!.name}: cast / kills / wrecks`));
+      for (const t of match.tribes) tr.appendChild(el('td', '', `${t.spellCasts[sp]} / ${t.spellKills[sp]} / ${t.spellWrecks[sp]}`));
+      table.appendChild(tr);
+    }
     this.body.replaceChildren(head, sub, time, table);
     this.el.style.display = 'flex';
   }
@@ -324,7 +333,7 @@ export class MatchControls {
     addStyle();
     this.el = el('div', 'mu-ctl');
     this.pauseBtn = button('II', on.pause, '');
-    this.pauseBtn.title = 'Pause (P)';
+    this.pauseBtn.title = 'Pause (M)';
     this.speedBtn = button('1x', on.speed, '');
     this.speedBtn.title = 'Game speed, 1x or 2x (F)';
     this.el.append(this.pauseBtn, this.speedBtn);

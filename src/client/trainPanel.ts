@@ -93,7 +93,7 @@ export class TrainPanel {
         if (e.trainTimer > 0) pct = (1 - e.trainTimer / t.trainTicks) * 100;
       }
       this.button.style.display = 'block';
-      this.button.textContent = `Train ${unit} (T)  1 Kin + ${t.trainWood} wood, ${t.trainTicks / TICK_RATE} s`;
+      this.button.textContent = `Train ${unit} (K)  1 Kin + ${t.trainWood} wood, ${t.trainTicks / TICK_RATE} s`;
       this.button.title = 'Shift-click or Shift+T queues up to 5';
       this.button.disabled = e.queue >= TRAIN_QUEUE_MAX || wood < t.trainWood;
     } else if (e.btype === BT_TOWER && e.built) {
