@@ -1,8 +1,8 @@
 // ?debug=scale (stage 5d): the sizes of things side by side on flat ground
 // near the village, at game zoom, so they can be checked by eye: a Kin, a Kin
 // carrying logs, each wood pile size (1 to 5 logs), a tree, a stump and the
-// hut. Wood piles are sized from their logs (a log is about a Kin long and a
-// hand thick; a full pile comes up to a Kin's knee).
+// hut. Since 5e every pile is the woodpile picture: 0.6 of a Kin tall when
+// full, down to 0.35 at one log.
 
 import * as THREE from 'three';
 import { PLANET_RADIUS, type PlanetView } from './planetMesh';
@@ -11,11 +11,11 @@ import { LODGE_FAMILY, type EntityView } from './entityView';
 const ITEMS: { label: string; id: string; gap: number }[] = [
   { label: 'Kin', id: 'kin_idle', gap: 0.55 },
   { label: 'carrying', id: 'kin_carry_idle', gap: 0.65 },
-  { label: '5 logs', id: 'fx_pile_5', gap: 0.8 },
-  { label: '4', id: 'fx_pile_4', gap: 0.8 },
-  { label: '3', id: 'fx_pile_3', gap: 0.8 },
-  { label: '2', id: 'fx_pile_2', gap: 0.8 },
-  { label: '1', id: 'fx_pile_1', gap: 0.8 },
+  { label: '5 logs', id: 'woodpile_5', gap: 0.8 },
+  { label: '4', id: 'woodpile_4', gap: 0.8 },
+  { label: '3', id: 'woodpile_3', gap: 0.8 },
+  { label: '2', id: 'woodpile_2', gap: 0.8 },
+  { label: '1', id: 'woodpile_1', gap: 0.8 },
   { label: 'tree', id: 'tree_orange', gap: 1.1 },
   { label: 'stump', id: 'stump', gap: 0.7 },
   { label: 'hut', id: 'lodge', gap: 2.4 },
@@ -36,7 +36,7 @@ export class ScaleDebug {
       pointerEvents: 'none', textAlign: 'center',
     } satisfies Partial<CSSStyleDeclaration>);
     this.caption.textContent = '?debug=scale  left to right: ' + ITEMS.map((i) => i.label).join(', ') +
-      '\nwood piles from their logs: a log is about a Kin long and a hand thick; full is knee high, one Kin wide';
+      '\nwood piles: the woodpile picture, 0.6 Kin tall at 5 logs down to 0.35 at 1 (base to the top of the logs)';
     parent.appendChild(this.caption);
     for (const item of ITEMS) {
       const l = document.createElement('div');

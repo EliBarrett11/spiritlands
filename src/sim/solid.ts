@@ -15,6 +15,7 @@ import { chord2 } from './topology';
 import { nodeHeight } from './pathfind';
 import { type Kin, KIND_CIRCLE, KIND_KIN, KIND_LODGE, placeAtNode } from './entities';
 import type { World } from './kin';
+import { footprintGrid } from './buildings';
 
 /** The Spirit Circle's solid footprint: nodes within this many tenths of a typical step of its centre. */
 export const CIRCLE_SOLID_TENTHS = 16;
@@ -61,20 +62,12 @@ export function prayerRing(w: World, home: number): number[] {
   return out;
 }
 
-/** The footprint nodes of one lodge: the 3 x 3 grid points around its centre. */
-function lodgeNodes(w: World, face: number, i: number, j: number): number[] {
-  const n = w.graph.n;
-  const out: number[] = [];
-  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) out.push(w.graph.topo.uniqueOf[(face * n + j + dj) * n + i + di]!);
-  return out;
-}
-
 /** Rebuilds the blocked map from every standing building. */
 export function refreshBlocked(w: World): void {
   w.blocked.fill(0);
   for (const e of w.entities.list) {
     if (e.dead) continue;
-    if (e.kind === KIND_LODGE) for (const u of lodgeNodes(w, e.face, e.gi, e.gj)) w.blocked[u] = 1;
+    if (e.kind === KIND_LODGE) for (const u of footprintGrid(w.graph.topo, w.graph.n, e.face, e.gi, e.gj, e.btype, e.facing)!) w.blocked[u] = 1;
     else if (e.kind === KIND_CIRCLE) for (const u of circleFootprint(w, e.node)) w.blocked[u] = 1;
   }
 }

@@ -21,19 +21,24 @@ import { SculptTool, DustPuffs, INPUT_DELAY } from './sculptTool';
 import { createToolbar } from './toolbar';
 import { TribeHud } from './hud';
 import { packAtlas } from './spriteAtlas';
-import { EntityView, SPRITE_IDS } from './entityView';
+import { EntityView, SPRITE_IDS, positionDir } from './entityView';
 import { SelectionControl } from './selection';
 import { FloatingText } from './floatText';
 import { BuildTool, LodgeLabels } from './buildTool';
-import { KIND_KIN, KIND_LODGE, ROLE_KIN, type Kin } from '../sim/entities';
+import { KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_KIN, type Kin } from '../sim/entities';
 import { KIN_HOME, KIN_IDLE, KIN_MOVING, JOB_NONE } from '../sim/kin';
 import { housingOf } from '../sim/lodges';
+import { BUILDING_TYPES, TRAIN_QUEUE_MAX } from '../sim/buildings';
+import { TrainPanel } from './trainPanel';
+import { BuildingFx } from './buildingFx';
 import { SPELL_BOLT, SPELL_BRIDGE, isActive, wandererCount } from '../sim/spirit';
 import { SpellTool } from './spellTool';
 import { SpellFx } from './spellFx';
 import { SpiritHud, UnitBarsOverlay } from './spiritHud';
 import { StagesDebug } from './stagesDebug';
 import { ScaleDebug } from './scaleDebug';
+import { AnimsDebug } from './animsDebug';
+import { FxDebug } from './fxDebug';
 import { loadAnimData } from './anims';
 
 /** Seed from ?seed=123, otherwise a random one (client side only). */
@@ -102,8 +107,6 @@ const START_DIST = 55;
 const ZERO = new THREE.Vector3();
 const THUNK_COLOR = new THREE.Color(1.0, 0.86, 0.55);
 const MOTE_COLOR = new THREE.Color(0.35, 0.95, 0.9);
-const CRYSTAL_COLOR = new THREE.Color(0.45, 1.0, 0.95);
-const EMBER_COLOR = new THREE.Color(1.0, 0.45, 0.12);
 
 /** Where the camera starts: between the Spirit Circle and the starting lodge. */
 function villageDir(match: MatchState, view: PlanetView): THREE.Vector3 {
@@ -263,6 +266,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   );
   scene.add(spells.ring, spells.line);
   spellFx = new SpellFx(() => ({ match, view, entities: entityView! }), dust, floats);
+  const buildingFx = new BuildingFx(dust, spellFx.glow);
   scene.add(spellFx.glow.points);
   const closeOthers = (keep: 'sculpt' | 'build' | 'spell') => {
     if (keep !== 'sculpt' && sculpt!.tool) sculpt!.setTool(null);
@@ -309,6 +313,20 @@ export async function startGame(container: HTMLElement): Promise<void> {
   const debugPage = new URLSearchParams(location.search).get('debug');
   const stagesDebug = debugPage === 'stages' ? new StagesDebug(document.body) : null;
   const scaleDebug = debugPage === 'scale' ? new ScaleDebug(document.body) : null;
+  const animsDebug = debugPage === 'anims' ? new AnimsDebug(document.body) : null;
+  const fxDebug = debugPage === 'fx' ? new FxDebug(document.body, buildingFx) : null;
+  if (fxDebug) {
+    const trees = match!.entities.list.filter((e) => e.kind === KIND_TREE)
+      .map((e) => positionDir(match!.planet.n, e.face, e.x, e.y, new THREE.Vector3()));
+    controls.lookAtDirection(fxDebug.place(villageDir(match!, view!), view!, entityView.cell, trees));
+    controls.targetDist = 30;
+  }
+  if (animsDebug) {
+    const trees = match!.entities.list.filter((e) => e.kind === KIND_TREE)
+      .map((e) => positionDir(match!.planet.n, e.face, e.x, e.y, new THREE.Vector3()));
+    controls.lookAtDirection(animsDebug.place(villageDir(match!, view!), view!, entityView.cell, trees));
+    controls.targetDist = 22;
+  }
   if (scaleDebug) {
     controls.lookAtDirection(scaleDebug.place(villageDir(match!, view!), view!, entityView.cell));
     controls.targetDist = 17;
@@ -319,17 +337,23 @@ export async function startGame(container: HTMLElement): Promise<void> {
     camera.updateMatrixWorld();
     const at = stagesDebug.place(villageDir(match!, view!), camera, view!, entityView.cell);
     controls.lookAtDirection(at);
-    controls.targetDist = 58;
+    controls.targetDist = 44;
   }
   labels = new LodgeLabels(document.body);
+  const trainPanel = new TrainPanel(document.body, issue);
   const mouse = { x: 0, y: 0 };
   window.addEventListener('pointermove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
 
   const hud = new DebugHud(document.body);
   // The scale page shows only the row of things being compared.
-  if (scaleDebug) hud.el.style.display = 'none';
+  if (scaleDebug || animsDebug || fxDebug) hud.el.style.display = 'none';
   const tribeHud = new TribeHud(document.body);
   createToolbar(document.body, sculpt, build);
+  if (animsDebug) {
+    // The showcase fills the screen: no tool bar or Spiritcaller panel over it.
+    for (const el of document.querySelectorAll<HTMLElement>('.tb')) el.style.display = 'none';
+    spiritHud.hide();
+  }
   const arrows = new Set<string>();
   const syncArrows = () => {
     controls!.keySpin.set(
@@ -353,9 +377,17 @@ export async function startGame(container: HTMLElement): Promise<void> {
     }
     if (e.repeat) return;
     switch (e.key) {
-      case '1': sculpt!.setTool('raise'); break;
-      case '2': sculpt!.setTool('lower'); break;
-      case '3': sculpt!.setTool('flatten'); break;
+      case '1': case '2': case '3': case '4': case '5': case '6': {
+        // While building, 1-6 pick the building type; otherwise 1-3 are the sculpt tools.
+        const k = Number(e.key) - 1;
+        if (build.active) {
+          const t = BUILDING_TYPES[k];
+          if (t) build.set(t.name);
+        } else if (k < 3) {
+          sculpt!.setTool((['raise', 'lower', 'flatten'] as const)[k]!);
+        }
+        break;
+      }
       case 'b': case 'B':
         sculpt!.setTool(null);
         spells!.set(0);
@@ -369,8 +401,18 @@ export async function startGame(container: HTMLElement): Promise<void> {
         if (spells!.active) spells!.set(0);
         else if (build.active) build.set(null);
         else if (sculpt!.tool) sculpt!.setTool(null);
-        else selection!.selected.clear();
+        else { selection!.selected.clear(); selection!.selectedLodge = -1; }
         break;
+      case 'a': case 'A':
+        // ?debug=anims: the selected units play their action (again to stop).
+        if (debugPage === 'anims') {
+          for (const id of selection!.selected) {
+            if (entityView!.actionDebug.has(id)) entityView!.actionDebug.delete(id);
+            else entityView!.actionDebug.set(id, (performance.now() - startTime) / 1000);
+          }
+        }
+        break;
+      case 't': case 'T': trainPanel.train(e.shiftKey ? TRAIN_QUEUE_MAX : 1); break;
       case 'p': case 'P': selection!.showPaths = !selection!.showPaths; break;
       case '[': sculpt!.setSize(sculpt!.sizeIndex - 1); break;
       case ']': sculpt!.setSize(sculpt!.sizeIndex + 1); break;
@@ -428,6 +470,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
       onResize();
     }
     hud.setQuality(q);
+    buildingFx.setQuality(q);
   };
   hud.onQuality = () => applyQuality(quality === 'high' ? 'low' : 'high');
   applyQuality(quality);
@@ -487,6 +530,15 @@ export async function startGame(container: HTMLElement): Promise<void> {
         }
       } else if (ev.type === 'placeFailed') {
         if (ev.player === LOCAL_PLAYER) build.showNote("Can't build here");
+      } else if (ev.type === 'trainStart' || ev.type === 'trained') {
+        // A Kin goes in to train, or the new unit steps out: a puff at the door.
+        const d = view.dirOf(locOfNode(match, ev.node)).clone();
+        buildingFx.doorPuff(entityView!.groundPos(view, d, new THREE.Vector3()));
+      } else if (ev.type === 'trainFailed') {
+        const l = match.entities.byId.get(ev.lodge);
+        if (l && l.kind === KIND_LODGE && match.tribes[l.tribe]?.player === LOCAL_PLAYER) {
+          build.showNote(l.queue >= TRAIN_QUEUE_MAX ? "Can't train: the queue is full" : "Can't train: not enough wood");
+        }
       } else if (ev.type === 'birth') {
         const kid = match.entities.byId.get(ev.unit);
         if (kid) {
@@ -554,10 +606,12 @@ export async function startGame(container: HTMLElement): Promise<void> {
     const hoverLodge = build.active || sculpt!.tool ? -1 : LodgeLabels.pick(entityView!.screen, mouse.x - r.left, mouse.y - r.top);
     entityView!.update(match, view, camera, alpha, (now - startTime) / 1000, w, h, {
       selected: selection!.selected, hoverId: selection!.hoverId, targetTree: selection!.targetTree,
-      ghost: build.ghost(), hoverLodge,
+      ghost: build.ghost(), hoverLodge, selectedLodge: selection!.selectedLodge,
     });
     if (stagesDebug) stagesDebug.draw(view, entityView!, camera, (now - startTime) / 1000);
     if (scaleDebug) scaleDebug.draw(view, entityView!, camera, (now - startTime) / 1000, w, h);
+    if (animsDebug) animsDebug.draw(view, entityView!, camera, (now - startTime) / 1000, w, h);
+    if (fxDebug) fxDebug.draw(view, entityView!, camera, (now - startTime) / 1000, w, h);
     // A lodge changing stage: a puff of dust round its base.
     for (const p of entityView!.puffs) {
       const up = p.pos.clone().normalize();
@@ -580,29 +634,10 @@ export async function startGame(container: HTMLElement): Promise<void> {
         spellFx!.glow.spawn(p, up.multiplyScalar(0.35), MOTE_COLOR, 0.12, 1.6, -0.15);
       }
     }
-    // Casting: the staff crystal brightens.
-    for (const g of entityView!.castGlows) {
-      spellFx!.glow.spawn(g.pos, ZERO, CRYSTAL_COLOR, 0.18 + 0.32 * g.strength, fxDt + 0.02);
-    }
-    // Burning lodges: flames, embers and smoke, rising as the fire takes hold.
-    for (const f of entityView!.fires) {
-      const up = f.pos.clone().normalize();
-      const side = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
-      const at = () => f.pos.clone().addScaledVector(up, f.width * (0.1 + Math.random() * 0.35 * Math.max(0.3, 1 - f.t * 0.5)))
-        .addScaledVector(side, (Math.random() - 0.5) * f.width * 0.7);
-      if (Math.random() < fxDt * 45) dust.burst(at(), up, 2, 3, 0.6);
-      if (Math.random() < fxDt * 14) dust.burst(at().addScaledVector(up, f.width * 0.25), up, 1, 4, 0.5);
-      if (Math.random() < fxDt * 10) spellFx!.glow.burst(at(), up, 1, EMBER_COLOR, 0.7, 0.07, 1.1);
-    }
-    // Building sites: dust kicked up by the builders.
-    for (const st of entityView!.sites) {
-      if (st.busy && Math.random() < fxDt * 3) {
-        const up = st.pos.clone().normalize();
-        const side = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
-        dust.burst(st.pos.clone().addScaledVector(side, (Math.random() - 0.5) * st.width * 0.8), up, 3, 0, 0.5);
-      }
-    }
+    // Buildings and units: fire, smoke, glows, wind, building life (buildingFx.ts).
+    buildingFx.update(fxDt, (now - startTime) / 1000, entityView!, camera, (st, sp) => entityView!.sprites.setWind(st, sp));
     labels!.update(match, entityView!.screen, hoverLodge, mouse);
+    selection!.selectedLodge = trainPanel.update(match, selection!.selectedLodge);
     selection!.update(dt, alpha);
     entityView!.finish();
     entityView!.sprites.setCamera(camera);

@@ -1,0 +1,269 @@
+{
+ "id": "kin_die",
+ "version": 2,
+ "mode": "death",
+ "frameW": 136,
+ "frameH": 133,
+ "anchor": [
+  66.66,
+  131.04
+ ],
+ "frames": [
+  {
+   "index": 0,
+   "raw": 1,
+   "start": 0,
+   "dur": 0.071
+  },
+  {
+   "index": 1,
+   "raw": 2,
+   "start": 0.071,
+   "dur": 0.071
+  },
+  {
+   "index": 2,
+   "raw": 3,
+   "start": 0.143,
+   "dur": 0.086
+  },
+  {
+   "index": 3,
+   "raw": 4,
+   "start": 0.229,
+   "dur": 0.129
+  },
+  {
+   "index": 4,
+   "raw": 5,
+   "start": 0.357,
+   "dur": 0.214
+  },
+  {
+   "index": 5,
+   "raw": 6,
+   "start": 0.571,
+   "dur": 0.429
+  }
+ ],
+ "period": 1.4,
+ "report": {
+  "id": "kin_die",
+  "sheet": "1536x1024",
+  "steps": [
+   "cell lines erased: 1 rows, 2 columns",
+   "dropped 5 small shapes away from the figures (frame numbers, stray marks): 1/1/1/0/1/1 per frame",
+   "scale 0.253 out px per raw px: frame 1 (standing, 505 px tall) matches the idle image's 128 px",
+   "frame 4 is 4% darker than the rest: colours matched",
+   "sizes: every frame within 15% of the median figure size",
+   "facing: every frame faces the same way",
+   "duplicates: not checked (every drawn frame is a distinct beat of this action)",
+   "steps: the largest pose change (frame 4 to 5) is 1.3x the median step, under the 1.7x that calls for an in-between",
+   "death: plays once in 1.4 s (fast fall, slower settle) and holds the last frame; the body fades a few seconds later",
+   "mirrored: falls the other way; fine"
+  ],
+  "frames": [
+   {
+    "frame": 1,
+    "bbox": [
+     0,
+     0,
+     504,
+     505
+    ],
+    "height": 505,
+    "bodyHeight": 505,
+    "area": 59261,
+    "com": [
+     242,
+     248
+    ],
+    "feet": [
+     169,
+     297
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 109,
+    "at": [
+     5,
+     0
+    ],
+    "kept": true,
+    "position": 1,
+    "notes": []
+   },
+   {
+    "frame": 2,
+    "bbox": [
+     0,
+     0,
+     299,
+     452
+    ],
+    "height": 452,
+    "bodyHeight": 426,
+    "area": 62710,
+    "com": [
+     139,
+     225
+    ],
+    "feet": [
+     28,
+     158
+    ],
+    "contacts": 2,
+    "tip": null,
+    "lum": 105,
+    "at": [
+     615,
+     48
+    ],
+    "kept": true,
+    "position": 2,
+    "notes": []
+   },
+   {
+    "frame": 3,
+    "bbox": [
+     0,
+     0,
+     343,
+     375
+    ],
+    "height": 375,
+    "bodyHeight": 361,
+    "area": 63631,
+    "com": [
+     159,
+     197
+    ],
+    "feet": [
+     29
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 104,
+    "at": [
+     1109,
+     112
+    ],
+    "kept": true,
+    "position": 3,
+    "notes": []
+   },
+   {
+    "frame": 4,
+    "bbox": [
+     0,
+     0,
+     510,
+     509
+    ],
+    "height": 509,
+    "bodyHeight": 334,
+    "area": 64390,
+    "com": [
+     255,
+     319
+    ],
+    "feet": [
+     255
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 101,
+    "at": [
+     0,
+     515
+    ],
+    "kept": true,
+    "position": 4,
+    "notes": []
+   },
+   {
+    "frame": 5,
+    "bbox": [
+     0,
+     0,
+     446,
+     249
+    ],
+    "height": 249,
+    "bodyHeight": 217,
+    "area": 57393,
+    "com": [
+     226,
+     143
+    ],
+    "feet": [
+     20,
+     71,
+     96,
+     140,
+     160,
+     175,
+     199,
+     390,
+     433
+    ],
+    "contacts": 2,
+    "tip": null,
+    "lum": 102,
+    "at": [
+     545,
+     724
+    ],
+    "kept": true,
+    "position": 5,
+    "notes": []
+   },
+   {
+    "frame": 6,
+    "bbox": [
+     0,
+     0,
+     483,
+     171
+    ],
+    "height": 171,
+    "bodyHeight": 161,
+    "area": 51643,
+    "com": [
+     236,
+     97
+    ],
+    "feet": [
+     18,
+     66,
+     78,
+     89,
+     97,
+     174,
+     424,
+     464
+    ],
+    "contacts": 4,
+    "tip": null,
+    "lum": 107,
+    "at": [
+     1039,
+     795
+    ],
+    "kept": true,
+    "position": 6,
+    "notes": []
+   }
+  ],
+  "order": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6
+  ],
+  "inBetweens": 0,
+  "tribePixels": 2385
+ }
+}

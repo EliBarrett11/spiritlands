@@ -1,12 +1,17 @@
-// Lodges: placement rules, construction sites, living, breeding and being
-// wrecked by sculpting.
+// Buildings: placement rules, construction sites, living, breeding,
+// training and being wrecked by sculpting.
 //
-// A lodge stands on a 2 x 2 cell footprint: the 3 x 3 grid points around its
-// centre, all on one cube face. Construction goes level -> haul -> build. A
-// finished lodge houses Kin and breeds new ones when at least 2 are inside.
-// There is one lodge size.
+// Every building (the hut, the four unit lodges, the Lookout Tower; see
+// buildings.ts) is a Lodge entity of some type. Its footprint is a block of
+// grid points on one cube face, turned to its facing, with one door point
+// outside the front. Construction goes level -> haul -> build. A finished hut
+// houses Kin and breeds new ones when at least 2 are inside; a finished unit
+// lodge trains its unit from a Kin and wood (stage 5e).
 
 import { idiv } from './fixed';
+import {
+  BT_HUT, BUILDING_TYPES, FACING_DIRS, TRAIN_QUEUE_MAX, buildingTypeOf, doorPoint, footprintGrid,
+} from './buildings';
 import { cubePoint, FACES } from './planet';
 import { bfs } from './graph';
 import { chord2 } from './topology';
@@ -16,16 +21,20 @@ import {
   addEntity, nodeCoords, removeEntity,
 } from './entities';
 import {
-  type Tribe, type World, KIN_HOME, JOB_BUILD, JOB_GATHER, JOB_HOME, JOB_NONE, KIN_DYING, KIN_THROWN, KIN_WADING,
-  assignBuilder, exitLodge, releaseBuilder, requestPath, spawnKinAt, startAutoGather,
+  type Tribe, type World, KIN_HOME, JOB_BUILD, JOB_GATHER, JOB_HOME, JOB_MOVE, JOB_NONE, JOB_TRAIN, KIN_DYING, KIN_MOVING,
+  KIN_THROWN, KIN_WADING, TASK_NONE,
+  assignBuilder, assignTrainee, exitLodge, goIdleUnit, releaseBuilder, requestPath, spawnKinAt, startAutoGather,
 } from './kin';
+import { PATH_GOAL } from './pathfind';
+import { isActive } from './spirit';
+import { takeWoodNear } from './woodpiles';
 import type { PlayerId } from './commands';
 import { evictUnits, free, inPrayerRing, pathCrosses, refreshBlocked, wouldSeal } from './solid';
 
-/** Footprint half-width in grid steps: 1 means 3 x 3 points, a 2 x 2 cell square. */
+/** The hut's footprint half-width in grid steps: 1 means 3 x 3 points. */
 export const LODGE_HALF = 1;
-/** Wood a lodge costs to build. */
-export const LODGE_COST = 5;
+/** Wood the hut costs to build (every type's cost is in BUILDING_TYPES). */
+export const LODGE_COST = BUILDING_TYPES[BT_HUT]!.cost;
 /** Most height difference across a footprint where a lodge can be placed. */
 export const LODGE_MAX_SLOPE = 12;
 /** Ground under a lodge moved further than this (height units) by sculpting wrecks it. */
@@ -38,8 +47,8 @@ export const MAX_BUILDERS = 4;
 export const LEVEL_STEP_TICKS = 4;
 /** Builder-ticks of work to finish a lodge (4 builders: 6 seconds). */
 export const BUILD_WORK = 240;
-/** Kin a finished lodge houses. */
-export const LODGE_CAPACITY = 5;
+/** Kin a finished hut houses. */
+export const LODGE_CAPACITY = BUILDING_TYPES[BT_HUT]!.housing;
 /** Ticks between births in a lodge (40 seconds). */
 export const BREED_TICKS = 400;
 /** Kin that must be inside for a lodge to breed. */
@@ -74,23 +83,21 @@ function h(w: World, u: number): number {
   return nodeHeight(w.graph, w.heights, u);
 }
 
-/** The 9 footprint nodes around a centre grid point (row by row), or null if it doesn't fit on the face. */
-export function footprintAt(w: World, face: number, i: number, j: number): number[] | null {
-  const n = w.graph.n;
-  if (face < 0 || face > 5 || i < LODGE_HALF || j < LODGE_HALF || i > n - 1 - LODGE_HALF || j > n - 1 - LODGE_HALF) {
-    return null;
-  }
-  const out: number[] = [];
-  for (let dj = -LODGE_HALF; dj <= LODGE_HALF; dj++) {
-    for (let di = -LODGE_HALF; di <= LODGE_HALF; di++) {
-      out.push(w.graph.topo.uniqueOf[(face * n + j + dj) * n + i + di]!);
-    }
-  }
-  return out;
+/**
+ * The footprint nodes of a building of type `btype` (default: the hut)
+ * anchored at a grid point and facing `facing`, or null if it doesn't fit on the face.
+ */
+export function footprintAt(w: World, face: number, i: number, j: number, btype = BT_HUT, facing = 0): number[] | null {
+  return footprintGrid(w.graph.topo, w.graph.n, face, i, j, btype, facing);
 }
 
 export function footprintOf(w: World, l: Lodge): number[] {
-  return footprintAt(w, l.face, l.gi, l.gj)!;
+  return footprintAt(w, l.face, l.gi, l.gj, l.btype, l.facing)!;
+}
+
+/** Wood a building of this lodge's type costs. */
+export function costOf(l: Lodge): number {
+  return BUILDING_TYPES[l.btype]!.cost;
 }
 
 /** Nodes that buildings occupy (lodges, sites, the circle, wood piles). */
@@ -113,11 +120,15 @@ function coversDoor(w: World, nodes: readonly number[]): boolean {
   return false;
 }
 
-/** Whether a lodge can go here (SPOT_OK) or why not. Used by both the client's ghost and the sim. */
-export function checkLodgeSpot(w: World, face: number, i: number, j: number, facing: number = 0): number {
+/**
+ * Whether a building of type `btype` (default: the hut) can go here (SPOT_OK)
+ * or why not. Used by both the client's ghost and the sim.
+ */
+export function checkLodgeSpot(w: World, face: number, i: number, j: number, facing: number = 0, btype: number = BT_HUT): number {
   const isInt = (v: unknown) => typeof v === 'number' && (v | 0) === v;
-  if (!isInt(face) || !isInt(i) || !isInt(j)) return SPOT_EDGE;
-  const nodes = footprintAt(w, face, i, j);
+  if (!isInt(face) || !isInt(i) || !isInt(j) || !BUILDING_TYPES[btype]) return SPOT_EDGE;
+  const f = validFacing(facing) ? facing : 0;
+  const nodes = footprintAt(w, face, i, j, btype, f);
   if (!nodes) return SPOT_EDGE;
   let lo = Infinity, hi = -Infinity;
   for (const u of nodes) {
@@ -129,8 +140,7 @@ export function checkLodgeSpot(w: World, face: number, i: number, j: number, fac
   if (hi - lo > LODGE_MAX_SLOPE) return SPOT_STEEP;
   if (spotBlocked(w, nodes, blockedNodes(w))) return SPOT_BLOCKED;
   if (coversDoor(w, nodes)) return SPOT_DOOR;
-  const centre = nodes[4]!;
-  if (findDoor(w, centre, nodes, face, i, j, validFacing(facing) ? facing : 0) === centre) return SPOT_DOOR;
+  if (findDoor(w, nodes, face, i, j, f, btype) < 0) return SPOT_DOOR;
   if (wouldSeal(w, nodes)) return SPOT_SEALS;
   return SPOT_OK;
 }
@@ -159,8 +169,7 @@ function setNodeHeight(w: World, u: number, value: number): void {
 /** The Spirit Circle's fixed facing (its art has only a front view). */
 export const CIRCLE_FACING = 0;
 
-/** Grid step (di, dj) of each facing: 0 = +i, 1 = +j, 2 = -i, 3 = -j. */
-export const FACING_DIRS: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+export { FACING_DIRS };
 
 /** Whether a command's facing is valid (an integer 0 to 3). */
 export function validFacing(f: unknown): f is number {
@@ -196,48 +205,44 @@ export function defaultFacing(w: World, tribe: Tribe, face: number, i: number, j
 }
 
 /**
- * The door: the free land node just outside the footprint in the facing
- * direction, else the first free land node just outside the footprint, or
- * the centre if there is none.
+ * The door: the free land node just outside the middle of the front, else
+ * the first free land node in the ring round the footprint, or -1 if there
+ * is none.
  */
-function findDoor(w: World, centre: number, nodes: number[], face: number, i: number, j: number, facing: number): number {
+function findDoor(w: World, nodes: number[], face: number, i: number, j: number, facing: number, btype: number): number {
   const n = w.graph.n;
-  const [di, dj] = FACING_DIRS[facing]!;
-  const fi = i + di * (LODGE_HALF + 1), fj = j + dj * (LODGE_HALF + 1);
+  const inside = new Set(nodes);
+  const [fi, fj] = doorPoint(i, j, btype, facing);
   if (fi >= 0 && fj >= 0 && fi < n && fj < n) {
     const u = w.graph.topo.uniqueOf[(face * n + fj) * n + fi]!;
-    if (free(w, u)) return u;
+    if (!inside.has(u) && free(w, u)) return u;
   }
-  return findAnyDoor(w, centre, nodes);
+  for (const u of footprintGrid(w.graph.topo, n, face, i, j, btype, facing, 1) ?? []) {
+    if (!inside.has(u) && free(w, u)) return u;
+  }
+  return -1;
 }
 
-function findAnyDoor(w: World, centre: number, nodes: number[]): number {
-  const inside = new Set(nodes);
-  let door = -1;
-  bfs(w.graph, centre, LODGE_HALF + 1, (u, depth) => {
-    if (door < 0 && depth === LODGE_HALF + 1 && !inside.has(u) && free(w, u)) door = u;
-    return door < 0;
-  });
-  return door >= 0 ? door : centre;
-}
-
-/** Creates a lodge (a construction site, or a finished lodge). */
+/** Creates a building of type `btype` (a construction site, or finished). */
 export function createLodge(
   w: World, tribe: Tribe, face: number, i: number, j: number, built: boolean,
-  facing: number = defaultFacing(w, tribe, face, i, j),
+  facing: number = defaultFacing(w, tribe, face, i, j), btype: number = BT_HUT,
 ): Lodge {
-  const nodes = footprintAt(w, face, i, j)!;
+  const nodes = footprintAt(w, face, i, j, btype, facing)!;
   let sum = 0;
   for (const u of nodes) sum += h(w, u);
   const target = Math.max(1, idiv(sum, nodes.length));
-  const centre = nodes[4]!;
-  const [x, y] = nodeCoords(w.graph, centre, face);
+  const anchor = w.graph.topo.uniqueOf[(face * w.graph.n + j) * w.graph.n + i]!;
+  const [x, y] = nodeCoords(w.graph, anchor, face);
+  const type = BUILDING_TYPES[btype]!;
+  const door = findDoor(w, nodes, face, i, j, facing, btype);
   const lodge = addEntity<Lodge>(w.entities, {
-    kind: KIND_LODGE, face, x, y, node: centre, dead: 0, tribe: tribe.id, gi: i, gj: j,
+    kind: KIND_LODGE, face, x, y, node: anchor, dead: 0, tribe: tribe.id, gi: i, gj: j, btype, hp: type.hp,
+    queue: 0, trainTimer: 0, trainee: -1,
     built: built ? 1 : 0, phase: LODGE_LEVEL, levelTarget: target, levelTimer: 0,
-    delivered: built ? LODGE_COST : 0, progress: built ? BUILD_WORK : 0,
+    delivered: built ? type.cost : 0, progress: built ? BUILD_WORK : 0,
     ground: nodes.map((u) => h(w, u)), occupants: 0, breedTimer: 0,
-    wreck: 0, door: findDoor(w, centre, nodes, face, i, j, facing), workers: 0, facing,
+    wreck: 0, door: door >= 0 ? door : anchor, workers: 0, facing,
   });
   if (built) {
     for (const u of nodes) setNodeHeight(w, u, target);
@@ -252,8 +257,9 @@ export function lodgeById(w: World, id: number): Lodge | null {
   return e && e.kind === KIND_LODGE && !e.dead ? e : null;
 }
 
+/** Kin a building houses now (finished huts only). */
 export function capacityOf(l: Lodge): number {
-  return l.built && !l.wreck ? LODGE_CAPACITY : 0;
+  return l.built && !l.wreck ? BUILDING_TYPES[l.btype]!.housing : 0;
 }
 
 /** Housing for a tribe: the circle's shelter plus every standing finished lodge. */
@@ -269,25 +275,102 @@ export function populationOf(w: World, tribe: number): number {
   return n;
 }
 
-/** PlaceBuilding: starts a lodge site if the spot is still valid. Returns whether it was placed. */
+/** PlaceBuilding: starts a building site if the spot is still valid. Returns whether it was placed. */
 export function orderPlace(
   w: World, player: PlayerId, building: unknown, face: unknown, i: unknown, j: unknown, facing?: unknown,
 ): boolean {
-  if (building !== LODGE_TYPE) return false;
+  const btype = buildingTypeOf(building);
+  if (btype < 0) return false;
   const tribe = w.tribes.find((t) => t.player === player);
   if (!tribe) return false;
   const fi = face as number, ii = i as number, jj = j as number;
   const isInt = (v: unknown) => typeof v === 'number' && (v | 0) === v;
   const f = validFacing(facing) ? facing
-    : isInt(fi) && isInt(ii) && isInt(jj) && footprintAt(w, fi, ii, jj) ? defaultFacing(w, tribe, fi, ii, jj) : 0;
-  if (checkLodgeSpot(w, fi, ii, jj, f) !== SPOT_OK) {
+    : isInt(fi) && isInt(ii) && isInt(jj) && fi >= 0 && fi <= 5 ? defaultFacing(w, tribe, fi, ii, jj) : 0;
+  if (checkLodgeSpot(w, fi, ii, jj, f, btype) !== SPOT_OK) {
     w.events.push({ type: 'placeFailed', player });
     return false;
   }
-  const site = createLodge(w, tribe, fi, ii, jj, false, f);
+  const site = createLodge(w, tribe, fi, ii, jj, false, f, btype);
   makeRoom(w, site);
   w.events.push({ type: 'sitePlaced', lodge: site.id, node: site.node });
   return true;
+}
+
+/**
+ * Train: queue `count` units at a finished unit lodge of the player's
+ * (stage 5e). Each is paid for in wood when queued, as long as the tribe has
+ * it and the queue has room; the Kin it needs is called when its turn comes.
+ * Returns how many were queued.
+ */
+export function orderTrain(w: World, player: PlayerId, building: unknown, count: unknown): number {
+  if (typeof building !== 'number' || (building | 0) !== building) return 0;
+  if (typeof count !== 'number' || (count | 0) !== count || count < 1) return 0;
+  const l = lodgeById(w, building);
+  if (!l || !l.built || l.wreck) return 0;
+  const tribe = w.tribes[l.tribe];
+  if (!tribe || tribe.player !== player) return 0;
+  const type = BUILDING_TYPES[l.btype]!;
+  if (type.trains < 0) return 0;
+  let queued = 0;
+  while (queued < count && l.queue < TRAIN_QUEUE_MAX && tribe.wood >= type.trainWood) {
+    const got = takeWoodNear(w, tribe.id, l.node, type.trainWood);
+    tribe.woodUsed += got;
+    l.queue++;
+    queued++;
+  }
+  w.events.push(queued > 0 ? { type: 'trainQueued', lodge: l.id, node: l.node } : { type: 'trainFailed', lodge: l.id, node: l.node });
+  return queued;
+}
+
+/** A Kin reached the door of the lodge it was called to: in it goes, and training starts. */
+export function traineeArrived(w: World, kin: Kin): boolean {
+  const l = lodgeById(w, kin.site);
+  if (!l || !l.built || l.wreck || l.trainee !== kin.id || l.queue <= 0) return false;
+  l.trainee = -1;
+  // Kin update before lodges, so the lodge counts this tick down too: one
+  // extra makes it exactly trainTicks from going in to coming out.
+  l.trainTimer = BUILDING_TYPES[l.btype]!.trainTicks + 1;
+  w.events.push({ type: 'trainStart', lodge: l.id, node: l.door });
+  removeEntity(w.entities, kin);
+  return true;
+}
+
+/** Training done: the new unit steps out of the door and walks a couple of steps clear. */
+function finishTraining(w: World, l: Lodge): void {
+  const type = BUILDING_TYPES[l.btype]!;
+  l.queue--;
+  l.trainTimer = 0;
+  const unit = spawnKinAt(w, l.tribe, l.door, type.trains);
+  const n = w.graph.n;
+  const [di, dj] = FACING_DIRS[l.facing]!;
+  const [doorI, doorJ] = doorPoint(l.gi, l.gj, l.btype, l.facing);
+  const oi = doorI + di * 2, oj = doorJ + dj * 2;
+  let out = -1;
+  if (oi >= 0 && oj >= 0 && oi < n && oj < n) out = w.graph.topo.uniqueOf[(l.face * n + oj) * n + oi]!;
+  if (out < 0 || !free(w, out)) out = l.door;
+  unit.job = JOB_MOVE;
+  unit.jobNode = out;
+  unit.task = TASK_NONE;
+  unit.state = KIN_MOVING;
+  requestPath(w, unit, out, PATH_GOAL, 0);
+  w.events.push({ type: 'trained', lodge: l.id, unit: unit.id, node: l.door });
+}
+
+/** A unit lodge's training: call a Kin for the next unit, run the timer, send the unit out. */
+function updateTraining(w: World, l: Lodge): void {
+  if (l.queue <= 0) return;
+  if (l.trainTimer > 0) {
+    if (--l.trainTimer <= 0) finishTraining(w, l);
+    return;
+  }
+  const t = l.trainee >= 0 ? w.entities.byId.get(l.trainee) : undefined;
+  if (t && t.kind === KIND_KIN && !t.dead && isActive(t) && t.job === JOB_TRAIN && t.site === l.id) return;
+  l.trainee = -1;
+  const kin = nearestFreeKin(w, l);
+  if (!kin) return;
+  l.trainee = kin.id;
+  assignTrainee(w, kin, l);
 }
 
 /**
@@ -310,6 +393,7 @@ function removeLodge(w: World, l: Lodge): void {
     if (e.lodge === l.id) exitLodge(w, e, l, true);
     if (e.site === l.id && e.job === JOB_BUILD) releaseBuilder(w, e);
     else if (e.site === l.id && e.job === JOB_HOME) e.site = -1;
+    else if (e.site === l.id && e.job === JOB_TRAIN) goIdleUnit(w, e);
   }
   removeEntity(w.entities, l);
   refreshBlocked(w);
@@ -338,7 +422,12 @@ export function checkLodgeGround(w: World, changed: Uint8Array): void {
     for (const k of w.entities.list) {
       if (k.kind === KIND_KIN && k.lodge === e.id) exitLodge(w, k, e, true);
       if (k.kind === KIND_KIN && k.site === e.id && k.job === JOB_HOME) k.site = -1;
+      if (k.kind === KIND_KIN && k.site === e.id && k.job === JOB_TRAIN) goIdleUnit(w, k);
     }
+    // Training stops (the wood paid for the queue is lost in the fire).
+    e.queue = 0;
+    e.trainTimer = 0;
+    e.trainee = -1;
     e.occupants = 0;
     w.events.push({ type: 'lodgeWrecked', lodge: e.id, node: e.node });
   }
@@ -395,7 +484,7 @@ function staffSites(w: World): void {
  * The nearest Kin of the site's tribe free to build: idle, gathering (without
  * a log in hand), walking home, or resting in a lodge that keeps 1 inside.
  */
-function nearestFreeKin(w: World, site: Lodge): Kin | null {
+export function nearestFreeKin(w: World, site: Lodge): Kin | null {
   let best: Kin | null = null;
   let bestD = 0;
   for (const e of w.entities.list) {
@@ -464,10 +553,10 @@ export function updateLodges(w: World): void {
       if (e.phase === LODGE_LEVEL) {
         if (workers > 0 && ++e.levelTimer >= LEVEL_STEP_TICKS) {
           e.levelTimer = 0;
-          if (levelStep(w, e)) e.phase = e.delivered >= LODGE_COST ? LODGE_BUILD : LODGE_HAUL;
+          if (levelStep(w, e)) e.phase = e.delivered >= costOf(e) ? LODGE_BUILD : LODGE_HAUL;
         }
       } else if (e.phase === LODGE_HAUL) {
-        if (e.delivered >= LODGE_COST) e.phase = LODGE_BUILD;
+        if (e.delivered >= costOf(e)) e.phase = LODGE_BUILD;
       } else if (workers > 0) {
         e.progress += workers;
         if (e.progress >= BUILD_WORK) {
@@ -475,6 +564,10 @@ export function updateLodges(w: World): void {
           finishLodge(w, e);
         }
       }
+      continue;
+    }
+    if (BUILDING_TYPES[e.btype]!.trains >= 0) {
+      updateTraining(w, e);
       continue;
     }
     // Breeding: needs 2 inside, room in the tribe's housing, and the population cap.

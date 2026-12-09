@@ -29,8 +29,11 @@ export const SECOND = 10;
 
 // --- health
 
-/** Health of each role, by ROLE_*: Kin, Spiritcaller, Wanderer. */
-export const MAX_HP = [100, 300, 100] as const;
+/**
+ * Health of each role, by ROLE_*: Kin, Spiritcaller, Wanderer, then the
+ * trained units (stage 5e): Spearbearer, Emberthrower, Truthsinger, Shade.
+ */
+export const MAX_HP = [100, 300, 100, 200, 150, 120, 120] as const;
 /** Ticks a unit takes to die (the death animation) before it is removed. */
 export const DEATH_TICKS = 16;
 /** Ticks from the Spiritcaller's death to her respawn at the Spirit Circle. */

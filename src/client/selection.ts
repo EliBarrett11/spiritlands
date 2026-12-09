@@ -1,6 +1,7 @@
 // Selecting Kin and giving orders (client side only).
 //
-// With no sculpt tool: left-click a Kin to select it, drag a box to select
+// With no sculpt tool: left-click a Kin to select it (or one of our
+// buildings, to train from it: stage 5e), drag a box to select
 // several, Shift adds to the selection, and double-clicking a Kin selects
 // every Kin on screen. Right-click the ground to move there, or a tree to
 // chop it. A right-click is told apart from a right-drag (which turns the
@@ -10,7 +11,7 @@
 import * as THREE from 'three';
 import type { MatchState } from '../sim/state';
 import type { CommandPayload, PlayerId } from '../sim/commands';
-import { KIND_KIN, KIND_TREE } from '../sim/entities';
+import { KIND_KIN, KIND_LODGE, KIND_TREE } from '../sim/entities';
 import { PLANET_RADIUS, HEIGHT_SCALE, type PlanetView } from './planetMesh';
 import { type EntityView, type ScreenSprite, positionDir } from './entityView';
 import { DECAL_MARKER } from './spriteBatch';
@@ -28,6 +29,8 @@ export interface SelectionHost {
 
 export class SelectionControl {
   readonly selected = new Set<number>();
+  /** A building of ours that is selected (its id), or -1. Selecting units clears it, and back. */
+  selectedLodge = -1;
   hoverId = -1;
   targetTree = -1;
   showPaths = false;
@@ -155,8 +158,19 @@ export class SelectionControl {
     }
     if (own < 0) {
       if (!shift) this.selected.clear();
+      // A building of ours under the cursor (its picking box is the lower part of the picture).
+      let lodge: ScreenSprite | null = null;
+      for (const s of this.host().entities.screen) {
+        if (s.kind !== KIND_LODGE) continue;
+        if (Math.abs(x - s.x) > s.halfW * 0.8 || y < s.top || y > s.y + 4) continue;
+        if (!lodge || s.depth < lodge.depth) lodge = s;
+      }
+      const l = lodge ? match.entities.byId.get(lodge.id) : undefined;
+      this.selectedLodge = l && l.kind === KIND_LODGE && match.tribes[l.tribe]?.player === this.player ? l.id : -1;
+      if (this.selectedLodge >= 0) this.selected.clear();
       return;
     }
+    this.selectedLodge = -1;
     if (shift) {
       if (this.selected.has(own)) this.selected.delete(own);
       else this.selected.add(own);
@@ -170,6 +184,7 @@ export class SelectionControl {
     const { match } = this.host();
     const lx = Math.min(x0, x1), hx = Math.max(x0, x1), ly = Math.min(y0, y1), hy = Math.max(y0, y1);
     if (!shift) this.selected.clear();
+    this.selectedLodge = -1;
     for (const s of this.host().entities.screen) {
       if (s.kind !== KIND_KIN || !this.isOwn(match, s.id)) continue;
       const cy = (s.y + s.top) / 2;

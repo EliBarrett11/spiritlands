@@ -129,6 +129,8 @@ const spriteVertex = /* glsl */ `
   varying vec4 vFx;
   varying float vCornerY;
   varying vec3 vWorld;
+  varying vec4 vRect;
+  varying float vGrounded;
   uniform vec3 uTribe0;
   uniform vec3 uTribe1;
   uniform vec3 uTribe2;
@@ -206,6 +208,8 @@ const spriteVertex = /* glsl */ `
     vFade = vec3(iExtra.y, iExtra.z, tribe < -0.5 ? 0.0 : 1.0);
     float u = flip > 0.5 ? 1.0 - corner.x : corner.x;
     vUv = vec2(mix(iUv.x, iUv.z, u), mix(iUv.y, iUv.w, corner.y));
+    vRect = vec4(min(iUv.x, iUv.z), min(iUv.y, iUv.w), max(iUv.x, iUv.z), max(iUv.y, iUv.w));
+    vGrounded = grounded;
     vHighlight = iMisc.z;
     vGhost = mod(iMisc.w, 4.0);
     vUp = up;
@@ -239,7 +243,33 @@ const spriteFragment = /* glsl */ `
   varying vec4 vFx;
   varying float vCornerY;
   varying vec3 vWorld;
+  varying vec4 vRect;
+  varying float vGrounded;
   uniform float uTribeKey;
+  uniform float uWind;      // wind strength (0: still), in texels of flutter
+  uniform float uWindSpeed; // how fast the cloth flutters
+  uniform vec2 uMapSize;
+  // Wind (stage 5e): cloth the art pipeline marked (alpha 196..250, higher
+  // toward the loose end) flutters. Each pixel looks up a displaced spot in
+  // its own frame: cloth there is drawn; cloth left behind is cut away.
+  // Only near full size: at smaller mip levels the averaged alpha would
+  // mark every soft edge as cloth.
+  bool isWind(float a) { return a > 195.5 / 255.0 && a < 250.5 / 255.0; }
+  vec4 windSample(vec4 c) {
+    vec2 tpp = fwidth(vUv * uMapSize);
+    if (uWind <= 0.0 || vGrounded < 0.5 || max(tpp.x, tpp.y) > 1.6) return c;
+    float k = isWind(c.a) ? (c.a * 255.0 - 196.0) / 54.0 : 1.0;
+    vec2 texel = 1.0 / uMapSize;
+    float x = vUv.x * uMapSize.x;
+    float t = uTime * uWindSpeed;
+    float wave = sin(t * 3.1 - x * 0.11 + vRect.x * 900.0) * 0.7 + sin(t * 5.7 - x * 0.23) * 0.3;
+    vec2 off = vec2(0.35 * (0.5 + 0.5 * sin(t * 1.3 + vRect.y * 700.0)), wave) * uWind * (0.35 + 0.65 * k) * texel;
+    vec2 uv = clamp(vUv + off, vRect.xy + texel * 0.5, vRect.zw - texel * 0.5);
+    vec4 d = texture2D(uMap, uv);
+    if (isWind(d.a)) return d;
+    if (isWind(c.a)) return vec4(0.0);
+    return c;
+  }
   float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
   float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
   void main() {
@@ -249,7 +279,7 @@ const spriteFragment = /* glsl */ `
       float rag = (hash13(vec3(floor(vUv * 900.0), 3.0)) - 0.5) * 0.015;
       if (vCornerY > vFx.z + rag) discard;
     }
-    vec4 c = texture2D(uMap, vUv);
+    vec4 c = windSample(texture2D(uMap, vUv));
     if (c.a < 0.5) discard;
     if (vFx.y < 0.999 && bayer4(gl_FragCoord.xy) + 1.0 / 32.0 > vFx.y) discard;
     // Cross-fades are dithered (sprites are alpha-tested): the incoming and
@@ -304,6 +334,9 @@ export class SpriteBatch extends Batch {
       uniforms: {
         ...lighting,
         uMap: { value: texture },
+        uWind: { value: 0 },
+        uWindSpeed: { value: 1 },
+        uMapSize: { value: new THREE.Vector2(1, 1) },
         uLean: { value: 0.85 },
         uCamUp: { value: new THREE.Vector3(0, 1, 0) },
         uGrounded: { value: 1 },
@@ -372,6 +405,15 @@ export class SpriteBatch extends Batch {
   }
 
   /** Call once per frame with the camera, before rendering. */
+  /** Wind on marked cloth: strength in texels of flutter (0: still), and flutter speed. */
+  setWind(strength: number, speed: number): void {
+    const m = this.mesh.material as THREE.ShaderMaterial;
+    m.uniforms.uWind!.value = strength;
+    m.uniforms.uWindSpeed!.value = speed;
+    const img = (m.uniforms.uMap!.value as THREE.Texture).image as { width?: number; height?: number } | undefined;
+    if (img?.width && img.height) (m.uniforms.uMapSize!.value as THREE.Vector2).set(img.width, img.height);
+  }
+
   setCamera(camera: THREE.Camera): void {
     const m = this.mesh.material as THREE.ShaderMaterial;
     (m.uniforms.uCamUp!.value as THREE.Vector3).setFromMatrixColumn(camera.matrixWorld, 1).normalize();

@@ -36,6 +36,12 @@ export class SpiritHud {
   private spellBtns: { b: HTMLButtonElement; charges: HTMLDivElement; spell: number }[] = [];
   private prayBtn: HTMLButtonElement;
 
+
+  /** Hides the panel (debug pages). */
+  hide(): void {
+    this.el.style.display = 'none';
+  }
+
   constructor(parent: HTMLElement, actions: SpiritHudActions) {
     const style = document.createElement('style');
     style.textContent = `

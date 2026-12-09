@@ -754,3 +754,183 @@ Every sheet is 2 rows of 4 cells. The pipeline (`tools/anim-sheets.mjs`) cleans 
 - **Silhouettes didn't show at first:** a lodge's picking box only covers the lower 60% of the hut, and the Spirit Circle wasn't on the screen list at all. The occlusion test uses the hut's full height, and the circle is on the list now (it isn't pickable).
 - **The `?debug=scale` row:** at first it was laid out before the camera settled, so it ran diagonally. It now follows the camera.
 - **Speed** still can't be checked here (software renderer only).
+
+## Stage 5e: new units and buildings, polished animations and building effects (2026-12-09)
+
+Prompt: [`prompts/stage-05e-units-buildings-and-effects.md`](prompts/stage-05e-units-buildings-and-effects.md)
+
+### Before and after
+
+| Before (stage 5d) | After (stage 5e) |
+| --- | --- |
+| ![](screenshots/stage-05e/before/1-close.png) | ![](screenshots/stage-05e/after/1-close.png) |
+| ![](screenshots/stage-05e/before/2-mid.png) | ![](screenshots/stage-05e/after/2-mid.png) |
+| ![](screenshots/stage-05e/before/3-woodpile.png) | ![](screenshots/stage-05e/after/3-woodpile.png) |
+| ![](screenshots/stage-05e/before/4-scale.png) | ![](screenshots/stage-05e/after/4-scale.png) |
+
+- **Woodpile:** the v4 woodpile picture is back for every pile. It is 0.6 of a Kin tall when full (5 logs) and shrinks a step per log taken, down to 0.35 at one log. Shrinking kept the shape well, so no cropping was needed.
+- **Scale:** `?debug=scale` shows the picture piles beside a Kin, a carrying Kin, a tree, a stump and the hut.
+
+**Every building (`b-all`), then each one close up (`b-1` to `b-5`):** the Spear Lodge, Ember Lodge, Truthsinger Lodge, Shade Lodge and Lookout Tower.
+
+![](screenshots/stage-05e/after/b-all.png)
+
+| | |
+| --- | --- |
+| ![](screenshots/stage-05e/after/b-1.png) | ![](screenshots/stage-05e/after/b-2.png) |
+| ![](screenshots/stage-05e/after/b-3.png) | ![](screenshots/stage-05e/after/b-4.png) |
+| ![](screenshots/stage-05e/after/b-5.png) | ![](screenshots/stage-05e/after/3-building.png) |
+
+**A burning building** (the hut; every type burns with the same code fire), and **`?debug=stages`**, with every building's site, frame, finished, burning and charred stages in a row and a Kin for scale:
+
+![](screenshots/stage-05e/after/4-burnt.png)
+
+![](screenshots/stage-05e/after/debug-stages.png)
+
+**Training:** the Spear Lodge selected, with its Train panel and the progress bar and queue count over the lodge, then a trained Spearbearer stepping out of the door. Last, every unit standing in a row:
+
+| Train panel | Trained |
+| --- | --- |
+| ![](screenshots/stage-05e/after/6-train-panel.png) | ![](screenshots/stage-05e/after/7-trained.png) |
+
+![](screenshots/stage-05e/after/8-units.png)
+
+**`?debug=fx`:** every building with its effects. The burning hut on the right catches fire again every 9 s. The panel has a toggle per effect group, sliders and a live readout of particles and cost.
+
+![](screenshots/stage-05e/after/debug-fx.png)
+
+**`?debug=anims`:** one row per unit (Kin, Spiritcaller, Spearbearer, Emberthrower, Truthsinger, Shade, Wanderer). The columns are idle, walk, action and death; the Kin row adds chop, carry walk and pray. The deaths play, hold, fade and start again. Where a cell is labelled "code", there is no sheet and the still is posed in code.
+
+![](screenshots/stage-05e/after/debug-anims.png)
+
+### Art: what was done to each building picture
+
+All stages of a building share one scale (the finished picture's width) and one base point, found by `autoBase`: the lowest solid row, at the middle of the bottom eighth.
+
+| Building | Site | Frame | Finished | Charred |
+| --- | --- | --- | --- | --- |
+| Spear Lodge | Shipped as drawn; the banner waves. | `clearPad` tried, pad kept (the cut chews logs and stones by the door); the banner and pole tip wave. | The banner and pole tip wave. | Smoke above the roof trimmed; scorch past the footprint trimmed. |
+| Ember Lodge | No picture: the frame, sunk into the ground. | `clearPad` tried, pad kept. | The drawn roof smoke trimmed; code smoke and sparks take over. | Smoke and scorch trimmed. |
+| Truthsinger Lodge | Shipped as drawn. | `clearPad` tried, pad kept. | `clearPad` tried, pad kept (it takes the stone step at the door); the feather crown sways. | Smoke and scorch trimmed. |
+| Shade Lodge | Shipped as drawn. | `clearPad` tried, pad kept; the smoke-hole wisp trimmed. | The smoke-hole wisp trimmed; a code wisp takes over. | Smoke and scorch trimmed. |
+| Lookout Tower | The pennant waves. | The pennant waves. | Anchored at the foot of its legs; the pennant and its pole tip wave. | No picture: the code fire, then it caves in (dark, sunk to 35%). |
+
+- **Tower lean:** at the shared 55° the tower looked squat and tipped back. It now stands at 40° (`TOWER_LEAN_DEG`), about 4 Kin tall.
+- **Wind masks:** the boxes in `art/manifest.json` mark the wind pixels. The shader moves them inside their own frame (see Part 5).
+
+### Per-sheet review (all 23 sheets)
+
+The full report is `public/assets/anims/report.json`. The 7 sheets from 5d were run through the pipeline again; their table is in the 5d entry, and their order and timing didn't change. The 16 new sheets:
+
+| Sheet | Order | Largest step | In-betweens | Timing | Mirror |
+| --- | --- | --- | --- | --- | --- |
+| kin_idle_loop | reordered 1 2 3 4 7 6 5 8, ping-pong back | 4.92× (7 to 6) | none (a warp would smear; the step is slowed) | idle: 7.65 s a pass, holding on the calm frames | nothing one-sided |
+| kin_build | drawn | 2.39× (6 back to 1) | 2 warped | the hammer lands on drawn frame 5, every 0.95 s, with stone chips and dust | the hammer swaps hands; fine at game size |
+| kin_die | drawn | 1.3× | none | death: 1.4 s, fast fall then slower settle; holds the last frame | falls the other way; fine |
+| spiritcaller_idle_loop | drawn | 1.57× | none | idle 4.1 s | the staff swaps hands; the code glow follows it |
+| spiritcaller_die | drawn; frame 6 rescaled (+17%) | 1.19× | none | death 1.4 s | the staff swaps hands |
+| spearbearer_idle_loop | drawn | 1.16× | none | idle 4.1 s | the spear and shield swap hands |
+| spearbearer_attack | drawn | 1.13× | none | wind-up on 2–3, the hit on drawn frame 4 (a flash at the spear tip) | the spear and shield swap hands |
+| spearbearer_die | drawn | 1.04× | none | death 1.4 s | the spear and shield swap hands |
+| emberthrower_idle_loop | reordered 1 2 3 4 8 6 5 7 | 2.36× (4 to 8) | none (slowed) | idle 4.48 s | the flame hand swaps sides |
+| emberthrower_throw | drawn | 1.14× | none | the release on drawn frame 4: a fireball leaves the hand | throws with the other arm |
+| emberthrower_die | drawn | 1.33× | none | death 1.4 s | fine |
+| truthsinger_idle_loop | drawn | 3.68× (5 to 6) | none (slowed) | idle 4.6 s | the rattle and drum swap hands |
+| truthsinger_chant | drawn | 1.4× | none | a beat on drawn frame 4: a soft ring of light | the rattle and drum swap hands |
+| truthsinger_die | drawn | 1.22× | none | death 1.4 s | the drum swaps sides |
+| shade_prowl | drawn | 1.48× | none | by distance: 1.08 body heights a loop | the bundle swaps arms |
+| shade_kneel | drawn | 2.3× (3 to 4) | none (slowed) | the Shade's action, looping | the bundle swaps arms |
+
+- **In-betweens** are warps (the frame's pixels pushed toward the next pose), not cross-fades. A step over 1.7× the median calls for one. Only `kin_build` keeps them. On the idles and the kneel, too much of the shape is in only one of the two frames, so a warp would smear; those steps are slowed instead.
+- **Idles:** every idle loop starts on a random frame for each unit and plays at a random speed from 0.85× to 1.15×, so a crowd doesn't breathe in step.
+- **Deaths:** these play once and hold the last frame. The body stays 1.2 s, then fades over 0.8 s.
+- **Blends:** changes between states use the 5d dithered cross-fade (0.14 s).
+- **Walks:** the Spearbearer, Emberthrower and Truthsinger walk with the 5c procedural walk on their still. The Shade uses `shade_prowl`.
+
+### Building effects: particles and cost
+
+All effects are client-only and scale with High and Low (`FX_HIGH`, `FX_LOW` in `src/client/buildingFx.ts`):
+
+| | Density | Wind strength | Glow |
+| --- | --- | --- | --- |
+| High | 1 | 2.6 | 1 |
+| Low | 0.4 | 2.2 | 0.8 |
+
+Measured on `?debug=fx` (six buildings plus one burning, at High, with the software renderer):
+
+- **Particles alive:** 22 to 32 dust and smoke, 25 to 32 glows.
+- **Spawned:** 22 to 30 a second.
+- **Effects update:** about 0.1 ms a frame.
+
+The wind is free on the CPU: it is a few texture reads in the sprite shader.
+
+### Art that needs a redo
+
+- **spearbearer_attack frame 4:** a painted ball and spray at the spear tip; the code flash sits on top of it.
+- **ember_lodge_site:** missing; the frame, sunk into the ground, stands in.
+- **tower_charred:** missing; the code fire and cave-in stand in.
+- **Frames (all five):** they keep their drawn ground pads, because `clearPad` chews the logs and stones.
+- **Rotated buildings:** a long lodge turned sideways still shows its front picture; side views would read better.
+- **spiritcaller sheets:** the staff crystal has no glow; it is added in code.
+- **truthsinger pictures:** the pale robe blooms into a halo on High. A slightly darker robe would fix it.
+- **kin_idle_loop:** jumps 4.9× between frames 7 and 6. It is played ping-pong to hide this.
+- **truthsinger_idle_loop:** jumps 3.7× between frames 5 and 6.
+- **emberthrower_idle_loop:** jumps 2.4× even after reordering.
+- **shade_kneel:** jumps 2.3× between frames 3 and 4.
+
+### What was built
+
+- **Part 1, the woodpile picture:**
+  - The code-drawn piles are gone; the picture is drawn for every pile.
+  - Its size comes from `PILE_HEIGHT_MILLI` and is mirrored by id so neighbouring piles differ.
+- **Part 2, art:**
+  - Every building has a family: cells, front cells, lean, and its stage pictures (`FAMILIES` in `entityView.ts`). `registerFamilyArt` takes one scale and base point from the finished picture.
+  - The four new units have stills.
+  - There are 16 new sheets (the Kin's idle, build and death; an idle, action and death for each unit; the Shade's prowl and kneel).
+  - The Spiritcaller's staff glow is added in code.
+- **Part 3, buildings and training (`src/sim/buildings.ts`, `src/sim/lodges.ts`):**
+  - The buildings table (DESIGN.md has it): footprints by type and facing, and doors.
+  - `PlaceBuilding` takes a type.
+  - The `Train` command queues up to 5. Wood is paid when an order is queued.
+  - The next free Kin walks in, and training lasts exactly the type's time (15 or 20 s). The unit then steps out of the door.
+  - Health for every role and building.
+  - Client:
+    - The Build menu (6 types, keys 1–6 while building).
+    - Lodge selection and the Train panel (T trains one, Shift+T five).
+    - A progress bar and queue count over the lodge.
+    - Tooltips.
+    - Units can be selected and moved like Kin. With `?debug=anims`, A makes the selected units play their action.
+- **Part 4, animations:**
+  - Idle, loop and death modes, with frame marks (hit, release, beat) that fire the effects.
+  - The pipeline gained warp in-betweens, ping-pong loops, death timing and mirror notes.
+- **Part 5, effects (`src/client/buildingFx.ts`):**
+  - **Fire:** flames, smoke and embers on burning buildings.
+  - **Building life:**
+    - Smoke from the hut's smoke hole when it's lit.
+    - The Ember Lodge's roof smoke, sparks and glow, and its torch.
+    - The Truthsinger Lodge's crown glow and three spirit flames.
+    - The Shade Lodge's dark wisp.
+    - Dust on sites, and a puff at the door when training starts or a unit comes out.
+  - **Units:** chips and dust on each hammer blow, a flash on each spear hit, the fireball at the release, a ring of light on each chant beat, and the Spiritcaller's staff glow.
+  - **Wind:** in `spriteBatch.ts`, pixels marked by the wind masks are moved inside the sprite's own frame rect. A moved wind pixel is drawn and an original one is discarded, so flags ripple without smearing. The shader skips it when the sprite is smaller than about 1.6 texels a pixel.
+  - **`?debug=fx`:** toggles, sliders and a readout.
+- **Part 6, debug and tests:**
+  - `?debug=anims` and `?debug=stages` now cover all six buildings.
+  - Tests (203 in all):
+    - `tests/sim/buildings.test.ts` (21):
+      - The table, footprints and doors for every type and facing.
+      - Each type built with its exact cost.
+      - Training: costs, timing to the tick, the queue cap, a refused Train, and wrecking that clears the queue.
+      - A replay of every type built and trained that matches on two runs.
+    - `tests/client/anims.test.ts`: idle timing, deaths held, marks reached once per loop, and every building's stages on one frame.
+    - The atlas and sheet tests were updated for 23 sheets and the new marks.
+
+### Problems
+
+- **Training was one tick short:** Kin update before lodges, so the timer started a tick late but was counted as if it hadn't. The timer now starts at `trainTicks + 1`.
+- **Training tests:** they counted the wood held, which idle Kin keep raising by gathering. They now count `woodUsed`. Breeding also changed the Kin count, so the tests check that the trainee is gone instead.
+- **The determinism test's sites overlapped or got wrecked by sculpting.** Spots are now picked on a scratch match, and sculpting stays near the circle.
+- **The `?debug=stages` rows were tilted** (laid out once before the camera settled) and too spread out. They now follow the camera, with tighter spacing.
+- **The selection ring was huge** for big buildings; its radius was cut from 0.62 to 0.3 of the footprint.
+- **The tower burning shot:** a spirit tree stands in front of the tower in the screenshot village, so its burn is shown on `?debug=stages` instead.
+- **Speed** still can't be checked here (software renderer only). The effects' CPU cost is from `performance.now()` round the update.

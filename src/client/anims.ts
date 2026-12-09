@@ -20,6 +20,8 @@ export interface AnimFrame {
   plant?: boolean;
   hit?: boolean;
   release?: boolean;
+  /** A beat of a chant (stage 5e): a ring of light goes out. */
+  beat?: boolean;
 }
 
 export interface AnimSection {
@@ -31,8 +33,15 @@ export interface AnimSection {
 
 export interface AnimData {
   id: string;
-  /** distance: driven by ground covered; strike: a repeating stroke; once: one go through; sections: in, loop, out. */
-  mode: 'distance' | 'strike' | 'once' | 'sections';
+  /**
+   * distance: driven by ground covered; strike: a repeating stroke; once: one
+   * go through; sections: in, loop, out. Stage 5e: idle (a slow loop, each
+   * unit starting at its own point and speed), loop (an action on the clock)
+   * and death (played once, then the last frame held).
+   */
+  mode: 'distance' | 'strike' | 'once' | 'sections' | 'idle' | 'loop' | 'death';
+  /** Seconds one cycle takes at normal speed (stage 5e sheets). */
+  period?: number;
   frameW: number;
   frameH: number;
   anchor: [number, number];
@@ -136,3 +145,34 @@ export function prayFrame(d: AnimData, inFor: number, outFor: number): number | 
 
 /** Cross-fade between one animation (or still) and the next, seconds. */
 export const ANIM_BLEND_S = 0.14;
+
+/** Seconds one cycle of a clock-driven sheet takes (1 s if the data has no period). */
+export function periodOf(d: AnimData): number {
+  return d.period && d.period > 0 ? d.period : 1;
+}
+
+/**
+ * Idle loops (stage 5e): each unit starts at its own point of the loop
+ * (`phase`, 0..1) and runs a little faster or slower (`speed`, near 1), so
+ * a crowd never breathes in step. Client only.
+ */
+export function idleTime(d: AnimData, seconds: number, phase: number, speed: number): number {
+  return wrap((seconds * speed) / periodOf(d) + phase);
+}
+
+/** A looped action on the clock (the chant, the debug showcase). */
+export function loopTime(d: AnimData, seconds: number): number {
+  return wrap(seconds / periodOf(d));
+}
+
+/** Deaths: played once over the sheet's period, then the last frame is held. */
+export function deathTime(d: AnimData, seconds: number): number {
+  return Math.min(0.999999, Math.max(0, seconds / periodOf(d)));
+}
+
+/** Index of the frame (in d.frames) showing at time t, to spot a new frame starting. */
+export function frameSlot(d: AnimData, t: number): number {
+  const c = Math.min(0.999999, Math.max(0, t));
+  for (let k = 0; k < d.frames.length; k++) if (c < d.frames[k]!.start + d.frames[k]!.dur) return k;
+  return d.frames.length - 1;
+}

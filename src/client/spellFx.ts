@@ -109,6 +109,13 @@ class GlowPoints {
     }
   }
 
+  /** Glows alive now (for the effects cost readout). */
+  alive(): number {
+    let n = 0;
+    for (let p = 0; p < GLOW_MAX; p++) if (this.life[p]! > 0) n++;
+    return n;
+  }
+
   update(dt: number): void {
     for (let p = 0; p < GLOW_MAX; p++) {
       if (this.life[p]! <= 0) {

@@ -1,6 +1,6 @@
 {
  "id": "spiritcaller_cast",
- "version": 1,
+ "version": 2,
  "mode": "once",
  "frameW": 127,
  "frameH": 132,
@@ -68,7 +68,7 @@
    "facing: every frame faces the same way",
    "duplicates: not checked (every drawn frame is a distinct beat of this action)",
    "steps: the largest pose change (frame 3 to 4) is 1.25x the median step, under the 1.7x that calls for an in-between",
-   "once: drawn frame 5 releases the spell on the sim's release tick",
+   "once: drawn frame 5 is the release",
    "mirrored: the staff swaps hands, and she thrusts with the other arm"
   ],
   "frames": [

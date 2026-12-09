@@ -1,6 +1,7 @@
-// Building: the build tool (ghost lodge and footprint under the cursor),
-// the "Can't build here" note, and labels over lodges (progress bars,
-// occupant counts and the hover tooltip).
+// Building: the build tool (ghost building and footprint under the cursor,
+// for any of the six building types), the "Can't build here" note, and
+// labels over buildings (progress bars, occupant counts, training progress
+// and queue counts, and the hover tooltip).
 //
 // The ghost's colour uses the same placement check as the sim, but the sim
 // checks again when the PlaceBuilding command is applied.
@@ -10,12 +11,36 @@ import type { MatchState } from '../sim/state';
 import type { CommandPayload } from '../sim/commands';
 import { type Lodge, KIND_LODGE } from '../sim/entities';
 import {
-  BREED_MIN, BREED_TICKS, BUILD_WORK, LODGE_COST, LODGE_HAUL, LODGE_HALF, LODGE_LEVEL, LODGE_TYPE, POPULATION_CAP,
+  BREED_MIN, BREED_TICKS, BUILD_WORK, LODGE_HAUL, LODGE_LEVEL, LODGE_TYPE, POPULATION_CAP,
   SPOT_BLOCKED, SPOT_DOOR, SPOT_EDGE, SPOT_OK, SPOT_SEALS, SPOT_STEEP, SPOT_WATER, capacityOf, checkLodgeSpot, defaultFacing, housingOf, populationOf,
 } from '../sim/lodges';
 import { TICK_RATE } from '../sim/state';
 import { HEIGHT_SCALE, PLANET_RADIUS, type GridLocation, type PlanetView } from './planetMesh';
-import { positionDir, type ScreenSprite } from './entityView';
+import { positionDir, type BuildGhost, type ScreenSprite } from './entityView';
+import { BT_HUT, BUILDING_TYPES, FACING_DIRS, TRAIN_QUEUE_MAX, buildingTypeOf, sideLo } from '../sim/buildings';
+import { ROLE_EMBER, ROLE_SHADE, ROLE_SPEAR, ROLE_TRUTH } from '../sim/entities';
+
+/** What the player sees of each building type (index: BT_*). */
+export const BUILDING_INFO: readonly { label: string; hint: string }[] = [
+  { label: 'Lodge', hint: 'Houses 5 Kin; Kin inside have children.' },
+  { label: 'Spear Lodge', hint: 'Trains Spearbearers: 1 Kin + 3 wood, 15 s.' },
+  { label: 'Ember Lodge', hint: 'Trains Emberthrowers: 1 Kin + 4 wood, 20 s.' },
+  { label: 'Truthsinger Lodge', hint: 'Trains Truthsingers: 1 Kin + 4 wood, 20 s.' },
+  { label: 'Shade Lodge', hint: 'Trains Shades: 1 Kin + 3 wood, 15 s.' },
+  { label: 'Watchtower', hint: 'A lookout over the village.' },
+];
+
+/** Names of the units the lodges train, by role. */
+export const UNIT_NAMES: Record<number, string> = {
+  [ROLE_SPEAR]: 'Spearbearer', [ROLE_EMBER]: 'Emberthrower', [ROLE_TRUTH]: 'Truthsinger', [ROLE_SHADE]: 'Shade',
+};
+
+/** The most points any footprint reaches from its anchor (keeps the cursor's footprint on one face). */
+const REACH = Math.max(...BUILDING_TYPES.map((t) => Math.max(-sideLo(t.width), sideLo(t.width) + t.width - 1,
+  -sideLo(t.depth), sideLo(t.depth) + t.depth - 1)));
+
+/** Points per side of the footprint mesh, for the largest building (4 + 1). */
+const FP_MAX = 5;
 
 const REASONS: Record<number, string> = {
   [SPOT_EDGE]: "Can't build here",
@@ -27,9 +52,11 @@ const REASONS: Record<number, string> = {
 };
 
 export class BuildTool {
-  /** The building being placed, or null when the tool is off. */
+  /** The building being placed (its PlaceBuilding name), or null when the tool is off. */
   building: string | null = null;
-  /** Grid point under the cursor (the footprint's centre). */
+  /** The type B picks up again (the last one chosen). */
+  lastType = LODGE_TYPE;
+  /** Grid point under the cursor (the footprint's anchor point). */
   hover: GridLocation | null = null;
   /** Whether the spot under the cursor is valid (client-side check). */
   ok = false;
@@ -50,6 +77,7 @@ export class BuildTool {
   private note: HTMLDivElement;
   private noteTimer = 0;
   private mouse = { x: 0, y: 0 };
+  private indexKey = -1;
 
   constructor(
     private dom: HTMLElement,
@@ -58,19 +86,12 @@ export class BuildTool {
     private issue: (cmd: CommandPayload) => void,
     private spaceHeld: () => boolean,
   ) {
-    // The 3 x 3 cell footprint the lodge stands on (its pad): 4 x 4 points
-    // half a step either side of the grid points, 18 triangles, following the ground.
-    this.fpPos = new Float32Array(16 * 3);
+    // The footprint the building stands on: (width + 1) x (depth + 1)
+    // points half a step either side of its grid points, following the
+    // ground. Room for the largest; the index is rebuilt per type.
+    this.fpPos = new Float32Array(FP_MAX * FP_MAX * 3);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(this.fpPos, 3).setUsage(THREE.DynamicDrawUsage));
-    const index: number[] = [];
-    for (let j = 0; j < 3; j++) {
-      for (let i = 0; i < 3; i++) {
-        const a = j * 4 + i, b = a + 1, c = a + 4, d = a + 5;
-        index.push(a, b, d, a, d, c);
-      }
-    }
-    geo.setIndex(index);
     this.fpMat = new THREE.MeshBasicMaterial({
       color: 0x50ff70, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide,
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
@@ -110,8 +131,15 @@ export class BuildTool {
     this.listeners.push(fn);
   }
 
+  /** The type being placed (BT_*), or the last one chosen. */
+  get btype(): number {
+    const k = buildingTypeOf(this.building ?? this.lastType);
+    return k < 0 ? BT_HUT : k;
+  }
+
   set(building: string | null): void {
     if (this.building && !building) this.closedAt = performance.now();
+    if (building) this.lastType = building;
     this.building = building;
     this.checkedKey = '';
     this.dom.style.cursor = building ? 'crosshair' : '';
@@ -119,7 +147,7 @@ export class BuildTool {
   }
 
   toggle(): void {
-    this.set(this.building ? null : LODGE_TYPE);
+    this.set(this.building ? null : this.lastType);
   }
 
   private setPointer(e: PointerEvent): void {
@@ -147,7 +175,7 @@ export class BuildTool {
       return;
     }
     const tribe = match.tribes[0];
-    if (tribe && tribe.wood < LODGE_COST && !keep) {
+    if (tribe && tribe.wood < BUILDING_TYPES[this.btype]!.cost && !keep) {
       // Builders will chop trees for it; just say so.
       this.showNote('Not enough wood: builders will chop trees');
     }
@@ -162,11 +190,11 @@ export class BuildTool {
   private check(match: MatchState, force = false): void {
     if (!this.hover) return;
     const facing = this.facing(match);
-    const key = `${this.hover.face},${this.hover.i},${this.hover.j},${facing},${match.tick}`;
+    const key = `${this.hover.face},${this.hover.i},${this.hover.j},${facing},${this.btype},${match.tick}`;
     if (!force && key === this.checkedKey) return;
     this.checkedKey = key;
     const before = this.reason;
-    this.reason = checkLodgeSpot(match, this.hover.face, this.hover.i, this.hover.j, facing);
+    this.reason = checkLodgeSpot(match, this.hover.face, this.hover.i, this.hover.j, facing, this.btype);
     this.ok = this.reason === SPOT_OK;
     // The red ghost says why (stage 5d), as the reason changes.
     if (!this.ok && this.reason !== before && !force) this.showNote(REASONS[this.reason] ?? "Can't build here");
@@ -191,8 +219,8 @@ export class BuildTool {
         // Keep the whole footprint on one face.
         this.hover = {
           face: loc.face,
-          i: Math.min(n - 1 - LODGE_HALF, Math.max(LODGE_HALF, loc.i)),
-          j: Math.min(n - 1 - LODGE_HALF, Math.max(LODGE_HALF, loc.j)),
+          i: Math.min(n - 1 - REACH, Math.max(REACH, loc.i)),
+          j: Math.min(n - 1 - REACH, Math.max(REACH, loc.j)),
         };
       }
     }
@@ -205,10 +233,16 @@ export class BuildTool {
     const d = new THREE.Vector3();
     let k = 0;
     const n = match.planet.n;
-    for (let dj = 0; dj < 4; dj++) {
-      for (let di = 0; di < 4; di++) {
-        const x = Math.min(n - 1, Math.max(0, this.hover.i + (di - 1.5) * LODGE_HALF));
-        const y = Math.min(n - 1, Math.max(0, this.hover.j + (dj - 1.5) * LODGE_HALF));
+    const t = BUILDING_TYPES[this.btype]!;
+    const facing = this.facing(match);
+    this.setIndex(t.width, t.depth);
+    const [fi, fj] = FACING_DIRS[facing]!;
+    const [pi, pj] = FACING_DIRS[(facing + 1) & 3]!;
+    for (let bk = 0; bk <= t.depth; bk++) {
+      for (let ak = 0; ak <= t.width; ak++) {
+        const a = sideLo(t.width) - 0.5 + ak, b = sideLo(t.depth) - 0.5 + bk;
+        const x = Math.min(n - 1, Math.max(0, this.hover.i + a * pi + b * fi));
+        const y = Math.min(n - 1, Math.max(0, this.hover.j + a * pj + b * fj));
         positionDir(n, this.hover.face, Math.round(x * 65536), Math.round(y * 65536), d);
         const r = PLANET_RADIUS + Math.max(0, view.heightAt(d)) * HEIGHT_SCALE + 0.08;
         this.fpPos[k++] = d.x * r;
@@ -221,11 +255,26 @@ export class BuildTool {
     this.footprint.visible = true;
   }
 
+  /** Rebuilds the footprint's triangles for a width x depth footprint. */
+  private setIndex(w: number, d: number): void {
+    const key = w * 16 + d;
+    if (key === this.indexKey) return;
+    this.indexKey = key;
+    const index: number[] = [];
+    for (let j = 0; j < d; j++) {
+      for (let i = 0; i < w; i++) {
+        const a = j * (w + 1) + i, b = a + 1, c = a + w + 1, e = c + 1;
+        index.push(a, b, e, a, e, c);
+      }
+    }
+    this.footprint.geometry.setIndex(index);
+  }
+
   /** The ghost to draw this frame, if any. */
-  ghost(): { dir: THREE.Vector3; ok: boolean; face: number; facing: number } | null {
+  ghost(): BuildGhost | null {
     if (!this.hover) return null;
-    const { match, view } = this.host();
-    return { dir: view.dirOf(this.hover), ok: this.ok, face: this.hover.face, facing: this.facing(match) };
+    const { match } = this.host();
+    return { btype: this.btype, face: this.hover.face, i: this.hover.i, j: this.hover.j, facing: this.facing(match), ok: this.ok };
   }
 
   /** The facing for the hovered spot: door toward the Spirit Circle, plus the R turns. */
@@ -257,6 +306,7 @@ export class LodgeLabels {
       .ll .bar i { display: block; height: 100%; background: #ffc860; }
       .ll .bar.level i { background: #b89464; }
       .ll .bar.haul i { background: #d88a3c; }
+      .ll .bar.train i { background: #8fe0d0; }
       .ll .n { display: inline-block; padding: 1px 5px; background: rgba(20,12,6,0.72); border: 1px solid rgba(255,190,110,0.5); border-radius: 8px; }
       .ll .s { font-size: 9px; opacity: .8; margin-bottom: 2px; }
       .lt { position: fixed; pointer-events: none; z-index: 12; padding: 6px 9px; white-space: pre;
@@ -330,11 +380,19 @@ export class LodgeLabels {
 }
 
 function labelHtml(l: Lodge): string {
+  const t = BUILDING_TYPES[l.btype] ?? BUILDING_TYPES[0]!;
   if (!l.built) {
     const cls = l.phase === LODGE_LEVEL ? 'level' : l.phase === LODGE_HAUL ? 'haul' : '';
-    const pct = l.phase === LODGE_LEVEL ? 0 : l.phase === LODGE_HAUL ? (l.delivered / LODGE_COST) * 100 : (l.progress / BUILD_WORK) * 100;
-    const what = l.phase === LODGE_LEVEL ? 'levelling' : l.phase === LODGE_HAUL ? `wood ${l.delivered}/${LODGE_COST}` : 'building';
+    const pct = l.phase === LODGE_LEVEL ? 0 : l.phase === LODGE_HAUL ? (l.delivered / t.cost) * 100 : (l.progress / BUILD_WORK) * 100;
+    const what = l.phase === LODGE_LEVEL ? 'levelling' : l.phase === LODGE_HAUL ? `wood ${l.delivered}/${t.cost}` : 'building';
     return `<div class="s">${what}</div><div class="bar ${cls}"><i style="width:${pct.toFixed(0)}%"></i></div>`;
+  }
+  if (t.trains >= 0) {
+    // Training: a bar for the unit in training, and how many are queued.
+    if (l.queue <= 0) return '';
+    const pct = l.trainTimer > 0 ? (1 - l.trainTimer / t.trainTicks) * 100 : 0;
+    const what = l.trainTimer > 0 ? UNIT_NAMES[t.trains] ?? 'training' : 'waiting for a Kin';
+    return `<div class="s">${what} <span class="n">${l.queue}</span></div><div class="bar train"><i style="width:${Math.max(0, pct).toFixed(0)}%"></i></div>`;
   }
   return l.occupants > 0 ? `<span class="n">${l.occupants}</span>` : '';
 }
@@ -344,10 +402,19 @@ function seconds(ticks: number): string {
 }
 
 function tooltip(match: MatchState, l: Lodge): string {
+  const t = BUILDING_TYPES[l.btype] ?? BUILDING_TYPES[0]!;
+  const name = BUILDING_INFO[l.btype]?.label ?? 'Lodge';
   if (!l.built) {
     const phase = l.phase === LODGE_LEVEL ? 'levelling the ground' : l.phase === LODGE_HAUL ? 'waiting for wood' : 'building';
-    return `Lodge (under construction)\n${phase}\nwood ${l.delivered}/${LODGE_COST}  work ${Math.floor((l.progress / BUILD_WORK) * 100)}%`;
+    return `${name} (under construction)\n${phase}\nwood ${l.delivered}/${t.cost}  work ${Math.floor((l.progress / BUILD_WORK) * 100)}%`;
   }
+  const hp = `health ${l.hp}/${t.hp}`;
+  if (t.trains >= 0) {
+    const unit = UNIT_NAMES[t.trains] ?? 'unit';
+    const now = l.queue <= 0 ? 'idle' : l.trainTimer > 0 ? `${unit} ready in ${seconds(l.trainTimer)}` : 'waiting for a free Kin';
+    return `${name}\n${hp}\nqueue ${l.queue}/${TRAIN_QUEUE_MAX}: ${now}\nselect it to train (1 Kin + ${t.trainWood} wood each)`;
+  }
+  if (t.housing <= 0) return `${name}\n${hp}`;
   const cap = capacityOf(l);
   let birth: string;
   const pop = populationOf(match, l.tribe);
@@ -355,5 +422,5 @@ function tooltip(match: MatchState, l: Lodge): string {
   else if (pop >= POPULATION_CAP) birth = 'population cap reached';
   else if (pop >= housingOf(match, l.tribe)) birth = 'no room in the village';
   else birth = seconds(BREED_TICKS - l.breedTimer);
-  return `Lodge\ninside ${l.occupants}/${cap}\nnext birth ${birth}`;
+  return `${name}\n${hp}\ninside ${l.occupants}/${cap}\nnext birth ${birth}`;
 }

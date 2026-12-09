@@ -45,6 +45,9 @@ export interface AtlasViewSet {
   /** Lodge stage pictures (stage 5d): which stage this is, of which building. */
   stage?: string;
   stageOf?: string;
+  /** Stage 5e: the base point found in the picture, and the main structure's width (pixels). */
+  base?: [number, number];
+  structPx?: number;
   /** Pad removal tried and not shipped: the shipped (pad) picture and the attempt without it. */
   padDebug?: { pad: string; nopad: string; kept?: boolean };
 }

@@ -1,5 +1,5 @@
 {
-  "$comment": "Processed by tools/process-art.mjs (npm run art). Files are matched loosely: case, spaces, underscores, dashes, apostrophes and a leading id prefix are ignored. Items with \"dir\" are read from that folder of art/raw/. Since stage 5c, everything with v4 art comes from art/raw/v4/ and is scaled smoothly (\"smooth\": detailed art, no pixel grid). The Spearbearer, the Spear Lodge stages and the icons are v3 or older stand-ins until v4 art arrives. Since stage 5d, people have 8-frame sheets (kind \"anim\") reviewed and rebuilt by tools/anim-sheets.mjs; those without a sheet keep their single image and procedural motion. Older raw files are kept but not processed.",
+  "$comment": "Processed by tools/process-art.mjs (npm run art). Files are matched loosely: case, spaces, underscores, dashes, apostrophes and a leading id prefix are ignored. Items with \"dir\" are read from that folder of art/raw/. Since stage 5c, everything with v4 art comes from art/raw/v4/ and is scaled smoothly (\"smooth\": detailed art, no pixel grid). The icons are older stand-ins until v4 art arrives. Stage 5e adds the four unit lodges and the Lookout Tower (kind \"stages\"), the new units' standing pictures and their sheets (8-frame sheets are 4 x 2 with white lines, 6-frame sheets 3 x 2 with dark lines, spearbearer_attack 6 in a row on transparency). Since stage 5d, people have 8-frame sheets (kind \"anim\") reviewed and rebuilt by tools/anim-sheets.mjs; those without a sheet keep their single image and procedural motion. Older raw files are kept but not processed.",
   "items": [
     {
       "id": "tex_grass",
@@ -103,9 +103,38 @@
     {
       "id": "spearbearer_idle",
       "file": "spearbearer_idle.png",
-      "dir": "v3",
+      "dir": "v4",
       "kind": "sprite",
-      "category": "unit"
+      "category": "unit",
+      "smooth": true,
+      "tribeColour": true
+    },
+    {
+      "id": "emberthrower_idle",
+      "file": "emberthrower_idle.png",
+      "dir": "v4",
+      "kind": "sprite",
+      "category": "unit",
+      "smooth": true,
+      "tribeColour": true
+    },
+    {
+      "id": "truthsinger_idle",
+      "file": "truthsinger_idle.png",
+      "dir": "v4",
+      "kind": "sprite",
+      "category": "unit",
+      "smooth": true,
+      "tribeColour": true
+    },
+    {
+      "id": "shade_idle",
+      "file": "shade_idle.png",
+      "dir": "v4",
+      "kind": "sprite",
+      "category": "unit",
+      "smooth": true,
+      "tribeColour": true
     },
     {
       "id": "tree_spirit",
@@ -215,51 +244,414 @@
     },
     {
       "id": "spear_lodge",
-      "kind": "views",
+      "kind": "stages",
       "category": "building",
-      "dir": "v3",
-      "views": {
-        "front": "spear_lodge.png"
-      },
-      "mirrored": {},
+      "dir": "v4",
       "tribeColour": true,
-      "canvasPx": 368
+      "$comment": "Stage 5e. One scale (the finished lodge's width) and one base per picture, found by autoBase (the lowest solid row and the middle of the bottom eighth). The banner on its pole waves in the wind.",
+      "stages": {
+        "finished": {
+          "id": "spear_lodge",
+          "file": "spear_lodge.png",
+          "wind": [
+            {
+              "box": [
+                1215,
+                150,
+                1500,
+                330
+              ],
+              "colour": "red",
+              "from": "left"
+            },
+            {
+              "box": [
+                1130,
+                20,
+                1270,
+                330
+              ],
+              "colour": "pale",
+              "from": "top",
+              "strength": 0.45
+            }
+          ]
+        },
+        "site": {
+          "id": "spear_lodge_site",
+          "file": "spear_lodge_site.png",
+          "wind": [
+            {
+              "box": [
+                1215,
+                150,
+                1500,
+                330
+              ],
+              "colour": "red",
+              "from": "left"
+            }
+          ]
+        },
+        "frame": {
+          "id": "spear_lodge_frame",
+          "file": "spear_lodge_frame.png",
+          "clearPad": {
+            "minY": 700,
+            "keepPad": "the cut chews the building: logs, stones and the floor near the door share the ground colours and come away in pieces"
+          },
+          "wind": [
+            {
+              "box": [
+                1215,
+                150,
+                1500,
+                330
+              ],
+              "colour": "red",
+              "from": "left"
+            },
+            {
+              "box": [
+                1130,
+                20,
+                1270,
+                330
+              ],
+              "colour": "pale",
+              "from": "top",
+              "strength": 0.45
+            }
+          ]
+        },
+        "charred": {
+          "id": "spear_lodge_charred",
+          "file": "spear_lodge_charred.png",
+          "smoke": [
+            [
+              640,
+              0,
+              1010,
+              195
+            ],
+            [
+              760,
+              0,
+              1010,
+              165,
+              "all"
+            ]
+          ],
+          "trim": {
+            "a": 720,
+            "b": 300
+          },
+          "wind": [
+            {
+              "box": [
+                1215,
+                150,
+                1500,
+                330
+              ],
+              "colour": "red",
+              "from": "left"
+            }
+          ]
+        }
+      }
     },
     {
-      "id": "spear_lodge_site",
-      "kind": "views",
+      "id": "ember_lodge",
+      "kind": "stages",
       "category": "building",
-      "dir": "v3",
-      "views": {
-        "front": "spear_lodge_site.png"
-      },
-      "mirrored": {},
+      "dir": "v4",
       "tribeColour": true,
-      "canvasPx": 368
+      "$comment": "Stage 5e. No site picture: the site is the frame sunk into the ground (derived). The smoke over the roof fire is trimmed; the code smoke and sparks take over.",
+      "stages": {
+        "finished": {
+          "id": "ember_lodge",
+          "file": "ember_lodge.png",
+          "smoke": [
+            [
+              560,
+              0,
+              880,
+              142,
+              "all"
+            ],
+            [
+              735,
+              0,
+              880,
+              205,
+              "all"
+            ]
+          ]
+        },
+        "frame": {
+          "id": "ember_lodge_frame",
+          "file": "ember_lodge_frame.png",
+          "clearPad": {
+            "minY": 800,
+            "keepPad": "the cut chews the building: logs, stones and the floor near the door share the ground colours and come away in pieces"
+          }
+        },
+        "charred": {
+          "id": "ember_lodge_charred",
+          "file": "ember_lodge_charred.png",
+          "smoke": [
+            [
+              560,
+              0,
+              900,
+              165,
+              "all"
+            ],
+            [
+              745,
+              165,
+              900,
+              225
+            ]
+          ],
+          "trim": {
+            "a": 600,
+            "b": 300
+          }
+        }
+      },
+      "derived": {
+        "site": {
+          "id": "ember_lodge_site",
+          "from": "frame",
+          "keep": 0.42
+        }
+      }
     },
     {
-      "id": "spear_lodge_frame",
-      "kind": "views",
+      "id": "truth_lodge",
+      "kind": "stages",
       "category": "building",
-      "dir": "v3",
-      "views": {
-        "front": "spear_lodge_frame.png"
-      },
-      "mirrored": {},
+      "dir": "v4",
       "tribeColour": true,
-      "canvasPx": 368
+      "$comment": "Stage 5e. The feather crown sways a little in the wind.",
+      "stages": {
+        "finished": {
+          "id": "truth_lodge",
+          "file": "truth_lodge.png",
+          "wind": [
+            {
+              "box": [
+                470,
+                0,
+                730,
+                190
+              ],
+              "colour": "pale",
+              "from": "bottom",
+              "strength": 0.35
+            }
+          ],
+          "clearPad": {
+            "minY": 900,
+            "keepPad": "the stone step in front of the door is part of the lodge and the cut takes it"
+          }
+        },
+        "site": {
+          "id": "truth_lodge_site",
+          "file": "truth_lodge_site.png"
+        },
+        "frame": {
+          "id": "truth_lodge_frame",
+          "file": "truth_lodge_frame.png",
+          "clearPad": {
+            "minY": 850,
+            "keepPad": "the cut chews the building: logs, stones and the floor near the door share the ground colours and come away in pieces"
+          }
+        },
+        "charred": {
+          "id": "truth_lodge_charred",
+          "file": "truth_lodge_charred.png",
+          "smoke": [
+            [
+              705,
+              0,
+              1070,
+              195,
+              "all"
+            ],
+            [
+              705,
+              195,
+              1070,
+              235
+            ]
+          ],
+          "trim": {
+            "a": 640,
+            "b": 300
+          }
+        }
+      }
     },
     {
-      "id": "spear_lodge_charred",
-      "kind": "views",
+      "id": "shade_lodge",
+      "kind": "stages",
       "category": "building",
-      "dir": "v3",
-      "views": {
-        "front": "spear_lodge_charred.png"
-      },
-      "mirrored": {},
+      "dir": "v4",
       "tribeColour": true,
-      "canvasPx": 368
+      "$comment": "Stage 5e. The wisp from the smoke hole is trimmed (code smoke takes over).",
+      "stages": {
+        "finished": {
+          "id": "shade_lodge",
+          "file": "shade_lodge.png",
+          "smoke": [
+            [
+              800,
+              0,
+              1020,
+              203,
+              "all"
+            ]
+          ]
+        },
+        "site": {
+          "id": "shade_lodge_site",
+          "file": "shade_lodge_site.png"
+        },
+        "frame": {
+          "id": "shade_lodge_frame",
+          "file": "shade_lodge_frame.png",
+          "smoke": [
+            [
+              800,
+              0,
+              1020,
+              178,
+              "all"
+            ]
+          ],
+          "clearPad": {
+            "minY": 780,
+            "keepPad": "the cut chews the building: logs, stones and the floor near the door share the ground colours and come away in pieces"
+          }
+        },
+        "charred": {
+          "id": "shade_lodge_charred",
+          "file": "shade_lodge_charred.png",
+          "smoke": [
+            [
+              820,
+              0,
+              1160,
+              212,
+              "all"
+            ],
+            [
+              820,
+              212,
+              1160,
+              245
+            ]
+          ],
+          "trim": {
+            "a": 740,
+            "b": 280
+          }
+        }
+      }
+    },
+    {
+      "id": "tower",
+      "kind": "stages",
+      "category": "building",
+      "dir": "v4",
+      "tribeColour": true,
+      "$comment": "Stage 5e. No charred picture: it burns and collapses in code. Anchored at the foot of its legs (autoBase). The pennant waves.",
+      "stages": {
+        "finished": {
+          "id": "tower",
+          "file": "tower.png",
+          "wind": [
+            {
+              "box": [
+                515,
+                40,
+                950,
+                290
+              ],
+              "colour": "red",
+              "from": "left"
+            },
+            {
+              "box": [
+                350,
+                20,
+                520,
+                240
+              ],
+              "colour": "pale",
+              "from": "top",
+              "strength": 0.45
+            }
+          ]
+        },
+        "site": {
+          "id": "tower_site",
+          "file": "tower_site.png",
+          "wind": [
+            {
+              "box": [
+                515,
+                40,
+                950,
+                290
+              ],
+              "colour": "red",
+              "from": "left"
+            },
+            {
+              "box": [
+                350,
+                20,
+                520,
+                240
+              ],
+              "colour": "pale",
+              "from": "top",
+              "strength": 0.45
+            }
+          ]
+        },
+        "frame": {
+          "id": "tower_frame",
+          "file": "tower_frame.png",
+          "wind": [
+            {
+              "box": [
+                515,
+                40,
+                950,
+                290
+              ],
+              "colour": "red",
+              "from": "left"
+            },
+            {
+              "box": [
+                350,
+                20,
+                520,
+                240
+              ],
+              "colour": "pale",
+              "from": "top",
+              "strength": 0.45
+            }
+          ]
+        }
+      }
     },
     {
       "id": "kin_walk",
@@ -448,6 +840,469 @@
         "mode": "distance"
       },
       "mirrorNote": "the bedroll and pack stay on the back; the mirror reads fine"
+    },
+    {
+      "id": "kin_idle_loop",
+      "file": "kin_idle_loop.png",
+      "dir": "v4",
+      "kind": "anim",
+      "ref": "kin_idle",
+      "tribeColour": true,
+      "lines": "white",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "mirrorNote": "nothing one-sided",
+      "play": {
+        "mode": "idle",
+        "durations": [
+          0.7,
+          0.4,
+          0.4,
+          0.55,
+          0.7,
+          0.4,
+          0.4,
+          0.55
+        ],
+        "seconds": 1
+      }
+    },
+    {
+      "id": "kin_build",
+      "file": "kin_build.png",
+      "dir": "v4",
+      "kind": "anim",
+      "ref": "kin_idle",
+      "tribeColour": true,
+      "cols": 3,
+      "rows": 2,
+      "size": {
+        "by": "height",
+        "frame": 1,
+        "k": 0.74
+      },
+      "anchor": "feet",
+      "keepAll": true,
+      "tool": true,
+      "strikeNote": "hammer: the blow lands on drawn frame 5, on the beat of the hammer clock (stone chips and a puff of dust)",
+      "mirrorNote": "the hammer swaps hands; at game size it reads fine",
+      "play": {
+        "mode": "strike",
+        "durations": [
+          0.12,
+          0.15,
+          0.24,
+          0.07,
+          0.12,
+          0.16
+        ],
+        "hit": 5,
+        "seconds": 1
+      }
+    },
+    {
+      "id": "kin_die",
+      "file": "kin_die.png",
+      "dir": "v4",
+      "kind": "anim",
+      "ref": "kin_idle",
+      "tribeColour": true,
+      "cols": 3,
+      "rows": 2,
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "base",
+      "keepAll": true,
+      "mirrorNote": "falls the other way; fine",
+      "play": {
+        "mode": "death",
+        "durations": [
+          0.1,
+          0.1,
+          0.12,
+          0.18,
+          0.3,
+          0.6
+        ],
+        "seconds": 1
+      }
+    },
+    {
+      "id": "spiritcaller_idle_loop",
+      "file": "spiritcaller_idle_loop.png",
+      "dir": "v4",
+      "kind": "anim",
+      "ref": "spiritcaller_idle",
+      "tribeColour": true,
+      "lines": "white",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "mirrorNote": "the staff swaps hands (the crystal glow follows it in code)",
+      "play": {
+        "mode": "idle",
+        "durations": [
+          0.7,
+          0.4,
+          0.4,
+          0.55,
+          0.7,
+          0.4,
+          0.4,
+          0.55
+        ],
+        "seconds": 1
+      }
+    },
+    {
+      "id": "spiritcaller_die",
+      "file": "spiritcaller_die.png",
+      "dir": "v4",
+      "kind": "anim",
+      "ref": "spiritcaller_idle",
+      "tribeColour": true,
+      "cols": 3,
+      "rows": 2,
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "base",
+      "keepAll": true,
+      "mirrorNote": "the staff swaps hands",
+      "play": {
+        "mode": "death",
+        "durations": [
+          0.1,
+          0.1,
+          0.12,
+          0.18,
+          0.3,
+          0.6
+        ],
+        "seconds": 1
+      }
+    },
+    {
+      "id": "spearbearer_idle_loop",
+      "file": "spearbearer_idle_loop.png",
+      "dir": "v4",
+      "kind": "anim",
+      "ref": "spearbearer_idle",
+      "tribeColour": true,
+      "lines": "white",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "mirrorNote": "spear and shield swap hands: the shield arm leads when mirrored",
+      "play": {
+        "mode": "idle",
+        "durations": [
+          0.7,
+          0.4,
+          0.4,
+          0.55,
+          0.7,
+          0.4,
+          0.4,
+          0.55
+        ],
+        "seconds": 1
+      }
+    },
+    {
+      "id": "spearbearer_attack",
+      "file": "spearbearer_attack.png",
+      "dir": "v4",
+      "kind": "anim",
+      "ref": "spearbearer_idle",
+      "tribeColour": true,
+      "cols": 6,
+      "rows": 1,
+      "size": {
+        "by": "area",
+        "k": 0.8
+      },
+      "anchor": "feet",
+      "keepAll": true,
+      "tool": true,
+      "strikeNote": "thrust: wind-up on frames 2-3, the spear strikes on drawn frame 4, then recover",
+      "mirrorNote": "spear and shield swap hands",
+      "play": {
+        "mode": "strike",
+        "durations": [
+          0.3,
+          0.35,
+          0.2,
+          0.12,
+          0.25,
+          0.3
+        ],
+        "hit": 4,
+        "seconds": 1
+      }
+    },
+    {
+      "id": "spearbearer_die",
+      "file": "spearbearer_die.png",
+      "dir": "v4",
+      "kind": "anim",
+      "ref": "spearbearer_idle",
+      "tribeColour": true,
+      "cols": 3,
+      "rows": 2,
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "base",
+      "keepAll": true,
+      "mirrorNote": "spear and shield swap hands",
+      "play": {
+        "mode": "death",
+        "durations": [
+          0.1,
+          0.1,
+          0.12,
+          0.18,
+          0.3,
+          0.6
+        ],
+        "seconds": 1
+      }
+    },
+    {
+      "id": "emberthrower_idle_loop",
+      "file": "emberthrower_idle_loop.png",
+      "dir": "v4",
+      "kind": "anim",
+      "ref": "emberthrower_idle",
+      "tribeColour": true,
+      "lines": "white",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "mirrorNote": "the flame hand swaps sides",
+      "play": {
+        "mode": "idle",
+        "durations": [
+          0.7,
+          0.4,
+          0.4,
+          0.55,
+          0.7,
+          0.4,
+          0.4,
+          0.55
+        ],
+        "seconds": 1
+      }
+    },
+    {
+      "id": "emberthrower_throw",
+      "file": "emberthrower_throw.png",
+      "dir": "v4",
+      "kind": "anim",
+      "ref": "emberthrower_idle",
+      "tribeColour": true,
+      "cols": 3,
+      "rows": 2,
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "keepAll": true,
+      "releaseNote": "the fireball leaves the hand on this frame",
+      "mirrorNote": "throws with the other arm",
+      "play": {
+        "mode": "once",
+        "durations": [
+          0.3,
+          0.25,
+          0.3,
+          0.1,
+          0.22,
+          0.35
+        ],
+        "release": 4,
+        "seconds": 1
+      }
+    },
+    {
+      "id": "emberthrower_die",
+      "file": "emberthrower_die.png",
+      "dir": "v4",
+      "kind": "anim",
+      "ref": "emberthrower_idle",
+      "tribeColour": true,
+      "cols": 3,
+      "rows": 2,
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "base",
+      "keepAll": true,
+      "mirrorNote": "fine either way",
+      "play": {
+        "mode": "death",
+        "durations": [
+          0.1,
+          0.1,
+          0.12,
+          0.18,
+          0.3,
+          0.6
+        ],
+        "seconds": 1
+      }
+    },
+    {
+      "id": "truthsinger_idle_loop",
+      "file": "truthsinger_idle_loop.png",
+      "dir": "v4",
+      "kind": "anim",
+      "ref": "truthsinger_idle",
+      "tribeColour": true,
+      "lines": "white",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "mirrorNote": "rattle and drum swap hands",
+      "play": {
+        "mode": "idle",
+        "durations": [
+          0.7,
+          0.4,
+          0.4,
+          0.55,
+          0.7,
+          0.4,
+          0.4,
+          0.55
+        ],
+        "seconds": 1
+      }
+    },
+    {
+      "id": "truthsinger_chant",
+      "file": "truthsinger_chant.png",
+      "dir": "v4",
+      "kind": "anim",
+      "ref": "truthsinger_idle",
+      "tribeColour": true,
+      "cols": 3,
+      "rows": 2,
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "keepAll": true,
+      "mirrorNote": "rattle and drum swap hands",
+      "play": {
+        "mode": "loop",
+        "durations": [
+          0.3,
+          0.2,
+          0.25,
+          0.15,
+          0.2,
+          0.3
+        ],
+        "beats": [
+          4
+        ],
+        "seconds": 1
+      }
+    },
+    {
+      "id": "truthsinger_die",
+      "file": "truthsinger_die.png",
+      "dir": "v4",
+      "kind": "anim",
+      "ref": "truthsinger_idle",
+      "tribeColour": true,
+      "cols": 3,
+      "rows": 2,
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "base",
+      "keepAll": true,
+      "mirrorNote": "the drum swaps sides",
+      "play": {
+        "mode": "death",
+        "durations": [
+          0.1,
+          0.1,
+          0.12,
+          0.18,
+          0.3,
+          0.6
+        ],
+        "seconds": 1
+      }
+    },
+    {
+      "id": "shade_prowl",
+      "file": "shade_prowl.png",
+      "dir": "v4",
+      "kind": "anim",
+      "ref": "shade_idle",
+      "tribeColour": true,
+      "lines": "white",
+      "size": {
+        "by": "area"
+      },
+      "anchor": "torso",
+      "mirrorNote": "the bundle swaps arms; the wolf pelt reads the same",
+      "play": {
+        "mode": "distance"
+      }
+    },
+    {
+      "id": "shade_kneel",
+      "file": "shade_kneel.png",
+      "dir": "v4",
+      "kind": "anim",
+      "ref": "shade_idle",
+      "tribeColour": true,
+      "cols": 3,
+      "rows": 2,
+      "size": {
+        "by": "area"
+      },
+      "anchor": "feet",
+      "keepAll": true,
+      "mirrorNote": "the bundle swaps arms",
+      "play": {
+        "mode": "once",
+        "durations": [
+          0.3,
+          0.3,
+          0.35,
+          0.4,
+          0.5,
+          0.8
+        ],
+        "seconds": 1
+      }
     }
   ]
 }

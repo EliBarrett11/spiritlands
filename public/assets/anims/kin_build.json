@@ -1,0 +1,296 @@
+{
+ "id": "kin_build",
+ "version": 2,
+ "mode": "strike",
+ "frameW": 113,
+ "frameH": 110,
+ "anchor": [
+  56.79,
+  107.79
+ ],
+ "frames": [
+  {
+   "index": 0,
+   "raw": 1,
+   "start": 0,
+   "dur": 0.084
+  },
+  {
+   "index": 6,
+   "raw": null,
+   "start": 0.084,
+   "dur": 0.056,
+   "between": [
+    1,
+    2
+   ]
+  },
+  {
+   "index": 1,
+   "raw": 2,
+   "start": 0.14,
+   "dur": 0.174
+  },
+  {
+   "index": 2,
+   "raw": 3,
+   "start": 0.314,
+   "dur": 0.279
+  },
+  {
+   "index": 3,
+   "raw": 4,
+   "start": 0.593,
+   "dur": 0.081
+  },
+  {
+   "index": 4,
+   "raw": 5,
+   "start": 0.674,
+   "dur": 0.14,
+   "hit": true
+  },
+  {
+   "index": 5,
+   "raw": 6,
+   "start": 0.814,
+   "dur": 0.112
+  },
+  {
+   "index": 7,
+   "raw": null,
+   "start": 0.926,
+   "dur": 0.074,
+   "between": [
+    6,
+    1
+   ]
+  }
+ ],
+ "period": 0.86,
+ "report": {
+  "id": "kin_build",
+  "sheet": "1536x1024",
+  "steps": [
+   "cell lines erased: 2 rows, 3 columns",
+   "dropped 2 small shapes away from the figures (frame numbers, stray marks): 1/1/0/0/0/0 per frame",
+   "scale 0.214 out px per raw px: frame 1 (standing, 442 px tall) matches the idle image's 128 px x 0.74",
+   "sizes: every frame within 15% of the median figure size",
+   "facing: every frame faces the same way",
+   "duplicates: not checked (every drawn frame is a distinct beat of this action)",
+   "kept the drawn order: the best reordering (1 3 2 4 5 6) would only cut the total pose change by 0%",
+   "steps: the largest pose change (frame 6 to 1) is 2.39x the median step",
+   "hammer: the blow lands on drawn frame 5, on the beat of the hammer clock (stone chips and a puff of dust)",
+   "mirrored: the hammer swaps hands; at game size it reads fine"
+  ],
+  "frames": [
+   {
+    "frame": 1,
+    "bbox": [
+     0,
+     0,
+     433,
+     442
+    ],
+    "height": 442,
+    "bodyHeight": 394,
+    "area": 97273,
+    "com": [
+     204,
+     275
+    ],
+    "feet": [
+     22,
+     246
+    ],
+    "contacts": 1,
+    "tip": [
+     245,
+     1
+    ],
+    "lum": 106,
+    "at": [
+     40,
+     51
+    ],
+    "kept": true,
+    "position": 1,
+    "notes": [
+     "big step to frame 2 (2.38x the usual): added a warped in-between (8% of its shape in only one frame)"
+    ]
+   },
+   {
+    "frame": 2,
+    "bbox": [
+     0,
+     0,
+     432,
+     451
+    ],
+    "height": 451,
+    "bodyHeight": 405,
+    "area": 97273,
+    "com": [
+     201,
+     277
+    ],
+    "feet": [
+     217
+    ],
+    "contacts": 1,
+    "tip": [
+     431,
+     441
+    ],
+    "lum": 105,
+    "at": [
+     552,
+     43
+    ],
+    "kept": true,
+    "position": 2,
+    "notes": []
+   },
+   {
+    "frame": 3,
+    "bbox": [
+     0,
+     0,
+     507,
+     493
+    ],
+    "height": 493,
+    "bodyHeight": 493,
+    "area": 105838,
+    "com": [
+     232,
+     302
+    ],
+    "feet": [
+     255
+    ],
+    "contacts": 1,
+    "tip": [
+     506,
+     0
+    ],
+    "lum": 102,
+    "at": [
+     1027,
+     0
+    ],
+    "kept": true,
+    "position": 3,
+    "notes": []
+   },
+   {
+    "frame": 4,
+    "bbox": [
+     0,
+     0,
+     432,
+     449
+    ],
+    "height": 449,
+    "bodyHeight": 406,
+    "area": 99024,
+    "com": [
+     204,
+     274
+    ],
+    "feet": [
+     217
+    ],
+    "contacts": 1,
+    "tip": [
+     431,
+     439
+    ],
+    "lum": 107,
+    "at": [
+     40,
+     555
+    ],
+    "kept": true,
+    "position": 4,
+    "notes": []
+   },
+   {
+    "frame": 5,
+    "bbox": [
+     0,
+     0,
+     432,
+     443
+    ],
+    "height": 443,
+    "bodyHeight": 399,
+    "area": 99276,
+    "com": [
+     206,
+     274
+    ],
+    "feet": [
+     218
+    ],
+    "contacts": 1,
+    "tip": [
+     255,
+     1
+    ],
+    "lum": 104,
+    "at": [
+     552,
+     561
+    ],
+    "kept": true,
+    "position": 5,
+    "notes": []
+   },
+   {
+    "frame": 6,
+    "bbox": [
+     0,
+     0,
+     433,
+     444
+    ],
+    "height": 444,
+    "bodyHeight": 399,
+    "area": 98546,
+    "com": [
+     205,
+     275
+    ],
+    "feet": [
+     218
+    ],
+    "contacts": 1,
+    "tip": [
+     250,
+     1
+    ],
+    "lum": 106,
+    "at": [
+     1064,
+     560
+    ],
+    "kept": true,
+    "position": 6,
+    "notes": [
+     "big step to frame 1 (2.39x the usual): added a warped in-between (6% of its shape in only one frame)"
+    ]
+   }
+  ],
+  "order": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6
+  ],
+  "inBetweens": 2,
+  "tribePixels": 3176
+ }
+}

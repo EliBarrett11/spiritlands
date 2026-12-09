@@ -1,27 +1,24 @@
 // ?debug=stages: every building's stages side by side on the ground, one row
-// per building, and at the end of each row a spot that blinks between them,
-// so their sizes can be compared where they would really stand. The lodge
-// has its v4 stage pictures (stage 5d: site, frame, finished, burning,
-// charred), all on one shared scale and base point; the Spear Lodge still
-// has v3 stage pictures (site, frame, finished, charred).
+// per building, a Kin at the start of each row for scale, and at the end of
+// each row a spot that blinks between them, so their sizes can be compared
+// where they would really stand. Stage 5e: all six buildings, each on one
+// shared scale and base point. The tower has no charred picture, so its
+// last stage is the code fire's end: the finished tower burnt and caved in.
 
 import * as THREE from 'three';
 import { PLANET_RADIUS, type PlanetView } from './planetMesh';
-import { LODGE_FAMILY, SPEAR_FAMILY, type BuildingFamily, type EntityView } from './entityView';
+import { FAMILIES, type EntityView } from './entityView';
+import { BUILDING_INFO } from './buildTool';
 
-/** The lodge's stages: its stage pictures, and the finished hut burning. */
-const LODGE_STAGES: { name: string; art: 'site' | 'frame' | 'finished' | 'charred'; char: number }[] = [
+/** The stages: the stage pictures, and the finished building burning. */
+const STAGES: { name: string; art: 'site' | 'frame' | 'finished' | 'charred'; char: number }[] = [
   { name: 'site', art: 'site', char: 0 },
   { name: 'frame', art: 'frame', char: 0 },
   { name: 'finished', art: 'finished', char: 0 },
   { name: 'burning', art: 'finished', char: 0.7 },
   { name: 'charred', art: 'charred', char: 0 },
 ];
-const SPEAR_STAGES = ['site', 'frame', 'finished', 'charred'] as const;
-const ROWS: { name: string; fam: BuildingFamily; stages: number }[] = [
-  { name: 'lodge', fam: LODGE_FAMILY, stages: LODGE_STAGES.length },
-  { name: 'spear lodge (v3 stand-in)', fam: SPEAR_FAMILY, stages: SPEAR_STAGES.length },
-];
+const ROWS = FAMILIES.map((fam, k) => ({ name: BUILDING_INFO[k]!.label, fam }));
 const BLINK_S = 1.1;
 /** Ids for the debug pictures (no sim entity uses negative ids). */
 const ID_BASE = -1000;
@@ -43,8 +40,8 @@ export class StagesDebug {
     } satisfies Partial<CSSStyleDeclaration>);
     this.caption.textContent =
       `?debug=stages  rows (top to bottom): ${ROWS.map((r) => r.name).join(', ')}\n` +
-      `lodge: ${LODGE_STAGES.map((s) => s.name).join(', ')}\n` +
-      `spear lodge: ${SPEAR_STAGES.join(', ')}; each row ends with one spot blinking through them`;
+      `columns: a Kin for scale, ${STAGES.map((s) => s.name).join(', ')}, then one spot blinking through them\n` +
+      'the tower has no charred picture: its last stage is the code fire caved in';
     parent.appendChild(this.caption);
   }
 
@@ -81,44 +78,36 @@ export class StagesDebug {
     return this.centre.clone().addScaledVector(down, 4 * step).normalize();
   }
 
-  private oriented = false;
-
   draw(view: PlanetView, entities: EntityView, camera: THREE.Camera, time: number): void {
-    if (!this.oriented) {
-      // Rows run across the screen as the camera first looks at them.
-      this.oriented = true;
+    {
+      // Rows run across the screen, however the camera turns.
       const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
       this.across.copy(right).addScaledVector(this.centre, -right.dot(this.centre)).normalize();
       this.down.crossVectors(this.across, this.centre).normalize();
     }
     const cell = entities.cell;
-    const colStep = 3.8 * cell / PLANET_RADIUS;
-    const rowStep = 5 * cell / PLANET_RADIUS;
+    const rowStep = 4.2 * cell / PLANET_RADIUS;
     const d = new THREE.Vector3();
     ROWS.forEach((row, r) => {
-      const blink = Math.floor(Math.max(0, time) / BLINK_S) % row.stages;
-      for (let c = 0; c <= row.stages; c++) {
-        const k = c < row.stages ? c : blink;
-        d.copy(this.centre)
-          .addScaledVector(this.across, (c - row.stages / 2) * colStep * (row.fam.footprint[0] > 3 ? 1.2 : 1))
-          .addScaledVector(this.down, (r - (ROWS.length - 1) / 2) * rowStep)
-          .normalize();
+      const n = STAGES.length;
+      const blink = Math.floor(Math.max(0, time) / BLINK_S) % n;
+      const colStep = (Math.max(3, row.fam.footprint[0]) + 0.5) * cell / PLANET_RADIUS;
+      const at = (c: number) => d.copy(this.centre)
+        .addScaledVector(this.across, (c - n / 2) * colStep)
+        .addScaledVector(this.down, (r - (ROWS.length - 1) / 2) * rowStep)
+        .normalize();
+      entities.drawStill(view, at(-0.75), 'kin_idle', 0);
+      for (let c = 0; c <= n; c++) {
+        const st = STAGES[c < n ? c : blink]!;
         const id = ID_BASE - r * 20 - c;
-        if (row.fam === LODGE_FAMILY) {
-          const st = LODGE_STAGES[k]!;
-          const b = entities.drawBuilding(view, id, d, row.fam[st.art] ?? row.fam.finished, row.fam.cells, 0, 0, camera, time, {
-            tribe: 0, shadow: st.art === 'site' ? 0 : 0.5, char: st.char, crossfade: c === row.stages,
-          });
-          if (st.char > 0) entities.fires.push({ pos: b.pos.clone(), width: b.width, t: st.char });
-        } else {
-          const stage = SPEAR_STAGES[k]!;
-          const art = row.fam[stage] ?? row.fam.finished;
-          // A bare site is drawn the width of its pad; the rest by their main structure.
-          const cells = stage === 'site' ? row.fam.footprint[0] * 0.96 : row.fam.cells;
-          entities.drawBuilding(view, id, d, art, cells, 0, 0, camera, time, {
-            tribe: 0, shadow: 0.5, crossfade: c === row.stages,
-          });
-        }
+        const pic = row.fam[st.art];
+        // No charred picture (the tower): the finished one burnt and caved in.
+        const caved = st.art === 'charred' && !pic;
+        const b = entities.drawBuilding(view, id, at(c), pic ?? row.fam.finished, row.fam.cells, 0, 0, camera, time, {
+          tribe: 0, shadow: st.art === 'site' ? 0 : 0.5, char: caved ? 1 : st.char,
+          stand: caved ? 0.35 : undefined, crossfade: c === n && !caved,
+        });
+        if (st.char > 0) entities.fires.push({ pos: b.pos.clone(), width: b.width, t: st.char });
       }
     });
   }

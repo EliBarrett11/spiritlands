@@ -1,8 +1,11 @@
-// Bottom tool bar: camera / raise / lower / flatten, the brush size, and building.
+// Bottom tool bar: camera / raise / lower / flatten, the brush size, and
+// building. While building, a menu above the bar lists every building type
+// with its cost and what it is for (keys 1-6 pick one).
 
 import { BRUSH_SIZES, TOOL_COLORS, type SculptTool, type Tool } from './sculptTool';
 import type { BuildTool } from './buildTool';
-import { LODGE_COST } from '../sim/lodges';
+import { BUILDING_INFO } from './buildTool';
+import { BUILDING_TYPES } from '../sim/buildings';
 
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 
@@ -42,6 +45,17 @@ export function createToolbar(parent: HTMLElement, sculpt: SculptTool, build: Bu
     .tb .dots i.on { background: #cfeeea; }
     .tb .sizelabel { text-align: center; font-size: 10px; opacity: .7; margin-top: 2px; }
     .tb .cost { color: #ffc878; }
+    .bm { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); display: none; gap: 5px; padding: 6px;
+      background: rgba(6, 10, 18, 0.78); border: 1px solid rgba(255, 200, 120, 0.3); border-radius: 10px; z-index: 10;
+      font: 11px/1.25 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #cfeeea; user-select: none; }
+    .bm.open { display: flex; }
+    .bm button { all: unset; cursor: pointer; width: 104px; padding: 5px 6px; border-radius: 7px; border: 1px solid transparent; color: #b9c8ca; }
+    .bm button:hover { background: rgba(255,255,255,0.06); }
+    .bm button.on { background: rgba(255, 200, 120, 0.12); border-color: #ffc878; color: #ffe2b0; }
+    .bm .nm { font-weight: bold; }
+    .bm .cost { color: #ffc878; }
+    .bm .k { opacity: .55; float: right; }
+    .bm .h { opacity: .7; font-size: 10px; margin-top: 2px; white-space: normal; }
   `;
   document.head.appendChild(style);
 
@@ -98,17 +112,35 @@ export function createToolbar(parent: HTMLElement, sculpt: SculptTool, build: Bu
   sep2.className = 'sep';
   bar.appendChild(sep2);
   const lodgeBtn = document.createElement('button');
-  lodgeBtn.title = `Build a lodge (B): costs ${LODGE_COST} wood. Shift-click to place several, Esc or right-click to stop.`;
-  lodgeBtn.innerHTML = `${ICONS.lodge}<div>Lodge</div><div class="k"><span class="cost">${LODGE_COST} wood</span> B</div>`;
+  lodgeBtn.title = 'Build (B): pick a building above the bar (or 1-6). Shift-click to place several, R to turn, Esc or right-click to stop.';
+  lodgeBtn.innerHTML = `${ICONS.lodge}<div>Build</div><div class="k">B</div>`;
   lodgeBtn.style.setProperty('--c', '#ffc878');
   lodgeBtn.style.width = '72px';
   lodgeBtn.addEventListener('click', () => { sculpt.setTool(null); build.toggle(); });
   bar.appendChild(lodgeBtn);
   parent.appendChild(bar);
 
+  // The building menu, shown while the build tool is on.
+  const menu = document.createElement('div');
+  menu.className = 'bm';
+  menu.addEventListener('pointerdown', (e) => e.stopPropagation());
+  const menuBtns = BUILDING_TYPES.map((t, k) => {
+    const b = document.createElement('button');
+    const info = BUILDING_INFO[k]!;
+    b.title = `${info.label}: ${t.cost} wood, ${t.width} x ${t.depth}. ${info.hint}`;
+    b.innerHTML = `<div><span class="nm">${info.label}</span><span class="k">${k + 1}</span></div>` +
+      `<div><span class="cost">${t.cost} wood</span> · ${t.width}×${t.depth}</div><div class="h">${info.hint}</div>`;
+    b.addEventListener('click', () => { sculpt.setTool(null); build.set(t.name); });
+    menu.appendChild(b);
+    return { b, name: t.name };
+  });
+  parent.appendChild(menu);
+
   const refresh = () => {
     for (const { b, t } of buttons) b.classList.toggle('on', t.tool === sculpt.tool && !build.active);
     lodgeBtn.classList.toggle('on', build.active);
+    menu.classList.toggle('open', build.active);
+    for (const m of menuBtns) m.b.classList.toggle('on', m.name === build.building);
     dotEls.forEach((d, k) => d.classList.toggle('on', k === sculpt.sizeIndex));
     label.textContent = `brush ${sculpt.radius}`;
   };

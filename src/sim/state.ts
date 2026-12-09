@@ -7,7 +7,7 @@ import { type Planet, generatePlanet, PLANET_N } from './planet';
 import { applySculpt } from './sculpt';
 import { type Graph, getGraph } from './graph';
 import { type EntityStore, createEntityStore, compactEntities, KIND_KIN, KIND_LODGE, KIND_TREE, KIND_WOODPILE } from './entities';
-import { orderPlace, updateLodges } from './lodges';
+import { orderPlace, orderTrain, updateLodges } from './lodges';
 import { type Pathfinder, createPathfinder } from './pathfind';
 import {
   type SimEvent, type Tribe, KIN_START, onTerrainChanged, orderGather, orderMove, placeTribeAndTrees, updateKin,
@@ -116,6 +116,9 @@ function applyCommand(state: MatchState, cmd: Command): void {
     case 'CastSpell':
       orderCast(state, cmd.player, cmd.spell, cmd.face, cmd.i, cmd.j);
       break;
+    case 'Train':
+      orderTrain(state, cmd.player, cmd.building, cmd.count);
+      break;
   }
   state.commandsApplied++;
 }
@@ -178,6 +181,7 @@ export function checksumState(state: MatchState): number {
       h.u32(e.tribe).u32(e.gi).u32(e.gj).u32(e.built).u32(e.phase).u32(e.levelTarget).u32(e.levelTimer);
       h.u32(e.delivered).u32(e.progress).u32(e.occupants).u32(e.breedTimer);
       h.u32(e.wreck).u32(e.door).u32(e.workers).u32(e.facing).array(e.ground);
+      h.u32(e.btype).u32(e.hp).u32(e.queue).u32(e.trainTimer).u32(e.trainee);
     } else if (e.kind === KIND_WOODPILE) {
       h.u32(e.tribe).u32(e.logs);
     } else {

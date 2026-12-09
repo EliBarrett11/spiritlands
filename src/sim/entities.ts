@@ -23,16 +23,15 @@ export const CIRCLE_WIDTH_MILLI = 3000;
 /** Width of one wood pile (the ground it takes up). */
 export const WOODPILE_WIDTH_MILLI = 1300;
 /**
- * Wood piles are sized from their logs, not the person (stage 5d): a log is
- * about as long as a Kin is tall and about a hand thick. A full pile of 5
- * comes up to a Kin's knee and is about one Kin wide.
+ * Wood piles (stage 5e): every pile is the v4 woodpile picture, scaled by how
+ * many logs are left. A full pile of 5 is about 0.6 of a Kin tall (base to the
+ * top of the drawn logs) and never taller than a Kin; one log is about 0.35.
+ * The ground a pile takes up stays the 5d rule (WOODPILE_WIDTH_MILLI spacing).
  */
 export const LOG_LENGTH_MILLI = KIN_HEIGHT_MILLI;
 export const LOG_THICK_MILLI = 50;
-/** Drawn height of a pile by logs in it (0..5): knee high when full, one log lying flat at 1. */
-export const PILE_HEIGHT_MILLI: readonly number[] = [0, 50, 100, 130, 160, 180];
-/** Drawn width of a pile by logs in it: about one Kin. */
-export const PILE_WIDTH_MILLI: readonly number[] = [0, 600, 630, 640, 650, 660];
+/** Drawn height of a pile by logs in it (0..5), base to the top of the logs. */
+export const PILE_HEIGHT_MILLI: readonly number[] = [0, 210, 246, 282, 321, 360];
 /** Width of a size 1 lodge (its footprint is 2 x 2 cells). Bigger sizes scale up a step each. */
 export const LODGE_WIDTH_MILLI = 2300;
 
@@ -72,6 +71,11 @@ export interface Tree extends EntityBase {
 export const ROLE_KIN = 0;
 export const ROLE_CALLER = 1;
 export const ROLE_WANDERER = 2;
+/** Trained at the unit lodges (stage 5e). They stand guard where they are sent; no fighting yet. */
+export const ROLE_SPEAR = 3;
+export const ROLE_EMBER = 4;
+export const ROLE_TRUTH = 5;
+export const ROLE_SHADE = 6;
 
 export interface Kin extends EntityBase {
   kind: typeof KIND_KIN;
@@ -142,10 +146,23 @@ export interface WoodPile extends EntityBase {
   logs: number;
 }
 
+/**
+ * Any building the Build tool places (the hut, the unit lodges, the tower):
+ * `btype` indexes BUILDING_TYPES (buildings.ts).
+ */
 export interface Lodge extends EntityBase {
   kind: typeof KIND_LODGE;
   tribe: number;
-  /** Centre grid point of the footprint (on `face`). */
+  btype: number;
+  /** Health (stored for prompt 6; nothing damages buildings yet). */
+  hp: number;
+  /** Units waiting to be trained, the one in training included (paid for when queued). */
+  queue: number;
+  /** Ticks left on the unit in training (0: none started). */
+  trainTimer: number;
+  /** The Kin walking in to be trained, or -1. */
+  trainee: number;
+  /** The footprint's anchor grid point (offset 0, 0; on `face`). */
   gi: number;
   gj: number;
   /** 0 while under construction, 1 when finished. */

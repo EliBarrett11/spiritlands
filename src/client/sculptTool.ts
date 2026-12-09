@@ -194,9 +194,9 @@ const _Y = new THREE.Vector3(0, 1, 0);
 
 const DUST_MAX = 1024;
 /** Particle size range (base, random extra) by tint. */
-const SIZES = [[0.2, 0.25], [0.2, 0.25], [0.07, 0.06], [0.1, 0.12], [0.25, 0.3], [0.06, 0.06]];
+const SIZES = [[0.2, 0.25], [0.2, 0.25], [0.07, 0.06], [0.1, 0.12], [0.25, 0.3], [0.06, 0.06], [0.16, 0.2]];
 /** Pull toward the ground by tint (negative rises: flames and smoke). */
-const GRAVITY = [0.8, 0.8, 9, -2.5, -0.9, -0.3];
+const GRAVITY = [0.8, 0.8, 9, -2.5, -0.9, -0.3, -0.35];
 
 export class DustPuffs {
   readonly points: THREE.Points;
@@ -255,7 +255,9 @@ export class DustPuffs {
           if (vTint > 1.5 && vTint < 3.5) a = vAlpha;
           if (vTint > 2.5 && vTint < 3.5) col = mix(vec3(1.0, 0.85, 0.3), vec3(1.0, 0.32, 0.08), 1.0 - vAlpha) * 2.2;
           if (vTint > 3.5 && vTint < 4.5) col = vec3(0.24, 0.22, 0.21);
-          if (vTint > 4.5) { col = vec3(1.0, 0.97, 0.7); a = vAlpha; }
+          if (vTint > 4.5 && vTint < 5.5) { col = vec3(1.0, 0.97, 0.7); a = vAlpha; }
+          // Chimney smoke: pale and thin.
+          if (vTint > 5.5) { col = vec3(0.78, 0.76, 0.74); a *= 0.55; }
           gl_FragColor = vec4(col, a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -302,7 +304,7 @@ export class DustPuffs {
 
   /**
    * A burst of small particles from a point (dust 0, splash 1, wood chips 2,
-   * fire 3, smoke 4, sparkle 5).
+   * fire 3, smoke 4, sparkle 5, chimney smoke 6).
    * `up` is the surface normal there.
    */
   burst(at: THREE.Vector3, up: THREE.Vector3, count: number, tint: number, speed = 1): void {
@@ -321,10 +323,17 @@ export class DustPuffs {
         n.y * rise + (t1.y * Math.cos(a) + t2.y * Math.sin(a)) * out,
         n.z * rise + (t1.z * Math.cos(a) + t2.z * Math.sin(a)) * out,
       ], p * 3);
-      this.maxLife[p] = this.life[p] = (tint === 4 ? 1.4 : 0.45) + Math.random() * 0.4;
+      this.maxLife[p] = this.life[p] = (tint === 4 ? 1.4 : tint === 6 ? 2.2 : 0.45) + Math.random() * 0.4;
       this.size[p] = SIZES[tint]![0]! + Math.random() * SIZES[tint]![1]!;
       this.tint[p] = tint;
     }
+  }
+
+  /** Particles alive now (for the effects cost readout). */
+  alive(): number {
+    let n = 0;
+    for (let p = 0; p < DUST_MAX; p++) if (this.life[p]! > 0) n++;
+    return n;
   }
 
   update(dt: number): void {

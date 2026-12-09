@@ -1,0 +1,277 @@
+{
+ "id": "spearbearer_attack",
+ "version": 2,
+ "mode": "strike",
+ "frameW": 178,
+ "frameH": 140,
+ "anchor": [
+  90.15,
+  137.68
+ ],
+ "frames": [
+  {
+   "index": 0,
+   "raw": 1,
+   "start": 0,
+   "dur": 0.197
+  },
+  {
+   "index": 1,
+   "raw": 2,
+   "start": 0.197,
+   "dur": 0.23
+  },
+  {
+   "index": 2,
+   "raw": 3,
+   "start": 0.428,
+   "dur": 0.132
+  },
+  {
+   "index": 3,
+   "raw": 4,
+   "start": 0.559,
+   "dur": 0.079,
+   "hit": true
+  },
+  {
+   "index": 4,
+   "raw": 5,
+   "start": 0.638,
+   "dur": 0.164
+  },
+  {
+   "index": 5,
+   "raw": 6,
+   "start": 0.803,
+   "dur": 0.197
+  }
+ ],
+ "period": 1.52,
+ "report": {
+  "id": "spearbearer_attack",
+  "sheet": "2172x724",
+  "steps": [
+   "cell lines erased: 2 rows, 1 columns",
+   "dropped 28 small shapes away from the figures (frame numbers, stray marks): 5/4/3/4/5/7 per frame",
+   "scale 0.377 out px per raw px: median figure area matches the idle image's 4817 px x 0.8",
+   "sizes: every frame within 15% of the median figure size",
+   "facing: every frame faces the same way",
+   "duplicates: not checked (every drawn frame is a distinct beat of this action)",
+   "kept the drawn order: the best reordering (1 5 4 3 2 6) would only cut the total pose change by 0%",
+   "steps: the largest pose change (frame 4 to 5) is 1.13x the median step, under the 1.7x that calls for an in-between",
+   "thrust: wind-up on frames 2-3, the spear strikes on drawn frame 4, then recover",
+   "mirrored: spear and shield swap hands"
+  ],
+  "frames": [
+   {
+    "frame": 1,
+    "bbox": [
+     0,
+     0,
+     284,
+     359
+    ],
+    "height": 359,
+    "bodyHeight": 351,
+    "area": 29189,
+    "com": [
+     147,
+     180
+    ],
+    "feet": [
+     39,
+     203
+    ],
+    "contacts": 2,
+    "tip": [
+     233,
+     353
+    ],
+    "lum": 125,
+    "at": [
+     33,
+     186
+    ],
+    "kept": true,
+    "position": 1,
+    "notes": []
+   },
+   {
+    "frame": 2,
+    "bbox": [
+     0,
+     0,
+     289,
+     335
+    ],
+    "height": 335,
+    "bodyHeight": 327,
+    "area": 26270,
+    "com": [
+     179,
+     177
+    ],
+    "feet": [
+     77,
+     246
+    ],
+    "contacts": 2,
+    "tip": [
+     274,
+     332
+    ],
+    "lum": 125,
+    "at": [
+     325,
+     211
+    ],
+    "kept": true,
+    "position": 2,
+    "notes": []
+   },
+   {
+    "frame": 3,
+    "bbox": [
+     0,
+     0,
+     381,
+     336
+    ],
+    "height": 336,
+    "bodyHeight": 326,
+    "area": 27084,
+    "com": [
+     168,
+     181
+    ],
+    "feet": [
+     18,
+     218,
+     345
+    ],
+    "contacts": 3,
+    "tip": [
+     380,
+     303
+    ],
+    "lum": 124,
+    "at": [
+     680,
+     210
+    ],
+    "kept": true,
+    "position": 3,
+    "notes": []
+   },
+   {
+    "frame": 4,
+    "bbox": [
+     0,
+     0,
+     445,
+     352
+    ],
+    "height": 352,
+    "bodyHeight": 303,
+    "area": 26187,
+    "com": [
+     190,
+     196
+    ],
+    "feet": [
+     233
+    ],
+    "contacts": 1,
+    "tip": [
+     444,
+     144
+    ],
+    "lum": 123,
+    "at": [
+     1050,
+     194
+    ],
+    "kept": true,
+    "position": 4,
+    "notes": []
+   },
+   {
+    "frame": 5,
+    "bbox": [
+     0,
+     0,
+     348,
+     345
+    ],
+    "height": 345,
+    "bodyHeight": 337,
+    "area": 26176,
+    "com": [
+     163,
+     183
+    ],
+    "feet": [
+     19,
+     225
+    ],
+    "contacts": 2,
+    "tip": [
+     347,
+     117
+    ],
+    "lum": 124,
+    "at": [
+     1481,
+     201
+    ],
+    "kept": true,
+    "position": 5,
+    "notes": []
+   },
+   {
+    "frame": 6,
+    "bbox": [
+     0,
+     0,
+     282,
+     355
+    ],
+    "height": 355,
+    "bodyHeight": 343,
+    "area": 28549,
+    "com": [
+     141,
+     178
+    ],
+    "feet": [
+     31,
+     197
+    ],
+    "contacts": 2,
+    "tip": [
+     222,
+     353
+    ],
+    "lum": 125,
+    "at": [
+     1860,
+     191
+    ],
+    "kept": true,
+    "position": 6,
+    "notes": []
+   }
+  ],
+  "order": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6
+  ],
+  "inBetweens": 0,
+  "tribePixels": 3612
+ }
+}

@@ -22,7 +22,8 @@ export type CommandPayload =
   /** Send the given units to chop a tree and carry its logs home. */
   | { type: 'GatherTree'; units: number[]; tree: number }
   /**
-   * Place a building site (e.g. 'lodge') centred on a grid point, its door
+   * Place a building site ('lodge', 'spear_lodge', 'ember_lodge',
+   * 'truth_lodge', 'shade_lodge' or 'tower'; see buildings.ts) anchored on a grid point, its door
    * pointing along `facing` (0 to 3, see Lodge.facing; out of range or
    * missing means the default, toward the Spirit Circle).
    */
@@ -30,7 +31,9 @@ export type CommandPayload =
   /** Send the given Kin to pray at the Spirit Circle. */
   | { type: 'Pray'; units: number[] }
   /** The player's Spiritcaller casts a spell ('spirit_bolt' or 'land_bridge') at a grid point. */
-  | { type: 'CastSpell'; spell: string; face: number; i: number; j: number };
+  | { type: 'CastSpell'; spell: string; face: number; i: number; j: number }
+  /** Queue `count` units at a finished unit lodge (stage 5e): each costs a Kin and wood. */
+  | { type: 'Train'; building: number; count: number };
 
 export type Command = CommandPayload & {
   /** The tick on which this command is applied. */

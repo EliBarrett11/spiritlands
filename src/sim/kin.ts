@@ -19,9 +19,10 @@ import {
   takeFromPile,
 } from './woodpiles';
 import {
-  CIRCLE_FACING, LODGE_BUILD, LODGE_COST, LODGE_HAUL, LODGE_LEVEL, capacityOf, checkLodgeGround, createLodge, lodgeById,
-  startingLodgeSpot,
+  CIRCLE_FACING, LODGE_BUILD, LODGE_HAUL, LODGE_LEVEL, capacityOf, checkLodgeGround, costOf, createLodge, lodgeById,
+  startingLodgeSpot, traineeArrived,
 } from './lodges';
+import { footprintGrid } from './buildings';
 import { TREE_FULL, generateTrees, takeLog, goodTreeSpot, removeSunkTrees } from './trees';
 import {
   type SpellEffect, MANA_START, MAX_HP, casterArrived, isActive, isWorker, spawnCaller, startPraying, updateBody,
@@ -87,6 +88,8 @@ export const JOB_BUILD = 3;
 export const JOB_HOME = 4;
 /** Sent to pray at the Spirit Circle (stays until given another order). */
 export const JOB_PRAY = 5;
+/** Called to a unit lodge to be trained (walks to its door, goes in). */
+export const JOB_TRAIN = 6;
 
 /** Builder steps. */
 export const TASK_NONE = 0;
@@ -131,6 +134,8 @@ export type SimEvent =
   | { type: 'sitePlaced' | 'siteCancelled' | 'siteWood' | 'lodgeDone' | 'lodgeWrecked' | 'lodgeGone';
     lodge: number; node: number }
   | { type: 'birth'; lodge: number; unit: number; node: number }
+  | { type: 'trainQueued' | 'trainFailed' | 'trainStart'; lodge: number; node: number }
+  | { type: 'trained'; lodge: number; unit: number; node: number }
   | { type: 'castStart'; unit: number; spell: number; node: number }
   | { type: 'spellRelease'; unit: number; spell: number; node: number; from: number }
   | { type: 'fizzle'; unit: number; node: number }
@@ -484,6 +489,11 @@ function findTree(w: World, from: number, steps: number, self: Kin | null): Tree
   return best;
 }
 
+/** Stops whatever a unit was doing (exported for the lodges). */
+export function goIdleUnit(w: World, kin: Kin): void {
+  goIdle(w, kin);
+}
+
 function goIdle(w: World, kin: Kin): void {
   kin.state = KIN_IDLE;
   kin.job = JOB_NONE;
@@ -574,6 +584,14 @@ export function resume(w: World, kin: Kin): void {
   }
   if (kin.job === JOB_HOME) {
     goHome(w, kin, lodgeById(w, kin.site));
+    return;
+  }
+  if (kin.job === JOB_TRAIN) {
+    const l = lodgeById(w, kin.site);
+    if (l) {
+      kin.state = KIN_MOVING;
+      requestPath(w, kin, l.door, PATH_GOAL, 0);
+    } else goIdle(w, kin);
     return;
   }
   if (kin.carrying && kin.job !== JOB_MOVE) {
@@ -707,6 +725,11 @@ function arriveMoving(w: World, kin: Kin): void {
   }
   if (kin.job === JOB_BUILD) {
     builderArrive(w, kin);
+    return;
+  }
+  if (kin.job === JOB_TRAIN) {
+    const l = lodgeById(w, kin.site);
+    if (!(l && nearNode(w, kin, l.door) && traineeArrived(w, kin))) goIdle(w, kin);
     return;
   }
   if (kin.job === JOB_HOME) {
@@ -969,6 +992,21 @@ export function assignBuilder(w: World, kin: Kin, site: Lodge): void {
   builderNext(w, kin);
 }
 
+/** Calls a Kin to a unit lodge's door to be trained (stage 5e). */
+export function assignTrainee(w: World, kin: Kin, lodge: Lodge): void {
+  if (kin.state === KIN_HOME) {
+    const home = lodgeById(w, kin.lodge);
+    if (home) exitLodge(w, kin, home, false);
+  }
+  kin.job = JOB_TRAIN;
+  kin.site = lodge.id;
+  kin.jobTree = -1;
+  kin.jobNode = -1;
+  kin.task = TASK_NONE;
+  kin.state = KIN_MOVING;
+  requestPath(w, kin, lodge.door, PATH_GOAL, 0);
+}
+
 /** A builder's site is finished or gone: back to what it was doing before. */
 export function releaseBuilder(w: World, kin: Kin): void {
   const prevTree = treeById(w, kin.prevTree);
@@ -1015,7 +1053,7 @@ export function builderNext(w: World, kin: Kin): void {
     requestPath(w, kin, site.door, PATH_GOAL, 0);
     return;
   }
-  if (site.phase === LODGE_HAUL && site.delivered + woodInTransit(w, site, kin) < LODGE_COST) {
+  if (site.phase === LODGE_HAUL && site.delivered + woodInTransit(w, site, kin) < costOf(site)) {
     const pile = nearestPileWithLogs(w, tribe.id, site.node);
     if (pile) {
       kin.task = TASK_FETCH_PILE;
@@ -1057,18 +1095,12 @@ function workSpot(w: World, site: Lodge, kin: Kin): number {
   return ring[(kin.id >>> 0) % ring.length]!;
 }
 
-/** Free nodes two steps from a site's centre (the ring round its footprint), row by row. */
+/** Free nodes in the ring just round a site's footprint, deepest row first. */
 function siteRing(w: World, site: Lodge): number[] {
-  const n = w.graph.n;
+  const inside = new Set(footprintGrid(w.graph.topo, w.graph.n, site.face, site.gi, site.gj, site.btype, site.facing));
   const out: number[] = [];
-  for (let dj = -2; dj <= 2; dj++) {
-    for (let di = -2; di <= 2; di++) {
-      if (Math.max(Math.abs(di), Math.abs(dj)) !== 2) continue;
-      const i = site.gi + di, j = site.gj + dj;
-      if (i < 0 || j < 0 || i >= n || j >= n) continue;
-      const u = w.graph.topo.uniqueOf[(site.face * n + j) * n + i]!;
-      if (!w.blocked[u] && h(w, u) > 0) out.push(u);
-    }
+  for (const u of footprintGrid(w.graph.topo, w.graph.n, site.face, site.gi, site.gj, site.btype, site.facing, 1) ?? []) {
+    if (!inside.has(u) && !w.blocked[u] && h(w, u) > 0) out.push(u);
   }
   return out;
 }
@@ -1126,7 +1158,7 @@ function builderArrive(w: World, kin: Kin): void {
     }
     case TASK_DELIVER:
       if (kin.carrying && nearNode(w, kin, site.door)) {
-        if (site.delivered < LODGE_COST) {
+        if (site.delivered < costOf(site)) {
           kin.carrying = CARRY_NONE;
           site.delivered++;
           w.events.push({ type: 'siteWood', lodge: site.id, node: site.node });
@@ -1155,6 +1187,6 @@ function updateBuilding(w: World, kin: Kin): void {
   // Hauling: check now and then whether more wood needs fetching.
   if (--kin.timer <= 0) {
     kin.timer = 10;
-    if (site.delivered + woodInTransit(w, site, kin) < LODGE_COST) builderNext(w, kin);
+    if (site.delivered + woodInTransit(w, site, kin) < costOf(site)) builderNext(w, kin);
   }
 }

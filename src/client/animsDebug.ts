@@ -1,0 +1,186 @@
+// ?debug=anims (stage 5e): every unit's animation sheets playing side by
+// side on open ground near the village, one row per unit: idle loop, walk
+// (on the spot, as if covering ground), action, and death (played once,
+// held, faded, then again). The Kin's row also has its chop, carry walk and
+// prayer. Effects fire on the marked frames as in the game: the build
+// strike's chips, the Emberthrower's fireball at the hand, the chant's
+// rings of light. Selected units in the game can be made to play their
+// action with A.
+
+import * as THREE from 'three';
+import { PLANET_RADIUS, type PlanetView } from './planetMesh';
+import { ROLE_ART, type EntityView } from './entityView';
+import { deathTime, idleTime, loopTime, strikeTime, walkTime, periodOf } from './anims';
+import {
+  ROLE_CALLER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SPEAR, ROLE_TRUTH, ROLE_WANDERER,
+} from '../sim/entities';
+
+const ROLES: { role: number; name: string }[] = [
+  { role: ROLE_KIN, name: 'Kin' },
+  { role: ROLE_CALLER, name: 'Spiritcaller' },
+  { role: ROLE_SPEAR, name: 'Spearbearer' },
+  { role: ROLE_EMBER, name: 'Emberthrower' },
+  { role: ROLE_TRUTH, name: 'Truthsinger' },
+  { role: ROLE_SHADE, name: 'Shade' },
+  { role: ROLE_WANDERER, name: 'Wanderer' },
+];
+const COLUMNS = ['idle', 'walk', 'action', 'death', 'extra 1', 'extra 2', 'extra 3'];
+/** Kin's extra sheets. */
+const KIN_EXTRA = ['kin_chop', 'kin_carry_walk', 'kin_pray'];
+/** Walking on the spot: body heights of ground "covered" per second. */
+const WALK_SPEED = 1.1;
+/** A death plays, holds and fades over this long, then starts again. */
+const DEATH_CYCLE_S = 4;
+const COL_CELLS = 1.45;
+const ROW_CELLS = 1.35;
+
+export class AnimsDebug {
+  private caption: HTMLDivElement;
+  private labels = new Map<string, HTMLDivElement>();
+  private centre = new THREE.Vector3();
+  private across = new THREE.Vector3();
+  private down = new THREE.Vector3();
+  private lastSlot = new Map<string, number>();
+
+  constructor(private parent: HTMLElement) {
+    this.caption = document.createElement('div');
+    Object.assign(this.caption.style, {
+      position: 'fixed', top: '8px', left: '50%', transform: 'translateX(-50%)', padding: '6px 12px',
+      background: 'rgba(4, 8, 16, 0.75)', border: '1px solid rgba(120, 220, 210, 0.35)', borderRadius: '6px',
+      font: '12px/1.45 ui-monospace, Menlo, Consolas, monospace', color: '#cfeeea', zIndex: '11', whiteSpace: 'pre',
+      pointerEvents: 'none', textAlign: 'center',
+    } satisfies Partial<CSSStyleDeclaration>);
+    this.caption.textContent =
+      `?debug=anims  rows: ${ROLES.map((r) => r.name).join(', ')}\n` +
+      `columns: ${COLUMNS.slice(0, 4).join(', ')} (Kin also: chop, carry walk, pray)\n` +
+      '"code" = no sheet: the still is posed in code in the game.  In the game, select units and press A to play their action.';
+    parent.appendChild(this.caption);
+  }
+
+  private label(key: string, text: string): HTMLDivElement {
+    let l = this.labels.get(key);
+    if (!l) {
+      l = document.createElement('div');
+      Object.assign(l.style, {
+        position: 'fixed', transform: 'translate(-50%, 4px)', font: '10px ui-monospace, Menlo, monospace', color: '#fff',
+        textShadow: '0 1px 2px #000, 0 0 4px #000', pointerEvents: 'none', zIndex: '11', whiteSpace: 'nowrap',
+      } satisfies Partial<CSSStyleDeclaration>);
+      this.parent.appendChild(l);
+      this.labels.set(key, l);
+    }
+    l.textContent = text;
+    return l;
+  }
+
+  /** Picks the flattest open ground near `dir`. Returns where the camera should look. */
+  place(dir: THREE.Vector3, view: PlanetView, cell: number, trees: readonly THREE.Vector3[] = []): THREE.Vector3 {
+    const home = dir.clone().normalize();
+    const t1 = new THREE.Vector3().crossVectors(home, Math.abs(home.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0)).normalize();
+    const t2 = new THREE.Vector3().crossVectors(home, t1);
+    const step = cell / PLANET_RADIUS;
+    const c = new THREE.Vector3(), p = new THREE.Vector3();
+    let best = Infinity;
+    for (let k = 0; k < 48; k++) {
+      const a = (k / 16) * Math.PI * 2;
+      const r = 9 + Math.floor(k / 16) * 5;
+      c.copy(home).addScaledVector(t1, Math.cos(a) * r * step).addScaledVector(t2, Math.sin(a) * r * step).normalize();
+      let lo = Infinity, hi = -Infinity;
+      for (let x = -6; x <= 6; x++) {
+        for (let y = -7; y <= 7; y++) {
+          p.copy(c).addScaledVector(t1, x * step).addScaledVector(t2, y * step).normalize();
+          const hgt = view.heightAt(p);
+          lo = Math.min(lo, hgt);
+          hi = Math.max(hi, hgt);
+        }
+      }
+      // Trees in the way count against a spot.
+      let inWay = 0;
+      for (const t of trees) if (t.distanceTo(c) < 8 * step) inWay++;
+      const score = (lo <= 0 ? 1000 : 0) + (hi - lo) + inWay * 0.5;
+      if (score < best) {
+        best = score;
+        this.centre.copy(c);
+      }
+    }
+    return this.centre.clone();
+  }
+
+  draw(view: PlanetView, entities: EntityView, camera: THREE.Camera, time: number, w: number, h: number): void {
+    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+    this.across.copy(right).addScaledVector(this.centre, -right.dot(this.centre)).normalize();
+    this.down.crossVectors(this.across, this.centre).normalize();
+    const step = entities.cell / PLANET_RADIUS;
+    const d = new THREE.Vector3(), ndc = new THREE.Vector3();
+    const seen = new Set<string>();
+    ROLES.forEach((row, r) => {
+      const art = ROLE_ART[row.role]!;
+      const cells: { col: number; id: string | null; t: number; opacity?: number; still?: string }[] = [];
+      const idle = `${art.prefix}_idle_loop`;
+      const id = entities.anims.get(idle);
+      cells.push(id ? { col: 0, id: idle, t: idleTime(id, time, 0, 1) } : { col: 0, id: null, t: 0, still: art.still });
+      const walkId = art.walk;
+      const wd = walkId ? entities.anims.get(walkId) : undefined;
+      cells.push(wd && walkId ? { col: 1, id: walkId, t: walkTime(wd, time * WALK_SPEED) } : { col: 1, id: null, t: 0, still: art.still });
+      const ad = entities.anims.get(art.action);
+      if (ad && art.action !== walkId) {
+        const t = art.actionMode === 'strike' ? strikeTime(ad, loopTime(ad, time)) : loopTime(ad, time);
+        cells.push({ col: 2, id: art.action, t });
+      }
+      const die = `${art.prefix}_die`;
+      const dd = entities.anims.get(die);
+      if (dd) {
+        const k = time % DEATH_CYCLE_S;
+        const playFor = periodOf(dd);
+        const opacity = k < playFor + 1.2 ? 1 : Math.max(0, 1 - (k - playFor - 1.2) / 0.8);
+        cells.push({ col: 3, id: die, t: deathTime(dd, k), opacity });
+      }
+      if (row.role === ROLE_KIN) {
+        KIN_EXTRA.forEach((x, k) => {
+          const xd = entities.anims.get(x);
+          if (!xd) return;
+          const t = x === 'kin_chop' ? strikeTime(xd, (time / 0.9) % 1) : x === 'kin_carry_walk' ? walkTime(xd, time * WALK_SPEED) : loopTime(xd, time);
+          cells.push({ col: 4 + k, id: x, t });
+        });
+      }
+      for (const c of cells) {
+        d.copy(this.centre)
+          .addScaledVector(this.across, (c.col - 2.6) * COL_CELLS * step)
+          .addScaledVector(this.down, (r - (ROLES.length - 1) / 2 - 0.4) * ROW_CELLS * step)
+          .normalize();
+        let pos: THREE.Vector3;
+        let text: string;
+        if (c.id) {
+          const res = entities.drawSheet(view, d, c.id, c.t, row.role === ROLE_WANDERER ? -1 : 0, false, c.opacity ?? 1);
+          if (!res) continue;
+          pos = res.pos;
+          text = c.id;
+          // Effects on the marked frames, as in the game.
+          const key = `${r}:${c.col}`;
+          const last = this.lastSlot.get(key);
+          this.lastSlot.set(key, res.slot);
+          const f = entities.anims.get(c.id)!.frames[res.slot];
+          if (last !== undefined && last !== res.slot && f) {
+            if (f.hit && c.id === 'kin_build') entities.buildHits.push(res.at(0.45, 0.12));
+            else if (f.hit && c.id === 'kin_chop') entities.chopHits.push(res.at(0.5, 0.35));
+            else if (f.hit) entities.strikes.push(res.at(0.48, 0.55));
+            if (f.release && c.id === 'emberthrower_throw') entities.releases.push({ pos: res.at(0.3, 0.72), facing: 1 });
+            if (f.release && c.id === 'spiritcaller_cast') entities.castGlows.push({ pos: res.at(0.3, 0.93), strength: 1 });
+            if (f.beat) entities.beats.push(res.at(0, 0.6));
+          }
+          if (row.role === ROLE_CALLER) entities.castGlows.push({ pos: res.at(0.3, 0.93), strength: 0.25 });
+        } else {
+          pos = entities.drawStill(view, d, c.still ?? 'kin_idle').pos;
+          text = c.col === 1 ? 'walk: code' : 'idle: still';
+        }
+        const key = `${r}:${c.col}`;
+        seen.add(key);
+        ndc.copy(pos).project(camera);
+        const l = this.label(key, text);
+        l.style.display = ndc.z < 1 ? 'block' : 'none';
+        l.style.left = `${(ndc.x * 0.5 + 0.5) * w}px`;
+        l.style.top = `${(-ndc.y * 0.5 + 0.5) * h}px`;
+      }
+    });
+    for (const [k, l] of this.labels) if (!seen.has(k)) l.style.display = 'none';
+  }
+}

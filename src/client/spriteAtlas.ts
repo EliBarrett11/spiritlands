@@ -1,10 +1,9 @@
 // Packs the processed sprites, animation sheets and building views into one
 // texture at load time, so every billboard on the planet can be drawn from a
-// single atlas. A few small pictures (a log, a pole, wood piles) are drawn in code.
+// single atlas. A few small pictures (a log, a pole) are drawn in code.
 
 import * as THREE from 'three';
 import { ASSET_BASE, type Atlas, type AtlasViewSet } from './assets';
-import { KIN_HEIGHT_MILLI, LOG_LENGTH_MILLI, LOG_THICK_MILLI, PILE_HEIGHT_MILLI, PILE_WIDTH_MILLI } from '../sim/entities';
 
 export interface SpriteFrame {
   /** UV rectangle in the packed texture (v0 is the bottom edge). */
@@ -111,73 +110,10 @@ function drawPole(): HTMLCanvasElement {
   return c;
 }
 
-/** Canvas pixels per milli-step when drawing wood piles (a Kin is 256 px tall). */
-const PILE_PX = 256 / KIN_HEIGHT_MILLI;
-
-/**
- * Where the logs of a pile lie (stage 5d), as seen from steeply above:
- * height above the pile's base (in log thicknesses), sideways shift (share
- * of the length) and length factor, in drawing order (back to front, the
- * bottom layer first). 5 logs: three on the ground and two on top.
- */
-const PILE_LAYOUT: readonly (readonly [number, number, number])[][] = [
-  [],
-  [[0, 0, 1]],
-  [[0.85, 0.03, 0.97], [0, -0.02, 1]],
-  [[0.85, 0.03, 0.97], [0, -0.02, 1], [1.45, 0.0, 0.94]],
-  [[1.7, 0.02, 0.96], [0.85, -0.03, 1], [0, 0.02, 0.98], [2.25, -0.01, 0.93]],
-  [[1.7, 0.02, 0.96], [0.85, -0.03, 1], [0, 0.02, 0.98], [2.55, 0.03, 0.92], [1.75, -0.02, 0.95]],
-];
-
-/** A pile of `count` logs, drawn in code from its logs at the sizes in entities.ts. */
-function drawPile(count: number): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = Math.ceil(PILE_WIDTH_MILLI[count]! * PILE_PX);
-  c.height = Math.max(4, Math.ceil(PILE_HEIGHT_MILLI[count]! * PILE_PX));
-  const g = c.getContext('2d')!;
-  const t = LOG_THICK_MILLI * PILE_PX;
-  const len = LOG_LENGTH_MILLI * PILE_PX * 0.98;
-  for (const [up, shift, lf] of PILE_LAYOUT[count]!) {
-    const l = len * lf;
-    const x = (c.width - l) / 2 + shift * l;
-    const y = c.height - t - up * t * 0.95;
-    const bark = g.createLinearGradient(0, y, 0, y + t);
-    bark.addColorStop(0, '#b07848');
-    bark.addColorStop(0.35, '#8a5a32');
-    bark.addColorStop(1, '#40240f');
-    g.fillStyle = bark;
-    g.beginPath();
-    g.roundRect(x, y, l, t, t * 0.45);
-    g.fill();
-    // Bark grain.
-    g.strokeStyle = 'rgba(40, 20, 8, 0.55)';
-    g.lineWidth = 1.2;
-    for (let k = 1; k < 9; k++) {
-      const gx = x + (k / 9) * l;
-      g.beginPath();
-      g.moveTo(gx, y + t * (0.25 + (k % 3) * 0.12));
-      g.lineTo(gx + l * 0.06, y + t * (0.5 + (k % 2) * 0.2));
-      g.stroke();
-    }
-    // The pale cut end.
-    g.fillStyle = '#e8bf82';
-    g.beginPath();
-    g.ellipse(x + l - t * 0.25, y + t / 2, t * 0.3, t * 0.5, 0, 0, Math.PI * 2);
-    g.fill();
-    g.strokeStyle = '#a8703a';
-    g.lineWidth = 1;
-    g.beginPath();
-    g.ellipse(x + l - t * 0.25, y + t / 2, t * 0.14, t * 0.26, 0, 0, Math.PI * 2);
-    g.stroke();
-  }
-  return c;
-}
-
-/** Pictures drawn in code rather than loaded (stage 5c; wood piles since 5d). */
+/** Pictures drawn in code rather than loaded (stage 5c). */
 const GENERATED: Record<string, { draw: () => HTMLCanvasElement; anchorX: number; anchorY: number }> = {
   fx_log: { draw: drawLog, anchorX: 0.5, anchorY: 0.5 },
   fx_pole: { draw: drawPole, anchorX: 0.5, anchorY: 0 },
-  ...Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`fx_pile_${n}`, { draw: () => drawPile(n), anchorX: 0.5, anchorY: 0 }])),
 };
 
 interface Item {

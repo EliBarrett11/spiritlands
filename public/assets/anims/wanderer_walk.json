@@ -1,6 +1,6 @@
 {
  "id": "wanderer_walk",
- "version": 1,
+ "version": 2,
  "mode": "distance",
  "frameW": 103,
  "frameH": 135,

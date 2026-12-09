@@ -1,0 +1,103 @@
+// The panel for a selected building of ours (stage 5e): its name and
+// health, and for a unit lodge the Train button (T; Shift trains up to 5),
+// the queue, and the progress of the unit in training. Training is a sim
+// command like any other: Train (building id, count), stamped ahead.
+
+import type { MatchState } from '../sim/state';
+import type { CommandPayload } from '../sim/commands';
+import { KIND_LODGE, type Lodge } from '../sim/entities';
+import { BUILDING_TYPES, TRAIN_QUEUE_MAX } from '../sim/buildings';
+import { TICK_RATE } from '../sim/state';
+import { BUILDING_INFO, UNIT_NAMES } from './buildTool';
+
+export class TrainPanel {
+  private root: HTMLDivElement;
+  private title: HTMLDivElement;
+  private info: HTMLDivElement;
+  private button: HTMLButtonElement;
+  private bar: HTMLElement;
+  private lodge: Lodge | null = null;
+
+  constructor(parent: HTMLElement, private issue: (cmd: CommandPayload) => void) {
+    const style = document.createElement('style');
+    style.textContent = `
+      .tp { position: fixed; right: 14px; bottom: 14px; width: 220px; padding: 9px 10px; display: none; z-index: 10;
+        background: rgba(6, 10, 18, 0.8); border: 1px solid rgba(255, 200, 120, 0.35); border-radius: 10px; color: #ffe2b0;
+        font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; user-select: none; }
+      .tp .t { font-weight: bold; margin-bottom: 3px; }
+      .tp .i { white-space: pre; opacity: .85; }
+      .tp button { all: unset; cursor: pointer; display: block; margin-top: 7px; padding: 5px 8px; border-radius: 7px;
+        border: 1px solid #8fe0d0; color: #bff3ea; text-align: center; }
+      .tp button:hover { background: rgba(143, 224, 208, 0.12); }
+      .tp button:disabled { opacity: .4; cursor: default; }
+      .tp .bar { height: 6px; margin-top: 6px; background: rgba(0,0,0,0.6); border: 1px solid rgba(143,224,208,0.5); border-radius: 3px; }
+      .tp .bar i { display: block; height: 100%; background: #8fe0d0; }
+    `;
+    document.head.appendChild(style);
+    this.root = document.createElement('div');
+    this.root.className = 'tp';
+    this.root.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.title = document.createElement('div');
+    this.title.className = 't';
+    this.info = document.createElement('div');
+    this.info.className = 'i';
+    const barBox = document.createElement('div');
+    barBox.className = 'bar';
+    this.bar = document.createElement('i');
+    barBox.appendChild(this.bar);
+    this.button = document.createElement('button');
+    this.button.addEventListener('click', (e) => this.train(e.shiftKey ? TRAIN_QUEUE_MAX : 1));
+    this.root.append(this.title, this.info, barBox, this.button);
+    parent.appendChild(this.root);
+  }
+
+  /** Whether the panel shows a unit lodge (so T trains). */
+  get canTrain(): boolean {
+    return !!this.lodge && !!this.lodge.built && (BUILDING_TYPES[this.lodge.btype]?.trains ?? -1) >= 0;
+  }
+
+  /** Queues `count` units at the selected lodge. */
+  train(count: number): void {
+    if (!this.canTrain || !this.lodge) return;
+    this.issue({ type: 'Train', building: this.lodge.id, count });
+  }
+
+  /** Refreshes for the selected building (or hides). Returns the id still selected, or -1 if it is gone. */
+  update(match: MatchState, id: number): number {
+    const e = id >= 0 ? match.entities.byId.get(id) : undefined;
+    if (!e || e.kind !== KIND_LODGE || e.dead || e.wreck) {
+      this.lodge = null;
+      this.root.style.display = 'none';
+      return -1;
+    }
+    this.lodge = e;
+    const t = BUILDING_TYPES[e.btype] ?? BUILDING_TYPES[0]!;
+    const name = BUILDING_INFO[e.btype]?.label ?? 'Lodge';
+    this.root.style.display = 'block';
+    this.title.textContent = e.built ? name : `${name} (building)`;
+    const wood = match.tribes[e.tribe]?.wood ?? 0;
+    const lines = [`health ${e.hp}/${t.hp}`];
+    let pct = 0;
+    if (t.trains >= 0 && e.built) {
+      const unit = UNIT_NAMES[t.trains] ?? 'unit';
+      lines.push(`queue ${e.queue}/${TRAIN_QUEUE_MAX}`);
+      if (e.queue > 0) {
+        lines.push(e.trainTimer > 0 ? `${unit}: ${Math.ceil(e.trainTimer / TICK_RATE)} s left` : 'waiting for a free Kin');
+        if (e.trainTimer > 0) pct = (1 - e.trainTimer / t.trainTicks) * 100;
+      }
+      this.button.style.display = 'block';
+      this.button.textContent = `Train ${unit} (T)  1 Kin + ${t.trainWood} wood, ${t.trainTicks / TICK_RATE} s`;
+      this.button.title = 'Shift-click or Shift+T queues up to 5';
+      this.button.disabled = e.queue >= TRAIN_QUEUE_MAX || wood < t.trainWood;
+    } else {
+      this.button.style.display = 'none';
+      if (!e.built) lines.push(`wood ${e.delivered}/${t.cost}`);
+      else if (t.housing > 0) lines.push(`inside ${e.occupants}/${t.housing}`);
+      lines.push(BUILDING_INFO[e.btype]?.hint ?? '');
+    }
+    this.info.textContent = lines.join('\n');
+    this.bar.style.width = `${Math.max(0, Math.min(100, pct)).toFixed(0)}%`;
+    (this.bar.parentElement as HTMLElement).style.display = t.trains >= 0 && e.built ? 'block' : 'none';
+    return id;
+  }
+}

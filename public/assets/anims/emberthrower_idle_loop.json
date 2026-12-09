@@ -1,0 +1,333 @@
+{
+ "id": "emberthrower_idle_loop",
+ "version": 2,
+ "mode": "idle",
+ "frameW": 166,
+ "frameH": 135,
+ "anchor": [
+  98.23,
+  132.76
+ ],
+ "frames": [
+  {
+   "index": 0,
+   "raw": 1,
+   "start": 0,
+   "dur": 0.156
+  },
+  {
+   "index": 1,
+   "raw": 2,
+   "start": 0.156,
+   "dur": 0.089
+  },
+  {
+   "index": 2,
+   "raw": 3,
+   "start": 0.246,
+   "dur": 0.089
+  },
+  {
+   "index": 3,
+   "raw": 4,
+   "start": 0.335,
+   "dur": 0.172
+  },
+  {
+   "index": 4,
+   "raw": 8,
+   "start": 0.507,
+   "dur": 0.123
+  },
+  {
+   "index": 5,
+   "raw": 6,
+   "start": 0.629,
+   "dur": 0.125
+  },
+  {
+   "index": 6,
+   "raw": 5,
+   "start": 0.754,
+   "dur": 0.156
+  },
+  {
+   "index": 7,
+   "raw": 7,
+   "start": 0.911,
+   "dur": 0.089
+  }
+ ],
+ "period": 4.48,
+ "report": {
+  "id": "emberthrower_idle_loop",
+  "sheet": "1774x887",
+  "steps": [
+   "cell lines erased: 3 rows, 5 columns",
+   "dropped 1 small shapes away from the figures (frame numbers, stray marks): 0/0/0/0/0/1/0/0 per frame",
+   "scale 0.298 out px per raw px: frame 1 (standing, 430 px tall) matches the idle image's 128 px",
+   "sizes: every frame within 15% of the median figure size",
+   "duplicates: none",
+   "reordered to 1 2 3 4 8 6 5 7: total pose change 3.8 against 5.07 in the drawn order",
+   "loops round: the step from the last frame back to the first is 1.23x the median step",
+   "steps: the largest pose change (frame 4 to 8) is 2.36x the median step",
+   "idle: 4.48 s a pass, holding on the calm frames; each unit starts on a random frame and plays a little faster or slower",
+   "mirrored: the flame hand swaps sides"
+  ],
+  "frames": [
+   {
+    "frame": 1,
+    "bbox": [
+     0,
+     0,
+     438,
+     430
+    ],
+    "height": 430,
+    "bodyHeight": 396,
+    "area": 51309,
+    "com": [
+     209,
+     205
+    ],
+    "feet": [
+     219
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 97,
+    "at": [
+     3,
+     12
+    ],
+    "kept": true,
+    "position": 1,
+    "notes": []
+   },
+   {
+    "frame": 2,
+    "bbox": [
+     0,
+     0,
+     440,
+     439
+    ],
+    "height": 439,
+    "bodyHeight": 393,
+    "area": 52692,
+    "com": [
+     209,
+     213
+    ],
+    "feet": [
+     220
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 96,
+    "at": [
+     445,
+     3
+    ],
+    "kept": true,
+    "position": 2,
+    "notes": []
+   },
+   {
+    "frame": 3,
+    "bbox": [
+     0,
+     0,
+     439,
+     428
+    ],
+    "height": 428,
+    "bodyHeight": 393,
+    "area": 52678,
+    "com": [
+     211,
+     200
+    ],
+    "feet": [
+     219
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 96,
+    "at": [
+     889,
+     14
+    ],
+    "kept": true,
+    "position": 3,
+    "notes": []
+   },
+   {
+    "frame": 4,
+    "bbox": [
+     0,
+     0,
+     438,
+     428
+    ],
+    "height": 428,
+    "bodyHeight": 393,
+    "area": 55046,
+    "com": [
+     212,
+     196
+    ],
+    "feet": [
+     219
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 95,
+    "at": [
+     1332,
+     14
+    ],
+    "kept": true,
+    "position": 4,
+    "notes": [
+     "big step to frame 8 (2.36x the usual): a warped in-between would smear (85% of its shape in only one frame), so this step is slowed instead"
+    ]
+   },
+   {
+    "frame": 5,
+    "bbox": [
+     0,
+     0,
+     403,
+     423
+    ],
+    "height": 423,
+    "bodyHeight": 423,
+    "area": 54749,
+    "com": [
+     182,
+     213
+    ],
+    "feet": [
+     69,
+     295
+    ],
+    "contacts": 2,
+    "tip": null,
+    "lum": 96,
+    "at": [
+     37,
+     445
+    ],
+    "kept": true,
+    "position": 7,
+    "notes": []
+   },
+   {
+    "frame": 6,
+    "bbox": [
+     0,
+     0,
+     427,
+     429
+    ],
+    "height": 429,
+    "bodyHeight": 429,
+    "area": 50246,
+    "com": [
+     203,
+     213
+    ],
+    "feet": [
+     94,
+     318
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 97,
+    "at": [
+     456,
+     445
+    ],
+    "kept": true,
+    "position": 6,
+    "notes": [
+     "faced the wrong way: mirrored",
+     "big step to frame 5 (2.32x the usual): a warped in-between would smear (28% of its shape in only one frame), so this step is slowed instead"
+    ]
+   },
+   {
+    "frame": 7,
+    "bbox": [
+     0,
+     0,
+     428,
+     425
+    ],
+    "height": 425,
+    "bodyHeight": 425,
+    "area": 46899,
+    "com": [
+     205,
+     215
+    ],
+    "feet": [
+     104,
+     311
+    ],
+    "contacts": 2,
+    "tip": null,
+    "lum": 98,
+    "at": [
+     893,
+     445
+    ],
+    "kept": true,
+    "position": 8,
+    "notes": []
+   },
+   {
+    "frame": 8,
+    "bbox": [
+     0,
+     0,
+     412,
+     430
+    ],
+    "height": 430,
+    "bodyHeight": 430,
+    "area": 51008,
+    "com": [
+     200,
+     212
+    ],
+    "feet": [
+     91,
+     323
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 98,
+    "at": [
+     1341,
+     445
+    ],
+    "kept": true,
+    "position": 5,
+    "notes": []
+   }
+  ],
+  "order": [
+   1,
+   2,
+   3,
+   4,
+   8,
+   6,
+   5,
+   7
+  ],
+  "inBetweens": 0,
+  "tribePixels": 7258
+ }
+}

@@ -1,4 +1,4 @@
-// Stage 5d: the animation data the client loads. Every sheet has a data file,
+// Stage 5d/5e: the animation data the client loads. Every sheet has a data file,
 // every frame it names exists in the atlas strip, and the timing marks (the
 // chop hit, the cast release, prayer sections, walk stride length) are there.
 import { describe, expect, it } from 'vitest';
@@ -22,7 +22,8 @@ const load = (id: string): Data => JSON.parse(readFileSync(join(assets, atlas.an
 
 describe('animation data', () => {
   it('has a sheet for every animated piece', () => {
-    expect(ids.length).toBe(7);
+    // 7 from stage 5d, 16 more from stage 5e (idles, deaths, actions).
+    expect(ids.length).toBe(23);
   });
 
   for (const id of ids) {
@@ -62,5 +63,25 @@ describe('animation data', () => {
     expect(load('kin_chop').frames.filter((f) => f.hit).length).toBe(1);
     expect(load('spiritcaller_cast').frames.filter((f) => f.release).length).toBe(1);
     expect(Object.keys(load('kin_pray').sections ?? {}).sort()).toEqual(['in', 'loop', 'out']);
+    // Stage 5e: the strike, the release and the chant beat.
+    expect(load('spearbearer_attack').frames.filter((f) => f.hit).length).toBe(1);
+    expect(load('kin_build').frames.filter((f) => f.hit).length).toBe(1);
+    expect(load('emberthrower_throw').frames.filter((f) => f.release).length).toBe(1);
+    expect(load('truthsinger_chant').frames.filter((f) => (f as Frame & { beat?: boolean }).beat).length).toBeGreaterThan(0);
+  });
+
+  it('gives idles a slow loop and deaths a last frame to hold', () => {
+    for (const id of ids.filter((x) => x.endsWith('_idle_loop'))) {
+      const d = load(id) as Data & { period: number };
+      expect(d.mode, id).toBe('idle');
+      expect(d.period, id).toBeGreaterThan(1);
+    }
+    for (const id of ids.filter((x) => x.endsWith('_die'))) {
+      const d = load(id);
+      expect(d.mode, id).toBe('death');
+      // The last pose is held longest: it is the one left on the ground.
+      const last = d.frames[d.frames.length - 1];
+      for (const f of d.frames) expect(last.dur, id).toBeGreaterThanOrEqual(f.dur);
+    }
   });
 });

@@ -92,19 +92,22 @@ export function clearChecker(img, cols, rows) {
  * near-black. They (and a 2-pixel band either side, where dark) become
  * magenta. Returns the line positions found.
  */
-export function eraseCellLines(img) {
+export function eraseCellLines(img, light = false) {
   const { w, h, data } = img;
-  const dark = (p) => Math.max(data[p], data[p + 1], data[p + 2]) < 70;
+  // Dark lines (6-frame sheets) or thin white ones (the 5e 8-frame sheets).
+  const dark = light
+    ? (p) => Math.min(data[p], data[p + 1], data[p + 2]) > 200
+    : (p) => Math.max(data[p], data[p + 1], data[p + 2]) < 70;
   const rowsHit = [], colsHit = [];
   for (let y = 0; y < h; y++) {
     let n = 0;
     for (let x = 0; x < w; x++) if (dark((y * w + x) * 4)) n++;
-    if (n > w * 0.45) rowsHit.push(y);
+    if (n > w * (light ? 0.6 : 0.45)) rowsHit.push(y);
   }
   for (let x = 0; x < w; x++) {
     let n = 0;
     for (let y = 0; y < h; y++) if (dark((y * w + x) * 4)) n++;
-    if (n > h * 0.45) colsHit.push(x);
+    if (n > h * (light ? 0.6 : 0.45)) colsHit.push(x);
   }
   const band = (list) => {
     const out = [];
@@ -115,10 +118,15 @@ export function eraseCellLines(img) {
     return out;
   };
   const rowBands = band(rowsHit), colBands = band(colsHit);
-  const near = (p) => {
-    const r = data[p], g = data[p + 1], b = data[p + 2];
-    return Math.max(r, g, b) < 110 || (r > 150 && b > 150 && g < 90);
-  };
+  const near = light
+    ? (p) => {
+      const r = data[p], g = data[p + 1], b = data[p + 2];
+      return (Math.min(r, g, b) > 170 && Math.max(r, g, b) - Math.min(r, g, b) < 40) || (r > 150 && b > 150 && g < 140);
+    }
+    : (p) => {
+      const r = data[p], g = data[p + 1], b = data[p + 2];
+      return Math.max(r, g, b) < 110 || (r > 150 && b > 150 && g < 90);
+    };
   for (const [a, b] of rowBands) {
     for (let y = Math.max(0, a - 2); y <= Math.min(h - 1, b + 2); y++) {
       for (let x = 0; x < w; x++) { const p = (y * w + x) * 4; if (y >= a && y <= b ? dark(p) || near(p) : near(p)) toMagenta(data, p); }
@@ -377,19 +385,95 @@ function bestLoop(order, dist) {
 // ---------------------------------------------------------------------------
 // 5. Fill in
 
-/** A 50/50 blend of two aligned frames, and how much of it would ghost. */
-function inBetween(a, b) {
-  const out = makeImage(a.w, a.h);
+/**
+ * A warped in-between of two aligned frames (stage 5e; 5d tried a plain
+ * cross-fade). Motion from a to b is found by block matching: every 6 px
+ * block of a looks for its best match in b within WARP_RANGE px (colour and
+ * coverage), and the field is smoothed. Each pixel of the middle frame then
+ * samples a half a step back along the motion and b half a step forward.
+ * Where both land on the figure the colours (which should be the same part
+ * of the body) are averaged; where only one does, the pixel would ghost.
+ * Returns the frame and the share of its shape that would ghost.
+ */
+const WARP_BLOCK = 6;
+const WARP_RANGE = 10;
+export function warpBetween(a, b) {
+  const { w, h } = a;
+  const op = (img, x, y) => (x >= 0 && y >= 0 && x < w && y < h ? img.data[(y * w + x) * 4 + 3] > 0 : false);
+  const gw = Math.ceil(w / WARP_BLOCK), gh = Math.ceil(h / WARP_BLOCK);
+  const fx = new Float32Array(gw * gh), fy = new Float32Array(gw * gh), solid = new Uint8Array(gw * gh);
+  for (let by = 0; by < gh; by++) for (let bx = 0; bx < gw; bx++) {
+    const x0 = bx * WARP_BLOCK, y0 = by * WARP_BLOCK;
+    let cover = 0;
+    for (let y = y0; y < Math.min(h, y0 + WARP_BLOCK); y++) for (let x = x0; x < Math.min(w, x0 + WARP_BLOCK); x++) if (op(a, x, y)) cover++;
+    if (cover < 6) continue;
+    solid[by * gw + bx] = 1;
+    let best = Infinity, bdx = 0, bdy = 0;
+    for (let dy = -WARP_RANGE; dy <= WARP_RANGE; dy += 1) for (let dx = -WARP_RANGE; dx <= WARP_RANGE; dx += 1) {
+      let cost = (dx * dx + dy * dy) * 0.4; // prefer small moves when equal
+      for (let y = y0; y < Math.min(h, y0 + WARP_BLOCK) && cost < best; y++) for (let x = x0; x < Math.min(w, x0 + WARP_BLOCK); x++) {
+        const oa = op(a, x, y), ob = op(b, x + dx, y + dy);
+        if (oa !== ob) { cost += 140; continue; }
+        if (!oa) continue;
+        const p = (y * w + x) * 4, q = ((y + dy) * w + x + dx) * 4;
+        cost += Math.abs(a.data[p] - b.data[q]) + Math.abs(a.data[p + 1] - b.data[q + 1]) + Math.abs(a.data[p + 2] - b.data[q + 2]);
+      }
+      if (cost < best) { best = cost; bdx = dx; bdy = dy; }
+    }
+    fx[by * gw + bx] = bdx; fy[by * gw + bx] = bdy;
+  }
+  // Smooth the field over solid neighbours (3x3, twice), so blocks move together.
+  for (let pass = 0; pass < 2; pass++) {
+    const sx = new Float32Array(fx), sy = new Float32Array(fy);
+    for (let by = 0; by < gh; by++) for (let bx = 0; bx < gw; bx++) {
+      if (!solid[by * gw + bx]) continue;
+      let tx = 0, ty = 0, n = 0;
+      for (let yy = by - 1; yy <= by + 1; yy++) for (let xx = bx - 1; xx <= bx + 1; xx++) {
+        if (xx < 0 || yy < 0 || xx >= gw || yy >= gh || !solid[yy * gw + xx]) continue;
+        const wgt = xx === bx && yy === by ? 2 : 1;
+        tx += fx[yy * gw + xx] * wgt; ty += fy[yy * gw + xx] * wgt; n += wgt;
+      }
+      sx[by * gw + bx] = tx / n; sy[by * gw + bx] = ty / n;
+    }
+    fx.set(sx); fy.set(sy);
+  }
+  // Fill empty blocks from the nearest solid one (so pixels just outside a's shape still move).
+  const flowAt = (x, y) => {
+    const bx = Math.min(gw - 1, Math.max(0, Math.floor(x / WARP_BLOCK))), by = Math.min(gh - 1, Math.max(0, Math.floor(y / WARP_BLOCK)));
+    let best = -1, bd = Infinity;
+    for (let r = 0; r <= 3 && best < 0; r++) {
+      for (let yy = by - r; yy <= by + r; yy++) for (let xx = bx - r; xx <= bx + r; xx++) {
+        if (xx < 0 || yy < 0 || xx >= gw || yy >= gh || !solid[yy * gw + xx]) continue;
+        const d = (xx - bx) ** 2 + (yy - by) ** 2;
+        if (d < bd) { bd = d; best = yy * gw + xx; }
+      }
+    }
+    return best < 0 ? [0, 0] : [fx[best], fy[best]];
+  };
+  const out = makeImage(w, h);
   let both = 0, either = 0;
-  for (let p = 0; p < a.data.length; p += 4) {
-    const oa = a.data[p + 3] > 0, ob = b.data[p + 3] > 0;
-    if (oa || ob) either++;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const [dx, dy] = flowAt(x, y);
+    const ax = Math.round(x - dx / 2), ay = Math.round(y - dy / 2);
+    const bx2 = Math.round(x + dx / 2), by2 = Math.round(y + dy / 2);
+    const oa = op(a, ax, ay), ob = op(b, bx2, by2);
+    if (!oa && !ob) continue;
+    either++;
+    const d = (y * w + x) * 4;
     if (oa && ob) {
       both++;
-      for (let c = 0; c < 3; c++) out.data[p + c] = (a.data[p + c] + b.data[p + c]) / 2;
-      out.data[p + 3] = 255;
+      const p = (ay * w + ax) * 4, q = (by2 * w + bx2) * 4;
+      for (let c = 0; c < 3; c++) out.data[d + c] = (a.data[p + c] + b.data[q + c]) / 2;
+      out.data[d + 3] = 255;
+    } else {
+      // Only one side reaches here: keep the pixel from a's half so the shape stays whole.
+      const src = oa ? a : b, p = oa ? (ay * w + ax) * 4 : (by2 * w + bx2) * 4;
+      if (!oa) continue;
+      for (let c = 0; c < 3; c++) out.data[d + c] = src.data[p + c];
+      out.data[d + 3] = 255;
     }
   }
+  removeSpecks(out, 6);
   return { img: out, ghost: either ? 1 - both / either : 0 };
 }
 
@@ -409,7 +493,7 @@ export async function processSheet(item, raw, ref, out) {
   // 1. Clean.
   const sheet = { w: raw.w, h: raw.h, data: new Uint8ClampedArray(raw.data) };
   if (item.background === 'checker') say(`checkerboard background flood-filled from the cell edges: ${clearChecker(sheet, cols, rows)} px`);
-  const lines = eraseCellLines(sheet);
+  const lines = eraseCellLines(sheet, item.lines === 'white');
   if (lines.rows.length || lines.cols.length) say(`cell lines erased: ${lines.rows.length} rows, ${lines.cols.length} columns`);
   keyMagenta(sheet);
   const figs = extractFigures(sheet, cols, rows, count);
@@ -458,6 +542,17 @@ export async function processSheet(item, raw, ref, out) {
   const anchors = figs.map((f, k) => {
     const m = ms[k];
     const r = Math.floor(k / cols);
+    if (anchorMode === 'base') {
+      // Deaths (stage 5e): the middle of whatever touches the ground (feet,
+      // knees, then the whole body lying down), so the fall stays in place
+      // instead of sliding toward one planted foot.
+      const band = Math.max(3, Math.round(m.height * 0.12));
+      let x0 = Infinity, x1 = -Infinity;
+      for (let y = m.bottom - band; y <= m.bottom; y++) for (let x = 0; x < f.img.w; x++) {
+        if (f.img.data[(y * f.img.w + x) * 4 + 3] >= 128) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
+      }
+      return { x: Number.isFinite(x0) ? (x0 + x1) / 2 : m.torsoX, y: m.bottom + 1 };
+    }
     if (anchorMode === 'feet') {
       const planted = m.feet.filter((ft) => ft.low >= m.bottom - Math.max(2, m.height * 0.02));
       const xs = (planted.length ? planted : m.feet).map((ft) => ft.cx);
@@ -535,7 +630,8 @@ export async function processSheet(item, raw, ref, out) {
   if (!notes.some((list) => list.some((t) => t.startsWith('faced')))) say('facing: every frame faces the same way');
   if (!notes.some((list) => list.some((t) => t.startsWith('duplicate')))) say(item.keepAll ? 'duplicates: not checked (every drawn frame is a distinct beat of this action)' : 'duplicates: none');
   let order = kept;
-  if (item.play?.mode === 'distance' || item.play?.mode === 'strike') {
+  const mode = item.play?.mode ?? 'loop';
+  if (mode === 'distance' || mode === 'strike' || mode === 'idle') {
     const loop = bestLoop(kept, dist);
     const gain = 1 - loop.cost / loop.rawCost;
     // A run cycle is two strides (frames 1-4 and 5-8, legs swapped). Outlines
@@ -553,14 +649,30 @@ export async function processSheet(item, raw, ref, out) {
       say(`kept the drawn order: the best reordering (${loop.order.map((v) => v + 1).join(' ')}) would only cut the total pose change by ${Math.round(gain * 100)}%`);
     }
   }
+  // Idle loops whose last frame doesn't flow back into the first play there
+  // and back (ping-pong): 1 2 .. 8 7 .. 2.
+  let pingpong = false;
+  if (mode === 'idle' && order.length > 2 && item.play?.pingpong !== false) {
+    const steps = order.map((v, i) => (i + 1 < order.length ? dist[v][order[i + 1]] : 0)).filter((d) => d > 0).sort((a, b) => a - b);
+    const med = steps[steps.length >> 1] ?? 0;
+    const close = dist[order[order.length - 1]][order[0]];
+    if (item.play?.pingpong === true || (med && close > med * 1.6)) {
+      pingpong = true;
+      say(`ping-pong: the last frame doesn't flow back into the first (${round2(med ? close / med : 0)}x the median step), so the loop plays ${order.map((v) => v + 1).join(' ')} and back`);
+      order = [...order, ...order.slice(1, -1).reverse()];
+    } else if (med) {
+      say(`loops round: the step from the last frame back to the first is ${round2(close / med)}x the median step`);
+    }
+  }
 
   // 5. Fill in: try an in-between over each big gap.
   const seq = []; // { frame: image index or 'mid', from, to, weight }
   const strip = [];
   const indexOf = new Map();
   const addFrame = (img) => { strip.push(img); return strip.length - 1; };
-  for (const v of order) indexOf.set(v, addFrame(frames[v]));
-  const cyclic = item.play?.mode === 'distance' || item.play?.mode === 'strike';
+  for (const v of order) if (!indexOf.has(v)) indexOf.set(v, addFrame(frames[v]));
+  const cyclic = mode === 'distance' || mode === 'strike' || mode === 'idle' || mode === 'loop';
+  const mids = new Map(); // in-betweens already made, by frame pair (ping-pong passes each pair twice)
   const seqDist = order.map((v, i) => (i + 1 < order.length || cyclic ? dist[v][order[(i + 1) % order.length]] : 0));
   const big = item.gapFactor ?? 1.7;
   const medSeq = [...seqDist.filter((d) => d > 0)].sort((a, b) => a - b)[seqDist.filter((d) => d > 0).length >> 1] ?? 0;
@@ -574,15 +686,22 @@ export async function processSheet(item, raw, ref, out) {
     seq.push(entry);
     if (!(i + 1 < order.length || cyclic) || !medSeq) continue;
     const u = order[(i + 1) % order.length];
-    if (seqDist[i] > medSeq * big) {
-      const mid = inBetween(frames[v], frames[u]);
-      if (mid.ghost < (item.ghostLimit ?? 0.08)) {
-        seq.push({ idx: addFrame(mid.img), raw: null, between: [v + 1, u + 1], weight: 1 });
-        notes[v].push(`big step to frame ${u + 1} (${round2(seqDist[i] / medSeq)}x the usual): added a clean in-between (${Math.round(mid.ghost * 100)}% would ghost)`);
+    if (seqDist[i] > medSeq * big && !item.noInBetweens) {
+      const key = v < u ? `${v},${u}` : `${u},${v}`;
+      let mid = mids.get(key);
+      if (!mid) {
+        const m = v < u ? warpBetween(frames[v], frames[u]) : warpBetween(frames[u], frames[v]);
+        mid = { ...m, idx: m.ghost < (item.ghostLimit ?? 0.16) ? addFrame(m.img) : -1 };
+        mids.set(key, mid);
+      }
+      if (mid.idx >= 0) {
+        entry.split = true;
+        seq.push({ idx: mid.idx, raw: null, between: [v + 1, u + 1], weight: 1 });
+        notes[v].push(`big step to frame ${u + 1} (${round2(seqDist[i] / medSeq)}x the usual): added a warped in-between (${Math.round(mid.ghost * 100)}% of its shape in only one frame)`);
       } else {
         entry.weight = 1.4;
         entry.slowed = true;
-        notes[v].push(`big step to frame ${u + 1} (${round2(seqDist[i] / medSeq)}x the usual): an in-between would ghost (${Math.round(mid.ghost * 100)}% of the shape in only one frame), so this step is slowed instead`);
+        notes[v].push(`big step to frame ${u + 1} (${round2(seqDist[i] / medSeq)}x the usual): a warped in-between would smear (${Math.round(mid.ghost * 100)}% of its shape in only one frame), so this step is slowed instead`);
       }
     }
   }
@@ -590,9 +709,11 @@ export async function processSheet(item, raw, ref, out) {
   // 6. Time.
   const play = item.play ?? { mode: 'loop' };
   const durOf = (raw) => (play.durations ? play.durations[raw - 1] ?? 1 : 1);
+  // A frame followed by an in-between gives it part of its time, so the
+  // cycle keeps its length.
   for (const e of seq) {
-    if (e.raw) e.weight *= durOf(e.raw);
-    else e.weight = (durOf(e.between[0]) + durOf(e.between[1])) / 2;
+    if (e.raw) e.weight *= durOf(e.raw) * (e.split ? 0.6 : 1);
+    else e.weight = durOf(e.between[0]) * 0.4;
   }
   // Duplicates and dropped frames give their time to the frame before them.
   for (const v of rawOrder) {
@@ -603,7 +724,10 @@ export async function processSheet(item, raw, ref, out) {
   }
   const total = seq.reduce((s2, e) => s2 + e.weight, 0);
   const bodyH = ms.map((m) => m.bodyHeight).sort((a, b) => a - b)[ms.length >> 1];
-  const data = { id: item.id, version: 1, mode: play.mode, frameW: fw, frameH: fh, anchor: anchorOut, frames: [] };
+  const data = { id: item.id, version: 2, mode: play.mode, frameW: fw, frameH: fh, anchor: anchorOut, frames: [] };
+  // Seconds per pass for clock-driven sheets (idle loops, chants, deaths, the build hammer).
+  if (play.seconds) data.period = round3(total * play.seconds);
+  if (pingpong) data.pingpong = true;
   let t = 0;
   for (const e of seq) {
     const fr = { index: e.idx, raw: e.raw, start: round3(t / total), dur: round3(e.weight / total) };
@@ -615,6 +739,7 @@ export async function processSheet(item, raw, ref, out) {
       if (play.mode === 'distance') fr.plant = lift <= Math.max(2, bodyH * 0.02);
       if (play.hit === e.raw) fr.hit = true;
       if (play.release === e.raw) fr.release = true;
+      if (play.beats?.includes(e.raw)) fr.beat = true;
     }
     data.frames.push(fr);
     t += e.weight;
@@ -625,8 +750,11 @@ export async function processSheet(item, raw, ref, out) {
     data.cycleBodyHeights = round2(Math.min(2.6, Math.max(0.9, 2 * span * (play.strideK ?? 1))));
     say(`distance driven: one loop = ${data.cycleBodyHeights} body heights of ground (2 steps of the widest leg span); foot plants on drawn frames ${data.frames.filter((f) => f.plant).map((f) => f.raw).join(', ') || 'none'}`);
   }
-  if (play.mode === 'strike') say(`chop: the hit lands on drawn frame ${play.hit}, timed to the sim's chop tick`);
-  if (play.mode === 'once') say(`once: drawn frame ${play.release} releases the spell on the sim's release tick`);
+  if (play.mode === 'strike') say(`${item.strikeNote ?? `chop: the hit lands on drawn frame ${play.hit}, timed to the sim's chop tick`}`);
+  if (play.mode === 'once' && play.release) say(`once: drawn frame ${play.release} is the release${item.releaseNote ? ` (${item.releaseNote})` : ''}`);
+  if (play.mode === 'death') say(`death: plays once in ${data.period} s (fast fall, slower settle) and holds the last frame; the body fades a few seconds later`);
+  if (play.mode === 'idle') say(`idle: ${data.period} s a pass, holding on the calm frames; each unit starts on a random frame and plays a little faster or slower`);
+  if (play.beats) say(`beats on drawn frames ${play.beats.join(', ')}: a soft ring of light on each`);
   if (play.sections) {
     data.sections = {};
     for (const [name, sec] of Object.entries(play.sections)) {
@@ -812,6 +940,120 @@ export function trimOutside(img, cx, cy, a, b) {
 }
 
 /**
+ * The base of a building picture (raw pixels), when none is measured by
+ * hand: the lowest row that is solid across at least 15% of the picture's
+ * width (hanging fringes and stray pebbles are thinner), and the middle of
+ * the solid span of the bottom eighth.
+ */
+export function autoBase(img) {
+  const { w, data } = img;
+  const b = contentBounds(img);
+  const count = (y) => { let n = 0; for (let x = 0; x < w; x++) if (data[(y * w + x) * 4 + 3]) n++; return n; };
+  let bottom = b.y + b.h - 1;
+  for (let y = b.y + b.h - 1; y > b.y; y--) if (count(y) >= b.w * 0.15) { bottom = y; break; }
+  let x0 = w, x1 = -1;
+  for (let y = bottom - Math.round(b.h / 8); y <= bottom; y++) for (let x = 0; x < w; x++) {
+    if (data[(y * w + x) * 4 + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
+  }
+  return [Math.round((x0 + x1) / 2), bottom + 1];
+}
+
+/**
+ * Painted smoke (and the sparks in it) inside the given boxes, in raw
+ * pixels: grey, low-saturation pixels, the dark reds the key leaves in it
+ * and anything left translucent are cleared (a box marked 'all' holds only
+ * smoke and is cleared whole); then crumbs left floating are removed.
+ * Returns pixels cleared.
+ */
+export function trimSmoke(img, boxes) {
+  const { w, data } = img;
+  let n = 0;
+  for (const [x0, y0, x1, y1, all] of boxes) {
+    for (let y = Math.max(0, y0); y < Math.min(img.h, y1); y++) for (let x = Math.max(0, x0); x < Math.min(w, x1); x++) {
+      const p = (y * w + x) * 4;
+      if (!data[p + 3]) continue;
+      const [hh, sat, val] = hsv(data[p], data[p + 1], data[p + 2]);
+      // 'all': the box holds nothing but smoke. Otherwise smoke by colour:
+      // grey, translucent, purple-tinged, or the dark red the key leaves.
+      const smoke = all === 'all' || sat < 0.3 || data[p + 3] < 250 || (hh > 250 && hh < 345) ||
+        ((hh > 330 || hh < 22) && val < 0.42);
+      // Sparks and glowing bits floating in the smoke.
+      const spark = sat > 0.5 && val > 0.6 && hh < 50;
+      if (smoke || spark) { data[p] = data[p + 1] = data[p + 2] = data[p + 3] = 0; n++; }
+    }
+  }
+  removeSpecks(img, 120);
+  return n;
+}
+
+/**
+ * A site made from the frame picture (the Ember Lodge has no site picture):
+ * the frame sunk into the ground, so only its top `keep` share shows. The
+ * cut follows the base ellipse (so the ground line stays curved) and is
+ * feathered; the base point moves up with it.
+ */
+export function sinkPicture(img, base, keep) {
+  const b = contentBounds(img);
+  const cut = Math.round(b.y + (base[1] - b.y) * keep);
+  const cx = base[0], a = b.w / 2, bb = Math.max(8, (base[1] - cut) * 0.5);
+  const { w, data } = img;
+  for (let y = b.y; y < img.h; y++) for (let x = 0; x < w; x++) {
+    const p = (y * w + x) * 4;
+    if (!data[p + 3]) continue;
+    // The ground line: an ellipse centred `bb` above the cut, its front at the cut.
+    const dx = (x - cx) / a;
+    const edge = cut - bb + bb * Math.sqrt(Math.max(0, 1 - dx * dx));
+    if (y > edge) data[p + 3] = 0;
+    else if (y > edge - 3) { const k = 0.55 + (edge - y) * 0.15; data[p] *= k; data[p + 1] *= k; data[p + 2] *= k; }
+  }
+  return [cx, cut + 1];
+}
+
+/**
+ * Marks the parts of a picture that wave in the wind (flags, pennants,
+ * feathers): their alpha becomes WIND_ALPHA_MIN..WIND_ALPHA_MAX (still
+ * opaque to the alpha test), the higher the further from where they're tied
+ * on, so the shader moves the loose end most. Each mask is a box (output
+ * pixels), a colour rule and the side the cloth is tied on.
+ * Returns how many pixels were marked.
+ */
+export const WIND_ALPHA_MIN = 196;
+export const WIND_ALPHA_MAX = 250;
+export function markWind(img, masks) {
+  const { w, data } = img;
+  let n = 0;
+  for (const m of masks) {
+    const [x0, y0, x1, y1] = m.box;
+    const span = m.from === 'top' || m.from === 'bottom' ? y1 - y0 : x1 - x0;
+    for (let y = Math.max(0, y0); y < Math.min(img.h, y1); y++) for (let x = Math.max(0, x0); x < Math.min(w, x1); x++) {
+      const p = (y * w + x) * 4;
+      if (data[p + 3] < 255) continue;
+      const r = data[p], g = data[p + 1], bl = data[p + 2];
+      const [hh, sat, val] = hsv(r, g, bl);
+      const red = (g === 0 && bl === 0) || ((hh < 20 || hh > 335) && sat > 0.45 && val > 0.3);
+      const pale = sat < 0.35 && val > 0.55; // feathers, hide
+      const ok = m.colour === 'red' ? red : m.colour === 'pale' ? pale : m.colour === 'red+pale' ? red || pale : true;
+      if (!ok) continue;
+      const d = m.from === 'left' ? x - x0 : m.from === 'right' ? x1 - x : m.from === 'top' ? y - y0 : y1 - y;
+      const k = Math.min(1, Math.max(0.15, d / Math.max(1, span))) * (m.strength ?? 1);
+      data[p + 3] = Math.round(WIND_ALPHA_MIN + (WIND_ALPHA_MAX - WIND_ALPHA_MIN) * Math.min(1, k));
+      n++;
+    }
+  }
+  return n;
+}
+
+/** markTribeColour for a frame whose wind pixels have alpha below 255 (they're marked too). */
+function markTribeColourKeepWind(img) {
+  const d = img.data;
+  const alphas = [];
+  for (let p = 3; p < d.length; p += 4) if (d[p] > 0 && d[p] < 255) { alphas.push(p, d[p]); d[p] = 255; }
+  const n = markTribeColour(img).count;
+  for (let k = 0; k < alphas.length; k += 2) d[alphas[k]] = alphas[k + 1];
+  return n;
+}
+
+/**
  * A building's stage pictures (site, frame, finished, charred) as view sets
  * sharing one scale (the finished picture's content width -> BUILDING_WIDTH)
  * and one base point (measured by hand per picture in raw pixels, `base`), so
@@ -830,6 +1072,15 @@ export async function processStages(item, raw, out, atlas, report, lib) {
     const img = await loadImage(join(dir, name));
     keyMagenta(img);
     loaded[stage] = { st, img };
+  }
+  // A missing stage drawn from another one (the Ember Lodge's site is its frame, sunk into the ground).
+  for (const [stage, st] of Object.entries(item.derived ?? {})) {
+    const src = loaded[st.from];
+    if (!src) continue;
+    const img = { w: src.img.w, h: src.img.h, data: new Uint8ClampedArray(src.img.data) };
+    const base0 = src.st.base ?? autoBase(img);
+    const base = sinkPicture(img, base0, st.keep);
+    loaded[stage] = { st: { ...st, base, derivedNote: `drawn from the ${st.from} picture sunk into the ground (top ${Math.round(st.keep * 100)}% shown)` }, img };
   }
   const fin = loaded[item.scaleFrom ?? 'finished'];
   if (!fin) throw new Error(`${item.id}: no finished picture to take the scale from`);
@@ -852,6 +1103,12 @@ export async function processStages(item, raw, out, atlas, report, lib) {
         notes.push(`pad cleared (${n} px)`);
       }
     }
+    if (st.derivedNote) notes.push(st.derivedNote);
+    if (st.smoke) {
+      const n = trimSmoke(img, st.smoke);
+      notes.push(`painted smoke trimmed (${n} px; the code smoke takes over)`);
+    }
+    if (!st.base) st.base = autoBase(img);
     if (st.trim) {
       const [bx, by] = st.base;
       const n = trimOutside(img, bx, by - st.trim.b, st.trim.a, st.trim.b);
@@ -871,7 +1128,16 @@ export async function processStages(item, raw, out, atlas, report, lib) {
     const frame = makeImage(fw, fh);
     blit(frame, s.img, left - s.bx, up - s.by);
     let tribePixels = 0;
-    if (item.tribeColour) tribePixels = markTribeColour(frame).count;
+    // Wind masks are measured on the finished picture's frame; the other stages share it.
+    let windPixels = 0;
+    if (s.st.wind) {
+      // Boxes are given in raw pixels of the picture: move them onto the frame.
+      const ox = left - s.bx, oy = up - s.by;
+      const tx = (x) => Math.round((x - s.b.x) * s.k + ox), ty = (y) => Math.round((y - s.b.y) * s.k + oy);
+      windPixels = markWind(frame, s.st.wind.map((m) => ({ ...m, box: [tx(m.box[0]), ty(m.box[1]), tx(m.box[2]), ty(m.box[3])] })));
+    }
+    if (item.tribeColour) tribePixels = markTribeColourKeepWind(frame);
+    if (windPixels) s.notes.push(`${windPixels} px wave in the wind`);
     const file = `sprites/${s.st.id}_front.png`;
     await savePng(frame, join(out, file));
     if (s.before) {
@@ -889,7 +1155,8 @@ export async function processStages(item, raw, out, atlas, report, lib) {
     }
     atlas.views[s.st.id] = {
       category: item.category ?? 'building', w: fw, h: fh, anchor: [left, up],
-      rawPerPx: round2(cell), worldScale: 1, leanDeg: null, smooth: true, stage, stageOf: item.id,
+      rawPerPx: round2(cell), worldScale: 1, leanDeg: item.leanDeg ?? null, smooth: true, stage, stageOf: item.id,
+      base: [round2((s.st.base[0] - s.b.x) * s.k), round2((s.st.base[1] - s.b.y) * s.k)], structPx: s.img.w,
       views: { front: { file, baseRun: 0 } }, mirrored: {}, tribePixels,
       padDebug: s.before ? { pad: `sprites/debug/${s.st.id}_pad.png`, nopad: `sprites/debug/${s.st.id}_nopad.png`, kept: !!s.attempt } : undefined,
     };

@@ -52,11 +52,16 @@ describe('stage 5c art', () => {
     }
   });
 
-  it('has only the stage 5d animation sheets, each with its data file', () => {
-    // Stage 5c removed the old sheets; stage 5d brought in the cleaned v4 ones.
-    expect(Object.keys(atlas.animations ?? {}).sort()).toEqual(
-      ['kin_carry_walk', 'kin_chop', 'kin_pray', 'kin_walk', 'spiritcaller_cast', 'spiritcaller_walk', 'wanderer_walk'],
-    );
+  it('has only the stage 5d and 5e animation sheets, each with its data file', () => {
+    // Stage 5c removed the old sheets; stage 5d brought in the cleaned v4
+    // ones; stage 5e added idles, deaths and the new units' actions.
+    expect(Object.keys(atlas.animations ?? {}).sort()).toEqual([
+      'emberthrower_idle_loop', 'emberthrower_throw', 'kin_build', 'kin_carry_walk', 'kin_chop', 'kin_die',
+      'kin_idle_loop', 'kin_pray', 'kin_walk', 'shade_kneel', 'shade_prowl', 'spearbearer_attack',
+      'spearbearer_die', 'spearbearer_idle_loop', 'spiritcaller_cast', 'spiritcaller_die',
+      'spiritcaller_idle_loop', 'spiritcaller_walk', 'truthsinger_chant', 'truthsinger_die',
+      'truthsinger_idle_loop', 'wanderer_walk', 'emberthrower_die',
+    ].sort());
     for (const a of Object.values(atlas.animations ?? {}) as { file: string; data: string }[]) {
       expect(existsSync(join(root, 'public/assets', a.file)), a.file).toBe(true);
       expect(existsSync(join(root, 'public/assets', a.data)), a.data).toBe(true);

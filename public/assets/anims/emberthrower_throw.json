@@ -1,0 +1,257 @@
+{
+ "id": "emberthrower_throw",
+ "version": 2,
+ "mode": "once",
+ "frameW": 140,
+ "frameH": 132,
+ "anchor": [
+  66.24,
+  130.11
+ ],
+ "frames": [
+  {
+   "index": 0,
+   "raw": 1,
+   "start": 0,
+   "dur": 0.197
+  },
+  {
+   "index": 1,
+   "raw": 2,
+   "start": 0.197,
+   "dur": 0.164
+  },
+  {
+   "index": 2,
+   "raw": 3,
+   "start": 0.362,
+   "dur": 0.197
+  },
+  {
+   "index": 3,
+   "raw": 4,
+   "start": 0.559,
+   "dur": 0.066,
+   "release": true
+  },
+  {
+   "index": 4,
+   "raw": 5,
+   "start": 0.625,
+   "dur": 0.145
+  },
+  {
+   "index": 5,
+   "raw": 6,
+   "start": 0.77,
+   "dur": 0.23
+  }
+ ],
+ "period": 1.52,
+ "report": {
+  "id": "emberthrower_throw",
+  "sheet": "1536x1024",
+  "steps": [
+   "cell lines erased: 2 rows, 3 columns",
+   "scale 0.264 out px per raw px: frame 1 (standing, 485 px tall) matches the idle image's 128 px",
+   "sizes: every frame within 15% of the median figure size",
+   "facing: every frame faces the same way",
+   "duplicates: not checked (every drawn frame is a distinct beat of this action)",
+   "steps: the largest pose change (frame 4 to 5) is 1.14x the median step, under the 1.7x that calls for an in-between",
+   "once: drawn frame 4 is the release (the fireball leaves the hand on this frame)",
+   "mirrored: throws with the other arm"
+  ],
+  "frames": [
+   {
+    "frame": 1,
+    "bbox": [
+     0,
+     0,
+     506,
+     485
+    ],
+    "height": 485,
+    "bodyHeight": 485,
+    "area": 67324,
+    "com": [
+     247,
+     245
+    ],
+    "feet": [
+     111,
+     375
+    ],
+    "contacts": 2,
+    "tip": null,
+    "lum": 102,
+    "at": [
+     3,
+     0
+    ],
+    "kept": true,
+    "position": 1,
+    "notes": []
+   },
+   {
+    "frame": 2,
+    "bbox": [
+     0,
+     0,
+     506,
+     485
+    ],
+    "height": 485,
+    "bodyHeight": 485,
+    "area": 68951,
+    "com": [
+     249,
+     248
+    ],
+    "feet": [
+     109,
+     374
+    ],
+    "contacts": 2,
+    "tip": null,
+    "lum": 102,
+    "at": [
+     515,
+     0
+    ],
+    "kept": true,
+    "position": 2,
+    "notes": []
+   },
+   {
+    "frame": 3,
+    "bbox": [
+     0,
+     0,
+     507,
+     485
+    ],
+    "height": 485,
+    "bodyHeight": 485,
+    "area": 69809,
+    "com": [
+     263,
+     246
+    ],
+    "feet": [
+     108,
+     373
+    ],
+    "contacts": 2,
+    "tip": null,
+    "lum": 102,
+    "at": [
+     1027,
+     0
+    ],
+    "kept": true,
+    "position": 3,
+    "notes": []
+   },
+   {
+    "frame": 4,
+    "bbox": [
+     0,
+     0,
+     408,
+     469
+    ],
+    "height": 469,
+    "bodyHeight": 452,
+    "area": 70423,
+    "com": [
+     201,
+     226
+    ],
+    "feet": [
+     20,
+     291
+    ],
+    "contacts": 2,
+    "tip": null,
+    "lum": 105,
+    "at": [
+     63,
+     527
+    ],
+    "kept": true,
+    "position": 4,
+    "notes": []
+   },
+   {
+    "frame": 5,
+    "bbox": [
+     0,
+     0,
+     440,
+     469
+    ],
+    "height": 469,
+    "bodyHeight": 448,
+    "area": 68698,
+    "com": [
+     208,
+     231
+    ],
+    "feet": [
+     27,
+     308
+    ],
+    "contacts": 2,
+    "tip": null,
+    "lum": 105,
+    "at": [
+     566,
+     526
+    ],
+    "kept": true,
+    "position": 5,
+    "notes": []
+   },
+   {
+    "frame": 6,
+    "bbox": [
+     0,
+     0,
+     365,
+     461
+    ],
+    "height": 461,
+    "bodyHeight": 438,
+    "area": 65536,
+    "com": [
+     211,
+     235
+    ],
+    "feet": [
+     22,
+     304
+    ],
+    "contacts": 2,
+    "tip": null,
+    "lum": 104,
+    "at": [
+     1083,
+     534
+    ],
+    "kept": true,
+    "position": 6,
+    "notes": []
+   }
+  ],
+  "order": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6
+  ],
+  "inBetweens": 0,
+  "tribePixels": 4149
+ }
+}

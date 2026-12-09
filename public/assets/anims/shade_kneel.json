@@ -1,0 +1,256 @@
+{
+ "id": "shade_kneel",
+ "version": 2,
+ "mode": "once",
+ "frameW": 163,
+ "frameH": 131,
+ "anchor": [
+  68.95,
+  128.52
+ ],
+ "frames": [
+  {
+   "index": 0,
+   "raw": 1,
+   "start": 0,
+   "dur": 0.108
+  },
+  {
+   "index": 1,
+   "raw": 2,
+   "start": 0.108,
+   "dur": 0.108
+  },
+  {
+   "index": 2,
+   "raw": 3,
+   "start": 0.215,
+   "dur": 0.176
+  },
+  {
+   "index": 3,
+   "raw": 4,
+   "start": 0.391,
+   "dur": 0.143
+  },
+  {
+   "index": 4,
+   "raw": 5,
+   "start": 0.534,
+   "dur": 0.179
+  },
+  {
+   "index": 5,
+   "raw": 6,
+   "start": 0.713,
+   "dur": 0.287
+  }
+ ],
+ "period": 2.79,
+ "report": {
+  "id": "shade_kneel",
+  "sheet": "1536x1024",
+  "steps": [
+   "cell lines erased: 1 rows, 2 columns",
+   "dropped 4 small shapes away from the figures (frame numbers, stray marks): 1/1/1/1/0/0 per frame",
+   "scale 0.253 out px per raw px: median figure area matches the idle image's 5807 px",
+   "sizes: every frame within 15% of the median figure size",
+   "facing: every frame faces the same way",
+   "duplicates: not checked (every drawn frame is a distinct beat of this action)",
+   "steps: the largest pose change (frame 3 to 4) is 2.3x the median step",
+   "mirrored: the bundle swaps arms"
+  ],
+  "frames": [
+   {
+    "frame": 1,
+    "bbox": [
+     0,
+     0,
+     504,
+     499
+    ],
+    "height": 499,
+    "bodyHeight": 499,
+    "area": 90377,
+    "com": [
+     216,
+     246
+    ],
+    "feet": [
+     142
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 93,
+    "at": [
+     6,
+     0
+    ],
+    "kept": true,
+    "position": 1,
+    "notes": []
+   },
+   {
+    "frame": 2,
+    "bbox": [
+     0,
+     0,
+     338,
+     453
+    ],
+    "height": 453,
+    "bodyHeight": 435,
+    "area": 90083,
+    "com": [
+     173,
+     218
+    ],
+    "feet": [
+     91
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 90,
+    "at": [
+     570,
+     50
+    ],
+    "kept": true,
+    "position": 2,
+    "notes": []
+   },
+   {
+    "frame": 3,
+    "bbox": [
+     0,
+     0,
+     341,
+     384
+    ],
+    "height": 384,
+    "bodyHeight": 370,
+    "area": 89873,
+    "com": [
+     177,
+     200
+    ],
+    "feet": [
+     90,
+     197,
+     238
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 93,
+    "at": [
+     1088,
+     112
+    ],
+    "kept": true,
+    "position": 3,
+    "notes": [
+     "big step to frame 4 (2.3x the usual): a warped in-between would smear (74% of its shape in only one frame), so this step is slowed instead"
+    ]
+   },
+   {
+    "frame": 4,
+    "bbox": [
+     0,
+     0,
+     365,
+     380
+    ],
+    "height": 380,
+    "bodyHeight": 363,
+    "area": 87877,
+    "com": [
+     191,
+     201
+    ],
+    "feet": [
+     263
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 91,
+    "at": [
+     38,
+     620
+    ],
+    "kept": true,
+    "position": 4,
+    "notes": []
+   },
+   {
+    "frame": 5,
+    "bbox": [
+     0,
+     0,
+     470,
+     341
+    ],
+    "height": 341,
+    "bodyHeight": 325,
+    "area": 92942,
+    "com": [
+     214,
+     196
+    ],
+    "feet": [
+     132,
+     264
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 92,
+    "at": [
+     533,
+     650
+    ],
+    "kept": true,
+    "position": 5,
+    "notes": []
+   },
+   {
+    "frame": 6,
+    "bbox": [
+     0,
+     0,
+     470,
+     340
+    ],
+    "height": 340,
+    "bodyHeight": 328,
+    "area": 94368,
+    "com": [
+     213,
+     194
+    ],
+    "feet": [
+     137,
+     263
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 91,
+    "at": [
+     1047,
+     650
+    ],
+    "kept": true,
+    "position": 6,
+    "notes": []
+   }
+  ],
+  "order": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6
+  ],
+  "inBetweens": 0,
+  "tribePixels": 621
+ }
+}
