@@ -157,7 +157,7 @@ export class FxDebug {
       const b = entities.drawBuilding(view, ID_BASE - k, d, burn > 0.85 ? fam.charred ?? fam.finished : fam.finished, fam.cells,
         0, 0, camera, time, {
           tribe: 0, shadow: 0.5, char: burning && burn <= 0.85 ? Math.min(1, burn / 0.5) : 0, crossfade: false,
-          fx: { btype, stage: burning ? 'burning' : 'finished', lit: true, burn },
+          fx: { btype, stage: burning ? 'burning' : 'finished', lit: true, burn, hurt: 0 },
         });
       ndc.copy(b.pos).project(camera);
       const l = this.labels[k]!;

@@ -207,6 +207,20 @@ export function pileSpotFree(w: World, tribe: Tribe, u: number): boolean {
 }
 
 /**
+ * Whether a tribe has anywhere to put another log: a pile with room, or a spot
+ * for a new pile. The same answer as dropTarget(...) >= 0, but stops at the first.
+ */
+export function hasWoodRoom(w: World, tribe: Tribe): boolean {
+  for (const p of pilesOf(w, tribe.id)) if (p.logs < PILE_MAX) return true;
+  const base = baseNodes(w, tribe);
+  const blocked = pileBlocked(w);
+  for (let u = 0; u < base.length; u++) {
+    if (base[u] && !blocked[u] && !w.locked[u] && !w.blocked[u] && flatDry(w, u)) return true;
+  }
+  return false;
+}
+
+/**
  * Where a Kin at `from` should take a log: the nearest pile with room, or a
  * spot for a new pile, whichever is nearer. -1 if neither exists.
  */

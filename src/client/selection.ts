@@ -4,17 +4,29 @@
 // buildings, to train from it: stage 5e), drag a box to select
 // several, Shift adds to the selection, and double-clicking a Kin selects
 // every Kin on screen. Right-click the ground to move there, or a tree to
-// chop it. A right-click is told apart from a right-drag (which turns the
+// chop it. Stage 6: right-click an enemy unit or building to attack it with
+// the selected Spearbearers; press A, then right-click the ground, to
+// attack-move there. A right-click is told apart from a right-drag (which turns the
 // view) by how far the pointer moved. Orders become sim commands stamped
 // INPUT_DELAY ticks ahead, like every other input.
 
 import * as THREE from 'three';
 import type { MatchState } from '../sim/state';
 import type { CommandPayload, PlayerId } from '../sim/commands';
-import { KIND_KIN, KIND_LODGE, KIND_TREE } from '../sim/entities';
+import { KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_SPEAR, ROLE_WANDERER } from '../sim/entities';
+import { isActive } from '../sim/spirit';
 import { PLANET_RADIUS, HEIGHT_SCALE, type PlanetView } from './planetMesh';
 import { type EntityView, type ScreenSprite, positionDir } from './entityView';
-import { DECAL_MARKER } from './spriteBatch';
+import { DECAL_ENEMY, DECAL_MARKER } from './spriteBatch';
+
+/** The sword cursor over an enemy (stage 6). */
+const SWORD_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28">' +
+  '<g stroke="#1a0505" stroke-width="1.4" stroke-linejoin="round">' +
+  '<path d="M3 3 L17 15 L15 17 L3 3 Z" fill="#f2e6d0"/>' +
+  '<path d="M13 19 L19 13 L21 15 L15 21 Z" fill="#d83a22"/>' +
+  '<path d="M18 18 L24 24 L22 26 L16 20 Z" fill="#7a4a22"/></g></svg>',
+)}") 3 3, crosshair`;
 
 /** Pointer travel (px) below which a press counts as a click, not a drag. */
 const CLICK_SLOP = 6;
@@ -33,10 +45,14 @@ export class SelectionControl {
   selectedLodge = -1;
   hoverId = -1;
   targetTree = -1;
+  /** An enemy unit or building under the cursor, or -1 (stage 6). */
+  hoverEnemy = -1;
+  /** A pressed: the next right-click on the ground is an attack-move. */
+  attackMode = false;
   showPaths = false;
   readonly pathLines: THREE.LineSegments;
   private pathPos = new Float32Array(3 * 4096);
-  private markers: { pos: THREE.Vector3; age: number }[] = [];
+  private markers: { pos: THREE.Vector3; age: number; kind: number }[] = [];
   private box: HTMLDivElement;
   private pointer = new THREE.Vector2(-1, -1);
   private pointerInside = false;
@@ -214,18 +230,76 @@ export class SelectionControl {
     const units = this.units();
     if (units.length === 0) return;
     const { match, view, entities } = this.host();
-    const tree = this.pick(x, y, KIND_TREE);
+    const spears = this.spears();
+    // An enemy under the cursor: the Spearbearers attack it, everyone else walks there.
+    const enemy = this.enemyAt(x, y);
+    if (enemy >= 0) {
+      this.attackMode = false;
+      const e = match.entities.byId.get(enemy);
+      if (spears.length > 0) this.issue({ type: 'Attack', units: spears, target: enemy });
+      const rest = units.filter((id) => !spears.includes(id));
+      const g = this.groundAt(x, y);
+      if (rest.length > 0 && g) this.issue({ type: 'MoveUnits', units: rest, face: g.face, i: g.i, j: g.j });
+      if (e) this.markers.push({ pos: entities.worldPos(match, view, e, 1), age: 0, kind: DECAL_ENEMY });
+      return;
+    }
+    const tree = this.attackMode ? null : this.pick(x, y, KIND_TREE);
     if (tree) {
       this.issue({ type: 'GatherTree', units, tree: tree.id });
       const e = match.entities.byId.get(tree.id);
-      if (e) this.markers.push({ pos: entities.worldPos(match, view, e, 1), age: 0 });
+      if (e) this.markers.push({ pos: entities.worldPos(match, view, e, 1), age: 0, kind: DECAL_MARKER });
       return;
     }
     const g = this.groundAt(x, y);
     if (!g) return;
-    this.issue({ type: 'MoveUnits', units, face: g.face, i: g.i, j: g.j });
+    const attack = this.attackMode;
+    this.attackMode = false;
+    const rest = attack ? units.filter((id) => !spears.includes(id)) : units;
+    if (attack && spears.length > 0) this.issue({ type: 'AttackMove', units: spears, face: g.face, i: g.i, j: g.j });
+    if (rest.length > 0) this.issue({ type: 'MoveUnits', units: rest, face: g.face, i: g.i, j: g.j });
     const d = g.point.clone().normalize();
-    this.markers.push({ pos: d.multiplyScalar(PLANET_RADIUS + Math.max(0, view.heightAt(d)) * HEIGHT_SCALE), age: 0 });
+    this.markers.push({
+      pos: d.multiplyScalar(PLANET_RADIUS + Math.max(0, view.heightAt(d)) * HEIGHT_SCALE), age: 0,
+      kind: attack && spears.length > 0 ? DECAL_ENEMY : DECAL_MARKER,
+    });
+  }
+
+  /** The enemy unit (or else building) under a screen point, or -1. */
+  enemyAt(x: number, y: number): number {
+    const { match } = this.host();
+    const own = match.tribes.find((t) => t.player === this.player)?.id ?? -1;
+    let best: ScreenSprite | null = null;
+    for (const s of this.host().entities.screen) {
+      if (s.kind !== KIND_KIN) continue;
+      if (Math.abs(x - s.x) > s.halfW + 3 || y < s.top - 3 || y > s.y + 4) continue;
+      const e = match.entities.byId.get(s.id);
+      if (!e || e.kind !== KIND_KIN || e.tribe < 0 || e.tribe === own || e.role === ROLE_WANDERER || !isActive(e)) continue;
+      if (!best || s.depth < best.depth) best = s;
+    }
+    if (best) return best.id;
+    for (const s of this.host().entities.screen) {
+      if (s.kind !== KIND_LODGE) continue;
+      if (Math.abs(x - s.x) > s.halfW * 0.8 || y < s.top || y > s.y + 4) continue;
+      const e = match.entities.byId.get(s.id);
+      if (!e || e.kind !== KIND_LODGE || e.tribe === own || e.wreck) continue;
+      if (!best || s.depth < best.depth) best = s;
+    }
+    return best ? best.id : -1;
+  }
+
+  /** The selected Spearbearers (they can fight). */
+  private spears(): number[] {
+    const { match } = this.host();
+    return this.units().filter((id) => {
+      const e = match.entities.byId.get(id);
+      return !!e && e.kind === KIND_KIN && e.role === ROLE_SPEAR;
+    });
+  }
+
+  /** A: arm an attack-move (only with Spearbearers selected). Returns whether it armed. */
+  armAttack(): boolean {
+    this.attackMode = this.spears().length > 0;
+    return this.attackMode;
   }
 
   /** Hover state, markers and path lines. Call after EntityView.update and before finish. */
@@ -235,21 +309,29 @@ export class SelectionControl {
 
     this.hoverId = -1;
     this.targetTree = -1;
+    this.hoverEnemy = -1;
+    if (this.attackMode && this.spears().length === 0) this.attackMode = false;
     if (this.active() && this.pointerInside && !this.left?.boxing) {
       const kin = this.pick(this.pointer.x, this.pointer.y, KIND_KIN);
       if (kin && this.isOwn(match, kin.id)) this.hoverId = kin.id;
-      else if (this.selected.size > 0) {
-        const tree = this.pick(this.pointer.x, this.pointer.y, KIND_TREE);
-        if (tree) this.targetTree = tree.id;
+      else {
+        this.hoverEnemy = this.enemyAt(this.pointer.x, this.pointer.y);
+        if (this.hoverEnemy < 0 && this.selected.size > 0 && !this.attackMode) {
+          const tree = this.pick(this.pointer.x, this.pointer.y, KIND_TREE);
+          if (tree) this.targetTree = tree.id;
+        }
       }
     }
-    this.dom.style.cursor = this.active() ? (this.targetTree >= 0 ? 'pointer' : '') : this.dom.style.cursor;
+    const fight = this.attackMode || (this.hoverEnemy >= 0 && this.spears().length > 0);
+    this.dom.style.cursor = this.active()
+      ? (fight ? SWORD_CURSOR : this.targetTree >= 0 ? 'pointer' : '')
+      : this.dom.style.cursor;
 
     for (const m of this.markers) m.age += dt;
     this.markers = this.markers.filter((m) => m.age < MARKER_LIFE);
     for (const m of this.markers) {
       const t = m.age / MARKER_LIFE;
-      entities.decals.add(m.pos, entities.cell * (0.7 - 0.35 * t), DECAL_MARKER, 1 - t * t);
+      entities.decals.add(m.pos, entities.cell * (0.7 - 0.35 * t), m.kind, 1 - t * t);
     }
 
     this.updatePaths(match, view, entities, alpha);

@@ -476,6 +476,8 @@ export const DECAL_SHOCK = 8;
 export const DECAL_GLOW = 9;
 /** A thin ring (the blast radius under the spell cursor). */
 export const DECAL_RING = 10;
+/** An enemy under the cursor (stage 6): a dashed red ring. */
+export const DECAL_ENEMY = 11;
 
 const decalVertex = /* glsl */ `
   attribute vec2 corner;
@@ -535,7 +537,7 @@ const decalFragment = /* glsl */ `
       float r = length(vLocal);
       if (r > 1.0) discard;
       c = vec4(0.45, 1.0, 0.98, pow(1.0 - r, 1.6) * 0.85);
-    } else if (kind > 9.5) {
+    } else if (kind > 9.5 && kind < 10.5) {
       float r = length(vLocal);
       if (r > 1.0) discard;
       float band = smoothstep(0.86, 0.92, r) * (1.0 - smoothstep(0.96, 1.0, r));
@@ -548,9 +550,15 @@ const decalFragment = /* glsl */ `
         c = vec4(0.03, 0.025, 0.02, (1.0 - smoothstep(0.3, 1.0, r)) * 0.6);
       } else if (kind < 0.5) {
         c = vec4(0.02, 0.03, 0.02, (1.0 - smoothstep(0.35, 1.0, r)) * 0.42);
+      } else if (kind > 10.5) {
+        // Enemy: a dashed red ring with an inner glow.
+        float band = smoothstep(0.62, 0.7, r) * (1.0 - smoothstep(0.88, 0.96, r));
+        float dash = step(0.35, fract(atan(vLocal.y, vLocal.x) * 1.9099));
+        c = vec4(1.0, 0.16, 0.1, max(band * dash, (1.0 - smoothstep(0.0, 0.7, r)) * 0.18));
       } else if (kind < 1.5) {
+        // Selected: a ring in the player's tribe colour (red; stage 6).
         float band = smoothstep(0.66, 0.74, r) * (1.0 - smoothstep(0.9, 0.98, r));
-        c = vec4(0.45, 1.0, 0.75, band * 0.95);
+        c = vec4(1.0, 0.42, 0.3, band * 0.95);
       } else if (kind < 2.5) {
         float band = smoothstep(0.7, 0.78, r) * (1.0 - smoothstep(0.9, 0.98, r));
         c = vec4(1.0, 1.0, 1.0, band * 0.6);

@@ -100,6 +100,7 @@ export class DebugHud {
       `1/2/3 raise/lower/flatten  Esc camera\n` +
       `B build lodge (shift-click: several, R turns it)\n` +
       `H Spiritcaller  Z Spirit Bolt  X Land Bridge\n` +
+      `right-click enemy: attack  A + right-click: attack-move\n` +
       `[ ] brush size  Shift+R reset  N new seed\n` +
       `G graphics quality (High / Low)\n` +
       `spin: middle-drag, Space+drag or arrow keys\n` +
@@ -115,6 +116,16 @@ export interface TribeInfo {
   idle: number;
   home: number;
   praying: number;
+  lodges: number;
+  building: number;
+  /** Spearbearers (stage 6). */
+  spears: number;
+}
+
+export interface RivalInfo {
+  name: string;
+  kin: number;
+  spears: number;
   lodges: number;
   building: number;
 }
@@ -140,7 +151,34 @@ export class TribeHud {
       `        ${t.busy} busy, ${t.idle} idle, ${t.home} home\n` +
       (t.praying ? `        ${t.praying} praying\n` : '') +
       `Wood    ${t.wood}\n` +
-      `Lodges  ${t.lodges}${t.building ? `  (+${t.building} building)` : ''}`;
+      `Lodges  ${t.lodges}${t.building ? `  (+${t.building} building)` : ''}\n` +
+      `Spears  ${t.spears}`;
+    if (this.el.textContent !== text) this.el.textContent = text;
+  }
+}
+
+/** A small panel under the tribe panel (stage 6): the rival's population and lodges, to watch them grow. */
+export class RivalHud {
+  readonly el: HTMLDivElement;
+
+  constructor(parent: HTMLElement) {
+    this.el = document.createElement('div');
+    Object.assign(this.el.style, {
+      position: 'fixed', top: '150px', right: '8px', padding: '6px 12px',
+      background: 'rgba(6, 12, 24, 0.66)', border: '1px solid rgba(110, 160, 255, 0.45)',
+      borderRadius: '6px', font: 'bold 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+      color: '#cfe0ff', userSelect: 'none', pointerEvents: 'none', zIndex: '10', whiteSpace: 'pre',
+    } satisfies Partial<CSSStyleDeclaration>);
+    parent.appendChild(this.el);
+  }
+
+  update(r: RivalInfo | null): void {
+    this.el.style.display = r ? 'block' : 'none';
+    if (!r) return;
+    const text =
+      `${r.name}\n` +
+      `Kin     ${r.kin}   Spears ${r.spears}\n` +
+      `Lodges  ${r.lodges}${r.building ? `  (+${r.building})` : ''}`;
     if (this.el.textContent !== text) this.el.textContent = text;
   }
 }

@@ -132,6 +132,18 @@ export class BuildingFx {
         this.hold(b.at(0.5, 0.6, _p), FIRE, 0.9 * strength * (0.85 + 0.15 * Math.sin(time * 13 + b.id)), dt);
         continue;
       }
+      if (b.hurt > 0.15 && s.fire) {
+        // Raided (stage 6): small fires take hold as its health runs down.
+        const strength = Math.min(1, (b.hurt - 0.15) / 0.5);
+        const at = () => b.at(0.25 + Math.random() * 0.5, 0.25 + Math.random() * 0.45, _p);
+        if (this.chance(20 * strength, dt)) this.puff(at(), _up, 2, 3, 0.5);
+        if (this.chance(9 * strength, dt)) this.puff(at().addScaledVector(_up, b.width * 0.12), _up, 1, 4, 0.45);
+        if (this.chance(8 * strength, dt)) {
+          this.glow.burst(at(), _up, 1, EMBER, 0.6, 0.06, 0.9);
+          this.spawned++;
+        }
+        this.hold(b.at(0.45, 0.4, _p), FIRE, 0.75 * strength * (0.85 + 0.15 * Math.sin(time * 13 + b.id)), dt);
+      }
       if (b.stage !== 'finished') continue;
       const flick = (k: number) => 0.85 + 0.1 * Math.sin(time * 11 + k * 1.7 + b.id) + 0.05 * Math.sin(time * 23 + k);
       if (b.btype === BT_HUT && b.lit && s.smoke) {

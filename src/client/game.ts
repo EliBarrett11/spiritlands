@@ -19,13 +19,15 @@ import { DebugHud } from './hud';
 import { loadAtlas, loadTerrainTextures } from './assets';
 import { SculptTool, DustPuffs, INPUT_DELAY } from './sculptTool';
 import { createToolbar } from './toolbar';
-import { TribeHud } from './hud';
+import { RivalHud, TribeHud } from './hud';
+import { Minimap } from './minimap';
+import { RivalAI } from '../ai/rival';
 import { packAtlas } from './spriteAtlas';
 import { EntityView, SPRITE_IDS, positionDir } from './entityView';
 import { SelectionControl } from './selection';
 import { FloatingText } from './floatText';
 import { BuildTool, LodgeLabels } from './buildTool';
-import { KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_KIN, type Kin } from '../sim/entities';
+import { KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_KIN, ROLE_SPEAR, type Kin } from '../sim/entities';
 import { KIN_HOME, KIN_IDLE, KIN_MOVING, JOB_NONE } from '../sim/kin';
 import { housingOf } from '../sim/lodges';
 import { BUILDING_TYPES, TRAIN_QUEUE_MAX } from '../sim/buildings';
@@ -107,6 +109,9 @@ const START_DIST = 55;
 const ZERO = new THREE.Vector3();
 const THUNK_COLOR = new THREE.Color(1.0, 0.86, 0.55);
 const MOTE_COLOR = new THREE.Color(0.35, 0.95, 0.9);
+/** Stage 6: sparks and the flash of a hit. */
+const HIT_SPARK = new THREE.Color(1.0, 0.78, 0.4);
+const HIT_FLASH = new THREE.Color(1.0, 0.95, 0.8);
 
 /** Where the camera starts: between the Spirit Circle and the starting lodge. */
 function villageDir(match: MatchState, view: PlanetView): THREE.Vector3 {
@@ -183,12 +188,17 @@ export async function startGame(container: HTMLElement): Promise<void> {
   let entityView: EntityView | undefined;
   const LOCAL_PLAYER = 0;
   const kinCount = kinFromUrl();
+  // Stage 6: the Heron Clan (player 1, blue) on the far side, run by the AI. ?rival=off for sandbox play.
+  const rivalOn = new URLSearchParams(location.search).get('rival') !== 'off';
+  const rivalAI = rivalOn ? new RivalAI(1) : null;
+  /** Floating damage numbers (debug: ?debug=damage, or the D key). */
+  let damageNumbers = new URLSearchParams(location.search).get('debug') === 'damage';
   const speed = speedFromUrl();
 
   /** Builds the world for a seed. With keepView, the camera and sun stay put (used by reset). */
   const newWorld = (s: number, keepView = false) => {
     seed = s;
-    match = createMatch(seed, { kinCount });
+    match = createMatch(seed, { kinCount, rival: rivalOn });
     entityView?.reset();
     spellFx?.clear();
     spells?.set(0);
@@ -348,6 +358,10 @@ export async function startGame(container: HTMLElement): Promise<void> {
   // The scale page shows only the row of things being compared.
   if (scaleDebug || animsDebug || fxDebug) hud.el.style.display = 'none';
   const tribeHud = new TribeHud(document.body);
+  const rivalHud = new RivalHud(document.body);
+  const minimap = new Minimap(document.body, (d) => controls!.flyTo(d));
+  /** Bumped when the land changes, so the minimap re-samples it. */
+  let landVersion = 0;
   createToolbar(document.body, sculpt, build);
   if (animsDebug) {
     // The showcase fills the screen: no tool bar or Spiritcaller panel over it.
@@ -401,6 +415,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
         if (spells!.active) spells!.set(0);
         else if (build.active) build.set(null);
         else if (sculpt!.tool) sculpt!.setTool(null);
+        else if (selection!.attackMode) selection!.attackMode = false;
         else { selection!.selected.clear(); selection!.selectedLodge = -1; }
         break;
       case 'a': case 'A':
@@ -410,7 +425,14 @@ export async function startGame(container: HTMLElement): Promise<void> {
             if (entityView!.actionDebug.has(id)) entityView!.actionDebug.delete(id);
             else entityView!.actionDebug.set(id, (performance.now() - startTime) / 1000);
           }
+        } else if (selection!.armAttack()) {
+          // Attack-move: the next right-click on the ground.
+          build.showNote('Attack-move: right-click where to go');
         }
+        break;
+      case 'd': case 'D':
+        damageNumbers = !damageNumbers;
+        build.showNote(`Damage numbers ${damageNumbers ? 'on' : 'off'}`);
         break;
       case 't': case 'T': trainPanel.train(e.shiftKey ? TRAIN_QUEUE_MAX : 1); break;
       case 'p': case 'P': selection!.showPaths = !selection!.showPaths; break;
@@ -508,6 +530,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
   const simTick = () => {
     // Input goes through the command queue, stamped INPUT_DELAY ticks ahead.
     sculpt!.issueCommands(match.tick, queue);
+    // The rival's AI reads the match and sends commands through the same queue.
+    if (rivalAI) for (const c of rivalAI.think(match)) queue.push(c);
     const applied = queue.take(match.tick);
     entityView!.snapshot(match);
     const t0 = performance.now();
@@ -515,6 +539,31 @@ export async function startGame(container: HTMLElement): Promise<void> {
     tickMs += (performance.now() - t0 - tickMs) * 0.2;
     for (const ev of match.events) {
       spellFx!.onEvent(ev);
+      if (ev.type === 'hit' || ev.type === 'buildingHit' || ev.type === 'staff') {
+        // Stage 6: sparks and a small flash on every hit (and, if asked for, the damage).
+        const id = ev.type === 'buildingHit' ? ev.lodge : ev.type === 'staff' ? ev.target : ev.unit;
+        const t = match.entities.byId.get(id);
+        const by = ev.type === 'staff' ? match.entities.byId.get(ev.unit) : ev.by >= 0 ? match.entities.byId.get(ev.by) : undefined;
+        if (t && (ev.type !== 'hit' || by)) {
+          const cell = entityView!.cell;
+          const p = entityView!.worldPos(match, view, t, 1);
+          const up = p.clone().normalize();
+          if (by) {
+            // Where the blow lands: on the target's side facing the attacker.
+            const q = entityView!.worldPos(match, view, by, 1);
+            const toward = q.sub(p);
+            toward.addScaledVector(up, -toward.dot(up));
+            const reach = ev.type === 'buildingHit' ? cell * 0.9 : cell * 0.18;
+            if (toward.lengthSq() > 1e-8) p.addScaledVector(toward.normalize(), reach);
+          }
+          p.addScaledVector(up, ev.type === 'buildingHit' ? cell * 0.45 : cell * 0.32);
+          spellFx!.glow.burst(p, up, ev.type === 'buildingHit' ? 7 : 9, HIT_SPARK, 1.2, 0.07, 0.35);
+          spellFx!.glow.spawn(p, ZERO, HIT_FLASH, cell * 0.35, 0.1);
+          if (ev.type === 'buildingHit') dust.burst(p, up, 3, 2, 0.5);
+          if (damageNumbers) floats!.spawn(p.clone().addScaledVector(up, cell * 0.3), `-${ev.type === 'staff' ? 6 : ev.damage}`);
+        }
+        continue;
+      }
       if (ev.type === 'wood') {
         const pile = match.entities.byId.get(ev.pile);
         if (pile) {
@@ -559,6 +608,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
       }
     }
     if (match.lastChanged.length > 0) {
+      landVersion++;
       view.markChanged(match.lastChanged);
       land = landPerMille(match.planet);
       // Dust where our own brush changed the land this tick.
@@ -606,6 +656,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     const hoverLodge = build.active || sculpt!.tool ? -1 : LodgeLabels.pick(entityView!.screen, mouse.x - r.left, mouse.y - r.top);
     entityView!.update(match, view, camera, alpha, (now - startTime) / 1000, w, h, {
       selected: selection!.selected, hoverId: selection!.hoverId, targetTree: selection!.targetTree,
+      hoverEnemy: selection!.hoverEnemy,
       ghost: build.ghost(), hoverLodge, selectedLodge: selection!.selectedLodge,
     });
     if (stagesDebug) stagesDebug.draw(view, entityView!, camera, (now - startTime) / 1000);
@@ -694,10 +745,25 @@ export async function startGame(container: HTMLElement): Promise<void> {
       if (e.built) lodges++;
       else building++;
     }
+    let spears = 0;
+    const rival = { name: 'Heron Clan (rival)', kin: 0, spears: 0, lodges: 0, building: 0 };
+    for (const e of match.entities.list) {
+      if (e.kind === KIND_KIN && e.role === ROLE_SPEAR && isActive(e)) {
+        if (e.tribe === 0) spears++;
+        else if (e.tribe === 1) rival.spears++;
+      } else if (e.kind === KIND_KIN && e.role === ROLE_KIN && e.tribe === 1) {
+        rival.kin++;
+      } else if (e.kind === KIND_LODGE && e.tribe === 1 && !e.wreck) {
+        if (e.built) rival.lodges++;
+        else rival.building++;
+      }
+    }
     tribeHud.update({
       wood: match.tribes[0]?.wood ?? 0, kin: counts.total, housing: housingOf(match, 0),
-      busy: counts.busy, idle: counts.idle, home: counts.home, praying: counts.praying, lodges, building,
+      busy: counts.busy, idle: counts.idle, home: counts.home, praying: counts.praying, lodges, building, spears,
     });
+    rivalHud.update(match.tribes.length > 1 ? rival : null);
+    minimap.update(dt, match, camera, LOCAL_PLAYER, landVersion);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

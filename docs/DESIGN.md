@@ -49,8 +49,36 @@ A cube-sphere: 6 faces of `PLANET_N` × `PLANET_N` (64) integer height points. S
 | Lookout Tower | 2 × 2 | 4 | 250 | | |
 
 - **Training:** `Train` (building, count) queues up to `TRAIN_QUEUE_MAX` (5) units at a finished unit lodge, paying the wood for each as it is queued. The next free Kin (not building, not moving) walks in at the door, and the unit steps out exactly `trainTicks` later. A fire or wreck clears the queue, and the wood is lost.
-- **Units and health** (`MAX_HP` in `src/sim/spirit.ts`): Kin 100, Spiritcaller 300, Wanderer 100, Spearbearer 200, Emberthrower 150, Truthsinger 120, Shade 120. Trained units are selected and moved like Kin. They don't gather, build or pray. Fighting and their powers come in stage 6.
+- **Units and health** (`MAX_HP` in `src/sim/spirit.ts`): Kin 100, Spiritcaller 300, Wanderer 100, Spearbearer 200, Emberthrower 150, Truthsinger 120, Shade 120. Trained units are selected and moved like Kin. They don't gather, build or pray. Spearbearers fight (stage 6, below); the other units' powers come later.
 - **Solid buildings** (`src/sim/solid.ts`, stage 5d): every lodge (site, finished or burning) and the Spirit Circle mark their footprint nodes in `blocked`, which A* treats as walls. `blocked` is rebuilt from the entities whenever a building appears or goes, so it isn't part of the checksum. Each lodge has one door node just outside its footprint, on the side it faces; the circle has its prayer ring (26 to 36 tenths of a step from its centre). A path goal inside a building is moved to the nearest free node. Units standing on a new footprint are pushed to the nearest free node in id order, and units whose path crosses it plan again. A placement is refused if the footprint covers trees, piles, locked ground, another lodge's door or the prayer ring, if it has no free door (`SPOT_DOOR`), or if blocking it would split the free land touching it, walling off a door or a pocket of ground (`SPOT_SEALS`). The build tool shows a red ghost and says why.
+
+## Tribes, combat and the rival AI (stage 6)
+
+- **Two tribes.** The player is the Bison Clan (tribe 0, red); with a rival (`createMatch(seed, { rival: true })`, on in the game unless the page has `?rival=off`) the Heron Clan is tribe 1 (blue). The rival's home is the flat spot scoring at least 3/4 of the best home score that lies farthest from the player's (walking distance), and it starts with the same kit: circle, Spiritcaller, Kin, wood and two forests nearby. One group of Wanderers starts near each home.
+- **Tribe colour** is drawn by the sprite shader: pixels the art pipeline marked as pure (r, 0, 0) take the tribe colour at the same brightness. Kin, the Spiritcaller, all four trained units and all buildings are recoloured; Wanderers, trees and stumps never are.
+- **Health:** Kin 100, Spearbearer 200, Spiritcaller 300, hut 300, Spear Lodge 400. The Spirit Circle can't be damaged.
+- **Spearbearers** (`src/sim/combat.ts`) hit for 12 (`SPEAR_DAMAGE`) once a second (`ATTACK_TICKS` = 10). The blow lands `HIT_TICK` (5) ticks into the swing, matching the attack animation. Reach is 1.6 steps (`MELEE_TENTHS`), so one cell including diagonals. A building's distance is to its nearest footprint point.
+- **Orders:** `Attack` (units, target: a unit or building) and `AttackMove` (units, point: walk there, fighting anything met on the way). In the game: right-click an enemy to attack; A then right-click the ground to attack-move. `Guard` (units, point, radius ≤ 20) is used by the AI: the units hold the point and fight anything within the radius.
+- **Auto-fight:** an idle, guarding or attack-moving Spearbearer takes on the closest enemy within 6 cells (`AUTO_RANGE`; the guard radius if guarding). It gives up once the target is more than 4 cells (`LEASH_EXTRA`) beyond that range from its post, then walks back. Targets are picked deterministically: the closest enemy unit, then the closest building; ties go to the lowest id.
+- **Fleeing:** a Kin with an enemy warrior within 5 cells (`FLEE_RANGE`) drops what it is doing and runs to its Spirit Circle. After 10 s (`FLEE_TICKS`) it goes back to what it was doing (gathering, building or praying), or idles.
+- **The Spiritcaller hits back** with her staff for 6 (`STAFF_DAMAGE`) once a second at any enemy in reach that is attacking her.
+- **Raided buildings** catch fire as they lose health (drawn only). At 0 a finished building burns for 4 s (`BURN_TICKS` = `WRECK_TICKS` = 40), collapses and is removed. Its Kin spill out and flee, and its training queue is lost. A building site at 0 is simply removed.
+- **Deaths** use the death sheets; bodies fade (stage 5e).
+
+### The rival AI (`src/ai/rival.ts`)
+
+The AI runs in the client. It only reads the match and returns commands for player 1, stamped 2 ticks ahead (`COMMAND_LEAD`), which go through the same queue as the player's. It keeps no state, uses no randomness and never changes the match. Every 2 s (`AI_THINK_TICKS`):
+
+| Rule | Detail |
+| --- | --- |
+| Build | A hut whenever it has 5 wood and fewer than 10 lodges (`MAX_LODGES`), one site at a time, on the first valid spot found outward from home (4 to 16 cells). From 4 huts (`SPEAR_AFTER_LODGES`), a Spear Lodge comes first. |
+| Train | Spearbearers at the Spear Lodge, one at a time, up to 6 (`MAX_SPEARS`), only while it has more than 8 Kin (`TRAIN_MIN_POP`). |
+| Pray | Up to 3 Kin (`PRAYERS`) pray, only from 10 Kin (`PRAY_MIN_POP`); below that, praying Kin are sent back to chop. |
+| Convert | The Spiritcaller walks to the nearest Wanderer within 20 cells of home (`CONVERT_RADIUS`), then walks home. |
+| Guard | Spearbearers get `Guard` at home with radius 12 (`GUARD_RADIUS`). |
+| Never | It casts no spells and never attacks the player. |
+
+From seeds 42, 7 and 4242 it reaches 10 huts, a Spear Lodge and 6 Spearbearers in about 15 minutes, at roughly 1 ms of thinking every 2 s.
 
 ## The Spiritcaller, mana and spells
 
@@ -96,7 +124,8 @@ The client only; none of this touches the sim or its determinism.
 | Path | Contents |
 | --- | --- |
 | `src/sim/` | Deterministic game rules: fixed-point maths, RNG, commands, checksum, planet, shared-point topology, sculpting, walking graph, pathfinding, entities, trees, Kin, match state and `step()` |
-| `src/client/` | Rendering (Three.js): terrain, sprites and decals, effects, input (camera, sculpting, selection), HUD, debug views |
+| `src/ai/` | The rival tribe's AI: reads the match and returns commands (never changes the state) |
+| `src/client/` | Rendering (Three.js): terrain, sprites and decals, effects, input (camera, sculpting, selection, attack orders), HUD, minimap, debug views |
 | `tools/` | Node scripts: the art pipeline (`process-art.mjs`) and the sine table generator |
 | `art/raw/` | Original AI-generated art on magenta backgrounds |
 | `art/manifest.json` | What each raw image is and how to process it |

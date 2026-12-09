@@ -26,10 +26,40 @@ function checker(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   }
 }
 
-function loadImage(src: string): Promise<HTMLImageElement> {
+/**
+ * Stage 6: `?debug=sprites&tribe=0` or `tribe=1` shows every picture in that
+ * tribe's colour (red, blue), recoloured as the sprite shader does it: a
+ * marked pixel (r, 0, 0) becomes the tribe colour scaled by r over the key's
+ * brightness, in linear light. Without it the marked pixels show raw.
+ */
+const TRIBE_TINTS: [number, number, number][] = [[214, 32, 26], [52, 110, 214], [214, 186, 40], [140, 70, 200]];
+const tribeParam = new URLSearchParams(location.search).get('tribe');
+const SHOW_TRIBE = tribeParam === null ? -1 : Number(tribeParam);
+
+function recolour(img: HTMLImageElement, tribe: number): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth;
+  c.height = img.naturalHeight;
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(img, 0, 0);
+  const data = ctx.getImageData(0, 0, c.width, c.height);
+  const px = data.data;
+  const lin = (v: number) => Math.pow(v / 255, 2.2);
+  const key = lin(214);
+  const tint = (TRIBE_TINTS[tribe] ?? TRIBE_TINTS[0]!).map(lin);
+  for (let k = 0; k < px.length; k += 4) {
+    if (px[k + 3] === 0 || px[k + 1] !== 0 || px[k + 2] !== 0 || px[k] === 0) continue;
+    const f = lin(px[k]!) / key;
+    for (let ch = 0; ch < 3; ch++) px[k + ch] = Math.round(255 * Math.pow(Math.min(1, tint[ch]! * f), 1 / 2.2));
+  }
+  ctx.putImageData(data, 0, 0);
+  return c;
+}
+
+function loadImage(src: string): Promise<HTMLImageElement | HTMLCanvasElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.onload = () => resolve(img);
+    img.onload = () => resolve(SHOW_TRIBE >= 0 && /\.png$/.test(src) ? recolour(img, SHOW_TRIBE) : img);
     img.onerror = () => reject(new Error(`failed to load ${src}`));
     img.src = src;
   });

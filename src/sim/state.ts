@@ -13,6 +13,7 @@ import {
   type SimEvent, type Tribe, KIN_START, onTerrainChanged, orderGather, orderMove, placeTribeAndTrees, updateKin,
 } from './kin';
 import { updateTrees } from './trees';
+import { orderAttack, orderAttackMove, orderGuard } from './combat';
 import { type SpellEffect, WANDERER_COUNT, orderCast, orderPray, placeWanderers, updateEffects, updateMana } from './spirit';
 
 /** Simulation ticks per second. The renderer interpolates between ticks. */
@@ -56,6 +57,8 @@ export interface MatchOptions {
   kinCount?: number;
   /** Wanderers placed around the world (default WANDERER_COUNT). */
   wanderers?: number;
+  /** Stage 6: a rival tribe (player 1) on the far side of the world. Off unless asked for. */
+  rival?: boolean;
 }
 
 export function createMatch(seed: number, options: number | MatchOptions = {}): MatchState {
@@ -83,7 +86,7 @@ export function createMatch(seed: number, options: number | MatchOptions = {}): 
     blocked: new Uint8Array(graph.topo.uniqueCount),
     effects: [],
   };
-  placeTribeAndTrees(state, 0, Math.max(0, Math.min(5000, (opts.kinCount ?? KIN_START) | 0)));
+  placeTribeAndTrees(state, 0, Math.max(0, Math.min(5000, (opts.kinCount ?? KIN_START) | 0)), opts.rival === true);
   placeWanderers(state, Math.max(0, Math.min(1000, (opts.wanderers ?? WANDERER_COUNT) | 0)));
   return state;
 }
@@ -118,6 +121,15 @@ function applyCommand(state: MatchState, cmd: Command): void {
       break;
     case 'Train':
       orderTrain(state, cmd.player, cmd.building, cmd.count);
+      break;
+    case 'Attack':
+      orderAttack(state, cmd.player, cmd.units, cmd.target);
+      break;
+    case 'AttackMove':
+      orderAttackMove(state, cmd.player, cmd.units, cmd.face, cmd.i, cmd.j);
+      break;
+    case 'Guard':
+      orderGuard(state, cmd.player, cmd.units, cmd.face, cmd.i, cmd.j, cmd.radius);
       break;
   }
   state.commandsApplied++;
@@ -177,6 +189,7 @@ export function checksumState(state: MatchState): number {
       h.u32(e.pathIdx).u32(e.atNode).u32(e.pathPending).u32(e.goalNode).u32(e.goalMode).u32(e.stopShort);
       h.array(e.path);
       h.u32(e.lodge).u32(e.site).u32(e.task).u32(e.prevJob).u32(e.prevTree);
+      h.u32(e.target).u32(e.atkTimer).u32(e.post).u32(e.amove).u32(e.guard).u32(e.flee).u32(e.fleeJob).u32(e.fleeRef);
     } else if (e.kind === KIND_LODGE) {
       h.u32(e.tribe).u32(e.gi).u32(e.gj).u32(e.built).u32(e.phase).u32(e.levelTarget).u32(e.levelTimer);
       h.u32(e.delivered).u32(e.progress).u32(e.occupants).u32(e.breedTimer);

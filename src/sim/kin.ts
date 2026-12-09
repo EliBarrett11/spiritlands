@@ -15,7 +15,7 @@ import {
   addEntity, nearestNode, nodeCoords, nodeFace, placeAtNode,
 } from './entities';
 import {
-  PILE_MAX, START_PILES, addWood, dropLog, dropTarget, nearestPileWithLogs, pileAt, pilesOf, removeSunkPiles,
+  PILE_MAX, START_PILES, addWood, dropLog, dropTarget, hasWoodRoom, nearestPileWithLogs, pileAt, pilesOf, removeSunkPiles,
   takeFromPile,
 } from './woodpiles';
 import {
@@ -30,6 +30,7 @@ import {
 } from './spirit';
 import type { PlayerId } from './commands';
 import { evictUnits, nearestFree, refreshBlocked } from './solid';
+import { isWarrior, updateCombat } from './combat';
 
 /** Kin in a new tribe. */
 export const KIN_START = 10;
@@ -80,6 +81,8 @@ export const KIN_THROWN = 9;
 export const KIN_DYING = 10;
 /** The Spiritcaller, dead and hidden, waiting to respawn. */
 export const KIN_DEAD = 11;
+/** In melee, striking (stage 6). */
+export const KIN_FIGHTING = 12;
 
 export const JOB_NONE = 0;
 export const JOB_MOVE = 1;
@@ -90,6 +93,12 @@ export const JOB_HOME = 4;
 export const JOB_PRAY = 5;
 /** Called to a unit lodge to be trained (walks to its door, goes in). */
 export const JOB_TRAIN = 6;
+/** Stage 6: attacking a given target (Attack). */
+export const JOB_ATTACK = 7;
+/** Stage 6: walking somewhere, fighting what is met on the way (AttackMove). */
+export const JOB_AMOVE = 8;
+/** Stage 6: running from an enemy warrior to the Spirit Circle. */
+export const JOB_FLEE = 9;
 
 /** Builder steps. */
 export const TASK_NONE = 0;
@@ -140,7 +149,10 @@ export type SimEvent =
   | { type: 'spellRelease'; unit: number; spell: number; node: number; from: number }
   | { type: 'fizzle'; unit: number; node: number }
   | { type: 'boltHit' | 'splash' | 'bridgeDone'; node: number }
-  | { type: 'hit'; unit: number; damage: number }
+  | { type: 'hit'; unit: number; damage: number; by: number }
+  | { type: 'buildingHit'; lodge: number; damage: number; by: number; node: number }
+  | { type: 'staff'; unit: number; target: number; node: number }
+  | { type: 'flee'; unit: number; node: number }
   | { type: 'landed' | 'respawn'; unit: number; node: number }
   | { type: 'death'; unit: number; role: number; node: number }
   | { type: 'converted'; unit: number; tribe: number; node: number };
@@ -217,12 +229,19 @@ function flattenAround(w: World, centre: number, steps: number, target: number):
   });
 }
 
-/** A good flat, inland spot for a village: deterministic for a given planet. */
-export function findHomeSpot(graph: Graph, heights: Int32Array): number {
+/**
+ * A good flat, inland spot for a village: deterministic for a given planet.
+ * With `awayFrom` (another village's node), the spot is the farthest from it
+ * among the good ones (scoring at least 3/4 of the best), ties to the better
+ * score, then the lowest node.
+ */
+export function findHomeSpot(graph: Graph, heights: Int32Array, awayFrom = -1): number {
   const N = graph.topo.uniqueCount;
   const H = (u: number) => nodeHeight(graph, heights, u);
+  const cands: number[] = [];
+  const scores: number[] = [];
   let best = -1;
-  let bestScore = -Infinity;
+  let bestScore = -0x7fffffff;
   for (let u = 0; u < N; u += 3) {
     const hc = H(u);
     if (hc < 6 || hc > 40) continue;
@@ -242,10 +261,26 @@ export function findHomeSpot(graph: Graph, heights: Int32Array): number {
       return true;
     });
     const score = land * 4 - rough;
+    cands.push(u);
+    scores.push(score);
     if (score > bestScore) {
       bestScore = score;
       best = u;
     }
+  }
+  if (best >= 0 && awayFrom >= 0) {
+    const floor = bestScore > 0 ? idiv(bestScore * 3, 4) : bestScore;
+    let far = -1, farD = -1, farScore = 0;
+    for (let k = 0; k < cands.length; k++) {
+      if (scores[k]! < floor) continue;
+      const d = chord2(graph.topo, awayFrom, cands[k]!);
+      if (d > farD || (d === farD && scores[k]! > farScore)) {
+        far = cands[k]!;
+        farD = d;
+        farScore = scores[k]!;
+      }
+    }
+    if (far >= 0) return far;
   }
   if (best >= 0) return best;
   // Tiny or odd planets: the highest point will do.
@@ -264,20 +299,16 @@ export function spawnKinAt(w: World, tribe: number, u: number, role = ROLE_KIN):
     timer: rngRange(w.rng, 5, IDLE_MAX), path: [], pathIdx: 0, atNode: -1, pathPending: 0,
     goalNode: -1, goalMode: PATH_GOAL, stopShort: 0,
     lodge: -1, site: -1, task: TASK_NONE, prevJob: JOB_NONE, prevTree: -1,
+    target: -1, atkTimer: 0, post: -1, amove: -1, guard: 0, flee: 0, fleeJob: JOB_NONE, fleeRef: -1,
   });
   const j = (FX_ONE * 3) / 10;
   placeAtNode(w.graph, kin, u, rngRange(w.rng, -j, j), rngRange(w.rng, -j, j));
   return kin;
 }
 
-/**
- * Places a tribe for `player`: the Spirit Circle on a flat spot, a wood pile
- * beside it (both on flattened ground), forests nearby and `kinCount` Kin.
- * Trees for the whole planet are generated here too, around the village.
- */
-export function placeTribeAndTrees(w: World, player: PlayerId, kinCount: number): Tribe {
+/** Sets up one tribe's village at `home`: the circle, its locked ground, a starting lodge and wood. */
+function placeVillage(w: World, player: PlayerId, home: number, blocked: Uint8Array): Tribe {
   const { graph } = w;
-  const home = findHomeSpot(graph, w.heights);
   const homeHeight = Math.max(6, h(w, home));
   flattenAround(w, home, 2, homeHeight);
 
@@ -300,7 +331,6 @@ export function placeTribeAndTrees(w: World, player: PlayerId, kinCount: number)
 
   refreshBlocked(w);
   // A finished lodge to start with, so breeding is visible from the start.
-  const blocked = new Uint8Array(graph.topo.uniqueCount);
   const spot = startingLodgeSpot(w, home);
   if (spot) {
     const lodge = createLodge(w, tribe, spot[0], spot[1], spot[2], true);
@@ -309,31 +339,51 @@ export function placeTribeAndTrees(w: World, player: PlayerId, kinCount: number)
 
   // Starting wood: a few small piles near the circle.
   addWood(w, tribe, START_PILES * PILE_MAX);
-  const piles = pilesOf(w, tribe.id).map((p) => p.node);
-  for (const u of piles) bfs(graph, u, 1, (v) => { blocked[v] = 1; return true; });
+  for (const p of pilesOf(w, tribe.id)) bfs(graph, p.node, 1, (v) => { blocked[v] = 1; return true; });
+  return tribe;
+}
 
-  // Keep the village clear of trees, and seed two forests a short walk away.
-  bfs(graph, home, 4, (u) => { blocked[u] = 1; return true; });
-  const ring: number[] = [];
-  bfs(graph, home, 9, (u, depth) => {
-    if (depth >= 6 && goodTreeSpot(graph, w.heights, u)) ring.push(u);
-    return h(w, u) > 0;
-  });
+/**
+ * Places the tribes: the player's (`player` 0) on the best flat spot and, with
+ * `rival`, a second one (player 1) as far from it as a good spot allows. Each
+ * gets the Spirit Circle, a starting lodge, wood piles, `kinCount` Kin and a
+ * Spiritcaller. Trees for the whole planet are generated here too, with two
+ * forests a short walk from each village. Returns the player's tribe.
+ */
+export function placeTribeAndTrees(w: World, player: PlayerId, kinCount: number, rival = false): Tribe {
+  const { graph } = w;
+  const blocked = new Uint8Array(graph.topo.uniqueCount);
+  const home = findHomeSpot(graph, w.heights);
+  const tribes = [placeVillage(w, player, home, blocked)];
+  if (rival) tribes.push(placeVillage(w, player + 1, findHomeSpot(graph, w.heights, home), blocked));
+
+  // Keep the villages clear of trees, and seed two forests a short walk from each.
   const nearHome: number[] = [];
-  for (let k = 0; k < 2 && ring.length > 0; k++) nearHome.push(ring[rngInt(w.rng, ring.length)]!);
+  for (const t of tribes) {
+    bfs(graph, t.homeNode, 4, (u) => { blocked[u] = 1; return true; });
+    const ring: number[] = [];
+    bfs(graph, t.homeNode, 9, (u, depth) => {
+      if (depth >= 6 && goodTreeSpot(graph, w.heights, u)) ring.push(u);
+      return h(w, u) > 0;
+    });
+    for (let k = 0; k < 2 && ring.length > 0; k++) nearHome.push(ring[rngInt(w.rng, ring.length)]!);
+  }
   generateTrees(w.entities, graph, w.heights, w.rng, blocked, nearHome);
 
-  // Kin stand around the circle, on land, outside its footprint.
-  const spots: number[] = [];
-  bfs(graph, home, 14, (u, depth) => {
-    if (h(w, u) <= 0) return false;
-    if (depth >= 2 && !piles.includes(u) && !w.blocked[u]) spots.push(u);
-    return true;
-  });
-  if (spots.length === 0) spots.push(home);
-  for (let k = 0; k < kinCount; k++) spawnKinAt(w, tribe.id, spots[k % spots.length]!);
-  spawnCaller(w, tribe);
-  return tribe;
+  for (const t of tribes) {
+    // Kin stand around the circle, on land, outside its footprint.
+    const piles = pilesOf(w, t.id).map((p) => p.node);
+    const spots: number[] = [];
+    bfs(graph, t.homeNode, 14, (u, depth) => {
+      if (h(w, u) <= 0) return false;
+      if (depth >= 2 && !piles.includes(u) && !w.blocked[u]) spots.push(u);
+      return true;
+    });
+    if (spots.length === 0) spots.push(t.homeNode);
+    for (let k = 0; k < kinCount; k++) spawnKinAt(w, t.id, spots[k % spots.length]!);
+    spawnCaller(w, t);
+  }
+  return tribes[0]!;
 }
 
 // --- paths
@@ -409,6 +459,10 @@ function speedOf(w: World, kin: Kin): number {
  * Moves a unit along its path for one tick. Returns true when it has reached
  * the end of its path (false while waiting for one).
  */
+export function walkUnit(w: World, kin: Kin): boolean {
+  return walk(w, kin);
+}
+
 function walk(w: World, kin: Kin): boolean {
   const { graph } = w;
   const n = graph.n;
@@ -511,9 +565,10 @@ function goDeliver(w: World, kin: Kin): void {
   kin.state = KIN_CARRYING;
   const target = dropTarget(w, w.tribes[kin.tribe]!, kin.node);
   if (target < 0) {
-    // Nowhere to put it: wait, then look again.
-    kin.state = KIN_IDLE;
-    kin.timer = IDLE_MAX;
+    // Nowhere to put it (the tribe's piles are full and there is no room
+    // for another): the log is left where it is and the Kin goes idle (stage 6).
+    kin.carrying = CARRY_NONE;
+    goIdle(w, kin);
     return;
   }
   requestPath(w, kin, target, PATH_GOAL, 1);
@@ -547,6 +602,14 @@ function startGather(w: World, kin: Kin, t: Tree): void {
   }
   kin.state = KIN_MOVING;
   requestPath(w, kin, t.node, PATH_GOAL, 1);
+}
+
+/** Starts gathering from tree `id` if it still has logs. Returns whether it did. */
+export function startGatherAt(w: World, kin: Kin, id: number): boolean {
+  const t = treeById(w, id);
+  if (!usable(t)) return false;
+  startGather(w, kin, t);
+  return true;
 }
 
 /** Finds another tree near the last one (or near the unit), or goes idle. */
@@ -642,17 +705,23 @@ function wantedGatherers(pop: number): number {
 /** Share of the tribe (per cent) wanted gathering wood. Mirrors lodges.GATHER_PERCENT. */
 const GATHER_SHARE = 40;
 
-/** The nearest standing lodge of the tribe with room for one more. */
+/**
+ * A standing lodge of the tribe with room for one more: the fullest (so
+ * Kin pair up and breed; stage 6), then the nearest.
+ */
 function lodgeWithRoom(w: World, kin: Kin, needs: TribeNeeds): Lodge | null {
   let best: Lodge | null = null;
   let bestD = 0;
+  let bestFill = 0;
   for (const e of w.entities.list) {
     if (e.kind !== KIND_LODGE || e.dead || e.tribe !== kin.tribe) continue;
-    if (e.occupants + (needs.incoming.get(e.id) ?? 0) >= capacityOf(e)) continue;
+    const fill = e.occupants + (needs.incoming.get(e.id) ?? 0);
+    if (fill >= capacityOf(e)) continue;
     const d = chord2(w.graph.topo, kin.node, e.node);
-    if (!best || d < bestD) {
+    if (!best || fill > bestFill || (fill === bestFill && d < bestD)) {
       best = e;
       bestD = d;
+      bestFill = fill;
     }
   }
   return best;
@@ -674,6 +743,8 @@ function goHome(w: World, kin: Kin, lodge: Lodge | null): void {
 /** An idle Kin starts gathering near home, if there is a tree. Returns whether it did. */
 export function startAutoGather(w: World, kin: Kin): boolean {
   const tribe = w.tribes[kin.tribe]!;
+  // No chopping for a store with no room left.
+  if (!hasWoodRoom(w, tribe)) return false;
   const t = findTree(w, tribe.homeNode, AUTO_GATHER_RADIUS, kin);
   if (!t) return false;
   startGather(w, kin, t);
@@ -829,9 +900,12 @@ export function updateKin(w: World): void {
     if (e.job === JOB_GATHER) n.gatherers++;
     if (e.job === JOB_HOME) n.incoming.set(e.site, (n.incoming.get(e.site) ?? 0) + 1);
   }
+  const warriors: Kin[] = [];
+  for (const e of w.entities.list) if (e.kind === KIND_KIN && !e.dead && e.tribe >= 0 && isWarrior(e) && isActive(e)) warriors.push(e);
   for (const e of w.entities.list) {
     if (e.kind !== KIND_KIN || e.dead || e.state === KIN_HOME) continue;
     if (updateBody(w, e)) continue;
+    if (e.tribe >= 0 && updateCombat(w, e, warriors)) continue;
     if (e.role === ROLE_WANDERER) {
       updateConversion(w, e);
       if (e.role !== ROLE_WANDERER) continue; // just converted
@@ -840,7 +914,7 @@ export function updateKin(w: World): void {
     if (e.role === ROLE_CALLER && updateCaster(w, e)) continue;
     switch (e.state) {
       case KIN_IDLE:
-        if (e.role === ROLE_KIN) updateIdle(w, e, needs[e.tribe]!);
+        if (e.role === ROLE_KIN && e.job !== JOB_FLEE) updateIdle(w, e, needs[e.tribe]!);
         else if (e.role === ROLE_WANDERER) updateWandererIdle(w, e);
         break;
       case KIN_BUILDING: updateBuilding(w, e); break;
@@ -903,6 +977,10 @@ export function orderMove(w: World, player: PlayerId, units: unknown, face: unkn
     unit.jobNode = spots.length > 0 ? spots[k % spots.length]! : target;
     unit.spell = 0;
     unit.castTimer = -1;
+    unit.target = -1;
+    unit.amove = -1;
+    unit.guard = 0;
+    unit.post = -1;
     unit.state = KIN_MOVING;
     requestPath(w, unit, unit.jobNode, PATH_GOAL, 0);
   }

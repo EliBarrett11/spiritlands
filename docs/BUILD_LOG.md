@@ -934,3 +934,78 @@ The wind is free on the CPU: it is a few texture reads in the sprite shader.
 - **The selection ring was huge** for big buildings; its radius was cut from 0.62 to 0.3 of the footprint.
 - **The tower burning shot:** a spirit tree stands in front of the tower in the screenshot village, so its burn is shown on `?debug=stages` instead.
 - **Speed** still can't be checked here (software renderer only). The effects' CPU cost is from `performance.now()` round the update.
+
+## Stage 6: the rival tribe, Spearbearers and combat (2026-12-09)
+
+Prompt: [`prompts/stage-06-rival-tribe-and-spearbearers.md`](prompts/stage-06-rival-tribe-and-spearbearers.md)
+
+### Screenshots (`screenshots/stage-06/`)
+
+| File | Shows |
+| --- | --- |
+| `1-rival-village.png`, `1b-rival-close.png` | The Heron Clan after 10 minutes of the AI: 11 huts, a Spear Lodge and its Spearbearers |
+| `2-colours-units.png` | Each role in both colours: a red row in front of a blue row |
+| `2b-colours-buildings.png` | A hut and a Spear Lodge of each tribe |
+| `3-raid.png` | Ten red Spearbearers attack-moving into the rival's home |
+| `4-lodge-burning.png`, `4b-lodge-collapsing.png` | A raided rival hut smoking, then burnt out and collapsing |
+| `5-units-red-blue.png`, `5b-buildings-blue.png` | The colour check: every unit in red and blue, every building in blue |
+
+### What was built
+
+- **Rival tribe (sim):** `createMatch(seed, { rival: true })` places a second tribe on the flat spot farthest from the player that scores at least 3/4 of the best home. It gets the same circle, Spiritcaller, Kin, wood and two forests. Without `rival` the match and its RNG are unchanged, so earlier tests and checksums still hold. The game turns it on unless the page has `?rival=off`.
+- **Tribe colours (client):** Bison red `(214, 32, 26)` and Heron blue `(52, 110, 214)`, applied by the shader to the marked pixels. `?debug=sprites&tribe=1` shows every sprite in blue.
+- **Combat (`src/sim/combat.ts`):**
+  - Health and damage as specified.
+  - New commands: `Attack`, `AttackMove` and `Guard`.
+  - Auto-fight within 6 cells with a leash.
+  - Kin flee from warriors within 5 cells and go back to work after 10 s.
+  - The Spiritcaller's staff strikes back.
+  - Buildings at 0 health burn for 4 s and are removed; their Kin spill out and flee.
+  - Targeting is deterministic: closest first, lowest id on ties.
+- **Rival AI (`src/ai/rival.ts`):** the rules are in DESIGN.md. It is a pure function of the match that returns commands stamped 2 ticks ahead; a test checks that thinking leaves the checksum unchanged.
+- **Client:**
+  - Selection rings in tribe red.
+  - A dashed red ring and a sword cursor on an enemy under the cursor.
+  - Right-click an enemy to attack; A then right-click to attack-move; Esc cancels.
+  - Every hit gets sparks and a flash; damage numbers are behind `?debug=damage` or the D key.
+  - Fighting units face their target and play the attack sheet in time with the blow.
+  - Raided buildings catch small fires.
+  - The HUD gets a Spears count and a Heron Clan panel.
+  - A minimap globe (bottom right) that follows the camera, with dots for units and squares for buildings; clicking it turns the camera there.
+- **Tests (`tests/sim/combat.test.ts`, 14 new, 218 in all):**
+  - The rival trains through commands and pays from its own wood.
+  - A fixed 3 v 2 fight has exact survivors and health (`154:311=176,312=dead,313=200`), with 17 hits for each 200-health Spearbearer.
+  - Strikes land exactly 1 s apart.
+  - Guards chase, leash and return.
+  - The staff hits back (3 × 6).
+  - A hut at 0 burns, frees its Kin and is removed within `BURN_TICKS`.
+  - Kin flee and return to gathering.
+  - The AI from seed 42 builds at least 4 huts and a Spear Lodge within 15 minutes using commands alone, and its guards attack an intruder.
+  - Determinism: 10,000 ticks with both tribes, the AI, training, a raid and a burning hut, run twice and checked as two sims in step.
+  - Speed: 2 × 150 Kin plus 20 Spearbearers fighting average about 3–4 ms a tick in Node (limit 6).
+
+### Changes to earlier behaviour (needed for a working rival)
+
+- **Kin drop their log when storage is full**, and nobody is sent out to chop when there is no room. Before, they stood holding logs forever.
+- **Kin move into the fullest lodge with room**, not one per hut, so lodges breed.
+- **Wanderers:** the minimum distance from a home is now 16, and one group starts near each home, so each Spiritcaller has someone to convert within 20 cells. This only changes matches with Wanderers.
+- **`WRECK_TICKS` is now 40** (4 s), so a building burns for the specified 4 s whether it was raided or sculpted away.
+- **Spirit Bolt and Land Bridge still hit every unit**, own tribe included. Friendly fire was left as it was.
+
+### Colour check: what recolours badly
+
+Every unit and building was checked in both colours (`5-units-red-blue.png`, `5b-buildings-blue.png`, `?debug=sprites&tribe=1`).
+
+- **Units are fine.** Kin, the Spiritcaller, Spearbearer, Emberthrower and Truthsinger turn clearly blue. The Emberthrower's flame motifs stay orange, which reads as fire.
+- **The Shade is weak:** it has very few marked pixels (cuffs and a band), so at game zoom it hardly shows its tribe.
+- **The Lookout Tower is wrong:** its flag and zigzag trim are unmarked red, so a blue tower still has a red flag.
+- **The Ember Lodge and Truthsinger Lodge are patchy:** their flame and zigzag patterns are only partly marked, so the blue versions come out red and blue mixed.
+- **The Shade Lodge has almost no tribe colour.**
+- **Fixes needed:** the masks for these buildings need redoing in the art pipeline. The rival AI only builds huts and Spear Lodges, which both recolour cleanly, so none of this shows in a normal match yet.
+
+### Problems
+
+- **Import cycle:** `combat.ts`, `kin.ts` and `lodges.ts` import each other, and constants built from another module's export (`SECOND`, `WRECK_TICKS`) were undefined in the browser. They are now plain numbers, and a test checks they agree.
+- **The AI starved itself:** training and prayer used up its Kin. It now trains only above 8 Kin, prays only from 10, and sends praying Kin back to chop below that.
+- **Speed:** a full scan for wood storage every tick (added for log dropping) pushed the big fight to 6.5 ms. A cheap `hasWoodRoom` check that stops at the first answer brought it to about 3–4 ms.
+- **Screenshots:** the renderer here is software only (about 4 fps), and the rival's home is on the night side for seed 4242, so the raid shots are dim. A scripted browser check confirmed that hovering an enemy with a Spearbearer selected sets the hover and gives the sword cursor. The minimap shows in every shot.

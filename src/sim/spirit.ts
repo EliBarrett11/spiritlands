@@ -97,7 +97,9 @@ export const WANDERER_COUNT = 24;
 export const WANDERER_GROUP_MIN = 3;
 export const WANDERER_GROUP_MAX = 6;
 /** Wanderers start at least this many grid steps from any tribe. */
-export const WANDERER_MIN_DIST = 25;
+export const WANDERER_MIN_DIST = 16;
+/** One group starts within this many steps of each village (inside the rival AI's convert range). */
+export const WANDERER_NEAR_DIST = 18;
 /** Group centres at least this many steps apart. */
 export const WANDERER_GROUP_SPACING = 8;
 /** Wanderers stay within this many steps of where they started. */
@@ -245,8 +247,15 @@ export function placeWanderers(w: World, count: number): void {
   }
   const centres: number[] = [];
   let placed = 0;
-  for (let tries = 0; placed < count && tries < 200 && spots.length > 0; tries++) {
-    const c = spots[rngInt(w.rng, spots.length)]!;
+  // Stage 6: one group within reach of each village first (WANDERER_NEAR_DIST), then the rest anywhere.
+  const near = stepsChord2(graph, WANDERER_NEAR_DIST * 10);
+  const firsts: number[] = [];
+  for (const t of count > 0 ? w.tribes : []) {
+    const close = spots.filter((u) => chord2(graph.topo, t.homeNode, u) <= near);
+    if (close.length > 0) firsts.push(close[rngInt(w.rng, close.length)]!);
+  }
+  for (let tries = 0; placed < count && tries < 200 + firsts.length && spots.length > 0; tries++) {
+    const c = tries < firsts.length ? firsts[tries]! : spots[rngInt(w.rng, spots.length)]!;
     if (centres.some((o) => chord2(graph.topo, o, c) < spacing)) continue;
     centres.push(c);
     const ring: number[] = [];
@@ -275,15 +284,17 @@ function die(w: World, kin: Kin): void {
   kin.pathPending = 0;
   kin.carrying = 0;
   kin.jobTree = -1;
+  kin.target = -1;
+  kin.atkTimer = 0;
   if (kin.role === ROLE_CALLER) kin.convert = RESPAWN_TICKS;
   w.events.push({ type: 'death', unit: kin.id, role: kin.role, node: kin.node });
 }
 
 /** Damages a unit; at 0 health it dies (once it lands, if it is in the air). */
-export function damage(w: World, kin: Kin, amount: number): void {
+export function damage(w: World, kin: Kin, amount: number, by = -1): void {
   if (!isActive(kin) && kin.state !== KIN_THROWN) return;
   kin.hp = Math.max(0, kin.hp - amount);
-  w.events.push({ type: 'hit', unit: kin.id, damage: amount });
+  w.events.push({ type: 'hit', unit: kin.id, damage: amount, by });
   if (kin.hp <= 0 && kin.state !== KIN_THROWN) die(w, kin);
 }
 

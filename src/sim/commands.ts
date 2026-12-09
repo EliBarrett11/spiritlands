@@ -33,7 +33,13 @@ export type CommandPayload =
   /** The player's Spiritcaller casts a spell ('spirit_bolt' or 'land_bridge') at a grid point. */
   | { type: 'CastSpell'; spell: string; face: number; i: number; j: number }
   /** Queue `count` units at a finished unit lodge (stage 5e): each costs a Kin and wood. */
-  | { type: 'Train'; building: number; count: number };
+  | { type: 'Train'; building: number; count: number }
+  /** Stage 6: the Spearbearers among `units` attack an enemy unit or building. */
+  | { type: 'Attack'; units: number[]; target: number }
+  /** Stage 6: the Spearbearers walk to a point, fighting any enemy met on the way. */
+  | { type: 'AttackMove'; units: number[]; face: number; i: number; j: number }
+  /** Stage 6: the Spearbearers stand guard at a point, fighting enemies within `radius` cells (1 to 20). */
+  | { type: 'Guard'; units: number[]; face: number; i: number; j: number; radius: number };
 
 export type Command = CommandPayload & {
   /** The tick on which this command is applied. */

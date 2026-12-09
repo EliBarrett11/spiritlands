@@ -71,7 +71,7 @@ export interface Tree extends EntityBase {
 export const ROLE_KIN = 0;
 export const ROLE_CALLER = 1;
 export const ROLE_WANDERER = 2;
-/** Trained at the unit lodges (stage 5e). They stand guard where they are sent; no fighting yet. */
+/** Trained at the unit lodges (stage 5e). Spearbearers fight (stage 6); the others only stand guard so far. */
 export const ROLE_SPEAR = 3;
 export const ROLE_EMBER = 4;
 export const ROLE_TRUTH = 5;
@@ -130,6 +130,22 @@ export interface Kin extends EntityBase {
   /** What a builder was doing before it was called to a site, to go back to after. */
   prevJob: number;
   prevTree: number;
+  // --- combat (stage 6)
+  /** Entity being attacked (a unit or a building), or -1. */
+  target: number;
+  /** Ticks left in the current strike (counts down from ATTACK_TICKS; the hit lands part way). */
+  atkTimer: number;
+  /** Where a warrior stands guard and goes back to after a fight, or -1. */
+  post: number;
+  /** Attack-move destination, or -1. */
+  amove: number;
+  /** Cells within which an idle warrior picks a fight (0: the default, AUTO_RANGE). */
+  guard: number;
+  /** Ticks a fleeing Kin keeps away before going back to work. */
+  flee: number;
+  /** What a fleeing Kin was doing (JOB_*) and its tree, site or prayer spot, to go back to. */
+  fleeJob: number;
+  fleeRef: number;
 }
 
 export interface Building extends EntityBase {
@@ -154,7 +170,7 @@ export interface Lodge extends EntityBase {
   kind: typeof KIND_LODGE;
   tribe: number;
   btype: number;
-  /** Health (stored for prompt 6; nothing damages buildings yet). */
+  /** Health: Spearbearers wear it down (stage 6); at 0 it burns and collapses. */
   hp: number;
   /** Units waiting to be trained, the one in training included (paid for when queued). */
   queue: number;

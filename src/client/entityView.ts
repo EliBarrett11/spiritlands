@@ -25,14 +25,15 @@ import {
   ROLE_EMBER, ROLE_SHADE, ROLE_SPEAR, ROLE_TRUTH,
 } from '../sim/entities';
 import {
-  KIN_BUILDING, KIN_CASTING, KIN_CHOPPING, KIN_DEAD, KIN_DYING, KIN_HOME, KIN_IDLE, KIN_PRAYING, KIN_THROWN, JOB_NONE,
+  KIN_BUILDING, KIN_CASTING, KIN_CHOPPING, KIN_DEAD, KIN_DYING, KIN_FIGHTING, KIN_HOME, KIN_IDLE, KIN_PRAYING, KIN_THROWN, JOB_NONE,
   KIN_MOVING, CHOP_STRIKE_TICKS, CHOP_TICKS,
 } from '../sim/kin';
 import { BT_HUT, BUILDING_TYPES, FACING_DIRS, sideLo } from '../sim/buildings';
 import { BUILD_WORK, LODGE_BUILD, LODGE_HAUL, LODGE_LEVEL, WRECK_TICKS } from '../sim/lodges';
+import { ATTACK_TICKS, HIT_TICK } from '../sim/combat';
 import { PILE_MAX } from '../sim/woodpiles';
 import { TREE_FULL } from '../sim/trees';
-import { CAST_TICKS, CONVERT_TICKS, DEATH_TICKS, MAX_HP, THROW_TICKS } from '../sim/spirit';
+import { CAST_TICKS, CONVERT_TICKS, DEATH_TICKS, MAX_HP, THROW_TICKS, isActive } from '../sim/spirit';
 import { CAST_RELEASE, emptyPose, unitPose, type PoseState } from './poses';
 import {
   ANIM_BLEND_S, type AnimData, type AnimLibrary, deathTime, frameSlot, idleTime, loopTime, onceTime, prayFrame,
@@ -42,7 +43,7 @@ import { HEIGHT_SCALE, PLANET_RADIUS, type PlanetView } from './planetMesh';
 import type { PackedAtlas, SpriteFrame } from './spriteAtlas';
 import { cameraAngle, chooseView, facingVector, VIEW_FADE_S, VIEW_NAMES } from './buildingViews';
 import {
-  DECAL_ARROW, DECAL_CONTACT, DECAL_HOVER, DECAL_SELECT, DECAL_SHADOW, DecalBatch, GROUNDED_LEAN_DEG, SpriteBatch,
+  DECAL_ARROW, DECAL_CONTACT, DECAL_ENEMY, DECAL_HOVER, DECAL_SELECT, DECAL_SHADOW, DecalBatch, GROUNDED_LEAN_DEG, SpriteBatch,
 } from './spriteBatch';
 
 const TREE_SPRITES = ['tree_orange', 'tree_spirit', 'tree_pine'];
@@ -272,6 +273,8 @@ export interface DrawnBuilding {
   lit: boolean;
   /** Burning: 0 not, up to 1 burnt out. */
   burn: number;
+  /** Damage taken in a raid (stage 6): 0 unhurt, up to 1 at no health left (small fires). */
+  hurt: number;
   pos: THREE.Vector3;
   width: number;
   height: number;
@@ -316,6 +319,8 @@ export interface BuildGhost {
 export interface EntityViewOptions {
   selected: ReadonlySet<number>;
   hoverId: number;
+  /** An enemy unit or building under the cursor while units are selected (stage 6): a red ring. */
+  hoverEnemy?: number;
   /** Tree to highlight as a chop target, or -1. */
   targetTree: number;
   /** A lodge being placed: where, and whether the spot is valid. */
@@ -663,8 +668,8 @@ export class EntityView {
       } else if (e.kind === KIND_WOODPILE) {
         this.drawWoodpile(view, e, _dir);
       } else if (e.kind === KIND_LODGE) {
-        this.drawLodge(match, view, e, camera, screenW, screenH, opts.hoverLodge === e.id, time, alpha,
-          opts.selectedLodge === e.id);
+        this.drawLodge(match, view, e, camera, screenW, screenH, opts.hoverLodge === e.id || opts.hoverEnemy === e.id, time, alpha,
+          opts.selectedLodge === e.id, opts.hoverEnemy === e.id);
       }
     }
     this.drawRuins(match, view, camera, time);
@@ -764,7 +769,7 @@ export class EntityView {
       /** A settle after a stage change: vertical stretch (1: none). */
       settle?: number;
       /** Report it for building effects. */
-      fx?: { btype: number; stage: string; lit: boolean; burn: number };
+      fx?: { btype: number; stage: string; lit: boolean; burn: number; hurt: number };
     } = {},
   ): { pos: THREE.Vector3; width: number; height: number; set: string } {
     const { cell } = this;
@@ -818,7 +823,7 @@ export class EntityView {
       const ax = v.flip ? 1 - frame.anchorX : frame.anchorX, ay = frame.anchorY;
       const stand = (o.stand ?? 1) * settle;
       this.buildingsDrawn.push({
-        id, btype: o.fx.btype, stage: o.fx.stage, lit: o.fx.lit, burn: o.fx.burn, pos: base, width, height,
+        id, btype: o.fx.btype, stage: o.fx.stage, lit: o.fx.lit, burn: o.fx.burn, hurt: o.fx.hurt, pos: base, width, height,
         opacity: o.opacity ?? 1,
         at: (fx, fy, out = new THREE.Vector3()) => out.copy(base)
           .addScaledVector(right, ((v.flip ? 1 - fx : fx) - ax) * width)
@@ -836,7 +841,7 @@ export class EntityView {
    */
   private drawLodge(
     match: MatchState, view: PlanetView, e: Lodge, camera: THREE.PerspectiveCamera, w: number, h: number, hover: boolean, time: number,
-    alpha: number, selected = false,
+    alpha: number, selected = false, enemy = false,
   ): void {
     const look = lodgeLook(e, alpha);
     const fam = familyOf(e.btype);
@@ -857,13 +862,14 @@ export class EntityView {
     const b = this.drawBuilding(view, e.id, _cdir, art, fam.cells, e.face, e.facing, camera, time, {
       tribe: e.tribe, highlight: selected ? 0.45 : hover ? 0.3 : 0, shadow: stage === 'site' ? 0 : 0.55, char, settle,
       stand: codeFire ? look.stand : stage === 'charred' ? Math.max(0.8, look.stand) : undefined,
-      fx: { btype: e.btype, stage, lit: !!e.built && !e.wreck && (e.occupants > 0 || e.queue > 0 || e.btype !== BT_HUT), burn: e.wreck ? look.char : 0 },
+      fx: { btype: e.btype, stage, lit: !!e.built && !e.wreck && (e.occupants > 0 || e.queue > 0 || e.btype !== BT_HUT), burn: e.wreck ? look.char : 0,
+        hurt: e.wreck ? 0 : 1 - e.hp / Math.max(1, BUILDING_TYPES[e.btype]!.hp) },
     });
     if (changed) this.puffs.push({ pos: b.pos.clone(), width: b.width });
-    if (selected) {
-      // A selection ring round the footprint's middle.
+    if (selected || (enemy && !e.wreck)) {
+      // A selection ring round the footprint's middle (red for an enemy building under the cursor).
       this.groundPos(view, _cdir, _pos);
-      this.decals.add(_pos, this.cell * Math.max(fam.footprint[0], fam.footprint[1]) * 0.3, DECAL_SELECT, 1,
+      this.decals.add(_pos, this.cell * Math.max(fam.footprint[0], fam.footprint[1]) * 0.3, selected ? DECAL_SELECT : DECAL_ENEMY, 1,
         this.groundNormal(view, _cdir, this.cell, _nrm));
     }
     if (e.wreck) {
@@ -1038,6 +1044,9 @@ export class EntityView {
     } else if (e.state === KIN_PRAYING) {
       const tribe = match.tribes[e.tribe];
       if (tribe) faceToward(nodeDir(match, tribe.homeNode, _t1));
+    } else if (e.state === KIN_FIGHTING) {
+      const t = match.entities.byId.get(e.target);
+      if (t) faceToward(positionDir(match.planet.n, t.face, t.x, t.y, _t1));
     }
     this.facingLeft.set(e.id, left);
 
@@ -1116,6 +1125,7 @@ export class EntityView {
     this.decals.add(ground, shadowR, DECAL_SHADOW, (e.state === KIN_THROWN ? 0.6 : 1) * pose.opacity, nrm);
     if (opts.selected.has(e.id)) this.decals.add(ground, this.cell * 0.36 * scale, DECAL_SELECT, 1);
     else if (hover) this.decals.add(ground, this.cell * 0.36 * scale, DECAL_HOVER, 1);
+    else if (opts.hoverEnemy === e.id && isActive(e)) this.decals.add(ground, this.cell * 0.4 * scale, DECAL_ENEMY, 1);
     const s = e.state === KIN_DYING ? null : this.addScreen(e, base, kinH * scale, 0.55, camera, w, h);
     if (s && e.tribe === this.localTribe && e.role !== ROLE_WANDERER) {
       this.ownDrawn.push({ e, pos: base.clone(), frame, height, left, x: s.x, y: s.y, top: s.top, depth: s.depth });
@@ -1233,6 +1243,15 @@ export class EntityView {
       if (d) {
         const t = art.actionMode === 'strike' ? strikeTime(d, loopTime(d, time - shown)) : loopTime(d, time - shown);
         return at(art.action, t);
+      }
+    }
+    if (e.state === KIN_FIGHTING) {
+      // A strike a second (stage 6): the thrust frame lands on the sim's hit tick.
+      const d = get(art.action);
+      if (d) {
+        const into = ATTACK_TICKS - e.atkTimer + alpha;
+        const stroke = ((((into - HIT_TICK) % ATTACK_TICKS) + ATTACK_TICKS) % ATTACK_TICKS) / ATTACK_TICKS;
+        return at(art.action, strikeTime(d, stroke));
       }
     }
     if (state === 'walk' || state === 'carry') {

@@ -27,7 +27,8 @@ import {
 } from './kin';
 import { PATH_GOAL } from './pathfind';
 import { isActive } from './spirit';
-import { takeWoodNear } from './woodpiles';
+import { fleeNow } from './combat';
+import { hasWoodRoom, takeWoodNear } from './woodpiles';
 import type { PlayerId } from './commands';
 import { evictUnits, free, inPrayerRing, pathCrosses, refreshBlocked, wouldSeal } from './solid';
 
@@ -39,8 +40,8 @@ export const LODGE_COST = BUILDING_TYPES[BT_HUT]!.cost;
 export const LODGE_MAX_SLOPE = 12;
 /** Ground under a lodge moved further than this (height units) by sculpting wrecks it. */
 export const WRECK_DELTA = 6;
-/** Ticks a wrecked lodge burns before it collapses. */
-export const WRECK_TICKS = 30;
+/** Ticks a wrecked lodge burns before it collapses (sculpted away or burnt down in a raid; about 4 s). */
+export const WRECK_TICKS = 40;
 /** Most builders on one site. */
 export const MAX_BUILDERS = 4;
 /** Ticks between levelling steps (each moves every footprint point 1 toward the target). */
@@ -399,6 +400,37 @@ function removeLodge(w: World, l: Lodge): void {
   refreshBlocked(w);
 }
 
+/**
+ * A finished building is wrecked (sculpted away, or burnt down in a raid):
+ * everyone inside spills out (and, in a raid, flees); it burns for `ticks`,
+ * then collapses.
+ */
+export function wreckLodge(w: World, e: Lodge, ticks: number, raid: boolean): void {
+  e.wreck = ticks;
+  e.hp = 0;
+  for (const k of w.entities.list) {
+    if (k.kind !== KIND_KIN || k.dead) continue;
+    if (k.lodge === e.id) {
+      exitLodge(w, k, e, true);
+      if (raid) fleeNow(w, k);
+    }
+    if (k.site === e.id && k.job === JOB_HOME) k.site = -1;
+    if (k.site === e.id && k.job === JOB_TRAIN) goIdleUnit(w, k);
+  }
+  // Training stops (the wood paid for the queue is lost in the fire).
+  e.queue = 0;
+  e.trainTimer = 0;
+  e.trainee = -1;
+  e.occupants = 0;
+  w.events.push({ type: 'lodgeWrecked', lodge: e.id, node: e.node });
+}
+
+/** A building site is torn down (raided to 0 health). */
+export function removeSite(w: World, l: Lodge): void {
+  w.events.push({ type: 'siteCancelled', lodge: l.id, node: l.node });
+  removeLodge(w, l);
+}
+
 /** Sculpting moved ground under lodges: wreck finished ones, cancel sites. */
 export function checkLodgeGround(w: World, changed: Uint8Array): void {
   for (const e of w.entities.list) {
@@ -417,19 +449,7 @@ export function checkLodgeGround(w: World, changed: Uint8Array): void {
       removeLodge(w, e);
       continue;
     }
-    // Wrecked: everyone inside spills out; it burns for a while, then collapses.
-    e.wreck = WRECK_TICKS;
-    for (const k of w.entities.list) {
-      if (k.kind === KIND_KIN && k.lodge === e.id) exitLodge(w, k, e, true);
-      if (k.kind === KIND_KIN && k.site === e.id && k.job === JOB_HOME) k.site = -1;
-      if (k.kind === KIND_KIN && k.site === e.id && k.job === JOB_TRAIN) goIdleUnit(w, k);
-    }
-    // Training stops (the wood paid for the queue is lost in the fire).
-    e.queue = 0;
-    e.trainTimer = 0;
-    e.trainee = -1;
-    e.occupants = 0;
-    w.events.push({ type: 'lodgeWrecked', lodge: e.id, node: e.node });
+    wreckLodge(w, e, WRECK_TICKS, false);
   }
 }
 
@@ -518,6 +538,8 @@ function callGatherers(w: World): void {
     }
     const wanted = Math.max(2, idiv(pop * GATHER_PERCENT, 100));
     if (gatherers >= wanted) continue;
+    // The store is full: nobody is called out to gather (stage 6).
+    if (!hasWoodRoom(w, tribe)) continue;
     // The fullest lodge (lowest id on ties) sends one out, keeping 1 inside.
     let from: Lodge | null = null;
     for (const e of w.entities.list) {
