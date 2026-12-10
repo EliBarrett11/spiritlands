@@ -33,10 +33,26 @@
 //   - When it has lost RETREAT_LOSS per cent of the group, it walks home and
 //     the survivors rejoin the guard until the next wave.
 //   - The Spiritcaller goes with waves of CALLER_WAVE_MIN or more (if the
-//     difficulty allows spells). She casts Spirit Bolt at the biggest cluster
-//     of enemy units within its range, never where she'd hit as many of her own
-//     as of them, and Land Bridge when water cuts the army off from its
-//     target. Below CALLER_RETREAT_HP per cent health she goes home.
+//     difficulty allows any spell). Below CALLER_RETREAT_HP per cent health
+//     she goes home.
+//
+//   Spells (stage 9; difficulty.ts lists which spells each level may cast)
+//   - Only spells the difficulty allows, the tribe has unlocked and the mana
+//     covers; on Normal at most tier3PerWave tier-3 spells a wave; Fire
+//     Mountain (Hard) at most once a wave, and while it is awake and not yet
+//     cast this wave she keeps its mana (only Spirit Bolt may dip into it).
+//   - With the wave, in order (spellAtFight): Fire Mountain on the enemy
+//     building nearest their circle, if she is within MOUNTAIN_WALK cells of
+//     range; Spirit Ward on her wave as the fighting starts; Sky Spear on
+//     Truthsingers, then Emberthrowers; Stinging Swarm on enemies fighting her
+//     warriors, or on a lodge full of enemy Kin; Earthshake and Whirlwind on
+//     clusters of CLUSTER_MIN enemy buildings; Sky Spear on an enemy building;
+//     Spirit Bolt on the biggest cluster of enemy units.
+//   - Fairness: never with any of her own buildings in the area, never with
+//     as many of her own units as enemies (a spell on buildings: none of hers).
+//   - At home (homeSpells): Sinking Mire in front of an enemy wave coming in,
+//     and Level Ground when there is no room left to build. Land Bridge when
+//     water cuts the army off from its target.
 //
 // Gathering, building and moving into lodges are the Kin's own behaviour.
 

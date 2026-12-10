@@ -350,10 +350,13 @@ export class SpellShow {
     const { match, entities } = this.host();
     const cell = entities.cell;
     const now = match.tick + alpha;
-    if (dt <= 0) return;
+    // Paused (dt 0): nothing ages or spawns, but the decals (mire, lava, rock,
+    // runes, scorches) are drawn again every frame, so they must still be added.
+    const paused = dt <= 0;
 
     // Streaks from the staff to the target.
     this.streaks = this.streaks.filter((s) => {
+      if (paused) return true;
       s.age += dt;
       const t = s.age / 0.28;
       if (t >= 1) return false;
@@ -420,7 +423,7 @@ export class SpellShow {
         case SPELL_SWARM: this.swarm(fx.node, centre, dt, cell, match); break;
         case SPELL_LEVEL: {
           // Dust rolling outward from the edge of the flattening, stones bouncing.
-          for (let k = this.count(`lv${fx.node}`, 40, dt); k > 0; k--) {
+          for (let k = this.count(`lv${fx.node}`, 120, dt); k > 0; k--) {
             const p = this.around(centre, LEVEL_RADIUS * cell, 0.05);
             const out = p.clone().sub(centre).normalize();
             this.dust.burst(p, up.clone().addScaledVector(out, 1.4), 2, DUST, 1.1);
@@ -430,7 +433,7 @@ export class SpellShow {
         }
         case SPELL_WHIRL: this.whirl(fx, alpha, dt, cell); break;
         case SPELL_SHAKE: {
-          for (let k = this.count(`sh${fx.node}`, 30, dt); k > 0; k--) {
+          for (let k = this.count(`sh${fx.node}`, 90, dt); k > 0; k--) {
             const p = this.around(centre, SHAKE_RADIUS * cell, 0.05);
             this.dust.burst(p, up, 3, DUST, 1.2);
             // Rocks falling from above.
@@ -450,7 +453,7 @@ export class SpellShow {
     }
 
     // The ground spells left: mire, lava, rock (one decal a point).
-    this.groundDecals(match, cell, now);
+    this.groundDecals(match, cell, now, paused);
 
     // Earthshake rumble (camera shake, by distance) and Sky Spear's darkening.
     if (this.quake > 0) this.quake -= dt;
@@ -478,7 +481,7 @@ export class SpellShow {
     const t2 = new THREE.Vector3().crossVectors(up, t1);
     const time = match.tick * 0.1;
     // The cloud: specks circling at many radii and heights.
-    for (let k = this.count(`sw${node}`, 1600, dt); k > 0; k--) {
+    for (let k = this.count(`sw${node}`, 1200, dt); k > 0; k--) {
       const a = Math.random() * Math.PI * 2;
       const r = Math.sqrt(Math.random()) * SWARM_RADIUS * cell;
       const h = (0.3 + Math.random() * 1.4) * cell + Math.sin(a * 3 + time * 4) * 0.2 * cell;
@@ -486,7 +489,7 @@ export class SpellShow {
       // Tangential speed, a little jitter.
       const v = new THREE.Vector3().addScaledVector(t1, -Math.sin(a)).addScaledVector(t2, Math.cos(a)).multiplyScalar(cell * (2 + Math.random() * 2));
       v.addScaledVector(up, (Math.random() - 0.5) * cell);
-      this.glow.spawn(p, v, Math.random() < 0.7 ? SWARM_A : SWARM_B, 0.07 + Math.random() * 0.05, 0.22 + Math.random() * 0.12);
+      this.glow.spawn(p, v, Math.random() < 0.7 ? SWARM_A : SWARM_B, cell * (0.07 + Math.random() * 0.05), 0.45 + Math.random() * 0.3);
     }
     // Chasers: specks round each panicking unit near the cloud.
     const reach = (SWARM_RADIUS + 4) * cell;
@@ -494,9 +497,9 @@ export class SpellShow {
       if (e.kind !== KIND_KIN || e.dead || e.panic <= 0) continue;
       const p = this.unitPos(e.id, cell * 0.7);
       if (!p || p.distanceTo(centre) > reach) continue;
-      for (let k = this.count(`ch${e.id}`, 90, dt); k > 0; k--) {
+      for (let k = this.count(`ch${e.id}`, 70, dt); k > 0; k--) {
         const q = p.clone().add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(cell * 0.9));
-        this.glow.spawn(q, new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(cell * 2), SWARM_A, 0.07, 0.2);
+        this.glow.spawn(q, new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(cell * 2), SWARM_A, cell * 0.07, 0.35);
       }
     }
   }
@@ -512,19 +515,20 @@ export class SpellShow {
     const t1 = new THREE.Vector3().crossVectors(up, Math.abs(up.y) < 0.9 ? _Y : _X).normalize();
     const t2 = new THREE.Vector3().crossVectors(up, t1);
     const H = cell * 5;
-    for (let k = this.count('wh', 160, dt); k > 0; k--) {
+    for (let k = this.count('wh', 700, dt); k > 0; k--) {
       const h = Math.random();
       const r = cell * (0.35 + h * h * 2.2);
       const a = Math.random() * Math.PI * 2;
       const p = c.clone().addScaledVector(t1, Math.cos(a) * r).addScaledVector(t2, Math.sin(a) * r).addScaledVector(up, h * H);
-      const v = new THREE.Vector3().addScaledVector(t1, -Math.sin(a)).addScaledVector(t2, Math.cos(a)).multiplyScalar(r * 6).addScaledVector(up, cell * 1.5);
+      // Round the funnel and up it: the particle's own velocity, not a random burst.
+      const v = new THREE.Vector3().addScaledVector(t1, -Math.sin(a)).addScaledVector(t2, Math.cos(a)).multiplyScalar(r * 5).addScaledVector(up, cell * 1.2);
       const tint = Math.random() < 0.65 ? DUST : Math.random() < 0.5 ? CHIPS : SMOKE;
-      this.dust.burst(p, v.normalize(), 1, tint, 0.9 + h * 1.5);
+      this.dust.put(p, v, tint, 0.35 + Math.random() * 0.3, cell * (0.1 + h * 0.13));
     }
     // A glowing core of spirit.
     for (let k = this.count('whg', 40, dt); k > 0; k--) {
       const h = Math.random();
-      this.glow.spawn(c.clone().addScaledVector(up, h * H), new THREE.Vector3().addScaledVector(t1, cell * 3).addScaledVector(up, cell), SPELL_COLORS[SPELL_WHIRL]!, 0.12, 0.3);
+      this.glow.spawn(c.clone().addScaledVector(up, h * H), new THREE.Vector3().addScaledVector(t1, cell * 3).addScaledVector(up, cell), SPELL_COLORS[SPELL_WHIRL]!, cell * 0.08, 0.4);
     }
   }
 
@@ -552,20 +556,22 @@ export class SpellShow {
     this.host().entities.decals.add(centre, cell * (MOUNTAIN_RADIUS + 5), DECAL_FIRELIGHT, 0.55);
   }
 
-  private groundDecals(match: MatchState, cell: number, now: number): void {
-    const { entities } = this.host();
+  private groundDecals(match: MatchState, cell: number, now: number, paused: boolean): void {
+    const { entities, view } = this.host();
     const ground = match.terrain;
-    const d = new THREE.Vector3();
+    const d = new THREE.Vector3(), dir = new THREE.Vector3(), nrm = new THREE.Vector3();
     for (let u = 0; u < ground.length; u++) {
       const g = ground[u]!;
       if (g === 0) continue;
-      const p = this.nodePos(u, 0.01, d);
-      if (g === GROUND_MIRE) entities.decals.add(p, cell * 0.95, DECAL_MIRE, 1);
+      // Lifted a little and tilted along the slope, so a cone's steep sides don't swallow it.
+      const p = this.nodePos(u, cell * 0.04, d);
+      entities.groundNormal(view, dir.copy(p).normalize(), cell * 0.6, nrm);
+      if (g === GROUND_MIRE) entities.decals.add(p, cell * 0.95, DECAL_MIRE, 1, nrm);
       else if (g === GROUND_LAVA) {
-        entities.decals.add(p, cell * 0.95, DECAL_LAVA, 1);
-        if (Math.random() < 0.02 * this.density) this.glow.spawn(p.clone(), p.clone().normalize().multiplyScalar(cell * 0.6), EMBER, 0.1, 1, -0.2);
+        entities.decals.add(p, cell * 0.95, DECAL_LAVA, 1, nrm);
+        if (!paused && Math.random() < 0.02 * this.density) this.glow.spawn(p.clone(), p.clone().normalize().multiplyScalar(cell * 0.6), EMBER, 0.1, 1, -0.2);
         if ((u + Math.floor(now)) % 7 === 0) entities.decals.add(p, cell * 2.2, DECAL_FIRELIGHT, 0.25);
-      } else if (g === GROUND_ROCK) entities.decals.add(p, cell * 0.95, DECAL_ROCK, 1);
+      } else if (g === GROUND_ROCK) entities.decals.add(p, cell * 0.95, DECAL_ROCK, 1, nrm);
     }
     void DECAL_GLOW;
   }

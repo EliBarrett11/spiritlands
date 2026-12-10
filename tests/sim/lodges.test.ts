@@ -11,7 +11,8 @@ import {
   createLodge, footprintOf, housingOf,
 } from '../../src/sim/lodges';
 import { addWood, takeWoodNear } from '../../src/sim/woodpiles';
-import { JOB_BUILD, JOB_GATHER, KIN_HOME, type SimEvent } from '../../src/sim/kin';
+import { JOB_BUILD, JOB_GATHER, KIN_DYING, KIN_HOME, type SimEvent } from '../../src/sim/kin';
+import { damage } from '../../src/sim/spirit';
 
 const N = 64;
 
@@ -166,6 +167,33 @@ describe('construction', () => {
     // Delivered wood stays spent.
     expect(tribe.wood + tribe.woodUsed).toBeGreaterThanOrEqual(total - 1);
     expect(tribe.woodUsed).toBeGreaterThanOrEqual(site.delivered);
+  });
+
+  it('a builder already dying when its site goes keeps dying, and dies once (stage 9 fix)', () => {
+    const s = createMatch(42);
+    setWood(s, 20);
+    const spot = spotsNearHome(s)[0]!;
+    const q = new CommandQueue();
+    place(q, s, spot);
+    const events: SimEvent[] = [];
+    runFor(s, q, 1, events);
+    const site = lodgesOf(s).find((l) => !l.built)!;
+    for (let t = 0; t < 2000 && !kinOf(s).some((k) => k.site === site.id && k.job === JOB_BUILD); t++) runFor(s, q, 1, events);
+    const builder = kinOf(s).find((k) => k.site === site.id && k.job === JOB_BUILD)!;
+    expect(builder).toBeDefined();
+    damage(s, builder, builder.hp);
+    expect(builder.state).toBe(KIN_DYING);
+    for (let t = 0; t < 4; t++) q.push({ type: 'LowerLand', tick: s.tick + t, player: 0, ...spot, radius: 2 });
+    const after: SimEvent[] = [];
+    runFor(s, q, 6, after);
+    expect(after.some((e) => e.type === 'siteCancelled' && e.lodge === site.id)).toBe(true);
+    expect(builder.hp).toBe(0);
+    expect(builder.state === KIN_DYING || !!builder.dead).toBe(true);
+    // More blows land on nothing: no second death.
+    damage(s, builder, 5);
+    runFor(s, q, 20, after);
+    expect(builder.dead).toBeTruthy();
+    expect([...events, ...after].filter((e) => e.type === 'death' && e.unit === builder.id).length).toBeLessThanOrEqual(1);
   });
 });
 

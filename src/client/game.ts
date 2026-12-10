@@ -1016,7 +1016,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
       get match() { return match; }, get view() { return view; }, get queue() { return queue; },
       get sunPhase() { return sunPhase; }, set sunPhase(v: number) { sunPhase = v; },
       camera, controls, sculpt, scene, renderer, PLANET_RADIUS, selection, entityView, issue, build,
-      spells, spellFx, unitFx, groups, saveGroup, recallGroup, focusCaller, composer, goHome, startMatch, toMenu, title, endScreen, alerts, raiseAlert,
+      spells, spellFx, unitFx, dust, groups, saveGroup, recallGroup, focusCaller, composer, goHome, startMatch, toMenu, title, endScreen, alerts, raiseAlert,
       get rivalAI() { return rivalAI; },
       get speed() { return speed; }, set speed(v: number) { speed = v; },
       get quality() { return quality; }, setQuality: applyQuality,

@@ -21,7 +21,7 @@ import {
   addEntity, nodeCoords, removeEntity,
 } from './entities';
 import {
-  type Tribe, type World, KIN_HOME, KIN_TOWER, JOB_BUILD, JOB_GATHER, JOB_HOME, JOB_MOVE, JOB_NONE, JOB_TOWER, JOB_TRAIN, KIN_DYING, KIN_MOVING,
+  type Tribe, type World, KIN_HOME, KIN_TOWER, JOB_BUILD, JOB_GATHER, JOB_HOME, JOB_MOVE, JOB_NONE, JOB_TOWER, JOB_TRAIN, KIN_DEAD, KIN_DYING, KIN_MOVING,
   KIN_THROWN, KIN_WADING, TASK_NONE,
   assignBuilder, assignTrainee, exitLodge, goIdleUnit, releaseBuilder, requestPath, spawnKinAt, startAutoGather,
 } from './kin';
@@ -397,6 +397,11 @@ function makeRoom(w: World, l: Lodge): void {
 function removeLodge(w: World, l: Lodge): void {
   for (const e of w.entities.list) {
     if (e.kind !== KIND_KIN || e.dead) continue;
+    // A unit already dying keeps dying: it only forgets the site (stage 9 fix).
+    if (e.state === KIN_DYING || e.state === KIN_DEAD) {
+      if (e.site === l.id) e.site = -1;
+      continue;
+    }
     if (e.lodge === l.id && e.state === KIN_TOWER) exitTower(w, e, true);
     else if (e.lodge === l.id) exitLodge(w, e, l, true);
     if (e.site === l.id && e.job === JOB_BUILD) releaseBuilder(w, e);

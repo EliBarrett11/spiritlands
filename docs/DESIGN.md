@@ -97,9 +97,9 @@ Since stage 7 the AI keeps a little memory of its own (the next wave, the attack
 
 | Level | First wave | Interval | First size | Spells | Training |
 | --- | --- | --- | --- | --- | --- |
-| Easy | 12 min | 6 min | 4 | no | normal |
-| Normal | 8 min | 5 min | 6 | yes | normal |
-| Hard | 5 min | 4 min | 8 | yes | 20% faster |
+| Easy | 12 min | 6 min | 4 | Spirit Bolt (stage 9) | normal |
+| Normal | 8 min | 5 min | 6 | tiers 1–3, one tier 3 a wave | normal |
+| Hard | 5 min | 4 min | 8 | all | 20% faster |
 
 The difficulty is part of the match (`createMatch(seed, { difficulty })`, in the checksum); Hard's faster training is the rival tribe's `trainPercent` (80).
 
@@ -225,9 +225,9 @@ While building, 1–9 still pick the building type, and with a sculpt tool activ
 
 - **Title screen** over the turning planet: Play, and settings for the rival's difficulty, rival on or off (sandbox), graphics and the world seed (blank for a random one). They are remembered in `localStorage` (`spiritlands.settings`).
 - **URL options skip the title:** `?seed=`, `?rival=off`, `?difficulty=easy|normal|hard`, `?quality=low|high` (also any `?debug=`, `?kin=`, `?speed=` or `?autoplay=1`, a debug option where an AI plays the Bison Clan too).
-- **Pause:** P or the II button (above the minimap): Resume, Restart (same seed), Main menu. Esc still cancels the current tool.
+- **Pause:** M (it was P until stage 9) or the II button (above the minimap): Resume, Restart (same seed), Main menu. Esc still cancels the current tool.
 - **Speed:** F or the 1x/2x button. `?speed=` still sets any speed.
-- **Keys:** H flies home, C selects the Spiritcaller (it was H), O shows paths (it was P).
+- **Keys:** H flies home, C selects the Spiritcaller (it was H), L shows paths (it was P, then O).
 - **Alerts:** "The Heron Clan is coming" when a wave sets off, and "Your village is under attack" when enemy warriors come within 15 cells of one of our buildings (at most every 25 s). Each flashes the screen edge red, pings the minimap and shows a banner; clicking the banner flies there.
 - **End screen:** Victory, Defeat or a draw, the match time and both tribes' stats, with Play again (a new seed) and Main menu.
 - **Tribe markers:** a soft ellipse in the tribe colour under every tribe unit, faint close up and stronger and wider zoomed out (`TRIBE_MARKER_*` in `entityView.ts`, shown on `?debug=anims`). Selection rings draw on top. Minimap dots use the same colours.
@@ -247,6 +247,58 @@ All numbers are in `src/sim/spirit.ts`.
 | Land Bridge | 120 | 15 | 2 | A 2-wide strip from the shore toward the target rolls out over 2 s and rises to 2 steps above sea level (about 3 s in all). It never lowers land. |
 
 - **Wanderers** have no tribe. 24 are placed in groups of 3–6, at least 25 cells from any tribe. They wander at half speed. If a Spiritcaller stays within 4 cells of one for 3 s, it joins her tribe and walks home.
+
+## The spell book (stage 9)
+
+Every spell number is a constant in `src/sim/spells.ts` (which imports nothing else from the sim); `SPELLS` is the table the client, the AI and the tests read. Times are at 10 ticks a second; ranges and radii are in cells; a "step" is 4 height units.
+
+| Spell | Key | Tier | Cost | Range | Charges | Effect |
+| --- | --- | --- | --- | --- | --- | --- |
+| Spirit Bolt | Q | 1 | 50 | 12 | 4 | The orb flies 5 ticks; up to 60 damage within 2 cells (half at the edge); units thrown 2–3 cells. |
+| Stinging Swarm | W | 1 | 80 | 12 | 3 | A 3-cell cloud for 8 s. Units inside panic (drop their work, can't fight, run 2 cells past the edge, and keep panicking 1 s after leaving), taking 2 damage a second. Kin in lodges in the cloud spill out and run. |
+| Land Bridge | E | 1 | 120 | 15 | 2 | As stage 5: a 2-wide strip rolls out over 2 s and rises to 2 steps above sea level; it never lowers land. |
+| Level Ground | R | 2 | 100 | 12 | 3 | Flattens 4 cells round the target to the centre's height over 2 s (never below sea level unless the centre is). |
+| Sky Spear | T | 2 | 150 | 14 | 2 | Strikes 0.5 s after the release: 120 damage to the unit at the spot (within 0.7 cells), 40 to everyone within 1.5 cells; a building there burns for 150 over 8 s; trees there burn to stumps. |
+| Spirit Ward | Y | 2 | 150 | 10 | 2 | Own units within 3 cells (the caster too) are warded for 15 s: half damage, can't be converted, entranced or hushed. |
+| Whirlwind | U | 3 | 250 | 12 | 1 | Wanders 6 s, a step every 4 ticks, toward points the match RNG picks at the cast (within 5 cells of the last). Units it touches (within 1.5 cells) take 30 and are thrown 4–6 cells; it uproots trees and wrecks buildings it crosses. |
+| Sinking Mire | I | 3 | 200 | 12 | 1 | 3 cells of mire for 60 s. A unit that steps in (not a Spiritcaller) sinks and dies over 2 s; paths avoid it; buildings on it sink and are wrecked. |
+| Earthshake | O | 3 | 300 | 12 | 1 | 3 s over 6 cells: the ground breaks into 5 seeded plates and drops 1–2 steps (the cracks between plates the most); coasts flood, buildings in the area are wrecked, units are knocked down for 2 s. |
+| Fire Mountain | P | 4 | 600 | 14 | 1 | A cone 3 cells round rises 6 steps over 4 s; lava then runs down the 3 steepest channels, a point every 5 ticks (up to 14), for 20 s, killing units and burning buildings (their whole health over 5 s), then cools to rock. Nothing can be built on rock until its height changes. |
+
+- **Tiers:** tier 1 from the start, tier 2 at 25 followers (Kin plus warriors), tier 3 at 45, tier 4 at 70 (`TIER_FOLLOWERS`). `updateTiers` raises a tribe's tier and never lowers it, with a `tierUp` event. `spellUnlocked` in `spellbook.ts` is the one place that decides, so Ancestor Totems can take over later.
+- **Casting** is as stage 5: she walks into range, the spell is released (and paid for) on cast tick 6, and with too little mana it fizzles. Charges are how many casts the mana covers, up to the limit.
+- **Immunity:** a Spiritcaller is immune to her own spells (only her own). Ward's dome covers her too.
+- **Order:** spells released in a tick are queued (`newEffects`) and added after combat in tribe order `(k + tick) % n`, as stage 8 alternates; `updateEffects` runs first in the next tick, so two spells on the same ground apply in cast order.
+- **Ground:** `terrain` per graph node holds plain, mire, lava or rock. Terrain changes go through `setHeight`, as sculpting does, so the existing rules wreck buildings and drown units. A building wrecked on ground a spell touched that tick is a `spellWreck`.
+- **Events:** `spellRelease`, `spellKill` and `spellWreck` (with the spell), counted per tribe and spell in the stats (`spellCasts`, `spellKills`, `spellWrecks`) and shown on the end screen.
+- **Friendly fire:** every spell hurts everyone in its area, own tribe included (apart from the caster).
+
+### The spell bar and keys (client)
+
+- **The bar** (`spellBar.ts`) sits above the land toolbar: a round button per spell in tier order with its icon, key, charge pips and a ring that fills with mana toward the next charge. Locked spells are dimmed with their tier's follower count. A spell that unlocks glows, and the alerts say "Sky Spear awakened".
+- **Keys:** Q W E R T Y U I O P in bar order. Shift+R still resets the planet. Keys that moved: train is K (was T), pause is M (was P), show paths is L (was O), turn the build ghost is V (was R); the old Z and X spell keys are gone.
+- **Targeting:** a key or click enters targeting: a ring shows the area (and the range round her). It turns red when the target is out of range or the mana doesn't cover it. Left-click casts; right-click or Esc cancels.
+- **Tooltips:** name, key, cost, range, charges and a one-line effect.
+- **Icons** are drawn in code by `tools/spell-icons.mjs` (a pale turquoise rune with a soft glow on a dark leather disc with a bone rim, 128 px) into `public/assets/icons/`. The old Bolt and Bridge icons are kept as `icon_spirit_bolt_v1.png` and `icon_land_bridge_v1.png`. `?debug=sprites` shows them all.
+- **Effects** (`spellShow.ts`, client only, fewer particles on Low): a staff glow and a streak on every cast; the swarm's specks chasing panicking units; Level Ground's dust and stones; Sky Spear's darkened sky, branching lightning, flash and scorch; the Ward's rune dome that flickers on hits; the Whirlwind's funnel and debris; the Mire's bubbles and sinking units; Earthshake's cracks, dust and camera shake by distance; Fire Mountain's rise, smoke, embers, lava glow and red light, cooling to dark rock.
+
+### The rival's spells (`src/ai/rival.ts`)
+
+| Level | Spells it may cast |
+| --- | --- |
+| Easy | Spirit Bolt |
+| Normal | Tiers 1 and 2, and Whirlwind, Mire and Earthshake, at most one tier 3 spell a wave |
+| Hard | All ten; Fire Mountain at most once a wave, and it saves its mana for it once it's awake |
+
+- With its wave, in order: Fire Mountain on the enemy building nearest their circle (only if she's within 10 cells of range); Spirit Ward on her wave as the fighting starts; Sky Spear on Truthsingers, then Emberthrowers; Stinging Swarm on enemies fighting her warriors, or on a lodge with 3 or more Kin inside; Earthshake and Whirlwind on clusters of 3 or more enemy buildings; Sky Spear on an enemy building not yet alight; Spirit Bolt on the biggest cluster.
+- At home: Sinking Mire in front of an enemy wave coming in, and Level Ground when there's no room left to build.
+- **Fairness:** never with any of its own buildings in the area, never with as many of its own units as enemies, and with none of its own units for a spell on buildings.
+
+### Truthsinger changes
+
+- Only a direct hit hushes a Truthsinger; splash (a bolt's blast, a Sky Spear's edge, an ember's splash) doesn't.
+- Converting a warrior takes 6 s (it was 8).
+- A warded Truthsinger can't be hushed, and warded units can't be converted or entranced.
 
 ## Art and rendering
 

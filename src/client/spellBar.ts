@@ -35,7 +35,7 @@ export class SpellBar {
   constructor(parent: HTMLElement, pick: (spell: number) => void) {
     const style = document.createElement('style');
     style.textContent = `
-      .sbar { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 7px; padding: 7px 10px 9px;
+      .sbar { position: fixed; left: 50%; bottom: 94px; transform: translateX(-50%); display: flex; gap: 7px; padding: 7px 10px 9px;
         background: rgba(10, 7, 5, 0.72); border: 1px solid rgba(233, 220, 192, 0.28); border-radius: 34px; z-index: 10;
         font: 11px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #e9dcc0; user-select: none; }
       .sbar button { all: unset; cursor: pointer; box-sizing: border-box; }

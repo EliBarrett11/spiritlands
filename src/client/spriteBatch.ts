@@ -64,6 +64,10 @@ abstract class Batch {
       for (const n of this.names) {
         this.geo.setAttribute(n, growAttr(this.geo.getAttribute(n) as THREE.InstancedBufferAttribute, this.capacity));
       }
+      // three.js works out the most instances it may draw once, on the first
+      // draw, and never again: without this, instances past the old capacity
+      // are silently not drawn (lava decals vanished in big battles, stage 9).
+      (this.geo as unknown as { _maxInstanceCount?: number })._maxInstanceCount = undefined;
     }
     return this.count++;
   }
@@ -547,6 +551,12 @@ const decalFragment = /* glsl */ `
   uniform vec3 uTribe2;
   uniform vec3 uTribe3;
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  // Smooth value noise (no hard cell edges), for lava and mire.
+  float vnoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+  }
   void main() {
     float kind = vKind.x;
     vec4 c;
@@ -559,21 +569,23 @@ const decalFragment = /* glsl */ `
       if (kind < 20.5) {
         // Mire: dark wet mud, slow rings spreading from bubbling points.
         float ring = sin(length(fract(w * 0.9) - 0.5) * 30.0 - uTime * 2.2) * 0.5 + 0.5;
-        float bub = step(0.93, hash(floor(w * 3.0) + floor(uTime * 1.5)));
+        // Round bubbles that pop up here and there.
+        vec2 bc = w * 3.0;
+        float bub = step(0.9, hash(floor(bc) + floor(uTime * 1.5))) * (1.0 - smoothstep(0.12, 0.3, length(fract(bc) - 0.5)));
         vec3 mud = mix(vec3(0.12, 0.09, 0.05), vec3(0.2, 0.16, 0.09), ring * 0.6);
         c = vec4(mud + bub * vec3(0.18, 0.15, 0.08), edge * 0.92);
       } else if (kind < 21.5) {
         // Lava: bright orange channels under a dark crust that cracks and flows.
         vec2 q = w * 1.6 + vec2(uTime * 0.35, uTime * 0.2);
-        float n = hash(floor(q)) * 0.6 + hash(floor(q * 2.3)) * 0.4;
-        float crust = smoothstep(0.45, 0.75, n);
+        float n = vnoise(q) * 0.6 + vnoise(q * 2.3) * 0.4;
+        float crust = smoothstep(0.45, 0.7, n);
         float pulse = 0.85 + 0.15 * sin(uTime * 3.0 + n * 9.0);
-        vec3 hot = mix(vec3(1.0, 0.85, 0.3), vec3(1.0, 0.35, 0.05), n) * pulse * 1.6;
-        c = vec4(mix(hot, vec3(0.16, 0.07, 0.04), crust * 0.8), edge);
+        vec3 hot = mix(vec3(1.0, 0.5, 0.08), vec3(0.8, 0.12, 0.02), smoothstep(0.2, 0.6, n)) * pulse;
+        c = vec4(mix(hot, vec3(0.1, 0.04, 0.03), crust * 0.85), edge);
       } else if (kind < 22.5) {
         // Cooled rock: dark basalt with a faint glow in its cracks (fading as it cools, vKind.y).
-        float n = hash(floor(w * 4.0));
-        float crack = step(0.9, hash(floor(w * 7.0)));
+        float n = vnoise(w * 4.0);
+        float crack = smoothstep(0.82, 0.9, vnoise(w * 7.0));
         c = vec4(mix(vec3(0.09, 0.08, 0.08), vec3(0.17, 0.15, 0.14), n) + crack * vec3(0.5, 0.15, 0.03) * 0.5, edge * 0.95);
       } else if (kind < 23.5) {
         // Cracks: jagged dark lines across the ground.
@@ -583,7 +595,7 @@ const decalFragment = /* glsl */ `
         c = vec4(0.05, 0.035, 0.02, line * (1.0 - smoothstep(0.75, 1.0, r)) * 0.95);
       } else if (kind < 24.5) {
         // Sky Spear scorch: black blot, an ember rim.
-        float n = hash(floor(vLocal * 7.0));
+        float n = vnoise(vLocal * 7.0 + vUp.xy * 31.0);
         float rim = smoothstep(0.45, 0.7, r) * (1.0 - smoothstep(0.75, 0.95, r));
         c = vec4(mix(vec3(0.03, 0.02, 0.02), vec3(1.0, 0.45, 0.1) * 1.5, rim * (0.5 + 0.5 * n)), (1.0 - smoothstep(0.75, 1.0, r)) * 0.9);
       } else {

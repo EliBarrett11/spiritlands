@@ -337,6 +337,8 @@ function die(w: World, kin: Kin): void {
 export function applyDamage(w: World, kin: Kin, amount: number, by = -1, byTribe = -1, direct = true): void {
   if (!isActive(kin) && kin.state !== KIN_THROWN) return;
   if (kin.state === KIN_TOWER) return;
+  // Already at 0 HP: it has died once and must not be counted twice.
+  if (kin.hp <= 0 && kin.state !== KIN_THROWN) return;
   if (byTribe < 0 && by >= 0) {
     const src = w.entities.byId.get(by);
     if (src && src.kind === KIND_KIN) byTribe = src.tribe;

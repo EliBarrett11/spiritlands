@@ -1264,3 +1264,157 @@ New in this stage:
 - **The 200-unit battle took 5.5 ms a tick**, too near the 6 ms limit. The targeting scans now go over a cached list of units (`kinOf`) instead of every entity, and test own side and range before the full enemy check. It now takes about 2.3 ms here, with the same results. (The first push failed GitHub's deploy check at 7.4 ms on its slower, busier runner, before the second change.)
 - **HUD overlap.** The selection panel covered the minimap and pause buttons, and the group tabs sat under the toolbar; both moved up. The sabotage glow was hidden under the hut sprite; it now sits at the wall.
 - **Truthsingers convert little in AI games:** 41 chant conversions across the 20 matches. The 8 s needed for a warrior is long in a fight where any hit hushes her (fireball splash in particular), so this is the unit to watch when balancing next.
+
+
+## Stage 9: the Spiritcaller's spells (2026-12-09)
+
+Prompt: [`prompts/stage-09-spells.md`](prompts/stage-09-spells.md)
+
+### Screenshots (`screenshots/stage-09/`)
+
+| File | Shows |
+| --- | --- |
+| `spell-bar-locked.png` | The start of a match: Spirit Bolt, Stinging Swarm and Land Bridge awake; the rest dimmed with their follower counts, and Level Ground's tooltip |
+| `spell-bar-unlocked.png` | 70 followers: all ten spells awake, with their keys and charge pips |
+| `spirit-bolt.png` | The orb in flight toward a group of Heron Spearbearers |
+| `stinging-swarm.png` | The hornet cloud, with Heron units panicking out of it |
+| `land-bridge.png` | A bridge rising across a lake |
+| `level-ground.png` | A bumpy patch flattening, with dust rolling out |
+| `sky-spear.png` | The strike on a Heron lodge: branching lightning and the flash |
+| `spirit-ward.png` | The rune dome over Bison Spearbearers, with Heron Emberthrowers attacking it |
+| `whirlwind.png` | The funnel wandering through a Heron group |
+| `sinking-mire.png` | Mire with Heron Spearbearers sinking in it |
+| `earthshake.png` | A Heron lodge falling as the ground cracks, everyone knocked down |
+| `fire-mountain.png` | The cone with lava running down its channels |
+| `rival-fire-mountain.png` | Hard: the rival's Spiritcaller calls a Fire Mountain on the player's home |
+| `debug-sprites-icons.png` | `?debug=sprites`: the ten spell icons and the two old ones |
+
+The spell shots were staged with the console hooks (`spirit.paused`, `spirit.advance`): tribe 0 grown to 70 followers, mana topped up, enemies placed by hand, the spell cast with a real `CastSpell` command, and the "under attack" alert turned off so its red edge didn't tint the shot. The rival's Fire Mountain was cast by its own AI (its wave was placed at the player's home and told to attack).
+
+### What was built
+
+- **The spell book** (`src/sim/spells.ts`, copied into DESIGN.md): ten spells, every number a constant. Spell logic is in `src/sim/spellbook.ts`.
+
+| Spell | Key | Tier | Cost | Range | Charges | Effect |
+| --- | --- | --- | --- | --- | --- | --- |
+| Spirit Bolt | Q | 1 | 50 | 12 | 4 | As stage 5 |
+| Stinging Swarm | W | 1 | 80 | 12 | 3 | 3 cells for 8 s: panic, 2 damage a second, lodges empty |
+| Land Bridge | E | 1 | 120 | 15 | 2 | As stage 5 |
+| Level Ground | R | 2 | 100 | 12 | 3 | 4 cells flattened to the centre's height over 2 s |
+| Sky Spear | T | 2 | 150 | 14 | 2 | After 0.5 s: 120 at the spot, 40 within 1.5 cells, buildings alight, trees burnt |
+| Spirit Ward | Y | 2 | 150 | 10 | 2 | Own units within 3 cells: half damage, no conversion, entrancing or hushing, 15 s |
+| Whirlwind | U | 3 | 250 | 12 | 1 | Wanders 6 s on an RNG path: 30 damage, throws 4–6 cells, uproots, wrecks |
+| Sinking Mire | I | 3 | 200 | 12 | 1 | 3 cells of mire for 60 s: units sink in 2 s, paths avoid it, buildings sink |
+| Earthshake | O | 3 | 300 | 12 | 1 | 6 cells drop 1–2 steps in seeded plates: floods, wrecks, knock-downs for 2 s |
+| Fire Mountain | P | 4 | 600 | 14 | 1 | A 6-step cone rises over 4 s; lava runs 20 s, kills and burns, cools to rock |
+
+- **Tiers:** 25, 45 and 70 followers; a tier never goes back. `spellUnlocked` is the one place to change when Ancestor Totems arrive.
+- **Rules:** the caster is immune to her own spells (not the enemy's); friendly fire for everyone else; spells released in the same tick apply in cast order (tribes take turns, as stage 8); events for every cast, spell kill and spell wreck, counted per spell on the end screen.
+- **Ground state:** `terrain` per node (plain, mire, lava, rock), in the checksum. All height changes go through `setHeight`, so the existing rules wreck buildings and drown units.
+- **The spell bar** (`src/client/spellBar.ts`): icons, keys Q–P, charge pips, a mana ring toward the next charge, locked spells dimmed with their follower count, a glow and an alert ("Sky Spear awakened") on unlock, and tooltips. It sits above the land toolbar.
+- **Targeting:** the ring shows the spell's area, red when the target is out of range or the mana is short.
+- **Icons** (`tools/spell-icons.mjs`): ten runes drawn as SVG and rendered to 128 px PNGs with sharp, on a leather disc with a bone rim. The old Bolt and Bridge icons are kept as `*_v1.png`. All are on `?debug=sprites`.
+- **Effects** (`src/client/spellShow.ts`, client only, scaled by High/Low): see DESIGN.md. The decal shader has six new kinds (mire, lava, rock, cracks, sky scorch, runes).
+- **The rival's spells** by difficulty (rules in DESIGN.md and the head of `rival.ts`): Easy Spirit Bolt; Normal tiers 1–2 plus one tier 3 spell a wave; Hard everything, with Fire Mountain once a wave on the player's home.
+- **Truthsingers:** only direct hits hush; a warrior converts in 6 s (was 8); a ward stops the hush and enemy chants.
+
+### Test timing
+
+| | Files | Tests | Time | Slowest |
+| --- | --- | --- | --- | --- |
+| Before (stage 8, `npx vitest run`) | 27 | 275 | 5:28 | rivalry-3 193 s, rivalry-4 182 s, rivalry-1 164 s, rivalry-2 163 s, match 107 s, combat 47 s, buildings 34 s, lodges 24 s |
+| After: `npm test` | 28 | 279 | 0:50 | the 3 quick rivalry seeds, run in parallel |
+| After: `npm run test:full` | 38 | 300 | 4:16 (with a browser running beside it) | the 20-seed sweep, spread over every core |
+
+- `npm test` leaves out the long sweep and plays 3 quick seeds instead: 24, 26 and 28 (seed 28's homes are split by water, so it needs Land Bridge). `npm run test:full` runs everything. `npm run balance` re-runs the sweep on every core and rewrites `tests/sim/rivalry-recorded.json`.
+- `.github/workflows/nightly-full.yml` runs `npm run test:full` every night and by hand.
+- The biggest single saving was the **checksum**: it now mixes whole 32-bit words (multiply by the FNV prime, rotate 13) instead of four bytes at a time. Every test that replays matches on two sims compares checksums every tick, so this took `npm test` from 98 s to 68 s on its own.
+
+### Fairness and spell use (AI against AI, Normal, seeds 1 to 20)
+
+| Seed | Before: winner | Before: end | After: winner | After: end | Bison casts | Heron casts |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Bison | 44:18 | Bison | 51:57 | Bolt 32, Swarm 8 | Bolt 6, Bridge 1, Swarm 3 |
+| 2 | Heron | 36:03 | Heron | 17:53 | Bolt 2, Bridge 2, Swarm 10 | Bolt 11, Bridge 1, Swarm 9 |
+| 3 | Heron | 32:52 | Heron | 24:50 | none | Bolt 21, Bridge 2, Swarm 8 |
+| 4 | Heron | 25:44 | Heron | 18:44 | none | Bolt 20, Bridge 2, Swarm 4 |
+| 5 | Bison | 23:56 | Bison | 24:31 | Bolt 11, Bridge 1, Swarm 3 | Bolt 16, Bridge 1 |
+| 6 | Heron | 43:20 | Heron | 43:09 | Bolt 3, Swarm 1 | Bolt 25, Swarm 2 |
+| 7 | Heron | 41:09 | Heron | 42:49 | Bolt 2, Swarm 3 | Bolt 19, Bridge 1, Swarm 19 |
+| 8 | Bison | 28:45 | Bison | 31:00 | Sky 6 | none |
+| 9 | Bison | 21:45 | Bison | 26:07 | Bolt 6, Swarm 2, Sky 7, Ward 2 | none |
+| 10 | Heron | 45:03 | Heron | 44:10 | Bolt 1, Swarm 1 | Bolt 13 |
+| 11 | Bison | 55:04 | Bison | 51:56 | Bolt 18, Swarm 10 | Bolt 12, Swarm 5 |
+| 12 | Bison | 32:49 | Bison | 45:31 | none | none |
+| 13 | Heron | 35:01 | Heron | 35:00 | none | Bolt 8, Swarm 8 |
+| 14 | Heron | 31:33 | Bison | 38:32 | Bolt 11, Bridge 2, Swarm 8, Sky 1 | Bolt 16, Bridge 1, Swarm 3 |
+| 15 | Bison | 39:48 | Heron | 38:45 | Bolt 4, Bridge 1, Swarm 8 | Bolt 42, Bridge 1, Swarm 6 |
+| 16 | Bison | 42:17 | Bison | 37:43 | Bolt 9, Swarm 4 | none |
+| 17 | Heron | 41:44 | Heron | 34:14 | none | none |
+| 18 | Bison | 31:57 | Bison | 34:34 | Bolt 27, Swarm 5 | none |
+| 19 | Heron | 26:12 | Heron | 26:24 | none | Bolt 6, Sky 6, Ward 1 |
+| 20 | Bison | 49:14 | Bison | 45:34 | Bolt 14, Bridge 2, Swarm 2 | Bolt 32, Bridge 1, Swarm 3 |
+
+| | Bison wins | Heron wins | Stalemates | Longest |
+| --- | --- | --- | --- | --- |
+| Before | 10 | 10 | 0 | 55:04 (seed 11) |
+| After | 10 | 10 | 0 | 51:57 (seed 1) |
+
+The stage 8 target still holds: each tribe wins 8–12 and all 20 end within 60 minutes. Casts per side across the 20 matches:
+
+| Spell | Bison | Heron |
+| --- | --- | --- |
+| Bolt | 140 | 247 |
+| Bridge | 8 | 11 |
+| Swarm | 65 | 70 |
+| Level | 0 | 0 |
+| Sky | 14 | 6 |
+| Ward | 2 | 1 |
+| Whirl | 0 | 0 |
+| Mire | 0 | 0 |
+| Shake | 0 | 0 |
+| Mountain | 0 | 0 |
+
+Chant conversions: 55 across the 20 matches, up from 41 in stage 8.
+
+No spell needed toning down: tier 3 and 4 never came up in these matches (below), and Bolt and Swarm don't decide a match on their own. The first sweep did go wrong, though, in a different way: 6 of the 20 ran past an hour, because the Spiritcaller stayed home to cast at every raid and the waves stalled. She now fights with her waves again, and at home casts only Sinking Mire (against a wave coming in) and Level Ground (when there's no room to build). The second sweep is the table above.
+
+### Tests
+
+All tests pass, and typecheck and the production build are clean. New in this stage:
+
+- **`tests/sim/spells.test.ts` (18):**
+  - The table against the design numbers. Fizzling without the mana; charges; locked spells can't be ordered; tiers unlock at 25, 45 and 70 and never go back.
+  - Each spell from a fixed setup with exact results: Swarm panics and empties lodges; Level Ground flattens; Sky Spear's damage, fire and stumps; Ward halves damage and stops conversion; Whirlwind's path and throws match on two sims; Mire kills, is avoided by paths and dries; Earthshake drops the ground and wrecks; Fire Mountain raises the cone, kills, burns and leaves rock that blocks building.
+  - Friendly fire on own units, the caster immune, an enemy caster's spell hurting her, cast order on shared ground on two sims.
+  - Truthsinger: splash doesn't hush, a direct hit does, Ward stops the hush and enemy chants.
+  - Speed: Fire Mountain with lava flowing under 2 ms a tick.
+- **`tests/sim/rivalspells.test.ts` (4):** Easy casts only Bolt; Normal stays within tiers 1–2 and one tier 3 spell a wave; Hard casts Fire Mountain on the player's home once; and never casts with its own units outnumbering the enemies there or on its own buildings. Every order is checked by `spellOrderErrors` in `aimatch.ts`.
+- **`tests/sim/combat.test.ts`:** the 200-unit mixed battle now runs on Hard, with both Spiritcallers in it, full mana and both AIs casting (each casts at least 3 times): about 1.2–2.7 ms a tick, under the 6 ms limit.
+- **Rivalry:** `rivalry-quick-1..3` (in `npm test`) and the 20-seed sweep (in `test:full`) give their recorded results on two sims in step.
+
+### Changes to earlier behaviour
+
+- **Keys moved** for the spell bar: train is K (was T), pause is M (was P), show paths is L (was O), turn the build ghost is V (was R). Z and X (the old spell keys) are gone. Shift+R still resets the planet.
+- **Easy now casts Spirit Bolt.** The prompt says "Spirit Bolt only (as now)", but until now Easy cast no spells at all; I read it as Bolt only.
+- **The Spiritcaller survives her own bolt** (she is immune), so the stage 5 test that killed her with one now kills her with a blow.
+- **Truthsinger** warrior conversion is 6 s; splash no longer hushes.
+- **The spell bar** sits just above the land toolbar; the control group tabs and the build menu moved up above it.
+
+### Problems
+
+- **Spell decals vanished while paused.** The spell effects skipped their whole update with no time passing, so mire, lava, rock, the Ward's runes and the scorches disappeared whenever the game was paused. They are now drawn every frame and only the spawning stops.
+- **The swarm was invisible.** Its specks were sized as if a cell were 1 world unit (it is about 2.5) and lived a third of a second. They are now sized by the cell and live about twice as long. The whirlwind's funnel was a few loose puffs; it now spins its own particles round the funnel, and the dust pool is 4096 (was 1024).
+- **The spell bar covered the land toolbar** in the first screenshots; the spell bar now sits above it, and the group tabs and build menu moved up too.
+- **The Hard rival walked across the planet to cast Fire Mountain** in the battle test. It now calls it only when within 10 cells of range.
+- **The sim tick reaches about 2.7 ms** in the 200-unit battle with spells, well inside 6 ms.
+- **A dying builder came back to life.** `test:full` caught it on seeds 17 and 20: a Kin killed by a spell while it was building, whose site then burned down, was sent back to work by the site's clean-up with 0 HP. It walked about until the next blow, which killed it a second time and counted it twice. A dying unit now only forgets its site, and a unit at 0 HP takes no more damage. A test in `lodges.test.ts` covers it. The fix changed seeds 17 and 20, so the sweep was re-run; the tables above are from that run.
+- **Lava and scorches didn't show in big battles.** three.js works out how many instances a batch may draw once, on its first draw, and never again. When the decal batch later grew past that size, everything added last (the spell ground: lava, mire, rock) was silently not drawn. The rival's Fire Mountain on Hard, with 160 units on screen, showed only smoke. `Batch` now resets that limit whenever it grows. The sprite batch shares the code, so very large crowds were exposed to the same thing.
+- **Blocky lava and mire.** The ground shaders used a cell hash that drew hard squares (pale squares of lava, square bubbles). They now use smooth noise, round bubbles and deeper lava colours, and the spell ground tilts along the slope.
+- **Whirlwind from above** reads as a swirling dust column more than a funnel; it looks better from a low camera.
+
+### Needs Elliott's attention
+
+- **The rival rarely reaches tier 2 and never tier 3 or 4 in AI-against-AI matches.** Its population peaks at about 20–30, so Whirlwind, Mire, Earthshake and Fire Mountain never come up between two AIs on Normal. The player can get there by growing past 45 and 70 followers, and the Hard rival will cast Fire Mountain once its tribe has 70 (`rival-fire-mountain.png` was staged). If the bigger spells should show up in AI matches, the thresholds (25/45/70) or the AI's growth need a look.
+- **Easy casts Spirit Bolt now** (see above). If Easy should cast nothing, set its `spells` to `[]` in `difficulty.ts`.
+- **The hotkeys moved** (T, P, O, R → K, M, L, V).

@@ -61,7 +61,7 @@ export class GroupTabs {
   constructor(parent: HTMLElement, onClick: (n: number, ctrl: boolean) => void) {
     const style = document.createElement('style');
     style.textContent = `
-      .cg { position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%); display: flex; gap: 4px; z-index: 10;
+      .cg { position: fixed; left: 50%; bottom: 174px; transform: translateX(-50%); display: flex; gap: 4px; z-index: 10;
         font: 11px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; user-select: none; }
       .cg button { all: unset; cursor: pointer; min-width: 30px; padding: 4px 5px; border-radius: 6px; text-align: center;
         background: rgba(6, 10, 18, 0.78); border: 1px solid rgba(255, 200, 120, 0.35); color: #ffe2b0; display: none; }

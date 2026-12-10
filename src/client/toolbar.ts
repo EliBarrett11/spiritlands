@@ -45,7 +45,7 @@ export function createToolbar(parent: HTMLElement, sculpt: SculptTool, build: Bu
     .tb .dots i.on { background: #cfeeea; }
     .tb .sizelabel { text-align: center; font-size: 10px; opacity: .7; margin-top: 2px; }
     .tb .cost { color: #ffc878; }
-    .bm { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); display: none; gap: 5px; padding: 6px;
+    .bm { position: fixed; left: 50%; bottom: 212px; transform: translateX(-50%); display: none; gap: 5px; padding: 6px;
       background: rgba(6, 10, 18, 0.78); border: 1px solid rgba(255, 200, 120, 0.3); border-radius: 10px; z-index: 10;
       font: 11px/1.25 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #cfeeea; user-select: none; }
     .bm.open { display: flex; }

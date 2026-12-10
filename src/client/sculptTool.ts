@@ -192,7 +192,7 @@ const _Y = new THREE.Vector3(0, 1, 0);
 // ---------------------------------------------------------------------------
 // Dust puffs
 
-const DUST_MAX = 1024;
+const DUST_MAX = 4096;
 /** Particle size range (base, random extra) by tint. */
 const SIZES = [[0.2, 0.25], [0.2, 0.25], [0.07, 0.06], [0.1, 0.12], [0.25, 0.3], [0.06, 0.06], [0.16, 0.2]];
 /** Pull toward the ground by tint (negative rises: flames and smoke). */
@@ -300,6 +300,17 @@ export class DustPuffs {
       this.size[p] = 0.25 + Math.random() * 0.35;
       this.tint[p] = h < 0 ? 1 : 0;
     }
+  }
+
+  /** One particle with its own velocity, life (seconds) and size (world units). */
+  put(at: THREE.Vector3, vel: THREE.Vector3, tint: number, life: number, size: number): void {
+    const p = this.next;
+    this.next = (this.next + 1) % DUST_MAX;
+    this.pos.set([at.x, at.y, at.z], p * 3);
+    this.vel.set([vel.x, vel.y, vel.z], p * 3);
+    this.maxLife[p] = this.life[p] = life;
+    this.size[p] = size;
+    this.tint[p] = tint;
   }
 
   /**
