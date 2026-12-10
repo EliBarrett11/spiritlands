@@ -180,6 +180,13 @@ export interface Kin extends EntityBase {
   sink: number;
   /** Ticks left knocked down (Earthshake). */
   stun: number;
+  // --- stage 9b
+  /**
+   * A Kin fighting back (it couldn't flee; combat.ts): ticks it will still
+   * chase its attacker out of reach before giving up. 0 when not fighting back
+   * (an ordered Kin's fight has 0 too).
+   */
+  fightBack: number;
 }
 
 export interface Building extends EntityBase {

@@ -23,7 +23,8 @@ export type CommandPayload =
   | { type: 'GatherTree'; units: number[]; tree: number }
   /**
    * Place a building site ('lodge', 'spear_lodge', 'ember_lodge',
-   * 'truth_lodge', 'shade_lodge' or 'tower'; see buildings.ts) anchored on a grid point, its door
+   * 'truth_lodge', 'shade_lodge', 'tower', 'campfire', and with
+   * MatchOptions.comingSoon 'dock' and 'balloon_lodge'; see buildings.ts) anchored on a grid point, its door
    * pointing along `facing` (0 to 3, see Lodge.facing; out of range or
    * missing means the default, toward the Spirit Circle).
    */
@@ -34,9 +35,12 @@ export type CommandPayload =
   | { type: 'CastSpell'; spell: string; face: number; i: number; j: number }
   /** Queue `count` units at a finished unit lodge (stage 5e): each costs a Kin and wood. */
   | { type: 'Train'; building: number; count: number }
-  /** Stage 6: the warriors among `units` attack an enemy unit or building (stage 8: every warrior; a Shade sabotages). */
+  /**
+   * Stage 6: the warriors among `units` attack an enemy unit or building
+   * (stage 8: every warrior; a Shade sabotages; stage 9b: Kin too, with their clubs).
+   */
   | { type: 'Attack'; units: number[]; target: number; queued?: boolean }
-  /** Stage 6: the Spearbearers walk to a point, fighting any enemy met on the way. */
+  /** Stage 6: the Spearbearers walk to a point, fighting any enemy met on the way (stage 9b: Kin too). */
   | { type: 'AttackMove'; units: number[]; face: number; i: number; j: number; queued?: boolean }
   /** Stage 6: the Spearbearers stand guard at a point, fighting enemies within `radius` cells (1 to 20). */
   | { type: 'Guard'; units: number[]; face: number; i: number; j: number; radius: number }
@@ -47,7 +51,12 @@ export type CommandPayload =
    */
   | { type: 'EnterTower'; units: number[]; tower: number }
   /** Stage 8: the units come down from their towers. */
-  | { type: 'ExitTower'; units: number[] };
+  | { type: 'ExitTower'; units: number[] }
+  /**
+   * Stage 9b: the Kin among `units` dance at the player's finished Campfire
+   * (`campfire`, its entity id), each on its own spot, up to CAMPFIRE_SPOTS.
+   */
+  | { type: 'Dance'; units: number[]; campfire: number };
 
 export type Command = CommandPayload & {
   /** The tick on which this command is applied. */

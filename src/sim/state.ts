@@ -25,6 +25,7 @@ import { GROUND_ROCK, GROUND_PLAIN } from './spells';
 import { footprintOf } from './lodges';
 import { type MatchResult, RESULT_NONE, STAT_KEYS, updateOutcome } from './outcome';
 import { DIFFICULTIES, DIFF_NORMAL } from './difficulty';
+import { orderDance, updateCampfires } from './campfire';
 
 /** Simulation ticks per second. The renderer interpolates between ticks. */
 export const TICK_RATE = 10;
@@ -74,6 +75,8 @@ export interface MatchState {
   newEffects: SpellEffect[];
   /** Points spells changed this tick (not state: for crediting the buildings they wreck). */
   spellTouch: Map<number, { spell: number; tribe: number }>;
+  /** Stage 9b: whether the coming-soon buildings (Dock, Balloon Lodge) may be placed (MatchOptions.comingSoon). */
+  comingSoon: boolean;
 }
 
 export interface MatchOptions {
@@ -86,6 +89,8 @@ export interface MatchOptions {
   rival?: boolean;
   /** Stage 7: the rival's difficulty (DIFF_EASY, DIFF_NORMAL or DIFF_HARD; default Normal). */
   difficulty?: number;
+  /** Stage 9b: allow placing the coming-soon buildings (the Dock and Balloon Lodge; the client's ?debug=stages). Default false. */
+  comingSoon?: boolean;
 }
 
 export function createMatch(seed: number, options: number | MatchOptions = {}): MatchState {
@@ -120,6 +125,7 @@ export function createMatch(seed: number, options: number | MatchOptions = {}): 
     terrain: new Uint8Array(graph.topo.uniqueCount),
     newEffects: [],
     spellTouch: new Map(),
+    comingSoon: opts.comingSoon === true,
   };
   placeTribeAndTrees(state, 0, Math.max(0, Math.min(5000, (opts.kinCount ?? KIN_START) | 0)), opts.rival === true);
   placeWanderers(state, Math.max(0, Math.min(1000, (opts.wanderers ?? WANDERER_COUNT) | 0)));
@@ -176,6 +182,9 @@ function applyCommand(state: MatchState, cmd: Command): void {
     case 'ExitTower':
       orderExitTower(state, cmd.player, cmd.units);
       break;
+    case 'Dance':
+      orderDance(state, cmd.player, cmd.units, cmd.campfire);
+      break;
   }
   state.commandsApplied++;
 }
@@ -199,6 +208,7 @@ export function step(state: MatchState, commandsForThisTick: readonly Command[])
   updateTrees(state.entities);
   updateKin(state);
   updateLodges(state);
+  updateCampfires(state);
   updateMana(state);
   updateTiers(state);
   // Levelling building sites changes the ground too.
@@ -258,7 +268,7 @@ export function checksumState(state: MatchState): number {
       h.u32(e.lodge).u32(e.site).u32(e.task).u32(e.prevJob).u32(e.prevTree);
       h.u32(e.target).u32(e.atkTimer).u32(e.post).u32(e.amove).u32(e.guard).u32(e.flee).u32(e.fleeJob).u32(e.fleeRef).u32(e.hitBy);
       h.u32(e.hidden).u32(e.reveal).u32(e.trance).u32(e.chant).u32(e.hush).u32(e.backed).u32(e.speedCap).array(e.orders);
-      h.u32(e.panic).u32(e.ward).u32(e.sink).u32(e.stun);
+      h.u32(e.panic).u32(e.ward).u32(e.sink).u32(e.stun).u32(e.fightBack);
     } else if (e.kind === KIND_LODGE) {
       h.u32(e.tribe).u32(e.gi).u32(e.gj).u32(e.built).u32(e.phase).u32(e.levelTarget).u32(e.levelTimer);
       h.u32(e.delivered).u32(e.progress).u32(e.occupants).u32(e.breedTimer);
@@ -277,7 +287,7 @@ export function checksumState(state: MatchState): number {
     for (const k of STAT_KEYS) h.u32(t.stats[k]);
     h.u32(t.tier).array(t.spellCasts).array(t.spellKills).array(t.spellWrecks);
   }
-  h.u32(state.result.winner).u32(state.result.endTick).u32(state.difficulty);
+  h.u32(state.result.winner).u32(state.result.endTick).u32(state.difficulty).u32(state.comingSoon ? 1 : 0);
   h.u32(state.effects.length);
   for (const fx of state.effects) {
     h.u32(fx.spell).u32(fx.tribe).u32(fx.caster).u32(fx.node).u32(fx.timer).array(fx.nodes).array(fx.order).array(fx.data);

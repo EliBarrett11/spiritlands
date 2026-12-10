@@ -94,7 +94,7 @@ describe('mana', () => {
       k.jobNode = k.node;
       k.state = KIN_PRAYING;
     }
-    expect(manaIncome(s, s.tribes[0]!)).toEqual({ kin: 10, praying: 4, perSecond: 50 + 10 * 10 + 30 * 4 });
+    expect(manaIncome(s, s.tribes[0]!)).toEqual({ kin: 10, praying: 4, dancing: 0, perSecond: 50 + 10 * 10 + 30 * 4 });
     run(s, 600);
     expect(units(s, ROLE_KIN).length).toBe(10);
     expect(manaIncome(s, s.tribes[0]!).praying).toBe(4);

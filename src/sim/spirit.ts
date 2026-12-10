@@ -19,12 +19,13 @@ import {
 } from './entities';
 import {
   type Tribe, type World, IDLE_MAX, IDLE_MIN, JOB_HOME, JOB_MOVE, JOB_NONE, JOB_PRAY, KIN_CASTING, KIN_DEAD, KIN_DYING,
-  KIN_IDLE, KIN_MOVING, KIN_PRAYING, KIN_THROWN, KIN_TOWER, KIN_WADING, TASK_NONE, ownUnits, requestPath, resume, spawnKinAt,
+  KIN_DANCING, KIN_IDLE, KIN_MOVING, KIN_PRAYING, KIN_THROWN, KIN_TOWER, KIN_WADING, TASK_NONE, ownUnits, requestPath, resume, spawnKinAt,
   stepsChord2, within,
 } from './kin';
 import { capacityOf } from './lodges';
 import { UNIT_HP } from './units';
 import { onHurt } from './combat';
+import { CAMPFIRE_MANA_PER_DANCER } from './buildings';
 import * as SP from './spells';
 import { SPELLS, SPELL_NAMES, SPELL_NONE, WARD_DAMAGE_PERCENT } from './spells';
 import { queueEffect, spellUnlocked } from './spellbook';
@@ -47,7 +48,7 @@ export const RESPAWN_TICKS = 30 * SECOND;
 // --- mana (all in hundredths of mana, so there are no fractions)
 
 export const MANA_CAP = 1000 * 100;
-/** Income per second: a base, plus some for every Kin, plus more for every Kin praying. */
+/** Income per second: a base, plus some for every Kin, plus more for every Kin praying (and, stage 9b, dancing: CAMPFIRE_MANA_PER_DANCER). */
 export const MANA_BASE = 50;
 export const MANA_PER_KIN = 10;
 export const MANA_PER_PRAYER = 30;
@@ -349,7 +350,7 @@ export function applyDamage(w: World, kin: Kin, amount: number, by = -1, byTribe
   kin.hp = Math.max(0, kin.hp - amount);
   w.events.push({ type: 'hit', unit: kin.id, damage: amount, by });
   if (kin.hp <= 0 && kin.state !== KIN_THROWN) die(w, kin);
-  else if (kin.hp > 0) onHurt(w, kin, direct);
+  else if (kin.hp > 0) onHurt(w, kin, direct, by);
 }
 
 /** Damages a unit at once (spells, tests): see applyDamage. */
@@ -553,15 +554,19 @@ export function startPraying(kin: Kin): void {
 
 // --- mana
 
-export function manaIncome(w: World, tribe: Tribe): { kin: number; praying: number; perSecond: number } {
-  let kin = 0, praying = 0;
+export function manaIncome(w: World, tribe: Tribe): { kin: number; praying: number; dancing: number; perSecond: number } {
+  let kin = 0, praying = 0, dancing = 0;
   for (const e of w.entities.list) {
     if (e.kind !== KIND_KIN || e.dead || e.tribe !== tribe.id || e.role !== ROLE_KIN) continue;
     if (e.state === KIN_DYING) continue;
     kin++;
     if (e.state === KIN_PRAYING) praying++;
+    else if (e.state === KIN_DANCING) dancing++;
   }
-  return { kin, praying, perSecond: MANA_BASE + MANA_PER_KIN * kin + MANA_PER_PRAYER * praying };
+  return {
+    kin, praying, dancing,
+    perSecond: MANA_BASE + MANA_PER_KIN * kin + MANA_PER_PRAYER * praying + CAMPFIRE_MANA_PER_DANCER * dancing,
+  };
 }
 
 /** Adds a tick of mana income to every tribe, up to the cap. */

@@ -11,7 +11,8 @@ import { BT_HUT, BT_SPEAR, BUILDING_TYPES } from '../../src/sim/buildings';
 import { SPOT_OK, WRECK_TICKS, checkLodgeSpot, createLodge } from '../../src/sim/lodges';
 import { addWood } from '../../src/sim/woodpiles';
 import { MAX_HP, SECOND } from '../../src/sim/spirit';
-import { JOB_FLEE, JOB_GATHER, spawnKinAt, type SimEvent } from '../../src/sim/kin';
+import { JOB_FLEE, JOB_GATHER, spawnKinAt, stepsChord2, type SimEvent } from '../../src/sim/kin';
+import { chord2 } from '../../src/sim/topology';
 import {
   ATTACK_TICKS, AUTO_RANGE, BURN_TICKS, FLEE_RANGE, FLEE_TICKS, HIT_TICK, SPEAR_DAMAGE, STAFF_DAMAGE,
 } from '../../src/sim/combat';
@@ -199,9 +200,15 @@ describe('Spearbearer fights', () => {
     let chased = false;
     run(s, q, 20, undefined, () => { chased = guard.target === intruder.id; return chased; });
     expect(chased).toBe(true);
-    // The Kin flees home; the Spearbearer gives up past its leash and walks back.
-    run(s, q, 1200, undefined, () => guard.node === field && guard.target < 0 && guard.path.length === 0);
-    expect(guard.node).toBe(field);
+    // The Kin flees home; the Spearbearer catches it (stage 9b: caught, it
+    // fights back with its club, and dies), then stands back at its post.
+    const events: SimEvent[] = [];
+    run(s, q, 1200, events, () => guard.target < 0 && guard.path.length === 0 && intruder.dead === 1);
+    expect(events.some((e) => e.type === 'fightBack' && e.unit === intruder.id && e.target === guard.id)).toBe(true);
+    expect(guard.hp).toBeLessThan(MAX_HP[ROLE_SPEAR]!);
+    expect(guard.target).toBe(-1);
+    expect(guard.post).toBe(field);
+    expect(chord2(s.graph.topo, guard.node, field)).toBeLessThanOrEqual(stepsChord2(s.graph, 15));
     void kin;
   }, 30000);
 

@@ -18,6 +18,17 @@
 //     than TRAIN_MIN_POP Kin: up to MAX_SPEARS with attacks off; with attacks
 //     on, a home guard of HOME_GUARD plus the next wave.
 //   - Up to PRAYERS Kin pray once it has PRAY_MIN_POP Kin.
+//   - Stage 9b: one Campfire once it has CAMPFIRE_HUTS finished huts (before
+//     anything else it wants then). Once the Campfire is built and the tribe
+//     has DANCE_MIN_POP Kin, idle Kin dance there: DANCERS_MIN, one more for
+//     every DANCE_POP_STEP Kin beyond, up to DANCERS_MAX; below DANCE_MIN_POP
+//     the dancers go back to gathering. Dancers don't count toward the
+//     TRAIN_MIN_POP workers kept back from training. It never builds the Dock
+//     or the Balloon Lodge.
+//   - Stage 9b, the last defence: with no warriors at all and an enemy
+//     warrior it can see within KIN_DEFEND_RANGE cells of home, every Kin out
+//     and about within KIN_DEFEND_REACH cells of home attacks the one nearest
+//     home with its club.
 //   - The Spiritcaller converts Wanderers within CONVERT_RADIUS cells of home.
 //   - Spearbearers at home guard it, fighting enemies within GUARD_RADIUS.
 //
@@ -67,9 +78,12 @@ import {
   ROLE_WANDERER,
 } from '../sim/entities';
 import { TREE_FULL } from '../sim/trees';
-import { BT_EMBER, BT_HUT, BT_SHADE, BT_SPEAR, BT_TOWER, BT_TRUTH, BUILDING_TYPES } from '../sim/buildings';
 import {
-  JOB_NONE, JOB_PRAY, JOB_TOWER, KIN_FIGHTING, KIN_HOME, KIN_IDLE, KIN_SABOTAGE, KIN_TOWER, stepsChord2,
+  BT_CAMPFIRE, BT_EMBER, BT_HUT, BT_SHADE, BT_SPEAR, BT_TOWER, BT_TRUTH, BUILDING_TYPES,
+} from '../sim/buildings';
+import {
+  JOB_ATTACK, JOB_DANCE, JOB_NONE, JOB_PRAY, JOB_TOWER, KIN_FIGHTING, KIN_HOME, KIN_IDLE, KIN_SABOTAGE, KIN_TOWER,
+  stepsChord2,
 } from '../sim/kin';
 import { SPOT_OK, checkLodgeSpot, defaultFacing } from '../sim/lodges';
 import {
@@ -100,6 +114,18 @@ export const PRAY_MIN_POP = 10;
 /** Kin always kept as workers: no training below this. */
 export const TRAIN_MIN_POP = 8;
 export const CONVERT_RADIUS = 20;
+// --- stage 9b: the Campfire and the Kin's clubs
+/** The Campfire comes once the tribe has this many finished huts. */
+export const CAMPFIRE_HUTS = 6;
+/** Kin dance once the tribe has DANCE_MIN_POP: DANCERS_MIN, one more every DANCE_POP_STEP Kin beyond, up to DANCERS_MAX. */
+export const DANCE_MIN_POP = 8;
+export const DANCE_POP_STEP = 4;
+export const DANCERS_MIN = 2;
+export const DANCERS_MAX = 4;
+/** The last defence: with no warriors, an enemy warrior within this many cells of home... */
+export const KIN_DEFEND_RANGE = 8;
+/** ...is attacked by every Kin out and about within this many cells of home. */
+export const KIN_DEFEND_REACH = 14;
 export const GUARD_RADIUS = 12;
 /** Building spots are looked for this far from home (cells). */
 export const BUILD_RADIUS = 16;
@@ -243,6 +269,8 @@ export class RivalAI {
   noRoom = false;
   /** Stage 9: the wave a Fire Mountain was last called for (-1: none). */
   mountainWave = -1;
+  /** Stage 9b: times it has sent its Kin to fight (the last defence; for the balance sweep). */
+  kinDefences = 0;
 
   constructor(readonly player: PlayerId, opts: RivalOptions = {}) {
     this.diff = DIFFICULTIES[opts.difficulty ?? DIFF_NORMAL] ?? DIFFICULTIES[DIFF_NORMAL]!;
@@ -285,11 +313,12 @@ export class RivalAI {
     const kin = units.filter((k) => k.role === ROLE_KIN);
     const army = units.filter(isWarrior);
     const huts = lodges.filter((l) => l.btype === BT_HUT);
+    const builtHuts = huts.filter((l) => l.built).length;
     const site = lodges.some((l) => !l.built);
 
     // Build: one site at a time. Lost buildings are rebuilt by the same rules.
     if (!site) {
-      const want = this.nextBuilding(lodges, huts.length);
+      const want = this.nextBuilding(lodges, huts.length, builtHuts);
       if (want >= 0 && tribe.wood >= BUILDING_TYPES[want]!.cost) {
         const spot = this.buildSpot(m, tribe.homeNode, tribe.id, want);
         if (spot) out.push({ type: 'PlaceBuilding', building: BUILDING_TYPES[want]!.name, ...spot });
@@ -312,7 +341,9 @@ export class RivalAI {
     }
     let wood = tribe.wood;
     const free = lodges.filter((l) => l.built && l.queue === 0 && ROLE_LODGES.includes(l.btype as (typeof ROLE_LODGES)[number]));
-    while (free.length > 0 && kin.length > TRAIN_MIN_POP && total < wantArmy) {
+    // (Stage 9b: the dancers aren't counted among the workers kept back.)
+    const dancing = kin.filter((k) => k.job === JOB_DANCE).length;
+    while (free.length > 0 && kin.length - dancing > TRAIN_MIN_POP && total < wantArmy) {
       // The kind furthest below its share whose lodge is free.
       let pick = -1, bestGap = -0x7fffffff;
       for (let r = 0; r < 4; r++) {
@@ -331,17 +362,37 @@ export class RivalAI {
       total++;
     }
 
+    // Stage 9b: the last defence, Kin with clubs, when there are no warriors at all.
+    const defending = army.length === 0 ? this.kinDefence(m, tribe.id, tribe.homeNode, kin, out) : new Set<number>();
+
     // Prayer.
     const prayers = kin.filter((k) => k.job === JOB_PRAY);
     const praying = prayers.length;
+    const idleKin = kin.filter((k) => k.state === KIN_IDLE && k.job === JOB_NONE && !k.carrying && !defending.has(k.id));
     if (praying > 0 && kin.length < PRAY_MIN_POP) {
       // Too few Kin: the prayers go back to work, gathering at the tree nearest home.
       const tree = this.nearestTree(m, tribe.homeNode);
       if (tree >= 0) out.push({ type: 'GatherTree', units: prayers.map((k) => k.id), tree });
     } else if (praying < PRAYERS && kin.length >= PRAY_MIN_POP) {
-      const idleKin = kin.filter((k) => k.state === KIN_IDLE && k.job === JOB_NONE && !k.carrying);
-      const pick = idleKin.slice(0, PRAYERS - praying).map((k) => k.id);
+      const pick = idleKin.splice(0, PRAYERS - praying).map((k) => k.id);
       if (pick.length > 0) out.push({ type: 'Pray', units: pick });
+    }
+
+    // Stage 9b: dancing at the Campfire.
+    const fire = lodges.find((l) => l.btype === BT_CAMPFIRE && l.built);
+    if (fire) {
+      const dancers = kin.filter((k) => k.job === JOB_DANCE);
+      const want = kin.length < DANCE_MIN_POP ? 0
+        : Math.min(DANCERS_MAX, DANCERS_MIN + Math.floor((kin.length - DANCE_MIN_POP) / DANCE_POP_STEP));
+      if (dancers.length > want) {
+        // Too many for the tribe's size: the newest go back to gathering.
+        const tree = this.nearestTree(m, tribe.homeNode);
+        const back = dancers.slice().sort((x, y) => y.id - x.id).slice(0, dancers.length - want).map((k) => k.id);
+        if (tree >= 0) out.push({ type: 'GatherTree', units: back, tree });
+      } else if (dancers.length < want) {
+        const pick = idleKin.splice(0, want - dancers.length).map((k) => k.id);
+        if (pick.length > 0) out.push({ type: 'Dance', units: pick, campfire: fire.id });
+      }
     }
 
     // The tower by home: kept manned (an Emberthrower if one is home, else a Spearbearer).
@@ -383,13 +434,16 @@ export class RivalAI {
   }
 
   /**
-   * The next building it wants (or -1): huts first, then the Spear Lodge, the
+   * The next building it wants (or -1): the Campfire once it has
+   * CAMPFIRE_HUTS finished huts (stage 9b); otherwise huts first, then the Spear Lodge, the
    * Ember Lodge, the Truthsinger Lodge (Normal and Hard), the tower by home,
    * the Shade Lodge (Hard), and a second Spear Lodge, with huts between, up
    * to MAX_LODGES huts. Lodges for kinds its mix doesn't use are skipped.
    */
-  nextBuilding(lodges: readonly Lodge[], huts: number): number {
+  nextBuilding(lodges: readonly Lodge[], huts: number, builtHuts = 0): number {
     const has = (bt: number) => lodges.filter((l) => l.btype === bt).length;
+    // Stage 9b: the Campfire, once there are CAMPFIRE_HUTS finished huts (it is cheap).
+    if (builtHuts >= CAMPFIRE_HUTS && has(BT_CAMPFIRE) === 0) return BT_CAMPFIRE;
     const uses = (r: number) => this.mix[r]! > 0 || this.diff.mix[r]! > 0;
     const steps: [number, number][] = [
       [SPEAR_AFTER_LODGES, BT_SPEAR], [SPEAR_AFTER_LODGES + 1, BT_EMBER], [SPEAR_AFTER_LODGES + 2, BT_TRUTH],
@@ -435,6 +489,36 @@ export class RivalAI {
     if (all >= REACT_MIN && (seen[1]! + seen[3]!) * 100 >= all * REACT_SHARE) shift(0, REACT_SHIFT);
     else if (all >= REACT_MIN && seen[0]! * 100 >= all * REACT_MASS && this.diff.mix[1]! > 0) shift(1, REACT_SHIFT);
     this.mix = mix;
+  }
+
+  /**
+   * Stage 9b, the last defence (called only when the tribe has no warriors):
+   * an enemy warrior it can see within KIN_DEFEND_RANGE cells of home is
+   * attacked by every Kin out and about within KIN_DEFEND_REACH cells (not
+   * those in a lodge, nor any already fighting). Returns the Kin it sent.
+   */
+  private kinDefence(m: MatchState, tribe: number, home: number, kin: readonly Kin[], out: CommandPayload[]): Set<number> {
+    const topo = m.graph.topo;
+    const range2 = stepsChord2(m.graph, KIN_DEFEND_RANGE * 10);
+    let foe = -1, foeD = 0;
+    for (const e of m.entities.list) {
+      if (e.kind !== KIND_KIN || e.dead || e.tribe < 0 || e.tribe === tribe || !isWarrior(e) || !isActive(e)) continue;
+      if (e.state === KIN_TOWER || !canSee(tribe, e)) continue;
+      const d = chord2(topo, home, e.node);
+      if (d <= range2 && (foe < 0 || d < foeD)) { foe = e.id; foeD = d; }
+    }
+    const sent = new Set<number>();
+    if (foe < 0) return sent;
+    const reach2 = stepsChord2(m.graph, KIN_DEFEND_REACH * 10);
+    for (const k of kin) {
+      if (k.state === KIN_HOME || k.job === JOB_ATTACK || chord2(topo, home, k.node) > reach2) continue;
+      sent.add(k.id);
+    }
+    if (sent.size > 0) {
+      out.push({ type: 'Attack', units: [...sent], target: foe });
+      this.kinDefences++;
+    }
+    return sent;
   }
 
   // --- waves

@@ -36,6 +36,7 @@ import { type TribeStats, newStats } from './outcome';
 import type { Missile, PendingConvert, PendingHit } from './combat';
 import { type SpellEffect, addQueuedEffects, updatePanic, updateSink } from './spellbook';
 import { SPELL_COUNT } from './spells';
+import { danceArrived, updateDancing } from './campfire';
 
 /** Kin in a new tribe. */
 export const KIN_START = 10;
@@ -94,6 +95,8 @@ export const KIN_TOWER = 13;
 export const KIN_CHANTING = 14;
 /** Stage 8: a Shade kneeling at an enemy wall. */
 export const KIN_SABOTAGE = 15;
+/** Stage 9b: a Kin dancing round its tribe's Campfire (campfire.ts). */
+export const KIN_DANCING = 16;
 
 export const JOB_NONE = 0;
 export const JOB_MOVE = 1;
@@ -112,6 +115,8 @@ export const JOB_AMOVE = 8;
 export const JOB_FLEE = 9;
 /** Stage 8: walking to a Lookout Tower's door to go up. */
 export const JOB_TOWER = 10;
+/** Stage 9b: sent to dance at the Campfire (walks to its spot, dances until given another order). */
+export const JOB_DANCE = 11;
 
 /** Builder steps. */
 export const TASK_NONE = 0;
@@ -210,7 +215,10 @@ export type SimEvent =
   | { type: 'spellWreck'; spell: number; tribe: number; lodge: number; node: number }
   | { type: 'skyStrike' | 'lavaFlow'; node: number; tribe: number }
   | { type: 'panic' | 'warded' | 'sinking' | 'knockdown' | 'whirlThrow'; unit: number; node: number }
-  | { type: 'uproot'; tree: number; node: number };
+  | { type: 'uproot'; tree: number; node: number }
+  // --- stage 9b
+  /** A Kin that couldn't flee turns on the enemy that struck it (combat.ts). */
+  | { type: 'fightBack'; unit: number; target: number; node: number };
 
 export interface World {
   /** The tick being played (used to take turns between tribes where one must go first). */
@@ -251,6 +259,8 @@ export interface World {
   newEffects: SpellEffect[];
   /** Points a spell changed the height of this tick, and which (not state: for crediting wrecks). */
   spellTouch: Map<number, { spell: number; tribe: number }>;
+  /** Stage 9b: the Dock and Balloon Lodge may be placed (MatchOptions.comingSoon; off when missing). */
+  comingSoon?: boolean;
 }
 
 // --- small helpers
@@ -448,7 +458,7 @@ export function spawnKinAt(w: World, tribe: number, u: number, role = ROLE_KIN):
     lodge: -1, site: -1, task: TASK_NONE, prevJob: JOB_NONE, prevTree: -1,
     target: -1, atkTimer: 0, post: -1, amove: -1, guard: 0, flee: 0, fleeJob: JOB_NONE, fleeRef: -1, hitBy: -1,
     hidden: 0, reveal: 0, trance: 0, chant: 0, hush: 0, backed: 0, speedCap: 0, orders: [],
-    panic: 0, ward: 0, sink: 0, stun: 0,
+    panic: 0, ward: 0, sink: 0, stun: 0, fightBack: 0,
   });
   const j = (FX_ONE * 3) / 10;
   placeAtNode(w.graph, kin, u, rngRange(w.rng, -j, j), rngRange(w.rng, -j, j));
@@ -799,7 +809,7 @@ function startWade(w: World, kin: Kin): void {
 
 /** Back on land after wading (or landing): carry on with whatever the unit was doing. */
 export function resume(w: World, kin: Kin): void {
-  if (kin.job === JOB_PRAY && kin.jobNode >= 0) {
+  if ((kin.job === JOB_PRAY || kin.job === JOB_DANCE) && kin.jobNode >= 0) {
     kin.state = KIN_MOVING;
     requestPath(w, kin, kin.jobNode, PATH_GOAL, 0);
     return;
@@ -810,6 +820,11 @@ export function resume(w: World, kin: Kin): void {
   }
   if (kin.job === JOB_BUILD) {
     builderNext(w, kin);
+    return;
+  }
+  // Stage 9b: a Kin in a fight (ordered, or fighting back) carries on with it.
+  if (kin.role === ROLE_KIN && (kin.job === JOB_ATTACK || kin.job === JOB_AMOVE)) {
+    kin.state = KIN_IDLE;
     return;
   }
   if (kin.job === JOB_HOME) {
@@ -967,6 +982,10 @@ function arriveMoving(w: World, kin: Kin): void {
     startPraying(kin);
     return;
   }
+  if (kin.job === JOB_DANCE) {
+    if (!danceArrived(w, kin)) goIdle(w, kin);
+    return;
+  }
   if (kin.job === JOB_BUILD) {
     builderArrive(w, kin);
     return;
@@ -1104,6 +1123,7 @@ export function updateKin(w: World): void {
       case KIN_CHOPPING: updateChopping(w, e); break;
       case KIN_CARRYING: if (walk(w, e)) arriveCarrying(w, e); break;
       case KIN_WADING: if (walk(w, e)) arriveWading(w, e); break;
+      case KIN_DANCING: updateDancing(w, e); break;
     }
   }
   resolveCombat(w);

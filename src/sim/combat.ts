@@ -24,7 +24,7 @@ import {
   ROLE_SPEAR, ROLE_TRUTH, ROLE_WANDERER, ORDER_AMOVE, ORDER_ATTACK, ORDER_MOVE, kinOf, placeAtNode,
 } from './entities';
 import {
-  type World, JOB_AMOVE, JOB_ATTACK, JOB_BUILD, JOB_FLEE, JOB_GATHER, JOB_MOVE, JOB_NONE, JOB_PRAY, JOB_TOWER, JOB_TRAIN,
+  type World, JOB_AMOVE, JOB_ATTACK, JOB_BUILD, JOB_DANCE, JOB_FLEE, JOB_GATHER, JOB_MOVE, JOB_NONE, JOB_PRAY, JOB_TOWER, JOB_TRAIN,
   KIN_CHANTING, KIN_FIGHTING, KIN_HOME, KIN_IDLE, KIN_MOVING, KIN_SABOTAGE, KIN_SPEED, KIN_TOWER, KIN_WADING, TASK_NONE,
   assignBuilder, goIdleUnit, ownUnits, requestPath, startAutoGather, startGatherAt, stepsChord2, walkUnit, within,
 } from './kin';
@@ -39,8 +39,9 @@ import {
   FIREBALL_SPLASH, FIREBALL_SPLASH_TENTHS, SABOTAGE_BURN_PERCENT, SABOTAGE_BURN_TICKS, SABOTAGE_TICKS, SHADE_REVEAL_TICKS,
   SHADE_SEEN_TENTHS, SHADE_SPOT_RANGE, SPEAR_DAMAGE as SPEAR_HIT, SPEAR_FLIGHT_TICKS, TARGET_BAND, TOWER_DROP_PERCENT,
   TOWER_EMBER_BONUS, TOWER_SIGHT, TOWER_SPEAR_DAMAGE, TOWER_SPEAR_RANGE, TOWER_SPEAR_RELEASE, TOWER_SPEAR_TICKS,
-  TREE_BURN_TICKS, UNITS, convertTicks,
+  TREE_BURN_TICKS, UNITS, convertTicks, KIN_CLUB_DAMAGE, KIN_CLUB_HIT_TICK, KIN_CLUB_TICKS, KIN_FIGHT_BACK_TICKS,
 } from './units';
+import { returnToDance } from './campfire';
 
 /** Melee reach, in tenths of a typical grid step (a neighbouring node, diagonals included). */
 export const MELEE_TENTHS = 16;
@@ -73,6 +74,8 @@ export const BACK_CLEAR = 3;
 export const LODGE_STUCK_REACH = 30;
 /** A Truthsinger walks to within this many cells of an enemy before she chants. */
 export const CHANT_APPROACH = CHANT_RANGE - 1;
+/** Stage 9b: a Kin within this many cells of its Spirit Circle has nowhere left to run (it fights back when struck). */
+export const KIN_HOME_STAND = 4;
 
 export const MISSILE_FIREBALL = 1;
 export const MISSILE_SPEAR = 2;
@@ -248,6 +251,16 @@ function fighters(w: World, player: PlayerId, units: unknown): Kin[] {
   return ownUnits(w, player, units).filter(isWarrior);
 }
 
+/** Stage 9b: Attack and AttackMove take Kin too (they fight with their clubs). */
+function fightersAndKin(w: World, player: PlayerId, units: unknown): Kin[] {
+  return ownUnits(w, player, units).filter(canFight);
+}
+
+/** Whether a unit can be ordered to attack: a warrior, or (stage 9b) a Kin. */
+export function canFight(k: Kin): boolean {
+  return isWarrior(k) || k.role === ROLE_KIN;
+}
+
 function clearOrders(k: Kin): void {
   k.jobTree = -1;
   k.site = -1;
@@ -259,10 +272,13 @@ function clearOrders(k: Kin): void {
   k.speedCap = 0;
 }
 
-/** Attack: the player's warriors among `units` go for an enemy unit or building (a Shade sabotages a building). */
+/**
+ * Attack: the player's warriors (and, stage 9b, Kin) among `units` go for an
+ * enemy unit or building (a Shade sabotages a building; a Kin clubs it).
+ */
 export function orderAttack(w: World, player: PlayerId, units: unknown, target: unknown, queued = false): void {
   if (typeof target !== 'number' || (target | 0) !== target) return;
-  const units2 = fighters(w, player, units);
+  const units2 = fightersAndKin(w, player, units);
   if (units2.length === 0) return;
   if (!isEnemyOf(units2[0]!.tribe, w.entities.byId.get(target))) return;
   for (const k of units2) {
@@ -276,6 +292,7 @@ export function orderAttack(w: World, player: PlayerId, units: unknown, target: 
 }
 
 function startAttack(k: Kin, target: number): void {
+  if (k.role === ROLE_KIN) kinTakesUp(k);
   clearOrders(k);
   k.job = JOB_ATTACK;
   k.target = target;
@@ -310,7 +327,7 @@ function nodeHeightOf(w: World, u: number): number {
 export function orderAttackMove(w: World, player: PlayerId, units: unknown, face: unknown, i: unknown, j: unknown, queued = false): void {
   const target = nodeAt(w, face, i, j);
   if (target < 0) return;
-  const units2 = fighters(w, player, units);
+  const units2 = fightersAndKin(w, player, units);
   if (units2.length === 0) return;
   const spots = spotsAround(w, target, units2.length);
   units2.forEach((k, n) => {
@@ -325,6 +342,7 @@ export function orderAttackMove(w: World, player: PlayerId, units: unknown, face
 }
 
 function startAttackMove(w: World, k: Kin, spot: number): void {
+  if (k.role === ROLE_KIN) kinTakesUp(k);
   clearOrders(k);
   k.job = JOB_AMOVE;
   k.amove = spot;
@@ -352,11 +370,11 @@ export function nextQueued(w: World, k: Kin): boolean {
       requestPath(w, k, arg, PATH_GOAL, 0);
       return true;
     }
-    if (kind === ORDER_AMOVE && isWarrior(k)) {
+    if (kind === ORDER_AMOVE && canFight(k)) {
       startAttackMove(w, k, arg);
       return true;
     }
-    if (kind === ORDER_ATTACK && isWarrior(k) && isEnemyOf(k.tribe, w.entities.byId.get(arg))) {
+    if (kind === ORDER_ATTACK && canFight(k) && isEnemyOf(k.tribe, w.entities.byId.get(arg))) {
       startAttack(k, arg);
       return true;
     }
@@ -501,8 +519,13 @@ export function resolveCombat(w: World): void {
   }
 }
 
-/** What being hurt does to a unit besides its health: it stops chanting (a direct hit) or sabotaging. */
-export function onHurt(w: World, k: Kin, direct = true): void {
+/**
+ * What being hurt does to a unit besides its health: it stops chanting (a
+ * direct hit) or sabotaging; stage 9b: a Kin struck by an enemy at its side
+ * (`by`) fights back if it can't flee, else runs (kinStruck).
+ */
+export function onHurt(w: World, k: Kin, direct = true, by = -1): void {
+  if (k.role === ROLE_KIN) kinStruck(w, k, by);
   // Stage 9: only a direct hit hushes a Truthsinger (not splash), and never one under a Spirit Ward.
   if (k.role === ROLE_TRUTH && isActive(k) && direct && k.ward === 0) {
     // (Shown only when it breaks off a chant, not for every blow in a fight.)
@@ -546,6 +569,7 @@ export function convertUnit(w: World, k: Kin, tribe: number, by: number, chant: 
   k.flee = 0;
   k.fleeJob = JOB_NONE;
   k.fleeRef = -1;
+  k.fightBack = 0;
   k.backed = 0;
   k.hidden = 0;
   w.events.push({ type: 'converted', unit: k.id, tribe, node: k.node, from, role, by, chant });
@@ -669,14 +693,25 @@ function leashRange(k: Kin): number {
   return k.role === ROLE_EMBER ? Math.min(r, EMBER_RANGE + EMBER_GUARD_EXTRA) : r + LEASH_EXTRA;
 }
 
-/** One tick of a melee strike: the blow lands HIT_TICK ticks in. */
+/** Ticks one melee strike of this unit takes (stage 9b: a Kin's club is slower; every warrior's is ATTACK_TICKS). */
+export function strikeTicks(k: Kin): number {
+  return k.role === ROLE_KIN ? KIN_CLUB_TICKS : ATTACK_TICKS;
+}
+
+/** Ticks into a strike when its blow lands. */
+export function strikeHitTick(k: Kin): number {
+  return k.role === ROLE_KIN ? KIN_CLUB_HIT_TICK : HIT_TICK;
+}
+
+/** One tick of a melee strike: the blow lands strikeHitTick ticks in (HIT_TICK for warriors). */
 function strike(w: World, k: Kin, t: Kin | Lodge, dmg: number): void {
-  if (--k.atkTimer === ATTACK_TICKS - HIT_TICK) {
+  const period = strikeTicks(k);
+  if (--k.atkTimer === period - strikeHitTick(k)) {
     if (t.kind === KIND_KIN) hitUnit(w, t, dmg, k.id);
     else hitBuilding(w, t, dmg, k.id);
     if (k.role === ROLE_SHADE) k.reveal = SHADE_REVEAL_TICKS;
   }
-  if (k.atkTimer <= 0) k.atkTimer = ATTACK_TICKS;
+  if (k.atkTimer <= 0) k.atkTimer = period;
 }
 
 function stand(k: Kin): void {
@@ -713,7 +748,7 @@ function engage(w: World, k: Kin, t: Kin | Lodge, dmg: number): void {
     }
     if (k.state !== KIN_FIGHTING) {
       k.state = KIN_FIGHTING;
-      k.atkTimer = ATTACK_TICKS;
+      k.atkTimer = strikeTicks(k);
       stand(k);
     }
     strike(w, k, t, dmg);
@@ -721,7 +756,7 @@ function engage(w: World, k: Kin, t: Kin | Lodge, dmg: number): void {
   }
   if (k.state === KIN_FIGHTING) {
     // Out of reach: a strike already past its hit finishes, then the chase starts.
-    if (k.atkTimer < ATTACK_TICKS - HIT_TICK && --k.atkTimer > 0) return;
+    if (k.atkTimer < strikeTicks(k) - strikeHitTick(k) && --k.atkTimer > 0) return;
     k.state = KIN_IDLE;
   }
   approach(w, k, t);
@@ -1174,10 +1209,28 @@ function updateStaff(w: World, k: Kin): void {
 // ---------------------------------------------------------------------------
 // Fleeing
 
+/**
+ * Remembers what a Kin was doing (its job, and its tree, site, prayer spot
+ * or Campfire) in fleeJob and fleeRef, to go back to after running away or
+ * fighting (endFlee). Kept as it is while it is already running or fighting.
+ */
+function rememberJob(k: Kin): void {
+  if (k.job === JOB_FLEE || k.job === JOB_ATTACK || k.job === JOB_AMOVE) return;
+  k.fleeJob = k.job;
+  k.fleeRef = k.job === JOB_GATHER ? k.jobTree : k.job === JOB_BUILD || k.job === JOB_DANCE ? k.site
+    : k.job === JOB_PRAY ? k.jobNode : -1;
+}
+
+/** An ordered fight for a Kin (stage 9b): it remembers its work, stops running and isn't fighting back any more. */
+function kinTakesUp(k: Kin): void {
+  rememberJob(k);
+  k.flee = 0;
+  k.fightBack = 0;
+}
+
 function startFlee(w: World, k: Kin): void {
   if (k.job !== JOB_FLEE) {
-    k.fleeJob = k.job;
-    k.fleeRef = k.job === JOB_GATHER ? k.jobTree : k.job === JOB_BUILD ? k.site : k.job === JOB_PRAY ? k.jobNode : -1;
+    rememberJob(k);
     w.events.push({ type: 'flee', unit: k.id, node: k.node });
   }
   k.job = JOB_FLEE;
@@ -1208,10 +1261,124 @@ function endFlee(w: World, k: Kin): void {
     k.jobNode = ref;
     k.state = KIN_MOVING;
     requestPath(w, k, ref, PATH_GOAL, 0);
+  } else if (job === JOB_DANCE && returnToDance(w, k, ref, -1)) {
+    // (Back to dance at its Campfire, if it still stands and has a free spot.)
   } else {
     k.timer = 5;
   }
 }
+
+// ---------------------------------------------------------------------------
+// Kin fighting (stage 9b)
+//
+// Kin run from enemy warriors (above). A Kin struck by an enemy unit standing
+// at its side (in melee reach) fights back if it can't flee, which is when:
+//   - it was already running (it has been caught), or
+//   - the attacker is nearer the Kin's Spirit Circle than the Kin is (it is
+//     cornered: the way home is through the attacker), or
+//   - it is within KIN_HOME_STAND cells of its Circle (nowhere left to run).
+// Otherwise it runs for the Circle. Blows from further off (fireballs, tower
+// spears, spells) never make it fight. Fighting back, it clubs that attacker
+// (KIN_CLUB_DAMAGE every KIN_CLUB_TICKS) and chases it while it is out of
+// reach, for up to KIN_FIGHT_BACK_TICKS; when the attacker dies, is gone or
+// has been out of reach that long, the Kin goes back to what it was doing
+// (endFlee: its work; it runs again next tick if warriors are still near).
+// Ordered Kin (Attack, AttackMove) walk to the target and club it; after an
+// Attack they go back to their work too.
+
+/** Whether a Kin struck by `a` (at its side) can't get away. */
+export function kinCantFlee(w: World, k: Kin, a: Kin): boolean {
+  if (k.job === JOB_FLEE) return true; // caught running
+  const home = w.tribes[k.tribe]!.homeNode;
+  const topo = w.graph.topo;
+  const dk = chord2(topo, k.node, home);
+  if (chord2(topo, a.node, home) < dk) return true; // cornered
+  return dk <= stepsChord2(w.graph, KIN_HOME_STAND * 10); // nowhere left to run
+}
+
+/** A Kin struck by unit `by`: it fights back (it can't flee) or runs. */
+function kinStruck(w: World, k: Kin, by: number): void {
+  if (k.tribe < 0 || by < 0 || !isActive(k) || k.hp <= 0) return;
+  if (k.job === JOB_ATTACK || k.job === JOB_AMOVE || k.job === JOB_TRAIN || k.job === JOB_TOWER) return;
+  if (k.state === KIN_HOME || k.state === KIN_TOWER || k.state === KIN_WADING) return;
+  if (k.panic > 0 || k.stun > 0 || k.sink > 0) return;
+  const a = w.entities.byId.get(by);
+  if (!a || a.kind !== KIND_KIN || a.tribe < 0 || a.tribe === k.tribe || !isActive(a)) return;
+  if (!inReach(w, k, a)) return;
+  if (!kinCantFlee(w, k, a)) {
+    if (k.job !== JOB_FLEE) startFlee(w, k);
+    return;
+  }
+  rememberJob(k);
+  k.job = JOB_ATTACK;
+  k.target = a.id;
+  k.fightBack = KIN_FIGHT_BACK_TICKS;
+  k.flee = 0;
+  k.jobTree = -1;
+  k.jobNode = -1;
+  k.site = -1;
+  k.task = TASK_NONE;
+  k.amove = -1;
+  k.orders = [];
+  k.state = KIN_IDLE;
+  stand(k);
+  w.events.push({ type: 'fightBack', unit: k.id, target: a.id, node: k.node });
+}
+
+/** A Kin's fight is over: back to what it was doing. */
+function endKinFight(w: World, k: Kin): void {
+  k.fightBack = 0;
+  k.target = -1;
+  k.amove = -1;
+  endFlee(w, k);
+}
+
+/** One tick of a Kin under an Attack or AttackMove order, or fighting back. Returns true if it handled the unit. */
+function updateKinFight(w: World, k: Kin): boolean {
+  if (k.state === KIN_WADING) return false;
+  let t: Kin | Lodge | null = null;
+  if (k.target >= 0) {
+    const e = w.entities.byId.get(k.target);
+    if (isEnemyOf(k.tribe, e)) t = e;
+    else k.target = -1;
+  }
+  if (!t && k.job === JOB_AMOVE) {
+    t = nearestEnemy(w, k, k.node, AUTO_RANGE, true);
+    if (t) k.target = t.id;
+  }
+  if (!t) {
+    if (k.state === KIN_FIGHTING) k.state = KIN_IDLE;
+    if (k.job === JOB_ATTACK) {
+      if (k.fightBack > 0 || !nextQueued(w, k)) endKinFight(w, k);
+      return true;
+    }
+    // Attack-move: on to the spot (re-planned if a chase took it elsewhere).
+    if (k.state !== KIN_MOVING || (!k.pathPending && k.goalNode !== k.amove)) {
+      k.state = KIN_MOVING;
+      requestPath(w, k, k.amove, PATH_GOAL, 0);
+    }
+    if (walkUnit(w, k) && !nextQueued(w, k)) {
+      const spot = k.amove;
+      k.fleeJob = JOB_NONE;
+      k.fleeRef = -1;
+      k.amove = -1;
+      goIdleUnit(w, k);
+      k.jobNode = spot;
+    }
+    return true;
+  }
+  if (k.fightBack > 0) {
+    if (inReach(w, k, t)) k.fightBack = KIN_FIGHT_BACK_TICKS;
+    else if (--k.fightBack <= 0) {
+      if (k.state === KIN_FIGHTING) k.state = KIN_IDLE;
+      endKinFight(w, k);
+      return true;
+    }
+  }
+  engage(w, k, t, KIN_CLUB_DAMAGE);
+  return true;
+}
+
 
 /** Whether an enemy warrior the Kin can see is within FLEE_RANGE of it. */
 function threatened(w: World, k: Kin, warriors: readonly Kin[]): boolean {
@@ -1260,6 +1427,8 @@ export function updateCombat(w: World, k: Kin, warriors: readonly Kin[]): boolea
     return false;
   }
   if (k.role !== ROLE_KIN || k.tribe < 0) return false;
+  // Stage 9b: ordered to fight, or fighting back.
+  if (k.job === JOB_ATTACK || k.job === JOB_AMOVE) return updateKinFight(w, k);
   const near = warriors.length > 0 && threatened(w, k, warriors);
   if (k.job === JOB_FLEE) {
     if (near) k.flee = FLEE_TICKS;

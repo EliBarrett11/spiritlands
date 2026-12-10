@@ -79,6 +79,19 @@ export const SABOTAGE_TICKS = 6 * S;
 export const SABOTAGE_BURN_PERCENT = 50;
 export const SABOTAGE_BURN_TICKS = 10 * S;
 
+// --- The Kin's club (stage 9b)
+/** A Kin's club: this much damage... */
+export const KIN_CLUB_DAMAGE = 5;
+/** ...once every 1.2 s... */
+export const KIN_CLUB_TICKS = 12;
+/** ...the blow landing this many ticks into the swing (the client times its swing animation by it). */
+export const KIN_CLUB_HIT_TICK = 6;
+/**
+ * A Kin fighting back gives up once its attacker has been out of reach this
+ * long (it chases it meanwhile), and goes back to what it was doing.
+ */
+export const KIN_FIGHT_BACK_TICKS = 3 * S;
+
 // --- Every warrior
 /** Melee swats (the Emberthrower's and Truthsinger's staffs) take this long. */
 export const SWAT_TICKS = 1 * S;
@@ -115,11 +128,12 @@ export interface UnitStats {
 }
 
 /**
- * The table, by role (ROLE_*). Kin, the Spiritcaller and Wanderers are here
- * for their health and speed; the Spiritcaller's staff is in combat.ts.
+ * The table, by role (ROLE_*). The Spiritcaller and Wanderers are here for
+ * their health and speed (the Spiritcaller's staff is in combat.ts); Kin
+ * carry a club since stage 9b.
  */
 export const UNITS: readonly UnitStats[] = [
-  { name: 'Kin', hp: 100, speed: 100, melee: 0, meleeTicks: 0, range: 0, strong: [] },
+  { name: 'Kin', hp: 100, speed: 100, melee: KIN_CLUB_DAMAGE, meleeTicks: KIN_CLUB_TICKS, range: 0, strong: [] },
   { name: 'Spiritcaller', hp: 300, speed: 100, melee: 0, meleeTicks: 0, range: 0, strong: [] },
   { name: 'Wanderer', hp: 100, speed: 50, melee: 0, meleeTicks: 0, range: 0, strong: [] },
   { name: 'Spearbearer', hp: SPEAR_HP, speed: SPEAR_SPEED, melee: SPEAR_DAMAGE, meleeTicks: SPEAR_ATTACK_TICKS, range: 0, strong: [SHADE, TRUTH, EMBER] },

@@ -19,6 +19,10 @@ export const BT_EMBER = 2;
 export const BT_TRUTH = 3;
 export const BT_SHADE = 4;
 export const BT_TOWER = 5;
+/** Stage 9b: the Campfire (dancing for mana, resting to heal), the Dock and the Balloon Lodge (coming soon). */
+export const BT_CAMPFIRE = 6;
+export const BT_DOCK = 7;
+export const BT_BALLOON = 8;
 
 export interface BuildingType {
   /** The name PlaceBuilding uses ('lodge' for the hut, as before). */
@@ -50,7 +54,34 @@ export const BUILDING_TYPES: readonly BuildingType[] = [
   { name: 'truth_lodge', width: 3, depth: 3, cost: 10, hp: 400, trains: ROLE_TRUTH, trainWood: 4, trainTicks: 20 * S, housing: 0 },
   { name: 'shade_lodge', width: 4, depth: 3, cost: 8, hp: 400, trains: ROLE_SHADE, trainWood: 3, trainTicks: 15 * S, housing: 0 },
   { name: 'tower', width: 2, depth: 2, cost: 4, hp: 250, trains: -1, trainWood: 0, trainTicks: 0, housing: 0 },
+  { name: 'campfire', width: 2, depth: 2, cost: 3, hp: 150, trains: -1, trainWood: 0, trainTicks: 0, housing: 0 },
+  { name: 'dock', width: 3, depth: 3, cost: 8, hp: 300, trains: -1, trainWood: 0, trainTicks: 0, housing: 0 },
+  { name: 'balloon_lodge', width: 4, depth: 2, cost: 10, hp: 350, trains: -1, trainWood: 0, trainTicks: 0, housing: 0 },
 ];
+
+/**
+ * Stage 9b: buildings that are drawn and placeable only in a match made with
+ * `comingSoon` (the client's ?debug=stages). They do nothing yet.
+ */
+export const COMING_SOON: readonly number[] = [BT_DOCK, BT_BALLOON];
+
+export function isComingSoon(btype: number): boolean {
+  return COMING_SOON.includes(btype);
+}
+
+// --- The Campfire (stage 9b)
+/** Each tribe may have one Campfire (a site counts). */
+export const CAMPFIRE_MAX = 1;
+/** Kin dancing round one Campfire at most, each on its own spot in the ring round it. */
+export const CAMPFIRE_SPOTS = 8;
+/** Mana each dancing Kin brings, in hundredths of mana a second (0.2 a second; a praying Kin brings 30). */
+export const CAMPFIRE_MANA_PER_DANCER = 20;
+/** Own units resting (idle or dancing) within this many cells of a finished Campfire heal... */
+export const CAMPFIRE_HEAL_RANGE = 3;
+/** ...this much health a second, never above their full health... */
+export const CAMPFIRE_HEAL_PER_SECOND = 2;
+/** ...given all at once every this many ticks (on ticks that are a multiple of it). */
+export const CAMPFIRE_HEAL_TICKS = S;
 
 /** Most units one lodge can have queued (the one in training included). */
 export const TRAIN_QUEUE_MAX = 5;

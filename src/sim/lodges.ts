@@ -10,8 +10,10 @@
 
 import { idiv } from './fixed';
 import {
-  BT_HUT, BUILDING_TYPES, FACING_DIRS, TRAIN_QUEUE_MAX, buildingTypeOf, doorPoint, footprintGrid,
+  BT_CAMPFIRE, BT_DOCK, BT_HUT, BUILDING_TYPES, CAMPFIRE_MAX, FACING_DIRS, TRAIN_QUEUE_MAX, buildingTypeOf, doorPoint,
+  footprintGrid, isComingSoon,
 } from './buildings';
+import { campfireCount, stopDancers } from './campfire';
 import { cubePoint, FACES } from './planet';
 import { bfs } from './graph';
 import { chord2 } from './topology';
@@ -82,6 +84,8 @@ export const SPOT_DOOR = 5;
 export const SPOT_SEALS = 6;
 /** Stage 9: mire, lava, or cooled lava not yet levelled. */
 export const SPOT_GROUND = 7;
+/** Stage 9b: a Dock must touch the shore, with its pier (the door point, one past its front) over water. */
+export const SPOT_SHORE = 8;
 
 function h(w: World, u: number): number {
   return nodeHeight(w.graph, w.heights, u);
@@ -142,12 +146,26 @@ export function checkLodgeSpot(w: World, face: number, i: number, j: number, fac
     if (hu > hi) hi = hu;
   }
   if (hi - lo > LODGE_MAX_SLOPE) return SPOT_STEEP;
+  // Stage 9b: the Dock's pier reaches out over water from the middle of its front.
+  if (btype === BT_DOCK && pierNode(w, face, i, j, f) < 0) return SPOT_SHORE;
   for (const u of nodes) if (w.terrain[u] !== GROUND_PLAIN) return SPOT_GROUND;
   if (spotBlocked(w, nodes, blockedNodes(w))) return SPOT_BLOCKED;
   if (coversDoor(w, nodes)) return SPOT_DOOR;
   if (findDoor(w, nodes, face, i, j, f, btype) < 0) return SPOT_DOOR;
   if (wouldSeal(w, nodes)) return SPOT_SEALS;
   return SPOT_OK;
+}
+
+/**
+ * Stage 9b: the Dock's pier point (its door point, one past the middle of the
+ * front) if it is water (height 0 or less), else -1 (dry land, or off the face).
+ */
+export function pierNode(w: World, face: number, i: number, j: number, facing: number): number {
+  const n = w.graph.n;
+  const [pi, pj] = doorPoint(i, j, BT_DOCK, facing);
+  if (pi < 0 || pj < 0 || pi >= n || pj >= n) return -1;
+  const u = w.graph.topo.uniqueOf[(face * n + pj) * n + pi]!;
+  return h(w, u) <= 0 ? u : -1;
 }
 
 /** Whether locked ground, a building or a tree is on any of the footprint nodes. */
@@ -218,7 +236,9 @@ function findDoor(w: World, nodes: number[], face: number, i: number, j: number,
   const n = w.graph.n;
   const inside = new Set(nodes);
   const [fi, fj] = doorPoint(i, j, btype, facing);
-  if (fi >= 0 && fj >= 0 && fi < n && fj < n) {
+  // (The Dock's door point is its pier, over water: builders and anyone else
+  // use the first free land point of the ring round it instead.)
+  if (btype !== BT_DOCK && fi >= 0 && fj >= 0 && fi < n && fj < n) {
     const u = w.graph.topo.uniqueOf[(face * n + fj) * n + fi]!;
     if (!inside.has(u) && free(w, u)) return u;
   }
@@ -280,6 +300,18 @@ export function populationOf(w: World, tribe: number): number {
   return n;
 }
 
+/**
+ * Stage 9b: whether a tribe may place a building of this type at all (spot
+ * aside): not a Dock or Balloon Lodge unless the match allows the coming-soon
+ * buildings, and not a second Campfire (a site counts).
+ */
+export function buildingAllowed(w: World, tribe: number, btype: number): boolean {
+  if (!BUILDING_TYPES[btype]) return false;
+  if (isComingSoon(btype) && !w.comingSoon) return false;
+  if (btype === BT_CAMPFIRE && campfireCount(w, tribe) >= CAMPFIRE_MAX) return false;
+  return true;
+}
+
 /** PlaceBuilding: starts a building site if the spot is still valid. Returns whether it was placed. */
 export function orderPlace(
   w: World, player: PlayerId, building: unknown, face: unknown, i: unknown, j: unknown, facing?: unknown,
@@ -288,6 +320,11 @@ export function orderPlace(
   if (btype < 0) return false;
   const tribe = w.tribes.find((t) => t.player === player);
   if (!tribe) return false;
+  // Stage 9b: the Dock and Balloon Lodge only with ?debug=stages; one Campfire a tribe.
+  if (!buildingAllowed(w, tribe.id, btype)) {
+    w.events.push({ type: 'placeFailed', player });
+    return false;
+  }
   const fi = face as number, ii = i as number, jj = j as number;
   const isInt = (v: unknown) => typeof v === 'number' && (v | 0) === v;
   const f = validFacing(facing) ? facing
@@ -408,6 +445,7 @@ function removeLodge(w: World, l: Lodge): void {
     else if (e.site === l.id && e.job === JOB_HOME) e.site = -1;
     else if (e.site === l.id && e.job === JOB_TRAIN) goIdleUnit(w, e);
   }
+  if (l.btype === BT_CAMPFIRE) stopDancers(w, l);
   removeEntity(w.entities, l);
   refreshBlocked(w);
 }
@@ -437,6 +475,8 @@ export function wreckLodge(w: World, e: Lodge, ticks: number, raid: boolean): vo
     if (k.site === e.id && k.job === JOB_TRAIN) goIdleUnit(w, k);
     if (k.site === e.id && k.job === JOB_TOWER) goIdleUnit(w, k);
   }
+  // Stage 9b: a Campfire's dancers stop.
+  if (e.btype === BT_CAMPFIRE) stopDancers(w, e);
   // Training stops (the wood paid for the queue is lost in the fire).
   e.queue = 0;
   e.trainTimer = 0;
