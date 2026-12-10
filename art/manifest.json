@@ -1,5 +1,5 @@
 {
-  "$comment": "Processed by tools/process-art.mjs (npm run art). Files are matched loosely: case, spaces, underscores, dashes, apostrophes and a leading id prefix are ignored. Items with \"dir\" are read from that folder of art/raw/. Since stage 5c, everything with v4 art comes from art/raw/v4/ and is scaled smoothly (\"smooth\": detailed art, no pixel grid). The icons are older stand-ins until v4 art arrives. Stage 5e adds the four unit lodges and the Lookout Tower (kind \"stages\"), the new units' standing pictures and their sheets (8-frame sheets are 4 x 2 with white lines, 6-frame sheets 3 x 2 with dark lines, spearbearer_attack 6 in a row on transparency). Since stage 5d, people have 8-frame sheets (kind \"anim\") reviewed and rebuilt by tools/anim-sheets.mjs; those without a sheet keep their single image and procedural motion. Older raw files are kept but not processed.",
+  "$comment": "Processed by tools/process-art.mjs (npm run art). Files are matched loosely: case, spaces, underscores, dashes, apostrophes and a leading id prefix are ignored. Items with \"dir\" are read from that folder of art/raw/. Since stage 5c, everything with v4 art comes from art/raw/v4/ and is scaled smoothly (\"smooth\": detailed art, no pixel grid). The icons are older stand-ins until v4 art arrives. Stage 5e adds the four unit lodges and the Lookout Tower (kind \"stages\"), the new units' standing pictures and their sheets (8-frame sheets are 4 x 2 with white lines, 6-frame sheets 3 x 2 with dark lines, spearbearer_attack 6 in a row on transparency). Since stage 5d, people have 8-frame sheets (kind \"anim\") reviewed and rebuilt by tools/anim-sheets.mjs; those without a sheet keep their single image and procedural motion. Older raw files are kept but not processed. Stage 9b: v5 art (art/raw/v5/, Elliott's new set, magenta backgrounds, 4 x 2 sheets with no cell lines) replaces v4 for the Kin, the Spiritcaller and every building; \"tribeKey\" says which cloth colour each image marks for recolouring (\"red\": v4, \"blue\": v5 royal blue). The v4 buildings are kept as *_v4 for the v4 row on ?debug=stages.",
   "items": [
     {
       "id": "tex_grass",
@@ -69,11 +69,12 @@
       "id": "kin_idle",
       "portrait": true,
       "file": "kin_idle.png",
-      "dir": "v4",
+      "dir": "v5",
       "kind": "sprite",
       "category": "unit",
       "smooth": true,
-      "tribeColour": true
+      "tribeColour": true,
+      "tribeKey": "blue"
     },
     {
       "id": "kin_carry_idle",
@@ -82,17 +83,19 @@
       "kind": "sprite",
       "category": "unit",
       "smooth": true,
-      "tribeColour": true
+      "tribeColour": true,
+      "tribeKey": "red"
     },
     {
       "id": "spiritcaller_idle",
       "portrait": true,
       "file": "spiritcaller_idle.png",
-      "dir": "v4",
+      "dir": "v5",
       "kind": "sprite",
       "category": "unit",
       "smooth": true,
-      "tribeColour": true
+      "tribeColour": true,
+      "tribeKey": "blue"
     },
     {
       "id": "wanderer_idle",
@@ -110,7 +113,8 @@
       "kind": "sprite",
       "category": "unit",
       "smooth": true,
-      "tribeColour": true
+      "tribeColour": true,
+      "tribeKey": "red"
     },
     {
       "id": "emberthrower_idle",
@@ -120,7 +124,8 @@
       "kind": "sprite",
       "category": "unit",
       "smooth": true,
-      "tribeColour": true
+      "tribeColour": true,
+      "tribeKey": "red"
     },
     {
       "id": "truthsinger_idle",
@@ -130,7 +135,8 @@
       "kind": "sprite",
       "category": "unit",
       "smooth": true,
-      "tribeColour": true
+      "tribeColour": true,
+      "tribeKey": "red"
     },
     {
       "id": "shade_idle",
@@ -140,7 +146,21 @@
       "kind": "sprite",
       "category": "unit",
       "smooth": true,
-      "tribeColour": true, "tribeAccent": [{ "a": [0.66, 0.3], "b": [0.42, 0.56], "width": 0.07 }]
+      "tribeColour": true,
+      "tribeAccent": [
+        {
+          "a": [
+            0.66,
+            0.3
+          ],
+          "b": [
+            0.42,
+            0.56
+          ],
+          "width": 0.07
+        }
+      ],
+      "tribeKey": "red"
     },
     {
       "id": "tree_spirit",
@@ -183,7 +203,7 @@
       "smooth": true
     },
     {
-      "id": "spirit_circle",
+      "id": "spirit_circle_v4",
       "kind": "views",
       "category": "building",
       "dir": "v4",
@@ -192,15 +212,17 @@
       },
       "mirrored": {},
       "tribeColour": true,
-      "smooth": true
+      "smooth": true,
+      "tribeKey": "red",
+      "$comment": "Stage 9b: v4 art, kept for the v4 row on ?debug=stages."
     },
     {
-      "id": "lodge",
+      "id": "lodge_v4",
       "kind": "stages",
       "category": "building",
       "dir": "v4",
       "tribeColour": true,
-      "$comment": "One shared scale (the finished hut's width) and one base point per picture in raw pixels, so the hut doesn't jump between stages. Each base is the centre of the picture's base ellipse (its widest row near the bottom, measured from the keyed image) plus the finished hut's 268 px depth, so the ellipse centres line up. clearPad tries to key out the painted stone ring and earth disc (keepPad: the cut chewed the picture, so the pad version ships). trim cuts scorch outside the footprint.",
+      "$comment": "Stage 9b: v4 art, replaced in the game by the v5 picture (stages drawn in code); kept for the v4 row on ?debug=stages. One shared scale (the finished hut's width) and one base point per picture in raw pixels, so the hut doesn't jump between stages. Each base is the centre of the picture's base ellipse (its widest row near the bottom, measured from the keyed image) plus the finished hut's 268 px depth, so the ellipse centres line up. clearPad tries to key out the painted stone ring and earth disc (keepPad: the cut chewed the picture, so the pad version ships). trim cuts scorch outside the footprint.",
       "stages": {
         "finished": {
           "id": "lodge_s",
@@ -246,18 +268,19 @@
             "b": 268
           }
         }
-      }
+      },
+      "tribeKey": "red"
     },
     {
-      "id": "spear_lodge",
+      "id": "spear_lodge_v4",
       "kind": "stages",
       "category": "building",
       "dir": "v4",
       "tribeColour": true,
-      "$comment": "Stage 5e. One scale (the finished lodge's width) and one base per picture, found by autoBase (the lowest solid row and the middle of the bottom eighth). The banner on its pole waves in the wind.",
+      "$comment": "Stage 9b: v4 art, replaced in the game by the v5 picture (stages drawn in code); kept for the v4 row on ?debug=stages. Stage 5e. One scale (the finished lodge's width) and one base per picture, found by autoBase (the lowest solid row and the middle of the bottom eighth). The banner on its pole waves in the wind.",
       "stages": {
         "finished": {
-          "id": "spear_lodge",
+          "id": "spear_lodge_v4",
           "file": "spear_lodge.png",
           "wind": [
             {
@@ -365,19 +388,39 @@
             }
           ]
         }
-      }
+      },
+      "tribeKey": "red"
     },
     {
-      "id": "ember_lodge",
+      "id": "ember_lodge_v4",
       "kind": "stages",
       "category": "building",
       "dir": "v4",
       "tribeColour": true,
-      "tribeExclude": [[0.34, 0.1, 0.62, 0.34], [0.0, 0.55, 0.42, 0.8], [0.66, 0.52, 1.0, 0.8]],
-      "$comment": "Stage 5e. No site picture: the site is the frame sunk into the ground (derived). The smoke over the roof fire is trimmed; the code smoke and sparks take over.",
+      "tribeExclude": [
+        [
+          0.34,
+          0.1,
+          0.62,
+          0.34
+        ],
+        [
+          0.0,
+          0.55,
+          0.42,
+          0.8
+        ],
+        [
+          0.66,
+          0.52,
+          1.0,
+          0.8
+        ]
+      ],
+      "$comment": "Stage 9b: v4 art, replaced in the game by the v5 picture (stages drawn in code); kept for the v4 row on ?debug=stages. Stage 5e. No site picture: the site is the frame sunk into the ground (derived). The smoke over the roof fire is trimmed; the code smoke and sparks take over.",
       "stages": {
         "finished": {
-          "id": "ember_lodge",
+          "id": "ember_lodge_v4",
           "file": "ember_lodge.png",
           "smoke": [
             [
@@ -434,18 +477,19 @@
           "from": "frame",
           "keep": 0.42
         }
-      }
+      },
+      "tribeKey": "red"
     },
     {
-      "id": "truth_lodge",
+      "id": "truth_lodge_v4",
       "kind": "stages",
       "category": "building",
       "dir": "v4",
       "tribeColour": true,
-      "$comment": "Stage 5e. The feather crown sways a little in the wind.",
+      "$comment": "Stage 9b: v4 art, replaced in the game by the v5 picture (stages drawn in code); kept for the v4 row on ?debug=stages. Stage 5e. The feather crown sways a little in the wind.",
       "stages": {
         "finished": {
-          "id": "truth_lodge",
+          "id": "truth_lodge_v4",
           "file": "truth_lodge.png",
           "wind": [
             {
@@ -500,20 +544,48 @@
             "b": 300
           }
         }
-      }
+      },
+      "tribeKey": "red"
     },
     {
-      "id": "shade_lodge",
+      "id": "shade_lodge_v4",
       "kind": "stages",
       "category": "building",
       "dir": "v4",
       "tribeColour": true,
-      "tribeAccent": { "finished": [{ "a": [0.545, 0.55], "b": [0.705, 0.55], "width": 0.065 }] },
-      "tribeExclude": [[0.1, 0.08, 0.95, 0.46], [0.33, 0.66, 0.45, 0.88]],
-      "$comment": "Stage 5e. The wisp from the smoke hole is trimmed (code smoke takes over). Stage 8: the red berries on the roof twigs and the painted mask keep their own colours (tribeExclude); the sash in the door takes the tribe colour.",
+      "tribeAccent": {
+        "finished": [
+          {
+            "a": [
+              0.545,
+              0.55
+            ],
+            "b": [
+              0.705,
+              0.55
+            ],
+            "width": 0.065
+          }
+        ]
+      },
+      "tribeExclude": [
+        [
+          0.1,
+          0.08,
+          0.95,
+          0.46
+        ],
+        [
+          0.33,
+          0.66,
+          0.45,
+          0.88
+        ]
+      ],
+      "$comment": "Stage 9b: v4 art, replaced in the game by the v5 picture (stages drawn in code); kept for the v4 row on ?debug=stages. Stage 5e. The wisp from the smoke hole is trimmed (code smoke takes over). Stage 8: the red berries on the roof twigs and the painted mask keep their own colours (tribeExclude); the sash in the door takes the tribe colour.",
       "stages": {
         "finished": {
-          "id": "shade_lodge",
+          "id": "shade_lodge_v4",
           "file": "shade_lodge.png",
           "smoke": [
             [
@@ -569,19 +641,45 @@
             "b": 280
           }
         }
-      }
+      },
+      "tribeKey": "red"
     },
     {
-      "id": "tower",
+      "id": "tower_v4",
       "kind": "stages",
       "category": "building",
       "dir": "v4",
       "tribeColour": true,
-      "tribeInclude": { "finished": [[0.54, 0.0, 0.96, 0.19]], "frame": [[0.54, 0.0, 0.96, 0.19]], "site": [[0.54, 0.05, 0.99, 0.26]] },
-      "$comment": "Stage 5e. No charred picture: it burns and collapses in code. Anchored at the foot of its legs (autoBase). The pennant waves.",
+      "tribeInclude": {
+        "finished": [
+          [
+            0.54,
+            0.0,
+            0.96,
+            0.19
+          ]
+        ],
+        "frame": [
+          [
+            0.54,
+            0.0,
+            0.96,
+            0.19
+          ]
+        ],
+        "site": [
+          [
+            0.54,
+            0.05,
+            0.99,
+            0.26
+          ]
+        ]
+      },
+      "$comment": "Stage 9b: v4 art, replaced in the game by the v5 picture (stages drawn in code); kept for the v4 row on ?debug=stages. Stage 5e. No charred picture: it burns and collapses in code. Anchored at the foot of its legs (autoBase). The pennant waves.",
       "stages": {
         "finished": {
-          "id": "tower",
+          "id": "tower_v4",
           "file": "tower.png",
           "wind": [
             {
@@ -661,180 +759,314 @@
             }
           ]
         }
+      },
+      "tribeKey": "red"
+    },
+    {
+      "id": "spirit_circle",
+      "kind": "views",
+      "category": "building",
+      "dir": "v5",
+      "views": {
+        "front": "spirit_circle.png"
+      },
+      "mirrored": {},
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "smooth": true,
+      "$comment": "Stage 9b: v5 art."
+    },
+    {
+      "id": "lodge",
+      "kind": "stages",
+      "category": "building",
+      "dir": "v5",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 9b: v5 hut. Only the finished picture: site, scaffold and charred stages are drawn in code from it.",
+      "stages": {
+        "finished": {
+          "id": "lodge",
+          "file": "lodge.png",
+          "wind": [
+            {
+              "box": [
+                520,
+                900,
+                790,
+                1010
+              ],
+              "colour": "blue+pale",
+              "from": "top",
+              "strength": 0.55
+            }
+          ]
+        }
       }
     },
     {
-      "id": "kin_walk",
-      "file": "kin_walk.png",
-      "dir": "v4",
-      "kind": "anim",
-      "ref": "kin_idle",
-      "background": "checker",
-      "size": {
-        "by": "area"
-      },
-      "anchor": "torso",
-      "play": {
-        "mode": "distance"
-      },
+      "id": "spear_lodge",
+      "kind": "stages",
+      "category": "building",
+      "dir": "v5",
       "tribeColour": true,
-      "mirrorNote": "nothing one-sided: the sash, pouch and headband read the same either way"
-    },
-    {
-      "id": "kin_carry_walk",
-      "file": "kin_carry_walk.png",
-      "dir": "v4",
-      "kind": "anim",
-      "ref": "kin_carry_idle",
-      "size": {
-        "by": "area"
-      },
-      "anchor": "torso",
-      "play": {
-        "mode": "distance"
-      },
-      "tribeColour": true,
-      "mirrorNote": "the bundle of logs stays on the back, so the mirror reads fine"
-    },
-    {
-      "id": "kin_chop",
-      "file": "kin_chop.png",
-      "dir": "v4",
-      "kind": "anim",
-      "ref": "kin_idle",
-      "size": {
-        "by": "height",
-        "frame": 1
-      },
-      "anchor": "feet",
-      "tool": true,
-      "keepAll": true,
-      "play": {
-        "mode": "strike",
-        "hit": 6,
-        "durations": [
-          1.2,
-          0.8,
-          0.8,
-          1.7,
-          0.35,
-          0.8,
-          0.9,
-          1.0
-        ]
-      },
-      "tribeColour": true,
-      "mirrorNote": "the axe moves to the other hand when mirrored; at game size it isn't noticeable"
-    },
-    {
-      "id": "kin_pray",
-      "file": "kin_pray.png",
-      "dir": "v4",
-      "kind": "anim",
-      "ref": "kin_idle",
-      "size": {
-        "by": "height",
-        "frame": 1
-      },
-      "anchor": "torso",
-      "keepAll": true,
-      "play": {
-        "mode": "sections",
-        "sections": {
-          "in": {
-            "frames": [
-              1,
-              2,
-              3,
-              4,
-              5,
-              6
-            ],
-            "durations": [
-              0.08,
-              0.14,
-              0.18,
-              0.22,
-              0.26,
-              0.3
-            ]
-          },
-          "loop": {
-            "frames": [
-              6,
-              7,
-              8,
-              7
-            ],
-            "durations": [
-              0.9,
-              0.8,
-              1.4,
-              0.8
-            ]
-          },
-          "out": {
-            "frames": [
-              3,
-              2,
-              1
-            ],
-            "durations": [
-              0.12,
-              0.12,
-              0.14
-            ]
-          }
+      "tribeKey": "blue",
+      "$comment": "Stage 9b: v5 horseshoe Spear Lodge.",
+      "stages": {
+        "finished": {
+          "id": "spear_lodge",
+          "file": "spear_lodge.png",
+          "wind": [
+            {
+              "box": [
+                130,
+                780,
+                270,
+                1010
+              ],
+              "colour": "blue+pale",
+              "from": "top",
+              "strength": 0.6
+            },
+            {
+              "box": [
+                390,
+                780,
+                530,
+                1010
+              ],
+              "colour": "blue+pale",
+              "from": "top",
+              "strength": 0.6
+            }
+          ]
         }
-      },
-      "tribeColour": true,
-      "mirrorNote": "symmetrical enough; the pouch changes sides"
+      }
     },
     {
-      "id": "spiritcaller_walk",
-      "file": "spiritcaller_walk.png",
-      "dir": "v4",
-      "kind": "anim",
-      "ref": "spiritcaller_idle",
-      "size": {
-        "by": "area"
-      },
-      "anchor": "torso",
-      "play": {
-        "mode": "distance"
-      },
+      "id": "ember_lodge",
+      "kind": "stages",
+      "category": "building",
+      "dir": "v5",
       "tribeColour": true,
-      "mirrorNote": "the staff swaps from her front hand to her back hand"
+      "tribeKey": "blue",
+      "$comment": "Stage 9b: v5 Ember Lodge: fire pit and vents (the code fire and smoke sit on them).",
+      "stages": {
+        "finished": {
+          "id": "ember_lodge",
+          "file": "ember_lodge.png",
+          "wind": [
+            {
+              "box": [
+                540,
+                800,
+                700,
+                1010
+              ],
+              "colour": "blue+pale",
+              "from": "top",
+              "strength": 0.55
+            }
+          ]
+        }
+      }
     },
     {
-      "id": "spiritcaller_cast",
-      "file": "spiritcaller_cast.png",
-      "dir": "v4",
-      "kind": "anim",
-      "ref": "spiritcaller_idle",
-      "size": {
-        "by": "height",
-        "frame": 1
-      },
-      "anchor": "feet",
-      "tool": true,
-      "keepAll": true,
-      "play": {
-        "mode": "once",
-        "release": 5,
-        "durations": [
-          0.9,
-          1.0,
-          1.0,
-          1.2,
-          1.5,
-          1.3,
-          1.0,
-          0.9
-        ]
-      },
+      "id": "truth_lodge",
+      "kind": "stages",
+      "category": "building",
+      "dir": "v5",
       "tribeColour": true,
-      "mirrorNote": "the staff swaps hands, and she thrusts with the other arm"
+      "tribeKey": "blue",
+      "$comment": "Stage 9b: v5 round Truth Lodge with its medallion.",
+      "stages": {
+        "finished": {
+          "id": "truth_lodge",
+          "file": "truth_lodge.png",
+          "wind": [
+            {
+              "box": [
+                570,
+                620,
+                690,
+                870
+              ],
+              "colour": "blue+pale",
+              "from": "top",
+              "strength": 0.5
+            },
+            {
+              "box": [
+                380,
+                940,
+                480,
+                1110
+              ],
+              "colour": "blue+pale",
+              "from": "top",
+              "strength": 0.5
+            },
+            {
+              "box": [
+                780,
+                940,
+                880,
+                1110
+              ],
+              "colour": "blue+pale",
+              "from": "top",
+              "strength": 0.5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "shade_lodge",
+      "kind": "stages",
+      "category": "building",
+      "dir": "v5",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 9b: v5 blue tent Shade Lodge.",
+      "stages": {
+        "finished": {
+          "id": "shade_lodge",
+          "file": "shade_lodge.png",
+          "wind": [
+            {
+              "box": [
+                430,
+                560,
+                900,
+                800
+              ],
+              "colour": "blue+pale",
+              "from": "top",
+              "strength": 0.35
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tower",
+      "kind": "stages",
+      "category": "building",
+      "dir": "v5",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 9b: v5 Lookout Tower.",
+      "stages": {
+        "finished": {
+          "id": "tower",
+          "file": "tower.png",
+          "wind": [
+            {
+              "box": [
+                460,
+                470,
+                680,
+                640
+              ],
+              "colour": "blue+pale",
+              "from": "top",
+              "strength": 0.6
+            },
+            {
+              "box": [
+                350,
+                370,
+                470,
+                580
+              ],
+              "colour": "blue+pale",
+              "from": "top",
+              "strength": 0.5
+            },
+            {
+              "box": [
+                790,
+                330,
+                900,
+                500
+              ],
+              "colour": "blue+pale",
+              "from": "top",
+              "strength": 0.5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "campfire",
+      "kind": "stages",
+      "category": "building",
+      "dir": "v5",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 9b: new building. The painted flames are kept low; live code fire and a warm light at night sit on top.",
+      "stages": {
+        "finished": {
+          "id": "campfire",
+          "file": "campfire.png",
+          "wind": [
+            {
+              "box": [
+                220,
+                450,
+                340,
+                680
+              ],
+              "colour": "blue+pale",
+              "from": "top",
+              "strength": 0.5
+            },
+            {
+              "box": [
+                780,
+                700,
+                890,
+                900
+              ],
+              "colour": "blue+pale",
+              "from": "top",
+              "strength": 0.5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "dock",
+      "kind": "stages",
+      "category": "building",
+      "dir": "v5",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 9b: new building (coming soon): pier over the water.",
+      "stages": {
+        "finished": {
+          "id": "dock",
+          "file": "dock.png"
+        }
+      }
+    },
+    {
+      "id": "balloon_lodge",
+      "kind": "stages",
+      "category": "building",
+      "dir": "v5",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 9b: new building (coming soon).",
+      "stages": {
+        "finished": {
+          "id": "balloon_lodge",
+          "file": "balloon_lodge.png"
+        }
+      }
     },
     {
       "id": "wanderer_walk",
@@ -850,155 +1082,6 @@
         "mode": "distance"
       },
       "mirrorNote": "the bedroll and pack stay on the back; the mirror reads fine"
-    },
-    {
-      "id": "kin_idle_loop",
-      "file": "kin_idle_loop.png",
-      "dir": "v4",
-      "kind": "anim",
-      "ref": "kin_idle",
-      "tribeColour": true,
-      "lines": "white",
-      "size": {
-        "by": "height",
-        "frame": 1
-      },
-      "anchor": "feet",
-      "mirrorNote": "nothing one-sided",
-      "play": {
-        "mode": "idle",
-        "durations": [
-          0.7,
-          0.4,
-          0.4,
-          0.55,
-          0.7,
-          0.4,
-          0.4,
-          0.55
-        ],
-        "seconds": 1
-      }
-    },
-    {
-      "id": "kin_build",
-      "file": "kin_build.png",
-      "dir": "v4",
-      "kind": "anim",
-      "ref": "kin_idle",
-      "tribeColour": true,
-      "cols": 3,
-      "rows": 2,
-      "size": {
-        "by": "height",
-        "frame": 1,
-        "k": 0.74
-      },
-      "anchor": "feet",
-      "keepAll": true,
-      "tool": true,
-      "strikeNote": "hammer: the blow lands on drawn frame 5, on the beat of the hammer clock (stone chips and a puff of dust)",
-      "mirrorNote": "the hammer swaps hands; at game size it reads fine",
-      "play": {
-        "mode": "strike",
-        "durations": [
-          0.12,
-          0.15,
-          0.24,
-          0.07,
-          0.12,
-          0.16
-        ],
-        "hit": 5,
-        "seconds": 1
-      }
-    },
-    {
-      "id": "kin_die",
-      "file": "kin_die.png",
-      "dir": "v4",
-      "kind": "anim",
-      "ref": "kin_idle",
-      "tribeColour": true,
-      "cols": 3,
-      "rows": 2,
-      "size": {
-        "by": "height",
-        "frame": 1
-      },
-      "anchor": "base",
-      "keepAll": true,
-      "mirrorNote": "falls the other way; fine",
-      "play": {
-        "mode": "death",
-        "durations": [
-          0.1,
-          0.1,
-          0.12,
-          0.18,
-          0.3,
-          0.6
-        ],
-        "seconds": 1
-      }
-    },
-    {
-      "id": "spiritcaller_idle_loop",
-      "file": "spiritcaller_idle_loop.png",
-      "dir": "v4",
-      "kind": "anim",
-      "ref": "spiritcaller_idle",
-      "tribeColour": true,
-      "lines": "white",
-      "size": {
-        "by": "height",
-        "frame": 1
-      },
-      "anchor": "feet",
-      "mirrorNote": "the staff swaps hands (the crystal glow follows it in code)",
-      "play": {
-        "mode": "idle",
-        "durations": [
-          0.7,
-          0.4,
-          0.4,
-          0.55,
-          0.7,
-          0.4,
-          0.4,
-          0.55
-        ],
-        "seconds": 1
-      }
-    },
-    {
-      "id": "spiritcaller_die",
-      "file": "spiritcaller_die.png",
-      "dir": "v4",
-      "kind": "anim",
-      "ref": "spiritcaller_idle",
-      "tribeColour": true,
-      "cols": 3,
-      "rows": 2,
-      "size": {
-        "by": "height",
-        "frame": 1
-      },
-      "anchor": "base",
-      "keepAll": true,
-      "mirrorNote": "the staff swaps hands",
-      "play": {
-        "mode": "death",
-        "durations": [
-          0.1,
-          0.1,
-          0.12,
-          0.18,
-          0.3,
-          0.6
-        ],
-        "seconds": 1
-      }
     },
     {
       "id": "spearbearer_idle_loop",
@@ -1027,7 +1110,8 @@
           0.55
         ],
         "seconds": 1
-      }
+      },
+      "tribeKey": "red"
     },
     {
       "id": "spearbearer_attack",
@@ -1059,7 +1143,8 @@
         ],
         "hit": 4,
         "seconds": 1
-      }
+      },
+      "tribeKey": "red"
     },
     {
       "id": "spearbearer_die",
@@ -1088,7 +1173,8 @@
           0.6
         ],
         "seconds": 1
-      }
+      },
+      "tribeKey": "red"
     },
     {
       "id": "emberthrower_idle_loop",
@@ -1117,7 +1203,8 @@
           0.55
         ],
         "seconds": 1
-      }
+      },
+      "tribeKey": "red"
     },
     {
       "id": "emberthrower_throw",
@@ -1148,7 +1235,8 @@
         ],
         "release": 4,
         "seconds": 1
-      }
+      },
+      "tribeKey": "red"
     },
     {
       "id": "emberthrower_die",
@@ -1177,7 +1265,8 @@
           0.6
         ],
         "seconds": 1
-      }
+      },
+      "tribeKey": "red"
     },
     {
       "id": "truthsinger_idle_loop",
@@ -1206,7 +1295,8 @@
           0.55
         ],
         "seconds": 1
-      }
+      },
+      "tribeKey": "red"
     },
     {
       "id": "truthsinger_chant",
@@ -1238,7 +1328,8 @@
           4
         ],
         "seconds": 1
-      }
+      },
+      "tribeKey": "red"
     },
     {
       "id": "truthsinger_die",
@@ -1267,7 +1358,8 @@
           0.6
         ],
         "seconds": 1
-      }
+      },
+      "tribeKey": "red"
     },
     {
       "id": "shade_prowl",
@@ -1275,7 +1367,20 @@
       "dir": "v4",
       "kind": "anim",
       "ref": "shade_idle",
-      "tribeColour": true, "tribeAccent": [{ "a": [0.66, 0.3], "b": [0.42, 0.56], "width": 0.07 }],
+      "tribeColour": true,
+      "tribeAccent": [
+        {
+          "a": [
+            0.66,
+            0.3
+          ],
+          "b": [
+            0.42,
+            0.56
+          ],
+          "width": 0.07
+        }
+      ],
       "lines": "white",
       "size": {
         "by": "area"
@@ -1284,7 +1389,8 @@
       "mirrorNote": "the bundle swaps arms; the wolf pelt reads the same",
       "play": {
         "mode": "distance"
-      }
+      },
+      "tribeKey": "red"
     },
     {
       "id": "shade_kneel",
@@ -1292,7 +1398,20 @@
       "dir": "v4",
       "kind": "anim",
       "ref": "shade_idle",
-      "tribeColour": true, "tribeAccent": [{ "a": [0.66, 0.3], "b": [0.42, 0.56], "width": 0.07 }],
+      "tribeColour": true,
+      "tribeAccent": [
+        {
+          "a": [
+            0.66,
+            0.3
+          ],
+          "b": [
+            0.42,
+            0.56
+          ],
+          "width": 0.07
+        }
+      ],
       "cols": 3,
       "rows": 2,
       "size": {
@@ -1312,7 +1431,867 @@
           0.8
         ],
         "seconds": 1
-      }
+      },
+      "tribeKey": "red"
+    },
+    {
+      "id": "kin_idle_loop",
+      "file": "kin_idle_loop.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "kin_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "idle",
+        "durations": [
+          0.7,
+          0.4,
+          0.4,
+          0.55,
+          0.7,
+          0.4,
+          0.4,
+          0.55
+        ],
+        "seconds": 1
+      },
+      "mirrorNote": "nothing one-sided"
+    },
+    {
+      "id": "kin_walk",
+      "file": "kin_walk.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "kin_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "size": {
+        "by": "area"
+      },
+      "anchor": "torso",
+      "play": {
+        "mode": "distance"
+      },
+      "mirrorNote": "the club swaps hands; nothing else is one-sided"
+    },
+    {
+      "id": "kin_carry_walk",
+      "file": "kin_carry_walk.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "kin_carry_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "size": {
+        "by": "like",
+        "sheet": "kin_walk"
+      },
+      "anchor": "torso",
+      "play": {
+        "mode": "distance"
+      },
+      "mirrorNote": "the log is carried in both arms; the mirror reads fine"
+    },
+    {
+      "id": "kin_chop",
+      "file": "kin_chop.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "kin_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "strike",
+        "hit": 6,
+        "durations": [
+          1.2,
+          0.8,
+          0.8,
+          1.7,
+          0.35,
+          0.8,
+          0.9,
+          1.0
+        ]
+      },
+      "tool": true,
+      "keepAll": true,
+      "mirrorNote": "the axe moves to the other hand when mirrored; at game size it is not noticeable"
+    },
+    {
+      "id": "kin_build",
+      "file": "kin_build.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "kin_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "strike",
+        "hit": 5,
+        "durations": [
+          0.12,
+          0.12,
+          0.15,
+          0.2,
+          0.07,
+          0.12,
+          0.12,
+          0.1
+        ],
+        "seconds": 1
+      },
+      "tool": true,
+      "keepAll": true,
+      "strikeNote": "hammer: the blow lands on drawn frame 5, on the beat of the hammer clock (stone chips and a puff of dust)",
+      "mirrorNote": "the hammer swaps hands; at game size it reads fine"
+    },
+    {
+      "id": "kin_pray",
+      "file": "kin_pray.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "kin_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "size": {
+        "by": "like",
+        "sheet": "kin_idle_loop"
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "sections",
+        "sections": {
+          "in": {
+            "frames": [
+              1,
+              2
+            ],
+            "durations": [
+              0.2,
+              0.3
+            ]
+          },
+          "loop": {
+            "frames": [
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              7,
+              6,
+              5,
+              4
+            ],
+            "durations": [
+              0.5,
+              0.45,
+              0.6,
+              0.9,
+              0.6,
+              0.5,
+              0.6,
+              0.9,
+              0.6,
+              0.45
+            ]
+          },
+          "out": {
+            "frames": [
+              2,
+              1
+            ],
+            "durations": [
+              0.15,
+              0.15
+            ]
+          }
+        }
+      },
+      "keepAll": true,
+      "keepFacing": true,
+      "keepFacingNote": "kneeling throughout",
+      "mirrorNote": "symmetrical enough; the pouch changes sides"
+    },
+    {
+      "id": "kin_attack",
+      "file": "kin_attack.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "kin_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "strike",
+        "hit": 6,
+        "durations": [
+          0.5,
+          0.6,
+          0.8,
+          0.5,
+          0.3,
+          0.6,
+          0.7,
+          0.8
+        ]
+      },
+      "tool": true,
+      "keepAll": true,
+      "strikeNote": "club: wind-up on frames 2-3, the blow lands on drawn frame 6, timed to the sim club tick",
+      "mirrorNote": "the club swaps hands"
+    },
+    {
+      "id": "kin_hurt",
+      "file": "kin_hurt.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "kin_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "once",
+        "durations": [
+          0.3,
+          0.9,
+          1.0,
+          0.8,
+          0.7,
+          0.6,
+          0.5,
+          0.5
+        ]
+      },
+      "keepAll": true,
+      "mirrorNote": "recoils the other way; fine"
+    },
+    {
+      "id": "kin_jump",
+      "file": "kin_jump.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "kin_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "torso",
+      "play": {
+        "mode": "once",
+        "durations": [
+          0.4,
+          0.9,
+          0.7,
+          0.8,
+          0.8,
+          0.7,
+          0.9,
+          0.6
+        ]
+      },
+      "keepAll": true,
+      "keepFacing": true,
+      "keepFacingNote": "a jump; the lift is kept from the sheet",
+      "mirrorNote": "fine either way"
+    },
+    {
+      "id": "kin_ragdoll",
+      "file": "kin_ragdoll.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "kin_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "size": {
+        "by": "like",
+        "sheet": "kin_idle_loop"
+      },
+      "anchor": "centre",
+      "play": {
+        "mode": "loop",
+        "durations": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "keepAll": true,
+      "keepFacing": true,
+      "keepFacingNote": "tumbling",
+      "noInBetweens": true,
+      "sizeTolerance": 0.5,
+      "mirrorNote": "tumbles the other way; fine"
+    },
+    {
+      "id": "kin_land",
+      "file": "kin_land.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "kin_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "size": {
+        "by": "like",
+        "sheet": "kin_idle_loop"
+      },
+      "anchor": "base",
+      "play": {
+        "mode": "once",
+        "durations": [
+          0.5,
+          0.5,
+          0.6,
+          0.6,
+          0.9,
+          0.8,
+          0.9,
+          0.9
+        ]
+      },
+      "keepAll": true,
+      "keepFacing": true,
+      "keepFacingNote": "rolls and gets up",
+      "noInBetweens": true,
+      "sizeTolerance": 0.5,
+      "mirrorNote": "rolls the other way; fine"
+    },
+    {
+      "id": "kin_dance",
+      "file": "kin_dance.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "kin_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "loop",
+        "durations": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "beats": [
+          4,
+          8
+        ],
+        "seconds": 0.25
+      },
+      "keepAll": true,
+      "keepFacing": true,
+      "keepFacingNote": "the dance turns on purpose",
+      "mirrorNote": "fine either way"
+    },
+    {
+      "id": "kin_turn",
+      "file": "kin_turn.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "kin_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "once",
+        "durations": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "keepAll": true,
+      "keepFacing": true,
+      "keepFacingNote": "the turn goes round on purpose: front, three-quarter, side, back",
+      "noInBetweens": true,
+      "sizeTolerance": 0.6,
+      "mirrorNote": "turning the other way plays the mirror"
+    },
+    {
+      "id": "kin_die",
+      "file": "kin_die.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "kin_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "base",
+      "play": {
+        "mode": "death",
+        "durations": [
+          0.1,
+          0.1,
+          0.12,
+          0.14,
+          0.18,
+          0.24,
+          0.3,
+          0.6
+        ],
+        "seconds": 1
+      },
+      "keepAll": true,
+      "sizeTolerance": 0.4,
+      "mirrorNote": "falls the other way; fine"
+    },
+    {
+      "id": "spiritcaller_idle_loop",
+      "file": "spiritcaller_idle_loop.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "spiritcaller_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "idle",
+        "durations": [
+          0.7,
+          0.4,
+          0.4,
+          0.55,
+          0.7,
+          0.4,
+          0.4,
+          0.55
+        ],
+        "seconds": 1
+      },
+      "mirrorNote": "the staff swaps hands (the crystal glow follows it in code)"
+    },
+    {
+      "id": "spiritcaller_walk",
+      "file": "spiritcaller_walk.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "spiritcaller_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "size": {
+        "by": "area"
+      },
+      "anchor": "torso",
+      "play": {
+        "mode": "distance"
+      },
+      "mirrorNote": "the staff swaps from her front hand to her back hand"
+    },
+    {
+      "id": "spiritcaller_turn",
+      "file": "spiritcaller_turn.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "spiritcaller_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "once",
+        "durations": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "keepAll": true,
+      "keepFacing": true,
+      "keepFacingNote": "the turn goes round on purpose: front, three-quarter, side, back",
+      "noInBetweens": true,
+      "sizeTolerance": 0.6,
+      "mirrorNote": "turning the other way plays the mirror"
+    },
+    {
+      "id": "spiritcaller_pray",
+      "file": "spiritcaller_pray.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "spiritcaller_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "size": {
+        "by": "like",
+        "sheet": "spiritcaller_idle_loop"
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "sections",
+        "sections": {
+          "in": {
+            "frames": [
+              1,
+              2
+            ],
+            "durations": [
+              0.2,
+              0.3
+            ]
+          },
+          "loop": {
+            "frames": [
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              7,
+              6,
+              5,
+              4
+            ],
+            "durations": [
+              0.5,
+              0.45,
+              0.6,
+              0.9,
+              0.6,
+              0.5,
+              0.6,
+              0.9,
+              0.6,
+              0.45
+            ]
+          },
+          "out": {
+            "frames": [
+              2,
+              1
+            ],
+            "durations": [
+              0.15,
+              0.15
+            ]
+          }
+        }
+      },
+      "keepAll": true,
+      "keepFacing": true,
+      "keepFacingNote": "kneeling throughout",
+      "mirrorNote": "symmetrical enough"
+    },
+    {
+      "id": "spiritcaller_attack",
+      "file": "spiritcaller_attack.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "spiritcaller_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "strike",
+        "hit": 5,
+        "durations": [
+          0.5,
+          0.7,
+          0.8,
+          0.5,
+          0.4,
+          0.6,
+          0.7,
+          0.8
+        ]
+      },
+      "tool": true,
+      "keepAll": true,
+      "strikeNote": "staff strike: the staff head lands on drawn frame 5",
+      "mirrorNote": "the staff swaps hands"
+    },
+    {
+      "id": "spiritcaller_hurt",
+      "file": "spiritcaller_hurt.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "spiritcaller_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "once",
+        "durations": [
+          0.3,
+          0.9,
+          1.0,
+          0.8,
+          0.7,
+          0.6,
+          0.5,
+          0.5
+        ]
+      },
+      "keepAll": true,
+      "mirrorNote": "recoils the other way; fine"
+    },
+    {
+      "id": "spiritcaller_ragdoll",
+      "file": "spiritcaller_ragdoll.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "spiritcaller_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "size": {
+        "by": "like",
+        "sheet": "spiritcaller_idle_loop"
+      },
+      "anchor": "centre",
+      "play": {
+        "mode": "loop",
+        "durations": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "keepAll": true,
+      "keepFacing": true,
+      "keepFacingNote": "tumbling",
+      "noInBetweens": true,
+      "sizeTolerance": 0.5,
+      "mirrorNote": "tumbles the other way; fine"
+    },
+    {
+      "id": "spiritcaller_land",
+      "file": "spiritcaller_land.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "spiritcaller_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "size": {
+        "by": "like",
+        "sheet": "spiritcaller_idle_loop"
+      },
+      "anchor": "base",
+      "play": {
+        "mode": "once",
+        "durations": [
+          0.5,
+          0.5,
+          0.6,
+          0.6,
+          0.9,
+          0.8,
+          0.9,
+          0.9
+        ]
+      },
+      "keepAll": true,
+      "keepFacing": true,
+      "keepFacingNote": "rolls and gets up",
+      "noInBetweens": true,
+      "sizeTolerance": 0.5,
+      "mirrorNote": "rolls the other way; fine"
+    },
+    {
+      "id": "spiritcaller_dance",
+      "file": "spiritcaller_dance.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "spiritcaller_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "loop",
+        "durations": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "beats": [
+          4,
+          8
+        ],
+        "seconds": 0.25
+      },
+      "keepAll": true,
+      "keepFacing": true,
+      "keepFacingNote": "the dance turns on purpose",
+      "mirrorNote": "the staff swaps hands"
+    },
+    {
+      "id": "spiritcaller_cast",
+      "file": "spiritcaller_cast.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "spiritcaller_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "once",
+        "release": 5,
+        "durations": [
+          0.9,
+          1.0,
+          1.0,
+          1.2,
+          1.5,
+          1.3,
+          1.0,
+          0.9
+        ]
+      },
+      "tool": true,
+      "keepAll": true,
+      "mirrorNote": "the staff swaps hands, and she reaches with the other arm"
+    },
+    {
+      "id": "spiritcaller_cast_big",
+      "file": "spiritcaller_cast_big.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "spiritcaller_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "once",
+        "release": 6,
+        "durations": [
+          0.8,
+          0.9,
+          1.0,
+          1.2,
+          1.6,
+          1.5,
+          1.0,
+          0.9
+        ]
+      },
+      "tool": true,
+      "keepAll": true,
+      "mirrorNote": "the staff swaps hands"
+    },
+    {
+      "id": "spiritcaller_die",
+      "file": "spiritcaller_die.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "spiritcaller_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "base",
+      "play": {
+        "mode": "death",
+        "durations": [
+          0.1,
+          0.1,
+          0.12,
+          0.14,
+          0.18,
+          0.24,
+          0.3,
+          0.6
+        ],
+        "seconds": 1
+      },
+      "keepAll": true,
+      "sizeTolerance": 0.4,
+      "mirrorNote": "the staff swaps hands"
     }
   ]
 }

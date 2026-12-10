@@ -11,14 +11,31 @@ import * as THREE from 'three';
 import { PLANET_RADIUS, type PlanetView } from './planetMesh';
 import { ROLE_ART, TRIBE_MARKER_CELLS, TRIBE_MARKER_CELLS_FAR, TRIBE_MARKER_FAR, TRIBE_MARKER_NEAR, type EntityView } from './entityView';
 import { DECAL_TRIBE } from './spriteBatch';
-import { deathTime, idleTime, loopTime, strikeTime, walkTime, periodOf } from './anims';
+import { type AnimData, deathTime, idleTime, loopTime, prayFrame, ragdollTime, strikeTime, walkTime, periodOf } from './anims';
+
+/** Stage 9b: how a v5 sheet plays on this page (clips that play once loop with a short hold). */
+function showTime(id: string, d: AnimData, time: number): number {
+  if (id.endsWith('_attack')) return strikeTime(d, (time / 1.2) % 1);
+  if (id.endsWith('_ragdoll')) return ragdollTime(d, time);
+  if (id.endsWith('_dance')) return loopTime(d, time);
+  if (id.endsWith('_turn')) return Math.min(0.999, ((time / 3.2) % 1.15));
+  const hold = id.endsWith('_hurt') ? 1.0 : 1.8;
+  return Math.min(0.999, ((time / hold) % 1.35));
+}
 import {
   ROLE_CALLER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SPEAR, ROLE_TRUTH, ROLE_WANDERER,
 } from '../sim/entities';
 
-const ROLES: { role: number; name: string }[] = [
+/** Rows: a unit's idle, walk, action and death, or (stage 9b) a list of its other v5 sheets. */
+const ROLES: { role: number; name: string; sheets?: string[] }[] = [
   { role: ROLE_KIN, name: 'Kin' },
+  { role: ROLE_KIN, name: 'Kin (v5)', sheets: ['kin_attack', 'kin_hurt', 'kin_jump', 'kin_ragdoll', 'kin_land', 'kin_dance', 'kin_turn'] },
   { role: ROLE_CALLER, name: 'Spiritcaller' },
+  {
+    role: ROLE_CALLER, name: 'Spiritcaller (v5)',
+    sheets: ['spiritcaller_cast_big', 'spiritcaller_attack', 'spiritcaller_hurt', 'spiritcaller_ragdoll', 'spiritcaller_land',
+      'spiritcaller_dance', 'spiritcaller_turn', 'spiritcaller_pray'],
+  },
   { role: ROLE_SPEAR, name: 'Spearbearer' },
   { role: ROLE_EMBER, name: 'Emberthrower' },
   { role: ROLE_TRUTH, name: 'Truthsinger' },
@@ -53,7 +70,7 @@ export class AnimsDebug {
     } satisfies Partial<CSSStyleDeclaration>);
     this.caption.textContent =
       `?debug=anims  rows: ${ROLES.map((r) => r.name).join(', ')}\n` +
-      `columns: ${COLUMNS.slice(0, 4).join(', ')} (Kin also: chop, carry walk, pray)\n` +
+      `columns: ${COLUMNS.slice(0, 4).join(', ')} (Kin also: chop, carry walk, pray); the (v5) rows: the stage 9b sheets\n` +
       '"code" = no sheet: the still is posed in code in the game.  In the game, select units and press A to play their action.\n' +
       `tribe markers: strength ${TRIBE_MARKER_NEAR} zoomed in .. ${TRIBE_MARKER_FAR} zoomed out, radius ${TRIBE_MARKER_CELLS} .. ${TRIBE_MARKER_CELLS_FAR} cells (TRIBE_MARKER_* in entityView.ts)`;
     parent.appendChild(this.caption);
@@ -116,7 +133,20 @@ export class AnimsDebug {
     const seen = new Set<string>();
     ROLES.forEach((row, r) => {
       const art = ROLE_ART[row.role]!;
-      const cells: { col: number; id: string | null; t: number; opacity?: number; still?: string }[] = [];
+      const cells: { col: number; id: string | null; t: number; opacity?: number; still?: string; slot?: number }[] = [];
+      if (row.sheets) {
+        row.sheets.forEach((x, k) => {
+          const xd = entities.anims.get(x);
+          if (!xd) return;
+          if (x.endsWith('_pray')) {
+            // Kneel, loop, then the loop again (the out section plays in the game when she stands).
+            const f = prayFrame(xd, time % 8, -1);
+            cells.push({ col: k, id: x, t: 0, slot: f ?? undefined });
+            return;
+          }
+          cells.push({ col: k, id: x, t: showTime(x, xd, time) });
+        });
+      } else {
       const idle = `${art.prefix}_idle_loop`;
       const id = entities.anims.get(idle);
       cells.push(id ? { col: 0, id: idle, t: idleTime(id, time, 0, 1) } : { col: 0, id: null, t: 0, still: art.still });
@@ -144,6 +174,7 @@ export class AnimsDebug {
           cells.push({ col: 4 + k, id: x, t });
         });
       }
+      }
       for (const c of cells) {
         d.copy(this.centre)
           .addScaledVector(this.across, (c.col - 2.6) * COL_CELLS * step)
@@ -152,7 +183,7 @@ export class AnimsDebug {
         let pos: THREE.Vector3;
         let text: string;
         if (c.id) {
-          const res = entities.drawSheet(view, d, c.id, c.t, row.role === ROLE_WANDERER ? -1 : 0, false, c.opacity ?? 1);
+          const res = entities.drawSheet(view, d, c.id, c.t, row.role === ROLE_WANDERER ? -1 : 0, false, c.opacity ?? 1, c.slot);
           if (!res) continue;
           pos = res.pos;
           text = c.id;

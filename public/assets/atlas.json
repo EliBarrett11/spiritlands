@@ -66,17 +66,17 @@
     "kin_idle": {
       "file": "sprites/kin_idle.png",
       "category": "unit",
-      "w": 44,
+      "w": 58,
       "h": 128,
       "anchor": [
-        21,
+        19,
         128
       ],
       "refH": 128,
-      "pixelBlock": 9.83,
+      "pixelBlock": 11.56,
       "blocksPerPixel": 1,
       "smooth": true,
-      "tribePixels": 616
+      "tribePixels": 367
     },
     "kin_carry_idle": {
       "file": "sprites/kin_carry_idle.png",
@@ -96,17 +96,17 @@
     "spiritcaller_idle": {
       "file": "sprites/spiritcaller_idle.png",
       "category": "unit",
-      "w": 75,
+      "w": 56,
       "h": 128,
       "anchor": [
-        30,
+        23,
         128
       ],
       "refH": 128,
-      "pixelBlock": 10.02,
+      "pixelBlock": 11.69,
       "blocksPerPixel": 1,
       "smooth": true,
-      "tribePixels": 276
+      "tribePixels": 614
     },
     "wanderer_idle": {
       "file": "sprites/wanderer_idle.png",
@@ -260,7 +260,7 @@
     }
   },
   "views": {
-    "spirit_circle": {
+    "spirit_circle_v4": {
       "category": "building",
       "w": 320,
       "h": 380,
@@ -276,7 +276,7 @@
       "leanDeg": null,
       "views": {
         "front": {
-          "file": "sprites/spirit_circle_front.png",
+          "file": "sprites/spirit_circle_v4_front.png",
           "baseRun": 85
         }
       },
@@ -362,7 +362,7 @@
       "leanDeg": null,
       "smooth": true,
       "stage": "finished",
-      "stageOf": "lodge",
+      "stageOf": "lodge_v4",
       "base": [
         159.83,
         351.04
@@ -390,7 +390,7 @@
       "leanDeg": null,
       "smooth": true,
       "stage": "site",
-      "stageOf": "lodge",
+      "stageOf": "lodge_v4",
       "base": [
         183.18,
         245.34
@@ -423,7 +423,7 @@
       "leanDeg": null,
       "smooth": true,
       "stage": "frame",
-      "stageOf": "lodge",
+      "stageOf": "lodge_v4",
       "base": [
         178.51,
         361.96
@@ -456,7 +456,7 @@
       "leanDeg": null,
       "smooth": true,
       "stage": "charred",
-      "stageOf": "lodge",
+      "stageOf": "lodge_v4",
       "base": [
         174.67,
         375.09
@@ -471,7 +471,7 @@
       "mirrored": {},
       "tribePixels": 2767
     },
-    "spear_lodge": {
+    "spear_lodge_v4": {
       "category": "building",
       "w": 347,
       "h": 215,
@@ -484,7 +484,7 @@
       "leanDeg": null,
       "smooth": true,
       "stage": "finished",
-      "stageOf": "spear_lodge",
+      "stageOf": "spear_lodge_v4",
       "base": [
         180.23,
         197.54
@@ -492,7 +492,7 @@
       "structPx": 320,
       "views": {
         "front": {
-          "file": "sprites/spear_lodge_front.png",
+          "file": "sprites/spear_lodge_v4_front.png",
           "baseRun": 0
         }
       },
@@ -512,7 +512,7 @@
       "leanDeg": null,
       "smooth": true,
       "stage": "site",
-      "stageOf": "spear_lodge",
+      "stageOf": "spear_lodge_v4",
       "base": [
         170.18,
         202
@@ -540,7 +540,7 @@
       "leanDeg": null,
       "smooth": true,
       "stage": "frame",
-      "stageOf": "spear_lodge",
+      "stageOf": "spear_lodge_v4",
       "base": [
         152.37,
         206.18
@@ -573,7 +573,7 @@
       "leanDeg": null,
       "smooth": true,
       "stage": "charred",
-      "stageOf": "spear_lodge",
+      "stageOf": "spear_lodge_v4",
       "base": [
         167.78,
         198.49
@@ -588,7 +588,7 @@
       "mirrored": {},
       "tribePixels": 5196
     },
-    "ember_lodge": {
+    "ember_lodge_v4": {
       "category": "building",
       "w": 366,
       "h": 336,
@@ -601,7 +601,7 @@
       "leanDeg": null,
       "smooth": true,
       "stage": "finished",
-      "stageOf": "ember_lodge",
+      "stageOf": "ember_lodge_v4",
       "base": [
         168.57,
         279.31
@@ -609,7 +609,7 @@
       "structPx": 320,
       "views": {
         "front": {
-          "file": "sprites/ember_lodge_front.png",
+          "file": "sprites/ember_lodge_v4_front.png",
           "baseRun": 0
         }
       },
@@ -629,7 +629,7 @@
       "leanDeg": null,
       "smooth": true,
       "stage": "frame",
-      "stageOf": "ember_lodge",
+      "stageOf": "ember_lodge_v4",
       "base": [
         152.72,
         295.84
@@ -662,7 +662,7 @@
       "leanDeg": null,
       "smooth": true,
       "stage": "charred",
-      "stageOf": "ember_lodge",
+      "stageOf": "ember_lodge_v4",
       "base": [
         174.33,
         329.74
@@ -690,7 +690,7 @@
       "leanDeg": null,
       "smooth": true,
       "stage": "site",
-      "stageOf": "ember_lodge",
+      "stageOf": "ember_lodge_v4",
       "base": [
         113.52,
         124.26
@@ -705,7 +705,7 @@
       "mirrored": {},
       "tribePixels": 1111
     },
-    "truth_lodge": {
+    "truth_lodge_v4": {
       "category": "building",
       "w": 342,
       "h": 297,
@@ -718,7 +718,7 @@
       "leanDeg": null,
       "smooth": true,
       "stage": "finished",
-      "stageOf": "truth_lodge",
+      "stageOf": "truth_lodge_v4",
       "base": [
         170.48,
         284.3
@@ -726,15 +726,15 @@
       "structPx": 320,
       "views": {
         "front": {
-          "file": "sprites/truth_lodge_front.png",
+          "file": "sprites/truth_lodge_v4_front.png",
           "baseRun": 0
         }
       },
       "mirrored": {},
       "tribePixels": 3034,
       "padDebug": {
-        "pad": "sprites/debug/truth_lodge_pad.png",
-        "nopad": "sprites/debug/truth_lodge_nopad.png",
+        "pad": "sprites/debug/truth_lodge_v4_pad.png",
+        "nopad": "sprites/debug/truth_lodge_v4_nopad.png",
         "kept": true
       }
     },
@@ -751,7 +751,7 @@
       "leanDeg": null,
       "smooth": true,
       "stage": "site",
-      "stageOf": "truth_lodge",
+      "stageOf": "truth_lodge_v4",
       "base": [
         168.26,
         276.56
@@ -779,7 +779,7 @@
       "leanDeg": null,
       "smooth": true,
       "stage": "frame",
-      "stageOf": "truth_lodge",
+      "stageOf": "truth_lodge_v4",
       "base": [
         151.42,
         292.77
@@ -812,7 +812,7 @@
       "leanDeg": null,
       "smooth": true,
       "stage": "charred",
-      "stageOf": "truth_lodge",
+      "stageOf": "truth_lodge_v4",
       "base": [
         164.1,
         284.27
@@ -827,7 +827,7 @@
       "mirrored": {},
       "tribePixels": 4194
     },
-    "shade_lodge": {
+    "shade_lodge_v4": {
       "category": "building",
       "w": 338,
       "h": 202,
@@ -840,7 +840,7 @@
       "leanDeg": null,
       "smooth": true,
       "stage": "finished",
-      "stageOf": "shade_lodge",
+      "stageOf": "shade_lodge_v4",
       "base": [
         153.43,
         164.34
@@ -848,7 +848,7 @@
       "structPx": 320,
       "views": {
         "front": {
-          "file": "sprites/shade_lodge_front.png",
+          "file": "sprites/shade_lodge_v4_front.png",
           "baseRun": 0
         }
       },
@@ -868,7 +868,7 @@
       "leanDeg": null,
       "smooth": true,
       "stage": "site",
-      "stageOf": "shade_lodge",
+      "stageOf": "shade_lodge_v4",
       "base": [
         167.22,
         195.99
@@ -896,7 +896,7 @@
       "leanDeg": null,
       "smooth": true,
       "stage": "frame",
-      "stageOf": "shade_lodge",
+      "stageOf": "shade_lodge_v4",
       "base": [
         150.64,
         181.17
@@ -929,7 +929,7 @@
       "leanDeg": null,
       "smooth": true,
       "stage": "charred",
-      "stageOf": "shade_lodge",
+      "stageOf": "shade_lodge_v4",
       "base": [
         162.23,
         177.58
@@ -944,7 +944,7 @@
       "mirrored": {},
       "tribePixels": 1137
     },
-    "tower": {
+    "tower_v4": {
       "category": "building",
       "w": 398,
       "h": 611,
@@ -957,7 +957,7 @@
       "leanDeg": null,
       "smooth": true,
       "stage": "finished",
-      "stageOf": "tower",
+      "stageOf": "tower_v4",
       "base": [
         152.57,
         585.8
@@ -965,7 +965,7 @@
       "structPx": 320,
       "views": {
         "front": {
-          "file": "sprites/tower_front.png",
+          "file": "sprites/tower_v4_front.png",
           "baseRun": 0
         }
       },
@@ -985,7 +985,7 @@
       "leanDeg": null,
       "smooth": true,
       "stage": "site",
-      "stageOf": "tower",
+      "stageOf": "tower_v4",
       "base": [
         184.27,
         538.75
@@ -1013,7 +1013,7 @@
       "leanDeg": null,
       "smooth": true,
       "stage": "frame",
-      "stageOf": "tower",
+      "stageOf": "tower_v4",
       "base": [
         195,
         594.63
@@ -1027,417 +1027,350 @@
       },
       "mirrored": {},
       "tribePixels": 6243
+    },
+    "spirit_circle": {
+      "category": "building",
+      "w": 320,
+      "h": 336,
+      "anchor": [
+        160,
+        311
+      ],
+      "rawPerPx": 3.33,
+      "canvasPx": 376.44,
+      "pixelBlock": 8.8,
+      "blocksPerPixel": 1,
+      "worldScale": 1,
+      "leanDeg": null,
+      "views": {
+        "front": {
+          "file": "sprites/spirit_circle_front.png",
+          "baseRun": 80
+        }
+      },
+      "mirrored": {},
+      "tribePixels": 5703,
+      "tribeCaughtFar": [
+        {
+          "rgb": [
+            72,
+            104,
+            136
+          ],
+          "n": 123
+        },
+        {
+          "rgb": [
+            80,
+            104,
+            136
+          ],
+          "n": 105
+        },
+        {
+          "rgb": [
+            40,
+            64,
+            120
+          ],
+          "n": 101
+        },
+        {
+          "rgb": [
+            40,
+            72,
+            128
+          ],
+          "n": 101
+        },
+        {
+          "rgb": [
+            32,
+            56,
+            104
+          ],
+          "n": 87
+        },
+        {
+          "rgb": [
+            32,
+            64,
+            120
+          ],
+          "n": 85
+        },
+        {
+          "rgb": [
+            80,
+            112,
+            144
+          ],
+          "n": 84
+        },
+        {
+          "rgb": [
+            72,
+            96,
+            128
+          ],
+          "n": 83
+        }
+      ]
+    },
+    "lodge": {
+      "category": "building",
+      "w": 320,
+      "h": 355,
+      "anchor": [
+        160,
+        354
+      ],
+      "rawPerPx": 2.81,
+      "worldScale": 1,
+      "leanDeg": null,
+      "smooth": true,
+      "stage": "finished",
+      "stageOf": "lodge",
+      "base": [
+        160.36,
+        353.78
+      ],
+      "structPx": 320,
+      "views": {
+        "front": {
+          "file": "sprites/lodge_front.png",
+          "baseRun": 0
+        }
+      },
+      "mirrored": {},
+      "tribePixels": 12929
+    },
+    "spear_lodge": {
+      "category": "building",
+      "w": 320,
+      "h": 279,
+      "anchor": [
+        161,
+        276
+      ],
+      "rawPerPx": 3.33,
+      "worldScale": 1,
+      "leanDeg": null,
+      "smooth": true,
+      "stage": "finished",
+      "stageOf": "spear_lodge",
+      "base": [
+        160.75,
+        275.91
+      ],
+      "structPx": 320,
+      "views": {
+        "front": {
+          "file": "sprites/spear_lodge_front.png",
+          "baseRun": 0
+        }
+      },
+      "mirrored": {},
+      "tribePixels": 7616
+    },
+    "ember_lodge": {
+      "category": "building",
+      "w": 320,
+      "h": 327,
+      "anchor": [
+        160,
+        325
+      ],
+      "rawPerPx": 3.33,
+      "worldScale": 1,
+      "leanDeg": null,
+      "smooth": true,
+      "stage": "finished",
+      "stageOf": "ember_lodge",
+      "base": [
+        160,
+        325.4
+      ],
+      "structPx": 320,
+      "views": {
+        "front": {
+          "file": "sprites/ember_lodge_front.png",
+          "baseRun": 0
+        }
+      },
+      "mirrored": {},
+      "tribePixels": 5765
+    },
+    "truth_lodge": {
+      "category": "building",
+      "w": 320,
+      "h": 337,
+      "anchor": [
+        160,
+        335
+      ],
+      "rawPerPx": 3.41,
+      "worldScale": 1,
+      "leanDeg": null,
+      "smooth": true,
+      "stage": "finished",
+      "stageOf": "truth_lodge",
+      "base": [
+        160,
+        334.95
+      ],
+      "structPx": 320,
+      "views": {
+        "front": {
+          "file": "sprites/truth_lodge_front.png",
+          "baseRun": 0
+        }
+      },
+      "mirrored": {},
+      "tribePixels": 9019
+    },
+    "shade_lodge": {
+      "category": "building",
+      "w": 320,
+      "h": 316,
+      "anchor": [
+        160,
+        312
+      ],
+      "rawPerPx": 2.37,
+      "worldScale": 1,
+      "leanDeg": null,
+      "smooth": true,
+      "stage": "finished",
+      "stageOf": "shade_lodge",
+      "base": [
+        159.79,
+        311.57
+      ],
+      "structPx": 320,
+      "views": {
+        "front": {
+          "file": "sprites/shade_lodge_front.png",
+          "baseRun": 0
+        }
+      },
+      "mirrored": {},
+      "tribePixels": 29557
+    },
+    "tower": {
+      "category": "building",
+      "w": 320,
+      "h": 576,
+      "anchor": [
+        160,
+        574
+      ],
+      "rawPerPx": 1.96,
+      "worldScale": 1,
+      "leanDeg": null,
+      "smooth": true,
+      "stage": "finished",
+      "stageOf": "tower",
+      "base": [
+        160,
+        573.55
+      ],
+      "structPx": 320,
+      "views": {
+        "front": {
+          "file": "sprites/tower_front.png",
+          "baseRun": 0
+        }
+      },
+      "mirrored": {},
+      "tribePixels": 6240
+    },
+    "campfire": {
+      "category": "building",
+      "w": 320,
+      "h": 257,
+      "anchor": [
+        163,
+        253
+      ],
+      "rawPerPx": 2.77,
+      "worldScale": 1,
+      "leanDeg": null,
+      "smooth": true,
+      "stage": "finished",
+      "stageOf": "campfire",
+      "base": [
+        162.71,
+        253.47
+      ],
+      "structPx": 320,
+      "views": {
+        "front": {
+          "file": "sprites/campfire_front.png",
+          "baseRun": 0
+        }
+      },
+      "mirrored": {},
+      "tribePixels": 4220
+    },
+    "dock": {
+      "category": "building",
+      "w": 320,
+      "h": 469,
+      "anchor": [
+        90,
+        457
+      ],
+      "rawPerPx": 3,
+      "worldScale": 1,
+      "leanDeg": null,
+      "smooth": true,
+      "stage": "finished",
+      "stageOf": "dock",
+      "base": [
+        89.57,
+        456.86
+      ],
+      "structPx": 320,
+      "views": {
+        "front": {
+          "file": "sprites/dock_front.png",
+          "baseRun": 0
+        }
+      },
+      "mirrored": {},
+      "tribePixels": 4448
+    },
+    "balloon_lodge": {
+      "category": "building",
+      "w": 320,
+      "h": 189,
+      "anchor": [
+        159,
+        187
+      ],
+      "rawPerPx": 4.37,
+      "worldScale": 1,
+      "leanDeg": null,
+      "smooth": true,
+      "stage": "finished",
+      "stageOf": "balloon_lodge",
+      "base": [
+        158.51,
+        187.14
+      ],
+      "structPx": 320,
+      "views": {
+        "front": {
+          "file": "sprites/balloon_lodge_front.png",
+          "baseRun": 0
+        }
+      },
+      "mirrored": {},
+      "tribePixels": 3439
     }
   },
   "animations": {
-    "kin_walk": {
-      "file": "anims/kin_walk.png",
-      "data": "anims/kin_walk.json",
-      "category": "unit",
-      "fps": 0,
-      "frameW": 87,
-      "frameH": 130,
-      "anchor": [
-        47.64,
-        128.03
-      ],
-      "smooth": true,
-      "frames": [
-        {
-          "x": 0,
-          "y": 0,
-          "w": 87,
-          "h": 130
-        },
-        {
-          "x": 87,
-          "y": 0,
-          "w": 87,
-          "h": 130
-        },
-        {
-          "x": 174,
-          "y": 0,
-          "w": 87,
-          "h": 130
-        },
-        {
-          "x": 261,
-          "y": 0,
-          "w": 87,
-          "h": 130
-        },
-        {
-          "x": 348,
-          "y": 0,
-          "w": 87,
-          "h": 130
-        },
-        {
-          "x": 435,
-          "y": 0,
-          "w": 87,
-          "h": 130
-        },
-        {
-          "x": 522,
-          "y": 0,
-          "w": 87,
-          "h": 130
-        },
-        {
-          "x": 609,
-          "y": 0,
-          "w": 87,
-          "h": 130
-        }
-      ],
-      "debug": {
-        "raw": "anims/debug/kin_walk_raw.jpg",
-        "clean": "anims/debug/kin_walk_clean.png",
-        "frames": 8
-      }
-    },
-    "kin_carry_walk": {
-      "file": "anims/kin_carry_walk.png",
-      "data": "anims/kin_carry_walk.json",
-      "category": "unit",
-      "fps": 0,
-      "frameW": 101,
-      "frameH": 115,
-      "anchor": [
-        47.93,
-        112.38
-      ],
-      "smooth": true,
-      "frames": [
-        {
-          "x": 0,
-          "y": 0,
-          "w": 101,
-          "h": 115
-        },
-        {
-          "x": 101,
-          "y": 0,
-          "w": 101,
-          "h": 115
-        },
-        {
-          "x": 202,
-          "y": 0,
-          "w": 101,
-          "h": 115
-        },
-        {
-          "x": 303,
-          "y": 0,
-          "w": 101,
-          "h": 115
-        },
-        {
-          "x": 404,
-          "y": 0,
-          "w": 101,
-          "h": 115
-        },
-        {
-          "x": 505,
-          "y": 0,
-          "w": 101,
-          "h": 115
-        },
-        {
-          "x": 606,
-          "y": 0,
-          "w": 101,
-          "h": 115
-        },
-        {
-          "x": 707,
-          "y": 0,
-          "w": 101,
-          "h": 115
-        }
-      ],
-      "debug": {
-        "raw": "anims/debug/kin_carry_walk_raw.jpg",
-        "clean": "anims/debug/kin_carry_walk_clean.png",
-        "frames": 8
-      }
-    },
-    "kin_chop": {
-      "file": "anims/kin_chop.png",
-      "data": "anims/kin_chop.json",
-      "category": "unit",
-      "fps": 0,
-      "frameW": 108,
-      "frameH": 137,
-      "anchor": [
-        22.3,
-        134.72
-      ],
-      "smooth": true,
-      "frames": [
-        {
-          "x": 0,
-          "y": 0,
-          "w": 108,
-          "h": 137
-        },
-        {
-          "x": 108,
-          "y": 0,
-          "w": 108,
-          "h": 137
-        },
-        {
-          "x": 216,
-          "y": 0,
-          "w": 108,
-          "h": 137
-        },
-        {
-          "x": 324,
-          "y": 0,
-          "w": 108,
-          "h": 137
-        },
-        {
-          "x": 432,
-          "y": 0,
-          "w": 108,
-          "h": 137
-        },
-        {
-          "x": 540,
-          "y": 0,
-          "w": 108,
-          "h": 137
-        },
-        {
-          "x": 648,
-          "y": 0,
-          "w": 108,
-          "h": 137
-        },
-        {
-          "x": 756,
-          "y": 0,
-          "w": 108,
-          "h": 137
-        }
-      ],
-      "debug": {
-        "raw": "anims/debug/kin_chop_raw.jpg",
-        "clean": "anims/debug/kin_chop_clean.png",
-        "frames": 8
-      }
-    },
-    "kin_pray": {
-      "file": "anims/kin_pray.png",
-      "data": "anims/kin_pray.json",
-      "category": "unit",
-      "fps": 0,
-      "frameW": 86,
-      "frameH": 133,
-      "anchor": [
-        37.05,
-        130.45
-      ],
-      "smooth": true,
-      "frames": [
-        {
-          "x": 0,
-          "y": 0,
-          "w": 86,
-          "h": 133
-        },
-        {
-          "x": 86,
-          "y": 0,
-          "w": 86,
-          "h": 133
-        },
-        {
-          "x": 172,
-          "y": 0,
-          "w": 86,
-          "h": 133
-        },
-        {
-          "x": 258,
-          "y": 0,
-          "w": 86,
-          "h": 133
-        },
-        {
-          "x": 344,
-          "y": 0,
-          "w": 86,
-          "h": 133
-        },
-        {
-          "x": 430,
-          "y": 0,
-          "w": 86,
-          "h": 133
-        },
-        {
-          "x": 516,
-          "y": 0,
-          "w": 86,
-          "h": 133
-        },
-        {
-          "x": 602,
-          "y": 0,
-          "w": 86,
-          "h": 133
-        }
-      ],
-      "debug": {
-        "raw": "anims/debug/kin_pray_raw.jpg",
-        "clean": "anims/debug/kin_pray_clean.png",
-        "frames": 8
-      }
-    },
-    "spiritcaller_walk": {
-      "file": "anims/spiritcaller_walk.png",
-      "data": "anims/spiritcaller_walk.json",
-      "category": "unit",
-      "fps": 0,
-      "frameW": 101,
-      "frameH": 130,
-      "anchor": [
-        49.2,
-        128.39
-      ],
-      "smooth": true,
-      "frames": [
-        {
-          "x": 0,
-          "y": 0,
-          "w": 101,
-          "h": 130
-        },
-        {
-          "x": 101,
-          "y": 0,
-          "w": 101,
-          "h": 130
-        },
-        {
-          "x": 202,
-          "y": 0,
-          "w": 101,
-          "h": 130
-        },
-        {
-          "x": 303,
-          "y": 0,
-          "w": 101,
-          "h": 130
-        },
-        {
-          "x": 404,
-          "y": 0,
-          "w": 101,
-          "h": 130
-        },
-        {
-          "x": 505,
-          "y": 0,
-          "w": 101,
-          "h": 130
-        },
-        {
-          "x": 606,
-          "y": 0,
-          "w": 101,
-          "h": 130
-        },
-        {
-          "x": 707,
-          "y": 0,
-          "w": 101,
-          "h": 130
-        }
-      ],
-      "debug": {
-        "raw": "anims/debug/spiritcaller_walk_raw.jpg",
-        "clean": "anims/debug/spiritcaller_walk_clean.png",
-        "frames": 8
-      }
-    },
-    "spiritcaller_cast": {
-      "file": "anims/spiritcaller_cast.png",
-      "data": "anims/spiritcaller_cast.json",
-      "category": "unit",
-      "fps": 0,
-      "frameW": 127,
-      "frameH": 132,
-      "anchor": [
-        28.95,
-        130.13
-      ],
-      "smooth": true,
-      "frames": [
-        {
-          "x": 0,
-          "y": 0,
-          "w": 127,
-          "h": 132
-        },
-        {
-          "x": 127,
-          "y": 0,
-          "w": 127,
-          "h": 132
-        },
-        {
-          "x": 254,
-          "y": 0,
-          "w": 127,
-          "h": 132
-        },
-        {
-          "x": 381,
-          "y": 0,
-          "w": 127,
-          "h": 132
-        },
-        {
-          "x": 508,
-          "y": 0,
-          "w": 127,
-          "h": 132
-        },
-        {
-          "x": 635,
-          "y": 0,
-          "w": 127,
-          "h": 132
-        },
-        {
-          "x": 762,
-          "y": 0,
-          "w": 127,
-          "h": 132
-        },
-        {
-          "x": 889,
-          "y": 0,
-          "w": 127,
-          "h": 132
-        }
-      ],
-      "debug": {
-        "raw": "anims/debug/spiritcaller_cast_raw.jpg",
-        "clean": "anims/debug/spiritcaller_cast_clean.png",
-        "frames": 8
-      }
-    },
     "wanderer_walk": {
       "file": "anims/wanderer_walk.png",
       "data": "anims/wanderer_walk.json",
@@ -1504,322 +1437,6 @@
         "raw": "anims/debug/wanderer_walk_raw.jpg",
         "clean": "anims/debug/wanderer_walk_clean.png",
         "frames": 8
-      }
-    },
-    "kin_idle_loop": {
-      "file": "anims/kin_idle_loop.png",
-      "data": "anims/kin_idle_loop.json",
-      "category": "unit",
-      "fps": 0,
-      "frameW": 164,
-      "frameH": 135,
-      "anchor": [
-        87.23,
-        133.4
-      ],
-      "smooth": true,
-      "frames": [
-        {
-          "x": 0,
-          "y": 0,
-          "w": 164,
-          "h": 135
-        },
-        {
-          "x": 164,
-          "y": 0,
-          "w": 164,
-          "h": 135
-        },
-        {
-          "x": 328,
-          "y": 0,
-          "w": 164,
-          "h": 135
-        },
-        {
-          "x": 492,
-          "y": 0,
-          "w": 164,
-          "h": 135
-        },
-        {
-          "x": 656,
-          "y": 0,
-          "w": 164,
-          "h": 135
-        },
-        {
-          "x": 820,
-          "y": 0,
-          "w": 164,
-          "h": 135
-        },
-        {
-          "x": 984,
-          "y": 0,
-          "w": 164,
-          "h": 135
-        },
-        {
-          "x": 1148,
-          "y": 0,
-          "w": 164,
-          "h": 135
-        }
-      ],
-      "debug": {
-        "raw": "anims/debug/kin_idle_loop_raw.jpg",
-        "clean": "anims/debug/kin_idle_loop_clean.png",
-        "frames": 8
-      }
-    },
-    "kin_build": {
-      "file": "anims/kin_build.png",
-      "data": "anims/kin_build.json",
-      "category": "unit",
-      "fps": 0,
-      "frameW": 113,
-      "frameH": 110,
-      "anchor": [
-        56.79,
-        107.79
-      ],
-      "smooth": true,
-      "frames": [
-        {
-          "x": 0,
-          "y": 0,
-          "w": 113,
-          "h": 110
-        },
-        {
-          "x": 113,
-          "y": 0,
-          "w": 113,
-          "h": 110
-        },
-        {
-          "x": 226,
-          "y": 0,
-          "w": 113,
-          "h": 110
-        },
-        {
-          "x": 339,
-          "y": 0,
-          "w": 113,
-          "h": 110
-        },
-        {
-          "x": 452,
-          "y": 0,
-          "w": 113,
-          "h": 110
-        },
-        {
-          "x": 565,
-          "y": 0,
-          "w": 113,
-          "h": 110
-        },
-        {
-          "x": 678,
-          "y": 0,
-          "w": 113,
-          "h": 110
-        },
-        {
-          "x": 791,
-          "y": 0,
-          "w": 113,
-          "h": 110
-        }
-      ],
-      "debug": {
-        "raw": "anims/debug/kin_build_raw.jpg",
-        "clean": "anims/debug/kin_build_clean.png",
-        "frames": 6
-      }
-    },
-    "kin_die": {
-      "file": "anims/kin_die.png",
-      "data": "anims/kin_die.json",
-      "category": "unit",
-      "fps": 0,
-      "frameW": 136,
-      "frameH": 133,
-      "anchor": [
-        66.66,
-        131.04
-      ],
-      "smooth": true,
-      "frames": [
-        {
-          "x": 0,
-          "y": 0,
-          "w": 136,
-          "h": 133
-        },
-        {
-          "x": 136,
-          "y": 0,
-          "w": 136,
-          "h": 133
-        },
-        {
-          "x": 272,
-          "y": 0,
-          "w": 136,
-          "h": 133
-        },
-        {
-          "x": 408,
-          "y": 0,
-          "w": 136,
-          "h": 133
-        },
-        {
-          "x": 544,
-          "y": 0,
-          "w": 136,
-          "h": 133
-        },
-        {
-          "x": 680,
-          "y": 0,
-          "w": 136,
-          "h": 133
-        }
-      ],
-      "debug": {
-        "raw": "anims/debug/kin_die_raw.jpg",
-        "clean": "anims/debug/kin_die_clean.png",
-        "frames": 6
-      }
-    },
-    "spiritcaller_idle_loop": {
-      "file": "anims/spiritcaller_idle_loop.png",
-      "data": "anims/spiritcaller_idle_loop.json",
-      "category": "unit",
-      "fps": 0,
-      "frameW": 106,
-      "frameH": 133,
-      "anchor": [
-        46.96,
-        130.76
-      ],
-      "smooth": true,
-      "frames": [
-        {
-          "x": 0,
-          "y": 0,
-          "w": 106,
-          "h": 133
-        },
-        {
-          "x": 106,
-          "y": 0,
-          "w": 106,
-          "h": 133
-        },
-        {
-          "x": 212,
-          "y": 0,
-          "w": 106,
-          "h": 133
-        },
-        {
-          "x": 318,
-          "y": 0,
-          "w": 106,
-          "h": 133
-        },
-        {
-          "x": 424,
-          "y": 0,
-          "w": 106,
-          "h": 133
-        },
-        {
-          "x": 530,
-          "y": 0,
-          "w": 106,
-          "h": 133
-        },
-        {
-          "x": 636,
-          "y": 0,
-          "w": 106,
-          "h": 133
-        },
-        {
-          "x": 742,
-          "y": 0,
-          "w": 106,
-          "h": 133
-        }
-      ],
-      "debug": {
-        "raw": "anims/debug/spiritcaller_idle_loop_raw.jpg",
-        "clean": "anims/debug/spiritcaller_idle_loop_clean.png",
-        "frames": 8
-      }
-    },
-    "spiritcaller_die": {
-      "file": "anims/spiritcaller_die.png",
-      "data": "anims/spiritcaller_die.json",
-      "category": "unit",
-      "fps": 0,
-      "frameW": 155,
-      "frameH": 134,
-      "anchor": [
-        75.47,
-        131.82
-      ],
-      "smooth": true,
-      "frames": [
-        {
-          "x": 0,
-          "y": 0,
-          "w": 155,
-          "h": 134
-        },
-        {
-          "x": 155,
-          "y": 0,
-          "w": 155,
-          "h": 134
-        },
-        {
-          "x": 310,
-          "y": 0,
-          "w": 155,
-          "h": 134
-        },
-        {
-          "x": 465,
-          "y": 0,
-          "w": 155,
-          "h": 134
-        },
-        {
-          "x": 620,
-          "y": 0,
-          "w": 155,
-          "h": 134
-        },
-        {
-          "x": 775,
-          "y": 0,
-          "w": 155,
-          "h": 134
-        }
-      ],
-      "debug": {
-        "raw": "anims/debug/spiritcaller_die_raw.jpg",
-        "clean": "anims/debug/spiritcaller_die_clean.png",
-        "frames": 6
       }
     },
     "spearbearer_idle_loop": {
@@ -2484,6 +2101,1786 @@
         "raw": "anims/debug/shade_kneel_raw.jpg",
         "clean": "anims/debug/shade_kneel_clean.png",
         "frames": 6
+      }
+    },
+    "kin_idle_loop": {
+      "file": "anims/kin_idle_loop.png",
+      "data": "anims/kin_idle_loop.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 81,
+      "frameH": 134,
+      "anchor": [
+        12.51,
+        131.85
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 81,
+          "h": 134
+        },
+        {
+          "x": 81,
+          "y": 0,
+          "w": 81,
+          "h": 134
+        },
+        {
+          "x": 162,
+          "y": 0,
+          "w": 81,
+          "h": 134
+        },
+        {
+          "x": 243,
+          "y": 0,
+          "w": 81,
+          "h": 134
+        },
+        {
+          "x": 324,
+          "y": 0,
+          "w": 81,
+          "h": 134
+        },
+        {
+          "x": 405,
+          "y": 0,
+          "w": 81,
+          "h": 134
+        },
+        {
+          "x": 486,
+          "y": 0,
+          "w": 81,
+          "h": 134
+        },
+        {
+          "x": 567,
+          "y": 0,
+          "w": 81,
+          "h": 134
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/kin_idle_loop_raw.jpg",
+        "clean": "anims/debug/kin_idle_loop_clean.png",
+        "frames": 8
+      }
+    },
+    "kin_walk": {
+      "file": "anims/kin_walk.png",
+      "data": "anims/kin_walk.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 112,
+      "frameH": 116,
+      "anchor": [
+        62.1,
+        113.94
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 112,
+          "h": 116
+        },
+        {
+          "x": 112,
+          "y": 0,
+          "w": 112,
+          "h": 116
+        },
+        {
+          "x": 224,
+          "y": 0,
+          "w": 112,
+          "h": 116
+        },
+        {
+          "x": 336,
+          "y": 0,
+          "w": 112,
+          "h": 116
+        },
+        {
+          "x": 448,
+          "y": 0,
+          "w": 112,
+          "h": 116
+        },
+        {
+          "x": 560,
+          "y": 0,
+          "w": 112,
+          "h": 116
+        },
+        {
+          "x": 672,
+          "y": 0,
+          "w": 112,
+          "h": 116
+        },
+        {
+          "x": 784,
+          "y": 0,
+          "w": 112,
+          "h": 116
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/kin_walk_raw.jpg",
+        "clean": "anims/debug/kin_walk_clean.png",
+        "frames": 8
+      }
+    },
+    "kin_carry_walk": {
+      "file": "anims/kin_carry_walk.png",
+      "data": "anims/kin_carry_walk.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 89,
+      "frameH": 120,
+      "anchor": [
+        52.41,
+        117.36
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 89,
+          "h": 120
+        },
+        {
+          "x": 89,
+          "y": 0,
+          "w": 89,
+          "h": 120
+        },
+        {
+          "x": 178,
+          "y": 0,
+          "w": 89,
+          "h": 120
+        },
+        {
+          "x": 267,
+          "y": 0,
+          "w": 89,
+          "h": 120
+        },
+        {
+          "x": 356,
+          "y": 0,
+          "w": 89,
+          "h": 120
+        },
+        {
+          "x": 445,
+          "y": 0,
+          "w": 89,
+          "h": 120
+        },
+        {
+          "x": 534,
+          "y": 0,
+          "w": 89,
+          "h": 120
+        },
+        {
+          "x": 623,
+          "y": 0,
+          "w": 89,
+          "h": 120
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/kin_carry_walk_raw.jpg",
+        "clean": "anims/debug/kin_carry_walk_clean.png",
+        "frames": 8
+      }
+    },
+    "kin_chop": {
+      "file": "anims/kin_chop.png",
+      "data": "anims/kin_chop.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 112,
+      "frameH": 152,
+      "anchor": [
+        46.61,
+        150.23
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 112,
+          "h": 152
+        },
+        {
+          "x": 112,
+          "y": 0,
+          "w": 112,
+          "h": 152
+        },
+        {
+          "x": 224,
+          "y": 0,
+          "w": 112,
+          "h": 152
+        },
+        {
+          "x": 336,
+          "y": 0,
+          "w": 112,
+          "h": 152
+        },
+        {
+          "x": 448,
+          "y": 0,
+          "w": 112,
+          "h": 152
+        },
+        {
+          "x": 560,
+          "y": 0,
+          "w": 112,
+          "h": 152
+        },
+        {
+          "x": 672,
+          "y": 0,
+          "w": 112,
+          "h": 152
+        },
+        {
+          "x": 784,
+          "y": 0,
+          "w": 112,
+          "h": 152
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/kin_chop_raw.jpg",
+        "clean": "anims/debug/kin_chop_clean.png",
+        "frames": 8
+      }
+    },
+    "kin_build": {
+      "file": "anims/kin_build.png",
+      "data": "anims/kin_build.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 102,
+      "frameH": 157,
+      "anchor": [
+        44.49,
+        154.62
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 102,
+          "h": 157
+        },
+        {
+          "x": 102,
+          "y": 0,
+          "w": 102,
+          "h": 157
+        },
+        {
+          "x": 204,
+          "y": 0,
+          "w": 102,
+          "h": 157
+        },
+        {
+          "x": 306,
+          "y": 0,
+          "w": 102,
+          "h": 157
+        },
+        {
+          "x": 408,
+          "y": 0,
+          "w": 102,
+          "h": 157
+        },
+        {
+          "x": 510,
+          "y": 0,
+          "w": 102,
+          "h": 157
+        },
+        {
+          "x": 612,
+          "y": 0,
+          "w": 102,
+          "h": 157
+        },
+        {
+          "x": 714,
+          "y": 0,
+          "w": 102,
+          "h": 157
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/kin_build_raw.jpg",
+        "clean": "anims/debug/kin_build_clean.png",
+        "frames": 8
+      }
+    },
+    "kin_pray": {
+      "file": "anims/kin_pray.png",
+      "data": "anims/kin_pray.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 83,
+      "frameH": 124,
+      "anchor": [
+        44.59,
+        121.26
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 83,
+          "h": 124
+        },
+        {
+          "x": 83,
+          "y": 0,
+          "w": 83,
+          "h": 124
+        },
+        {
+          "x": 166,
+          "y": 0,
+          "w": 83,
+          "h": 124
+        },
+        {
+          "x": 249,
+          "y": 0,
+          "w": 83,
+          "h": 124
+        },
+        {
+          "x": 332,
+          "y": 0,
+          "w": 83,
+          "h": 124
+        },
+        {
+          "x": 415,
+          "y": 0,
+          "w": 83,
+          "h": 124
+        },
+        {
+          "x": 498,
+          "y": 0,
+          "w": 83,
+          "h": 124
+        },
+        {
+          "x": 581,
+          "y": 0,
+          "w": 83,
+          "h": 124
+        },
+        {
+          "x": 664,
+          "y": 0,
+          "w": 83,
+          "h": 124
+        },
+        {
+          "x": 747,
+          "y": 0,
+          "w": 83,
+          "h": 124
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/kin_pray_raw.jpg",
+        "clean": "anims/debug/kin_pray_clean.png",
+        "frames": 8
+      }
+    },
+    "kin_attack": {
+      "file": "anims/kin_attack.png",
+      "data": "anims/kin_attack.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 193,
+      "frameH": 133,
+      "anchor": [
+        69.91,
+        131.13
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 193,
+          "h": 133
+        },
+        {
+          "x": 193,
+          "y": 0,
+          "w": 193,
+          "h": 133
+        },
+        {
+          "x": 386,
+          "y": 0,
+          "w": 193,
+          "h": 133
+        },
+        {
+          "x": 579,
+          "y": 0,
+          "w": 193,
+          "h": 133
+        },
+        {
+          "x": 772,
+          "y": 0,
+          "w": 193,
+          "h": 133
+        },
+        {
+          "x": 965,
+          "y": 0,
+          "w": 193,
+          "h": 133
+        },
+        {
+          "x": 1158,
+          "y": 0,
+          "w": 193,
+          "h": 133
+        },
+        {
+          "x": 1351,
+          "y": 0,
+          "w": 193,
+          "h": 133
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/kin_attack_raw.jpg",
+        "clean": "anims/debug/kin_attack_clean.png",
+        "frames": 8
+      }
+    },
+    "kin_hurt": {
+      "file": "anims/kin_hurt.png",
+      "data": "anims/kin_hurt.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 157,
+      "frameH": 132,
+      "anchor": [
+        75.67,
+        130
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 157,
+          "h": 132
+        },
+        {
+          "x": 157,
+          "y": 0,
+          "w": 157,
+          "h": 132
+        },
+        {
+          "x": 314,
+          "y": 0,
+          "w": 157,
+          "h": 132
+        },
+        {
+          "x": 471,
+          "y": 0,
+          "w": 157,
+          "h": 132
+        },
+        {
+          "x": 628,
+          "y": 0,
+          "w": 157,
+          "h": 132
+        },
+        {
+          "x": 785,
+          "y": 0,
+          "w": 157,
+          "h": 132
+        },
+        {
+          "x": 942,
+          "y": 0,
+          "w": 157,
+          "h": 132
+        },
+        {
+          "x": 1099,
+          "y": 0,
+          "w": 157,
+          "h": 132
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/kin_hurt_raw.jpg",
+        "clean": "anims/debug/kin_hurt_clean.png",
+        "frames": 8
+      }
+    },
+    "kin_jump": {
+      "file": "anims/kin_jump.png",
+      "data": "anims/kin_jump.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 113,
+      "frameH": 146,
+      "anchor": [
+        57.77,
+        143.91
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 113,
+          "h": 146
+        },
+        {
+          "x": 113,
+          "y": 0,
+          "w": 113,
+          "h": 146
+        },
+        {
+          "x": 226,
+          "y": 0,
+          "w": 113,
+          "h": 146
+        },
+        {
+          "x": 339,
+          "y": 0,
+          "w": 113,
+          "h": 146
+        },
+        {
+          "x": 452,
+          "y": 0,
+          "w": 113,
+          "h": 146
+        },
+        {
+          "x": 565,
+          "y": 0,
+          "w": 113,
+          "h": 146
+        },
+        {
+          "x": 678,
+          "y": 0,
+          "w": 113,
+          "h": 146
+        },
+        {
+          "x": 791,
+          "y": 0,
+          "w": 113,
+          "h": 146
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/kin_jump_raw.jpg",
+        "clean": "anims/debug/kin_jump_clean.png",
+        "frames": 8
+      }
+    },
+    "kin_ragdoll": {
+      "file": "anims/kin_ragdoll.png",
+      "data": "anims/kin_ragdoll.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 128,
+      "frameH": 134,
+      "anchor": [
+        59.03,
+        63.84
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 128,
+          "h": 134
+        },
+        {
+          "x": 128,
+          "y": 0,
+          "w": 128,
+          "h": 134
+        },
+        {
+          "x": 256,
+          "y": 0,
+          "w": 128,
+          "h": 134
+        },
+        {
+          "x": 384,
+          "y": 0,
+          "w": 128,
+          "h": 134
+        },
+        {
+          "x": 512,
+          "y": 0,
+          "w": 128,
+          "h": 134
+        },
+        {
+          "x": 640,
+          "y": 0,
+          "w": 128,
+          "h": 134
+        },
+        {
+          "x": 768,
+          "y": 0,
+          "w": 128,
+          "h": 134
+        },
+        {
+          "x": 896,
+          "y": 0,
+          "w": 128,
+          "h": 134
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/kin_ragdoll_raw.jpg",
+        "clean": "anims/debug/kin_ragdoll_clean.png",
+        "frames": 8
+      }
+    },
+    "kin_land": {
+      "file": "anims/kin_land.png",
+      "data": "anims/kin_land.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 175,
+      "frameH": 114,
+      "anchor": [
+        63.52,
+        111.32
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 175,
+          "h": 114
+        },
+        {
+          "x": 175,
+          "y": 0,
+          "w": 175,
+          "h": 114
+        },
+        {
+          "x": 350,
+          "y": 0,
+          "w": 175,
+          "h": 114
+        },
+        {
+          "x": 525,
+          "y": 0,
+          "w": 175,
+          "h": 114
+        },
+        {
+          "x": 700,
+          "y": 0,
+          "w": 175,
+          "h": 114
+        },
+        {
+          "x": 875,
+          "y": 0,
+          "w": 175,
+          "h": 114
+        },
+        {
+          "x": 1050,
+          "y": 0,
+          "w": 175,
+          "h": 114
+        },
+        {
+          "x": 1225,
+          "y": 0,
+          "w": 175,
+          "h": 114
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/kin_land_raw.jpg",
+        "clean": "anims/debug/kin_land_clean.png",
+        "frames": 8
+      }
+    },
+    "kin_dance": {
+      "file": "anims/kin_dance.png",
+      "data": "anims/kin_dance.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 150,
+      "frameH": 137,
+      "anchor": [
+        68.56,
+        135.43
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 150,
+          "h": 137
+        },
+        {
+          "x": 150,
+          "y": 0,
+          "w": 150,
+          "h": 137
+        },
+        {
+          "x": 300,
+          "y": 0,
+          "w": 150,
+          "h": 137
+        },
+        {
+          "x": 450,
+          "y": 0,
+          "w": 150,
+          "h": 137
+        },
+        {
+          "x": 600,
+          "y": 0,
+          "w": 150,
+          "h": 137
+        },
+        {
+          "x": 750,
+          "y": 0,
+          "w": 150,
+          "h": 137
+        },
+        {
+          "x": 900,
+          "y": 0,
+          "w": 150,
+          "h": 137
+        },
+        {
+          "x": 1050,
+          "y": 0,
+          "w": 150,
+          "h": 137
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/kin_dance_raw.jpg",
+        "clean": "anims/debug/kin_dance_clean.png",
+        "frames": 8
+      }
+    },
+    "kin_turn": {
+      "file": "anims/kin_turn.png",
+      "data": "anims/kin_turn.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 88,
+      "frameH": 132,
+      "anchor": [
+        41.93,
+        130.21
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 88,
+          "h": 132
+        },
+        {
+          "x": 88,
+          "y": 0,
+          "w": 88,
+          "h": 132
+        },
+        {
+          "x": 176,
+          "y": 0,
+          "w": 88,
+          "h": 132
+        },
+        {
+          "x": 264,
+          "y": 0,
+          "w": 88,
+          "h": 132
+        },
+        {
+          "x": 352,
+          "y": 0,
+          "w": 88,
+          "h": 132
+        },
+        {
+          "x": 440,
+          "y": 0,
+          "w": 88,
+          "h": 132
+        },
+        {
+          "x": 528,
+          "y": 0,
+          "w": 88,
+          "h": 132
+        },
+        {
+          "x": 616,
+          "y": 0,
+          "w": 88,
+          "h": 132
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/kin_turn_raw.jpg",
+        "clean": "anims/debug/kin_turn_clean.png",
+        "frames": 8
+      }
+    },
+    "kin_die": {
+      "file": "anims/kin_die.png",
+      "data": "anims/kin_die.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 157,
+      "frameH": 133,
+      "anchor": [
+        66.49,
+        130.33
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 157,
+          "h": 133
+        },
+        {
+          "x": 157,
+          "y": 0,
+          "w": 157,
+          "h": 133
+        },
+        {
+          "x": 314,
+          "y": 0,
+          "w": 157,
+          "h": 133
+        },
+        {
+          "x": 471,
+          "y": 0,
+          "w": 157,
+          "h": 133
+        },
+        {
+          "x": 628,
+          "y": 0,
+          "w": 157,
+          "h": 133
+        },
+        {
+          "x": 785,
+          "y": 0,
+          "w": 157,
+          "h": 133
+        },
+        {
+          "x": 942,
+          "y": 0,
+          "w": 157,
+          "h": 133
+        },
+        {
+          "x": 1099,
+          "y": 0,
+          "w": 157,
+          "h": 133
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/kin_die_raw.jpg",
+        "clean": "anims/debug/kin_die_clean.png",
+        "frames": 8
+      }
+    },
+    "spiritcaller_idle_loop": {
+      "file": "anims/spiritcaller_idle_loop.png",
+      "data": "anims/spiritcaller_idle_loop.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 87,
+      "frameH": 133,
+      "anchor": [
+        37.07,
+        131.17
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 87,
+          "h": 133
+        },
+        {
+          "x": 87,
+          "y": 0,
+          "w": 87,
+          "h": 133
+        },
+        {
+          "x": 174,
+          "y": 0,
+          "w": 87,
+          "h": 133
+        },
+        {
+          "x": 261,
+          "y": 0,
+          "w": 87,
+          "h": 133
+        },
+        {
+          "x": 348,
+          "y": 0,
+          "w": 87,
+          "h": 133
+        },
+        {
+          "x": 435,
+          "y": 0,
+          "w": 87,
+          "h": 133
+        },
+        {
+          "x": 522,
+          "y": 0,
+          "w": 87,
+          "h": 133
+        },
+        {
+          "x": 609,
+          "y": 0,
+          "w": 87,
+          "h": 133
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/spiritcaller_idle_loop_raw.jpg",
+        "clean": "anims/debug/spiritcaller_idle_loop_clean.png",
+        "frames": 8
+      }
+    },
+    "spiritcaller_walk": {
+      "file": "anims/spiritcaller_walk.png",
+      "data": "anims/spiritcaller_walk.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 70,
+      "frameH": 125,
+      "anchor": [
+        35.66,
+        122.59
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 70,
+          "h": 125
+        },
+        {
+          "x": 70,
+          "y": 0,
+          "w": 70,
+          "h": 125
+        },
+        {
+          "x": 140,
+          "y": 0,
+          "w": 70,
+          "h": 125
+        },
+        {
+          "x": 210,
+          "y": 0,
+          "w": 70,
+          "h": 125
+        },
+        {
+          "x": 280,
+          "y": 0,
+          "w": 70,
+          "h": 125
+        },
+        {
+          "x": 350,
+          "y": 0,
+          "w": 70,
+          "h": 125
+        },
+        {
+          "x": 420,
+          "y": 0,
+          "w": 70,
+          "h": 125
+        },
+        {
+          "x": 490,
+          "y": 0,
+          "w": 70,
+          "h": 125
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/spiritcaller_walk_raw.jpg",
+        "clean": "anims/debug/spiritcaller_walk_clean.png",
+        "frames": 8
+      }
+    },
+    "spiritcaller_turn": {
+      "file": "anims/spiritcaller_turn.png",
+      "data": "anims/spiritcaller_turn.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 95,
+      "frameH": 133,
+      "anchor": [
+        48.24,
+        130.84
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 95,
+          "h": 133
+        },
+        {
+          "x": 95,
+          "y": 0,
+          "w": 95,
+          "h": 133
+        },
+        {
+          "x": 190,
+          "y": 0,
+          "w": 95,
+          "h": 133
+        },
+        {
+          "x": 285,
+          "y": 0,
+          "w": 95,
+          "h": 133
+        },
+        {
+          "x": 380,
+          "y": 0,
+          "w": 95,
+          "h": 133
+        },
+        {
+          "x": 475,
+          "y": 0,
+          "w": 95,
+          "h": 133
+        },
+        {
+          "x": 570,
+          "y": 0,
+          "w": 95,
+          "h": 133
+        },
+        {
+          "x": 665,
+          "y": 0,
+          "w": 95,
+          "h": 133
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/spiritcaller_turn_raw.jpg",
+        "clean": "anims/debug/spiritcaller_turn_clean.png",
+        "frames": 8
+      }
+    },
+    "spiritcaller_pray": {
+      "file": "anims/spiritcaller_pray.png",
+      "data": "anims/spiritcaller_pray.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 86,
+      "frameH": 127,
+      "anchor": [
+        41.5,
+        125.15
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 86,
+          "h": 127
+        },
+        {
+          "x": 86,
+          "y": 0,
+          "w": 86,
+          "h": 127
+        },
+        {
+          "x": 172,
+          "y": 0,
+          "w": 86,
+          "h": 127
+        },
+        {
+          "x": 258,
+          "y": 0,
+          "w": 86,
+          "h": 127
+        },
+        {
+          "x": 344,
+          "y": 0,
+          "w": 86,
+          "h": 127
+        },
+        {
+          "x": 430,
+          "y": 0,
+          "w": 86,
+          "h": 127
+        },
+        {
+          "x": 516,
+          "y": 0,
+          "w": 86,
+          "h": 127
+        },
+        {
+          "x": 602,
+          "y": 0,
+          "w": 86,
+          "h": 127
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/spiritcaller_pray_raw.jpg",
+        "clean": "anims/debug/spiritcaller_pray_clean.png",
+        "frames": 8
+      }
+    },
+    "spiritcaller_attack": {
+      "file": "anims/spiritcaller_attack.png",
+      "data": "anims/spiritcaller_attack.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 147,
+      "frameH": 133,
+      "anchor": [
+        52.95,
+        130.27
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 147,
+          "h": 133
+        },
+        {
+          "x": 147,
+          "y": 0,
+          "w": 147,
+          "h": 133
+        },
+        {
+          "x": 294,
+          "y": 0,
+          "w": 147,
+          "h": 133
+        },
+        {
+          "x": 441,
+          "y": 0,
+          "w": 147,
+          "h": 133
+        },
+        {
+          "x": 588,
+          "y": 0,
+          "w": 147,
+          "h": 133
+        },
+        {
+          "x": 735,
+          "y": 0,
+          "w": 147,
+          "h": 133
+        },
+        {
+          "x": 882,
+          "y": 0,
+          "w": 147,
+          "h": 133
+        },
+        {
+          "x": 1029,
+          "y": 0,
+          "w": 147,
+          "h": 133
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/spiritcaller_attack_raw.jpg",
+        "clean": "anims/debug/spiritcaller_attack_clean.png",
+        "frames": 8
+      }
+    },
+    "spiritcaller_hurt": {
+      "file": "anims/spiritcaller_hurt.png",
+      "data": "anims/spiritcaller_hurt.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 135,
+      "frameH": 133,
+      "anchor": [
+        58.01,
+        130.27
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 135,
+          "h": 133
+        },
+        {
+          "x": 135,
+          "y": 0,
+          "w": 135,
+          "h": 133
+        },
+        {
+          "x": 270,
+          "y": 0,
+          "w": 135,
+          "h": 133
+        },
+        {
+          "x": 405,
+          "y": 0,
+          "w": 135,
+          "h": 133
+        },
+        {
+          "x": 540,
+          "y": 0,
+          "w": 135,
+          "h": 133
+        },
+        {
+          "x": 675,
+          "y": 0,
+          "w": 135,
+          "h": 133
+        },
+        {
+          "x": 810,
+          "y": 0,
+          "w": 135,
+          "h": 133
+        },
+        {
+          "x": 945,
+          "y": 0,
+          "w": 135,
+          "h": 133
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/spiritcaller_hurt_raw.jpg",
+        "clean": "anims/debug/spiritcaller_hurt_clean.png",
+        "frames": 8
+      }
+    },
+    "spiritcaller_ragdoll": {
+      "file": "anims/spiritcaller_ragdoll.png",
+      "data": "anims/spiritcaller_ragdoll.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 139,
+      "frameH": 131,
+      "anchor": [
+        59.88,
+        60.51
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 139,
+          "h": 131
+        },
+        {
+          "x": 139,
+          "y": 0,
+          "w": 139,
+          "h": 131
+        },
+        {
+          "x": 278,
+          "y": 0,
+          "w": 139,
+          "h": 131
+        },
+        {
+          "x": 417,
+          "y": 0,
+          "w": 139,
+          "h": 131
+        },
+        {
+          "x": 556,
+          "y": 0,
+          "w": 139,
+          "h": 131
+        },
+        {
+          "x": 695,
+          "y": 0,
+          "w": 139,
+          "h": 131
+        },
+        {
+          "x": 834,
+          "y": 0,
+          "w": 139,
+          "h": 131
+        },
+        {
+          "x": 973,
+          "y": 0,
+          "w": 139,
+          "h": 131
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/spiritcaller_ragdoll_raw.jpg",
+        "clean": "anims/debug/spiritcaller_ragdoll_clean.png",
+        "frames": 8
+      }
+    },
+    "spiritcaller_land": {
+      "file": "anims/spiritcaller_land.png",
+      "data": "anims/spiritcaller_land.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 147,
+      "frameH": 113,
+      "anchor": [
+        67.49,
+        110.57
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 147,
+          "h": 113
+        },
+        {
+          "x": 147,
+          "y": 0,
+          "w": 147,
+          "h": 113
+        },
+        {
+          "x": 294,
+          "y": 0,
+          "w": 147,
+          "h": 113
+        },
+        {
+          "x": 441,
+          "y": 0,
+          "w": 147,
+          "h": 113
+        },
+        {
+          "x": 588,
+          "y": 0,
+          "w": 147,
+          "h": 113
+        },
+        {
+          "x": 735,
+          "y": 0,
+          "w": 147,
+          "h": 113
+        },
+        {
+          "x": 882,
+          "y": 0,
+          "w": 147,
+          "h": 113
+        },
+        {
+          "x": 1029,
+          "y": 0,
+          "w": 147,
+          "h": 113
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/spiritcaller_land_raw.jpg",
+        "clean": "anims/debug/spiritcaller_land_clean.png",
+        "frames": 8
+      }
+    },
+    "spiritcaller_dance": {
+      "file": "anims/spiritcaller_dance.png",
+      "data": "anims/spiritcaller_dance.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 133,
+      "frameH": 138,
+      "anchor": [
+        62.04,
+        135.84
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 133,
+          "h": 138
+        },
+        {
+          "x": 133,
+          "y": 0,
+          "w": 133,
+          "h": 138
+        },
+        {
+          "x": 266,
+          "y": 0,
+          "w": 133,
+          "h": 138
+        },
+        {
+          "x": 399,
+          "y": 0,
+          "w": 133,
+          "h": 138
+        },
+        {
+          "x": 532,
+          "y": 0,
+          "w": 133,
+          "h": 138
+        },
+        {
+          "x": 665,
+          "y": 0,
+          "w": 133,
+          "h": 138
+        },
+        {
+          "x": 798,
+          "y": 0,
+          "w": 133,
+          "h": 138
+        },
+        {
+          "x": 931,
+          "y": 0,
+          "w": 133,
+          "h": 138
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/spiritcaller_dance_raw.jpg",
+        "clean": "anims/debug/spiritcaller_dance_clean.png",
+        "frames": 8
+      }
+    },
+    "spiritcaller_cast": {
+      "file": "anims/spiritcaller_cast.png",
+      "data": "anims/spiritcaller_cast.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 105,
+      "frameH": 132,
+      "anchor": [
+        31.76,
+        130.22
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 105,
+          "h": 132
+        },
+        {
+          "x": 105,
+          "y": 0,
+          "w": 105,
+          "h": 132
+        },
+        {
+          "x": 210,
+          "y": 0,
+          "w": 105,
+          "h": 132
+        },
+        {
+          "x": 315,
+          "y": 0,
+          "w": 105,
+          "h": 132
+        },
+        {
+          "x": 420,
+          "y": 0,
+          "w": 105,
+          "h": 132
+        },
+        {
+          "x": 525,
+          "y": 0,
+          "w": 105,
+          "h": 132
+        },
+        {
+          "x": 630,
+          "y": 0,
+          "w": 105,
+          "h": 132
+        },
+        {
+          "x": 735,
+          "y": 0,
+          "w": 105,
+          "h": 132
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/spiritcaller_cast_raw.jpg",
+        "clean": "anims/debug/spiritcaller_cast_clean.png",
+        "frames": 8
+      }
+    },
+    "spiritcaller_cast_big": {
+      "file": "anims/spiritcaller_cast_big.png",
+      "data": "anims/spiritcaller_cast_big.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 111,
+      "frameH": 137,
+      "anchor": [
+        46.84,
+        135.06
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 111,
+          "h": 137
+        },
+        {
+          "x": 111,
+          "y": 0,
+          "w": 111,
+          "h": 137
+        },
+        {
+          "x": 222,
+          "y": 0,
+          "w": 111,
+          "h": 137
+        },
+        {
+          "x": 333,
+          "y": 0,
+          "w": 111,
+          "h": 137
+        },
+        {
+          "x": 444,
+          "y": 0,
+          "w": 111,
+          "h": 137
+        },
+        {
+          "x": 555,
+          "y": 0,
+          "w": 111,
+          "h": 137
+        },
+        {
+          "x": 666,
+          "y": 0,
+          "w": 111,
+          "h": 137
+        },
+        {
+          "x": 777,
+          "y": 0,
+          "w": 111,
+          "h": 137
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/spiritcaller_cast_big_raw.jpg",
+        "clean": "anims/debug/spiritcaller_cast_big_clean.png",
+        "frames": 8
+      }
+    },
+    "spiritcaller_die": {
+      "file": "anims/spiritcaller_die.png",
+      "data": "anims/spiritcaller_die.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 179,
+      "frameH": 133,
+      "anchor": [
+        89.34,
+        130.27
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 179,
+          "h": 133
+        },
+        {
+          "x": 179,
+          "y": 0,
+          "w": 179,
+          "h": 133
+        },
+        {
+          "x": 358,
+          "y": 0,
+          "w": 179,
+          "h": 133
+        },
+        {
+          "x": 537,
+          "y": 0,
+          "w": 179,
+          "h": 133
+        },
+        {
+          "x": 716,
+          "y": 0,
+          "w": 179,
+          "h": 133
+        },
+        {
+          "x": 895,
+          "y": 0,
+          "w": 179,
+          "h": 133
+        },
+        {
+          "x": 1074,
+          "y": 0,
+          "w": 179,
+          "h": 133
+        },
+        {
+          "x": 1253,
+          "y": 0,
+          "w": 179,
+          "h": 133
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/spiritcaller_die_raw.jpg",
+        "clean": "anims/debug/spiritcaller_die_clean.png",
+        "frames": 8
       }
     }
   },

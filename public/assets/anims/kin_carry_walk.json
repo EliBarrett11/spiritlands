@@ -2,11 +2,11 @@
  "id": "kin_carry_walk",
  "version": 2,
  "mode": "distance",
- "frameW": 101,
- "frameH": 115,
+ "frameW": 89,
+ "frameH": 120,
  "anchor": [
-  47.93,
-  112.38
+  52.41,
+  117.36
  ],
  "frames": [
   {
@@ -28,7 +28,7 @@
    "raw": 3,
    "start": 0.25,
    "dur": 0.125,
-   "plant": true
+   "plant": false
   },
   {
    "index": 3,
@@ -49,36 +49,36 @@
    "raw": 6,
    "start": 0.625,
    "dur": 0.125,
-   "plant": false
+   "plant": true
   },
   {
    "index": 6,
    "raw": 7,
    "start": 0.75,
    "dur": 0.125,
-   "plant": true
+   "plant": false
   },
   {
    "index": 7,
    "raw": 8,
    "start": 0.875,
    "dur": 0.125,
-   "plant": true
+   "plant": false
   }
  ],
- "cycleBodyHeights": 1.8,
+ "cycleBodyHeights": 1.58,
  "report": {
   "id": "kin_carry_walk",
-  "sheet": "1788x898",
+  "sheet": "1774x887",
   "steps": [
-   "scale 0.271 out px per raw px: median figure area matches the idle image's 4485 px",
+   "scale 0.285 out px per raw px: the same as kin_walk (drawn at the same size, and this sheet has no standing frame to measure)",
    "sizes: every frame within 15% of the median figure size",
    "facing: every frame faces the same way",
    "duplicates: none",
-   "kept the drawn order: the closest-outline order (1 5 6 7 2 3 4 8) hops between the two strides 4 times, which would swap the legs every frame",
-   "steps: the largest pose change (frame 5 to 6) is 1.27x the median step, under the 1.7x that calls for an in-between",
-   "distance driven: one loop = 1.8 body heights of ground (2 steps of the widest leg span); foot plants on drawn frames 1, 2, 3, 4, 5, 7, 8",
-   "mirrored: the bundle of logs stays on the back, so the mirror reads fine"
+   "kept the drawn order: the closest-outline order (1 5 4 8 6 2 3 7) hops between the two strides 6 times, which would swap the legs every frame",
+   "steps: the largest pose change (frame 3 to 4) is 1.35x the median step, under the 1.7x that calls for an in-between",
+   "distance driven: one loop = 1.58 body heights of ground (2 steps of the widest leg span); foot plants on drawn frames 1, 2, 4, 5, 6",
+   "mirrored: the log is carried in both arms; the mirror reads fine"
   ],
   "frames": [
    {
@@ -86,25 +86,25 @@
     "bbox": [
      0,
      0,
-     281,
-     404
+     273,
+     390
     ],
-    "height": 404,
-    "bodyHeight": 397,
-    "area": 63273,
+    "height": 390,
+    "bodyHeight": 380,
+    "area": 44368,
     "com": [
-     141,
-     162
+     140,
+     178
     ],
     "feet": [
-     38
+     178
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 93,
+    "lum": 100,
     "at": [
-     71,
-     26
+     81,
+     34
     ],
     "kept": true,
     "position": 1,
@@ -115,25 +115,25 @@
     "bbox": [
      0,
      0,
-     280,
-     401
+     227,
+     392
     ],
-    "height": 401,
-    "bodyHeight": 397,
-    "area": 61026,
+    "height": 392,
+    "bodyHeight": 381,
+    "area": 42324,
     "com": [
-     140,
-     158
+     92,
+     172
     ],
     "feet": [
-     234
+     49
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 93,
+    "lum": 98,
     "at": [
-     524,
-     32
+     570,
+     25
     ],
     "kept": true,
     "position": 2,
@@ -144,25 +144,26 @@
     "bbox": [
      0,
      0,
-     272,
-     402
+     282,
+     340
     ],
-    "height": 402,
-    "bodyHeight": 396,
-    "area": 58597,
+    "height": 340,
+    "bodyHeight": 331,
+    "area": 43980,
     "com": [
-     134,
-     156
+     153,
+     167
     ],
     "feet": [
-     146
+     10,
+     211
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 93,
+    "lum": 98,
     "at": [
-     971,
-     29
+     960,
+     20
     ],
     "kept": true,
     "position": 3,
@@ -173,25 +174,25 @@
     "bbox": [
      0,
      0,
-     272,
-     398
+     256,
+     368
     ],
-    "height": 398,
-    "bodyHeight": 395,
-    "area": 61157,
+    "height": 368,
+    "bodyHeight": 358,
+    "area": 44587,
     "com": [
-     136,
-     156
+     125,
+     174
     ],
     "feet": [
-     84
+     188
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 94,
+    "lum": 97,
     "at": [
-     1416,
-     34
+     1428,
+     56
     ],
     "kept": true,
     "position": 4,
@@ -202,25 +203,25 @@
     "bbox": [
      0,
      0,
-     283,
-     399
+     257,
+     368
     ],
-    "height": 399,
-    "bodyHeight": 392,
-    "area": 62780,
+    "height": 368,
+    "bodyHeight": 359,
+    "area": 41402,
     "com": [
-     143,
-     159
+     125,
+     165
     ],
     "feet": [
-     40
+     132
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 94,
+    "lum": 97,
     "at": [
-     69,
-     476
+     98,
+     499
     ],
     "kept": true,
     "position": 5,
@@ -231,25 +232,25 @@
     "bbox": [
      0,
      0,
-     356,
-     382
+     226,
+     383
     ],
-    "height": 382,
-    "bodyHeight": 377,
-    "area": 61826,
+    "height": 383,
+    "bodyHeight": 374,
+    "area": 39543,
     "com": [
-     175,
-     160
+     92,
+     162
     ],
     "feet": [
-     301
+     44
     ],
     "contacts": 1,
     "tip": null,
     "lum": 95,
     "at": [
-     489,
-     475
+     570,
+     484
     ],
     "kept": true,
     "position": 6,
@@ -260,25 +261,26 @@
     "bbox": [
      0,
      0,
-     314,
-     398
+     288,
+     334
     ],
-    "height": 398,
-    "bodyHeight": 392,
-    "area": 60330,
+    "height": 334,
+    "bodyHeight": 325,
+    "area": 42236,
     "com": [
-     152,
-     160
+     157,
+     161
     ],
     "feet": [
-     263
+     12,
+     225
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 93,
+    "lum": 96,
     "at": [
-     962,
-     472
+     952,
+     479
     ],
     "kept": true,
     "position": 7,
@@ -289,25 +291,26 @@
     "bbox": [
      0,
      0,
-     270,
-     403
+     273,
+     360
     ],
-    "height": 403,
-    "bodyHeight": 394,
-    "area": 60057,
+    "height": 360,
+    "bodyHeight": 351,
+    "area": 42460,
     "com": [
-     131,
-     159
+     135,
+     168
     ],
     "feet": [
-     62
+     22,
+     132
     ],
-    "contacts": 1,
+    "contacts": 2,
     "tip": null,
-    "lum": 91,
+    "lum": 98,
     "at": [
-     1418,
-     472
+     1411,
+     484
     ],
     "kept": true,
     "position": 8,
@@ -325,6 +328,6 @@
    8
   ],
   "inBetweens": 0,
-  "tribePixels": 3075
+  "tribePixels": 876
  }
 }

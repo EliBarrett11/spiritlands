@@ -2,114 +2,75 @@
  "id": "kin_idle_loop",
  "version": 2,
  "mode": "idle",
- "frameW": 164,
- "frameH": 135,
+ "frameW": 81,
+ "frameH": 134,
  "anchor": [
-  87.23,
-  133.4
+  12.51,
+  131.85
  ],
  "frames": [
   {
    "index": 0,
    "raw": 1,
    "start": 0,
-   "dur": 0.092
+   "dur": 0.171
   },
   {
    "index": 1,
-   "raw": 2,
-   "start": 0.092,
-   "dur": 0.052
+   "raw": 4,
+   "start": 0.171,
+   "dur": 0.134
   },
   {
    "index": 2,
-   "raw": 3,
-   "start": 0.144,
-   "dur": 0.052
+   "raw": 6,
+   "start": 0.305,
+   "dur": 0.098
   },
   {
    "index": 3,
-   "raw": 4,
-   "start": 0.196,
-   "dur": 0.101
+   "raw": 5,
+   "start": 0.402,
+   "dur": 0.171
   },
   {
    "index": 4,
-   "raw": 7,
-   "start": 0.297,
-   "dur": 0.073
+   "raw": 3,
+   "start": 0.573,
+   "dur": 0.098
   },
   {
    "index": 5,
-   "raw": 6,
-   "start": 0.37,
-   "dur": 0.052
+   "raw": 2,
+   "start": 0.671,
+   "dur": 0.098
   },
   {
    "index": 6,
-   "raw": 5,
-   "start": 0.422,
-   "dur": 0.092
+   "raw": 7,
+   "start": 0.768,
+   "dur": 0.098
   },
   {
    "index": 7,
    "raw": 8,
-   "start": 0.514,
-   "dur": 0.072
-  },
-  {
-   "index": 6,
-   "raw": 5,
-   "start": 0.586,
-   "dur": 0.092
-  },
-  {
-   "index": 5,
-   "raw": 6,
-   "start": 0.677,
-   "dur": 0.073
-  },
-  {
-   "index": 4,
-   "raw": 7,
-   "start": 0.75,
-   "dur": 0.073
-  },
-  {
-   "index": 3,
-   "raw": 4,
-   "start": 0.824,
-   "dur": 0.072
-  },
-  {
-   "index": 2,
-   "raw": 3,
-   "start": 0.895,
-   "dur": 0.052
-  },
-  {
-   "index": 1,
-   "raw": 2,
-   "start": 0.948,
-   "dur": 0.052
+   "start": 0.866,
+   "dur": 0.134
   }
  ],
- "period": 7.65,
- "pingpong": true,
+ "period": 4.1,
  "report": {
   "id": "kin_idle_loop",
   "sheet": "1774x887",
   "steps": [
-   "cell lines erased: 3 rows, 5 columns",
-   "dropped 5 small shapes away from the figures (frame numbers, stray marks): 1/2/0/0/1/1/0/0 per frame",
-   "scale 0.3 out px per raw px: frame 1 (standing, 427 px tall) matches the idle image's 128 px",
+   "scale 0.321 out px per raw px: frame 1 (standing, 399 px tall) matches the idle image's 128 px",
    "sizes: every frame within 15% of the median figure size",
    "facing: every frame faces the same way",
    "duplicates: none",
-   "reordered to 1 2 3 4 7 6 5 8: total pose change 3.5 against 4.17 in the drawn order",
-   "ping-pong: the last frame doesn't flow back into the first (3.09x the median step), so the loop plays 1 2 3 4 7 6 5 8 and back",
-   "steps: the largest pose change (frame 7 to 6) is 4.92x the median step",
-   "idle: 7.65 s a pass, holding on the calm frames; each unit starts on a random frame and plays a little faster or slower",
+   "reordered to 1 4 6 5 3 2 7 8: total pose change 1.15 against 1.37 in the drawn order",
+   "loops round: the step from the last frame back to the first is 0.5x the median step",
+   "steps: the largest pose change (frame 5 to 3) is 1.69x the median step, under the 1.7x that calls for an in-between",
+   "idle: 4.1 s a pass, holding on the calm frames; each unit starts on a random frame and plays a little faster or slower",
    "mirrored: nothing one-sided"
   ],
   "frames": [
@@ -118,25 +79,25 @@
     "bbox": [
      0,
      0,
-     438,
-     427
+     209,
+     399
     ],
-    "height": 427,
-    "bodyHeight": 349,
-    "area": 40720,
+    "height": 399,
+    "bodyHeight": 391,
+    "area": 39701,
     "com": [
-     218,
-     203
+     85,
+     200
     ],
     "feet": [
-     219
+     29
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 106,
+    "lum": 101,
     "at": [
-     3,
-     14
+     140,
+     22
     ],
     "kept": true,
     "position": 1,
@@ -147,28 +108,28 @@
     "bbox": [
      0,
      0,
-     429,
-     422
-    ],
-    "height": 422,
-    "bodyHeight": 347,
-    "area": 41567,
-    "com": [
      210,
-     199
+     401
+    ],
+    "height": 401,
+    "bodyHeight": 395,
+    "area": 40305,
+    "com": [
+     88,
+     200
     ],
     "feet": [
-     214
+     30
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 106,
+    "lum": 101,
     "at": [
-     455,
-     19
+     583,
+     20
     ],
     "kept": true,
-    "position": 2,
+    "position": 6,
     "notes": []
    },
    {
@@ -176,28 +137,29 @@
     "bbox": [
      0,
      0,
-     438,
-     438
+     212,
+     404
     ],
-    "height": 438,
-    "bodyHeight": 348,
-    "area": 42642,
+    "height": 404,
+    "bodyHeight": 399,
+    "area": 40471,
     "com": [
-     218,
-     214
+     89,
+     198
     ],
     "feet": [
-     219
+     29,
+     140
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 109,
+    "lum": 100,
     "at": [
-     890,
-     3
+     1027,
+     14
     ],
     "kept": true,
-    "position": 3,
+    "position": 5,
     "notes": []
    },
    {
@@ -205,59 +167,57 @@
     "bbox": [
      0,
      0,
-     437,
-     420
+     207,
+     399
     ],
-    "height": 420,
-    "bodyHeight": 351,
-    "area": 41628,
+    "height": 399,
+    "bodyHeight": 391,
+    "area": 40471,
     "com": [
-     215,
-     192
+     87,
+     199
     ],
     "feet": [
-     218
+     30
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 108,
+    "lum": 101,
     "at": [
-     1333,
-     21
+     1470,
+     22
     ],
     "kept": true,
-    "position": 4,
-    "notes": [
-     "big step to frame 7 (4.84x the usual): a warped in-between would smear (89% of its shape in only one frame), so this step is slowed instead"
-    ]
+    "position": 2,
+    "notes": []
    },
    {
     "frame": 5,
     "bbox": [
      0,
      0,
-     347,
-     432
+     237,
+     403
     ],
-    "height": 432,
-    "bodyHeight": 432,
-    "area": 38712,
+    "height": 403,
+    "bodyHeight": 398,
+    "area": 42121,
     "com": [
-     219,
-     209
+     97,
+     198
     ],
     "feet": [
-     188
+     32
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 105,
+    "lum": 100,
     "at": [
-     3,
-     446
+     137,
+     462
     ],
     "kept": true,
-    "position": 7,
+    "position": 4,
     "notes": []
    },
    {
@@ -265,89 +225,83 @@
     "bbox": [
      0,
      0,
-     428,
-     433
+     223,
+     402
     ],
-    "height": 433,
-    "bodyHeight": 433,
-    "area": 37525,
+    "height": 402,
+    "bodyHeight": 394,
+    "area": 41305,
     "com": [
-     209,
-     210
+     89,
+     199
     ],
     "feet": [
-     182
+     27
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 104,
+    "lum": 101,
     "at": [
-     454,
-     446
+     585,
+     463
     ],
     "kept": true,
-    "position": 6,
-    "notes": [
-     "big step to frame 7 (4.92x the usual): a warped in-between would smear (98% of its shape in only one frame), so this step is slowed instead"
-    ]
+    "position": 3,
+    "notes": []
    },
    {
     "frame": 7,
     "bbox": [
      0,
      0,
-     408,
-     438
+     214,
+     402
     ],
-    "height": 438,
-    "bodyHeight": 438,
-    "area": 40675,
+    "height": 402,
+    "bodyHeight": 394,
+    "area": 40694,
     "com": [
-     188,
-     206
+     87,
+     200
     ],
     "feet": [
-     160,
-     407
+     29
     ],
-    "contacts": 2,
+    "contacts": 1,
     "tip": null,
-    "lum": 107,
+    "lum": 102,
     "at": [
-     920,
-     446
+     1027,
+     463
     ],
     "kept": true,
-    "position": 5,
-    "notes": [
-     "big step to frame 6 (4.92x the usual): a warped in-between would smear (98% of its shape in only one frame), so this step is slowed instead",
-     "big step to frame 4 (4.84x the usual): a warped in-between would smear (89% of its shape in only one frame), so this step is slowed instead"
-    ]
+    "position": 7,
+    "notes": []
    },
    {
     "frame": 8,
     "bbox": [
      0,
      0,
-     438,
-     433
+     207,
+     402
     ],
-    "height": 433,
-    "bodyHeight": 433,
-    "area": 40459,
+    "height": 402,
+    "bodyHeight": 395,
+    "area": 40313,
     "com": [
-     219,
-     206
+     85,
+     200
     ],
     "feet": [
-     191
+     30
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 106,
+    "lum": 102,
     "at": [
-     1333,
-     446
+     1470,
+     463
     ],
     "kept": true,
     "position": 8,
@@ -356,21 +310,15 @@
   ],
   "order": [
    1,
+   4,
+   6,
+   5,
+   3,
    2,
-   3,
-   4,
    7,
-   6,
-   5,
-   8,
-   5,
-   6,
-   7,
-   4,
-   3,
-   2
+   8
   ],
   "inBetweens": 0,
-  "tribePixels": 6829
+  "tribePixels": 3818
  }
 }

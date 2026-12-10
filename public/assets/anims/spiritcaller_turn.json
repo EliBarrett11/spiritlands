@@ -1,0 +1,328 @@
+{
+ "id": "spiritcaller_turn",
+ "version": 2,
+ "mode": "once",
+ "frameW": 95,
+ "frameH": 133,
+ "anchor": [
+  48.24,
+  130.84
+ ],
+ "frames": [
+  {
+   "index": 0,
+   "raw": 1,
+   "start": 0,
+   "dur": 0.125
+  },
+  {
+   "index": 1,
+   "raw": 2,
+   "start": 0.125,
+   "dur": 0.125
+  },
+  {
+   "index": 2,
+   "raw": 3,
+   "start": 0.25,
+   "dur": 0.125
+  },
+  {
+   "index": 3,
+   "raw": 4,
+   "start": 0.375,
+   "dur": 0.125
+  },
+  {
+   "index": 4,
+   "raw": 5,
+   "start": 0.5,
+   "dur": 0.125
+  },
+  {
+   "index": 5,
+   "raw": 6,
+   "start": 0.625,
+   "dur": 0.125
+  },
+  {
+   "index": 6,
+   "raw": 7,
+   "start": 0.75,
+   "dur": 0.125
+  },
+  {
+   "index": 7,
+   "raw": 8,
+   "start": 0.875,
+   "dur": 0.125
+  }
+ ],
+ "report": {
+  "id": "spiritcaller_turn",
+  "sheet": "1774x887",
+  "steps": [
+   "scale 0.315 out px per raw px: frame 1 (standing, 406 px tall) matches the idle image's 128 px",
+   "frame 1 is 9% lighter than the rest: colours matched",
+   "frame 2 is 7% lighter than the rest: colours matched",
+   "sizes: every frame within 60% of the median figure size",
+   "facing: kept as drawn (the turn goes round on purpose: front, three-quarter, side, back)",
+   "duplicates: not checked (every drawn frame is a distinct beat of this action)",
+   "steps: the largest pose change (frame 1 to 2) is 1.28x the median step, under the 1.7x that calls for an in-between",
+   "mirrored: turning the other way plays the mirror"
+  ],
+  "frames": [
+   {
+    "frame": 1,
+    "bbox": [
+     0,
+     0,
+     206,
+     406
+    ],
+    "height": 406,
+    "bodyHeight": 396,
+    "area": 47164,
+    "com": [
+     100,
+     196
+    ],
+    "feet": [
+     51,
+     142
+    ],
+    "contacts": 2,
+    "tip": null,
+    "lum": 100,
+    "at": [
+     119,
+     18
+    ],
+    "kept": true,
+    "position": 1,
+    "notes": []
+   },
+   {
+    "frame": 2,
+    "bbox": [
+     0,
+     0,
+     211,
+     407
+    ],
+    "height": 407,
+    "bodyHeight": 396,
+    "area": 46487,
+    "com": [
+     106,
+     196
+    ],
+    "feet": [
+     109,
+     177
+    ],
+    "contacts": 2,
+    "tip": null,
+    "lum": 98,
+    "at": [
+     549,
+     15
+    ],
+    "kept": true,
+    "position": 2,
+    "notes": []
+   },
+   {
+    "frame": 3,
+    "bbox": [
+     0,
+     0,
+     203,
+     405
+    ],
+    "height": 405,
+    "bodyHeight": 395,
+    "area": 43259,
+    "com": [
+     107,
+     191
+    ],
+    "feet": [
+     117,
+     174
+    ],
+    "contacts": 2,
+    "tip": null,
+    "lum": 95,
+    "at": [
+     987,
+     16
+    ],
+    "kept": true,
+    "position": 3,
+    "notes": []
+   },
+   {
+    "frame": 4,
+    "bbox": [
+     0,
+     0,
+     172,
+     408
+    ],
+    "height": 408,
+    "bodyHeight": 399,
+    "area": 38565,
+    "com": [
+     92,
+     190
+    ],
+    "feet": [
+     104
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 89,
+    "at": [
+     1447,
+     16
+    ],
+    "kept": true,
+    "position": 4,
+    "notes": []
+   },
+   {
+    "frame": 5,
+    "bbox": [
+     0,
+     0,
+     187,
+     405
+    ],
+    "height": 405,
+    "bodyHeight": 398,
+    "area": 44768,
+    "com": [
+     96,
+     196
+    ],
+    "feet": [
+     76
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 89,
+    "at": [
+     114,
+     457
+    ],
+    "kept": true,
+    "position": 5,
+    "notes": []
+   },
+   {
+    "frame": 6,
+    "bbox": [
+     0,
+     0,
+     189,
+     403
+    ],
+    "height": 403,
+    "bodyHeight": 395,
+    "area": 45814,
+    "com": [
+     98,
+     190
+    ],
+    "feet": [
+     34,
+     74,
+     142
+    ],
+    "contacts": 3,
+    "tip": null,
+    "lum": 91,
+    "at": [
+     561,
+     457
+    ],
+    "kept": true,
+    "position": 6,
+    "notes": []
+   },
+   {
+    "frame": 7,
+    "bbox": [
+     0,
+     0,
+     193,
+     405
+    ],
+    "height": 405,
+    "bodyHeight": 402,
+    "area": 43414,
+    "com": [
+     96,
+     190
+    ],
+    "feet": [
+     40,
+     94
+    ],
+    "contacts": 2,
+    "tip": null,
+    "lum": 89,
+    "at": [
+     1001,
+     457
+    ],
+    "kept": true,
+    "position": 7,
+    "notes": []
+   },
+   {
+    "frame": 8,
+    "bbox": [
+     0,
+     0,
+     208,
+     404
+    ],
+    "height": 404,
+    "bodyHeight": 395,
+    "area": 42218,
+    "com": [
+     102,
+     182
+    ],
+    "feet": [
+     35,
+     103
+    ],
+    "contacts": 2,
+    "tip": null,
+    "lum": 91,
+    "at": [
+     1438,
+     457
+    ],
+    "kept": true,
+    "position": 8,
+    "notes": []
+   }
+  ],
+  "order": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8
+  ],
+  "inBetweens": 0,
+  "tribePixels": 6994
+ }
+}

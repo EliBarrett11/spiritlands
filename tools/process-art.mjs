@@ -1252,6 +1252,37 @@ export function isTribeRedWide(r, g, b, included = false) {
   return true;
 }
 
+/**
+ * Stage 9b: v5 art (Elliott's new set) is painted with deep royal-blue
+ * cloth instead of red ("tribeKey": "blue" in art/manifest.json). Seeds are
+ * well-saturated royal blues (hue 208 to 240 degrees); a patch grows through
+ * blues from 203 degrees up, so its shading comes along but the turquoise
+ * and teal accents (hue 150 to 200) never do. Marked blue pixels are stored
+ * like red ones, (v, 0, 0), with v the blue channel lifted by BLUE_GAIN so a
+ * typical royal blue (blue channel about 130 to 150) lands near the red art's
+ * brightness (about 200): blue and red tribes then look equally strong
+ * whichever key the art was painted in, and the shading is kept (a straight
+ * scale; only the brightest few highlights clip).
+ */
+export const TRIBE_BLUE = { seedHue: [208, 240], seedSat: 0.5, seedVal: [0.22, 0.97], growHue: [203, 246], growSat: 0.38, growVal: 0.03, darkHue: 268, darkVal: 0.3 };
+export const BLUE_GAIN = 1.4;
+
+/** Whether an opaque pixel is a royal-blue seed (stage 9b, blue-keyed art). */
+export function isTribeBlue(r, g, b) {
+  const [hh, ss, vv] = hsv(r, g, b);
+  const k = TRIBE_BLUE;
+  return hh >= k.seedHue[0] && hh <= k.seedHue[1] && ss >= k.seedSat && vv >= k.seedVal[0] && vv <= k.seedVal[1];
+}
+
+/** Whether an opaque pixel is in the wider blue range a marked patch grows through (never turquoise or teal). */
+export function isTribeBlueWide(r, g, b) {
+  const [hh, ss, vv] = hsv(r, g, b);
+  const k = TRIBE_BLUE;
+  // Dark shading and outline inside the cloth runs navy to indigo: let it grow too.
+  const top = vv < k.darkVal ? k.darkHue : k.growHue[1];
+  return hh >= k.growHue[0] && hh <= top && ss >= k.growSat && vv >= k.growVal;
+}
+
 /** Whether pixel (x, y) of a frame cell lies in one of `boxes` (fractions of the cell: [x0, y0, x1, y1]). */
 function inBoxes(boxes, x, y, cw, ch) {
   if (!boxes) return false;
@@ -1273,13 +1304,15 @@ function inBoxes(boxes, x, y, cw, ch) {
  *     to be all tribe cloth);
  *   colours: [[r, g, b, tolerance]] always marked;
  *   accents: bands painted in code (see paintAccents);
- *   cellW: width of one frame cell in a strip (default the whole image).
+ *   cellW: width of one frame cell in a strip (default the whole image);
+ *   key: 'red' (v4 art, the default) or 'blue' (v5 art: royal-blue cloth).
  * Returns how many were marked and which colours were caught (5-bit
  * buckets), to check nothing else got recoloured.
  */
 export function markTribeColour(img, loose = false, opts = {}) {
   const { w, h, data } = img;
   const cw = opts.cellW ?? w;
+  const blue = opts.key === 'blue';
   const n = w * h;
   const mark = new Uint8Array(n); // 1 = seed or grown
   const wide = new Uint8Array(n);
@@ -1292,8 +1325,8 @@ export function markTribeColour(img, loose = false, opts = {}) {
     const r = data[p], g = data[p + 1], b = data[p + 2];
     const forced = opts.colours?.some(([cr, cg, cb, tol]) => Math.hypot(r - cr, g - cg, b - cb) <= tol);
     const included = inBoxes(opts.include, x, y, cw, h);
-    if (isTribeRedWide(r, g, b, included)) wide[i] = 1;
-    if (forced || isTribeColour(r, g, b, loose) || (wide[i] && included)) {
+    if (blue ? isTribeBlueWide(r, g, b) : isTribeRedWide(r, g, b, included)) wide[i] = 1;
+    if (forced || (blue ? isTribeBlue(r, g, b) : isTribeColour(r, g, b, loose)) || (wide[i] && included)) {
       mark[i] = 1;
       stack.push(i);
     }
@@ -1324,8 +1357,9 @@ export function markTribeColour(img, loose = false, opts = {}) {
     count++;
     const key = `${r >> 3 << 3},${g >> 3 << 3},${b >> 3 << 3}`;
     caught.set(key, (caught.get(key) ?? 0) + 1);
-    // Brightness: the red channel, or the brightest channel for orange-reds.
-    data[p] = Math.max(1, r);
+    // Brightness: the red channel (red key), or the blue channel lifted by
+    // BLUE_GAIN (blue key, stage 9b).
+    data[p] = blue ? Math.max(1, Math.min(255, Math.round(b * BLUE_GAIN))) : Math.max(1, r);
     data[p + 1] = 0;
     data[p + 2] = 0;
   }
@@ -1389,7 +1423,7 @@ export function tribeOptions(item, view) {
     if (Array.isArray(v)) return v;
     return [...(v.all ?? []), ...(view ? v[view] ?? [] : [])];
   };
-  return { exclude: pick(item.tribeExclude), include: pick(item.tribeInclude), colours: item.tribeColours, accents: pick(item.tribeAccent) };
+  return { exclude: pick(item.tribeExclude), include: pick(item.tribeInclude), colours: item.tribeColours, accents: pick(item.tribeAccent), key: item.tribeKey ?? 'red' };
 }
 
 /**

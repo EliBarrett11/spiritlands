@@ -235,7 +235,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   /** Builds the world for a seed. With keepView, the camera and sun stay put (used by reset). */
   const newWorld = (s: number, keepView = false) => {
     seed = s;
-    match = createMatch(seed, { kinCount, rival: rivalOn, difficulty });
+    match = createMatch(seed, { kinCount, rival: rivalOn, difficulty, comingSoon: new URLSearchParams(location.search).get('debug') === 'stages' });
     rivalAI = rivalOn ? new RivalAI(1, { difficulty }) : null;
     selfAI = autoplay ? new RivalAI(LOCAL_PLAYER, { difficulty, attacks: rivalOn }) : null;
     lastPhase = 0;
@@ -397,7 +397,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     const trees = match!.entities.list.filter((e) => e.kind === KIND_TREE)
       .map((e) => positionDir(match!.planet.n, e.face, e.x, e.y, new THREE.Vector3()));
     controls.lookAtDirection(animsDebug.place(villageDir(match!, view!), view!, entityView.cell, trees));
-    controls.targetDist = 22;
+    controls.targetDist = 27;
   }
   if (scaleDebug) {
     controls.lookAtDirection(scaleDebug.place(villageDir(match!, view!), view!, entityView.cell));
@@ -409,7 +409,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     camera.updateMatrixWorld();
     const at = stagesDebug.place(villageDir(match!, view!), camera, view!, entityView.cell);
     controls.lookAtDirection(at);
-    controls.targetDist = 44;
+    controls.targetDist = stagesDebug.only === null ? 62 : 26;
   }
   labels = new LodgeLabels(document.body);
   // Stage 7: the match flow (title, pause, end screen, alerts, speed).
@@ -535,6 +535,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   const minimap = new Minimap(document.body, (d) => controls!.flyTo(d));
   /** Bumped when the land changes, so the minimap re-samples it. */
   let landVersion = 0;
+  build.comingSoon = debugPage === 'stages';
   createToolbar(document.body, sculpt, build);
   if (animsDebug) {
     // The showcase fills the screen: no tool bar or Spiritcaller panel over it.
@@ -572,7 +573,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     if (e.repeat) return;
     switch (e.key) {
       case '1': case '2': case '3': case '4': case '5': case '6': case '7': case '8': case '9': {
-        // While building, 1-6 pick the building type; with a sculpt tool, 1-3
+        // While building, 1-9 pick the building type; with a sculpt tool, 1-3
         // switch tools; otherwise (stage 8) Ctrl+number saves a control group
         // and the number selects it (twice: the camera flies there).
         const k = Number(e.key) - 1;

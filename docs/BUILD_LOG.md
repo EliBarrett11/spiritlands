@@ -1418,3 +1418,184 @@ All tests pass, and typecheck and the production build are clean. New in this st
 - **The rival rarely reaches tier 2 and never tier 3 or 4 in AI-against-AI matches.** Its population peaks at about 20–30, so Whirlwind, Mire, Earthshake and Fire Mountain never come up between two AIs on Normal. The player can get there by growing past 45 and 70 followers, and the Hard rival will cast Fire Mountain once its tribe has 70 (`rival-fire-mountain.png` was staged). If the bigger spells should show up in AI matches, the thresholds (25/45/70) or the AI's growth need a look.
 - **Easy casts Spirit Bolt now** (see above). If Easy should cast nothing, set its `spells` to `[]` in `difficulty.ts`.
 - **The hotkeys moved** (T, P, O, R → K, M, L, V).
+
+## Stage 9b: Elliott's new art set (v5) (2026-12-10)
+
+Prompt: [`prompts/stage-09b-new-art-set.md`](prompts/stage-09b-new-art-set.md)
+
+### Before and after (`screenshots/stage-09b/`)
+
+| Before | After | Shows |
+| --- | --- | --- |
+| ![](screenshots/stage-09b/before/village-close.png) | ![](screenshots/stage-09b/after/village-close.png) | The village close up: v5 Kin, Spiritcaller, hut and circle |
+| ![](screenshots/stage-09b/before/village-mid.png) | ![](screenshots/stage-09b/after/village-mid.png) | The village from further out |
+| ![](screenshots/stage-09b/before/debug-anims.png) | ![](screenshots/stage-09b/after/debug-anims.png) | `?debug=anims`: the new Kin (v5) and Spiritcaller (v5) rows with every new sheet |
+| ![](screenshots/stage-09b/before/debug-stages.png) | ![](screenshots/stage-09b/after/debug-stages.png) | `?debug=stages`: nine v5 buildings through site, rising, finished, burning and charred, then the v4 row |
+| ![](screenshots/stage-09b/before/debug-scale.png) | ![](screenshots/stage-09b/after/debug-scale.png) | `?debug=scale`: the v5 Kin and hut beside the v4 pieces |
+
+New shots in `after/`:
+
+| File | Shows |
+| --- | --- |
+| `colours-units.png` | Kin (idle, walk, club, dance) and Spiritcaller (idle, walk, big cast), red tribe above, blue below |
+| `colours-buildings.png` | Every v5 building in both colours |
+| `campfire-night.png` | Seven Kin dancing round a Campfire at night, with the Spiritcaller praying nearby |
+| `bolt-ragdoll.png` / `bolt-land.png` | A Heron Kin hit by Spirit Bolt: tumbling through the air, then rolling to its feet |
+| `hut-site.png` / `hut-rising.png` | A hut site (bottom rows, stakes, logs), then the hut rising behind its scaffold |
+| `hut-charred.png` | A burnt-out hut breaking up: holes, scorched edges and embers |
+| `lean-55-vs-35.png` | The lean choice: the same village at 55° (kept) and at 35° |
+
+The two colour sheets were made with `recolour.py` (in the session scratchpad), which applies the sprite shader's recolour to the atlas pictures offline, at 2× with no smoothing. Everything else is from the game, staged with the console hooks.
+
+### What was built
+
+- **v5 art** (`art/raw/v5/`, 78 items in `art/manifest.json`):
+  - The Kin, the Spiritcaller and all ten buildings now use v5.
+  - Building ids are `lodge`, `spirit_circle`, `tower`, `spear_lodge`, `truth_lodge`, `ember_lodge`, `shade_lodge`, plus the new `campfire`, `dock` and `balloon_lodge`.
+  - The v4 building pictures are kept under `*_v4` (the hut keeps `lodge_s`) for the v4 row on the stages page.
+  - Still v4: the Kin carry idle, Wanderer, Spearbearer, Emberthrower, Truthsinger, Shade, woodpile, trees, stump and textures.
+  - Scale is unchanged: people about 128 px tall, buildings 320 px wide, footprints as before.
+- **Tribe keys:** every tribe-coloured picture has `tribeKey`, `"red"` (v4) or `"blue"` (v5).
+  - The blue key seeds on royal blue (hue 208–240, saturation ≥ 0.5) and grows each patch through hue 203–246.
+  - Dark pixels (value < 0.3) can grow up to hue 268, so the navy folds and outlines inside the cloth go with it.
+  - It never grows into turquoise or teal.
+  - Brightness is stored as the blue channel ×1.4, so red made from blue keeps its shading.
+- **Building lean: kept the shared 55° (the tower 40°).** Compared in `lean-55-vs-35.png`, with the same village at 55° (left) and at 35° via the new `?lean=35` debug switch (right).
+  - The v5 pictures are painted from high above, showing the whole roof.
+  - At 35° the roofs rear up toward the camera and the buildings look taller and crowd the units.
+  - At 55° they lie on the ground the way they were drawn.
+- **Building stages in code** (one finished picture each):
+  - **Site:** the picture's bottom rows (`SITE_REVEAL`) with corner stakes and the logs brought so far. I chose stakes and rope over a bare log pile, so a site reads as "something will stand here".
+  - **Rising:** the picture revealed bottom-up behind a scaffold. There are four poles along the front and two at the back, pinned to the picture so they frame what has risen, plus two lashed rails at the rising edge. Dust and chips fly off the edge.
+  - **Burning:** the 5e fire (flames, smoke, embers) over a darkening, desaturating picture.
+  - **Charred:** holes break through the picture, with scorched, glowing edges, then it caves in under a puff of dust.
+  - The v4 stage pictures are retired from play and blink in the last row of `?debug=stages`. `&row=N` shows one row up close.
+- **Effect points** (`FX_POINTS` in `buildingFx.ts`) were redone for every v5 picture: the hut's smoke hole, the Ember Lodge pit and four vents, the Truthsinger medallion, cap and gem, the Shade Lodge's knot, and the Campfire's heart and top.
+  - Wind boxes were redone for the hut, Spear, Truthsinger, Shade and Ember Lodges, the tower and the Campfire.
+  - The Campfire burns live: flames, sparks and smoke over the painted fire, and a warm light that grows at night. Units behind it get no silhouettes, since it is too low to hide them.
+- **Animations** (`src/client/anims.ts`, `entityView.ts`):
+  - **Turning:** a turn of more than 90° plays the turn sheet in 0.34 s, through the back when walking away. A standing unit that last walked up the screen shows its back.
+  - **Hurt:** each hit blends in a 0.5 s hurt play.
+  - **Thrown:** units ragdoll for the sim's throw ticks, then roll to their feet in 0.8 s (whatever they do next, since Kin get straight back to work on landing). This replaces the procedural throw.
+  - **Jumping:** a path step of 2 or more height steps plays the jump sheet across the step.
+  - **Dancing:** Kin dance at the Campfire. The winning tribe's Kin and Spiritcaller dance at Victory.
+  - **Praying:** the Spiritcaller kneels to pray at her circle after 10 s idle at home with no orders.
+  - **Casting:** tiers 1–2 use `spiritcaller_cast`, tiers 3–4 `spiritcaller_cast_big`, each released on the sim's release tick.
+  - **Attacks:** her staff strike uses `spiritcaller_attack`, and the Kin club uses `kin_attack`, timed to `KIN_CLUB_TICKS` with the hit frame on `KIN_CLUB_HIT_TICK`.
+- **Sim** (`src/sim/campfire.ts`, `combat.ts`, `buildings.ts`, `lodges.ts`, `src/ai/rival.ts`). The rules and numbers are copied into DESIGN.md.
+  - **Kin club:** 5 damage every 1.2 s. Kin still flee by default. A Kin that is caught, cornered, or within 4 cells of home fights back. Kin can be ordered to Attack or Attack-move.
+  - **Campfire:** 2×2, 3 wood, one per tribe. It has 8 dance spots, each dancer gives 0.2 mana/s, and it heals resting own units within 3 cells by 2 hp/s.
+  - **Dock (3×3, 8 wood, must touch the shore) and Balloon Lodge (4×2, 10 wood):** "coming soon". They are greyed out in the Build menu and only placeable with `?debug=stages`.
+  - **The rival AI** lights a Campfire at 6 huts and keeps 2–4 idle Kin dancing. With no warriors left, it sends its Kin to defend home.
+
+### Per-sheet review (v5)
+
+Every sheet has 8 frames (the Kin prayer has 10, with its in and out frames) and was cleaned, scaled to its idle picture, anchored and colour-matched by `tools/anim-sheets.mjs`.
+
+| Sheet | Plays | Notes |
+| --- | --- | --- |
+| kin_idle_loop | idle, random start | Reordered to 1 4 6 5 3 2 7 8 for the smallest pose changes; reads as calm breathing |
+| kin_walk / kin_carry_walk | by ground covered | Drawn order kept; feet don't slide |
+| kin_chop | strike, hit frame 6 on the axe stroke | Good |
+| kin_build | strike, hit frame 5 on the hammer | Good |
+| kin_pray | in 1–2, loop 3–8, out 2–1 | Sized like the idle loop (no standing frame); frame 5 was 4% dark, matched |
+| kin_attack | strike, hit frame 6 on `KIN_CLUB_HIT_TICK` | Wide (193 px) club swing; frames 4–5 were dark, matched |
+| kin_hurt | once, 0.5 s, blended | Good |
+| kin_jump | across a path step | Kept the sheet's own lift |
+| kin_ragdoll | loop at 11 fps while thrown | Anchored at its centre of mass, so it tumbles round itself |
+| kin_land | once, 0.8 s | Anchored at the feet; reads as a roll and getting up |
+| kin_dance | loop, beats on 4 and 8 | Kept the facing changes (the dance turns on purpose) |
+| kin_turn | through front (3-2-1-2-3) or back (3–8) | Frames 1, 2 and 4 were 5–6% off in brightness, matched |
+| kin_die | once, hold, fade | Good |
+| spiritcaller_idle_loop | idle | Reordered to 1 2 7 3 6 4 5 8 |
+| spiritcaller_walk | by ground covered | Good |
+| spiritcaller_turn | as the Kin's | Frames 1 and 2 were 7–9% light, matched |
+| spiritcaller_pray | in, loop, out | Good |
+| spiritcaller_attack | strike, hit frame 5 | Good |
+| spiritcaller_hurt / _ragdoll / _land / _dance | as the Kin's | Good |
+| spiritcaller_cast | once, release frame 5 | Tiers 1–2 |
+| spiritcaller_cast_big | once, release frame 6 | Tiers 3–4; the bigger wind-up reads well |
+| spiritcaller_die | once, hold, fade | Good |
+
+### Recolour check (`?debug=sprites&tribe=0` and `&tribe=1`, and `colours-*.png`)
+
+- **Buildings:** clean in both colours. The banners, roof bands and cloth recolour and keep their shading. Turquoise trim, the teal Shade Lodge curtain, the Truthsinger gem and the Campfire's flames are untouched.
+- **Kin and Spiritcaller:** clean after one fix. At first the skirts came out speckled, red mixed with leftover navy. The dark shading pixels inside the cloth (value ≤ 0.1, hue 230–270) were outside the growth range. Letting dark pixels grow up to hue 268 fixed it.
+- **Still not perfect:**
+  - The Spiritcaller's headdress has royal-blue feathers among the turquoise ones. They are marked, so a red Spiritcaller has red and turquoise feathers. It reads fine as tribe colour, but it is the one place the key catches something that isn't cloth.
+  - About 5% of the Kin's marked pixels are bright enough that ×1.4 clips at the top, so the brightest highlights on the blue cloth flatten a little in red.
+  - Turquoise headbands and armbands stay turquoise on both tribes, as asked.
+
+### Balance (AI against AI, Normal, seeds 1–20)
+
+Before is `tools/balance/after-stage9.jsonl`, after is `tools/balance/after-stage9b.jsonl`.
+
+| Seed | Before: winner | Before: end | After: winner | After: end |
+|---|---|---|---|---|
+| 1 | Bison | 51:57 | Heron | 22:18 |
+| 2 | Heron | 17:53 | Heron | 36:36 |
+| 3 | Heron | 24:50 | Heron | 31:43 |
+| 4 | Heron | 18:44 | Heron | 23:15 |
+| 5 | Bison | 24:31 | Bison | 29:48 |
+| 6 | Heron | 43:09 | Heron | 33:23 |
+| 7 | Heron | 42:49 | Heron | 31:44 |
+| 8 | Bison | 31:00 | Bison | 42:19 |
+| 9 | Bison | 26:07 | Bison | 41:35 |
+| 10 | Heron | 44:10 | Bison | 37:18 |
+| 11 | Bison | 51:56 | Bison | 43:29 |
+| 12 | Bison | 45:31 | Bison | 45:46 |
+| 13 | Heron | 35:00 | Bison | 28:19 |
+| 14 | Bison | 38:32 | Heron | 47:20 |
+| 15 | Heron | 38:45 | Bison | 27:29 |
+| 16 | Bison | 37:43 | Heron | 48:57 |
+| 17 | Heron | 34:14 | Heron | 41:53 |
+| 18 | Bison | 34:34 | Bison | 45:02 |
+| 19 | Heron | 26:24 | Heron | 31:30 |
+| 20 | Bison | 45:34 | Bison | 44:03 |
+
+| | Bison wins | Heron wins | Stalemates | Longest | Mean |
+| --- | --- | --- | --- | --- | --- |
+| Before | 10 | 10 | 0 | 51:57 | 35.7 min |
+| After | 10 | 10 | 0 | 48:57 | 36.7 min |
+
+- **Other counts** over the 20 seeds:
+  - Campfires completed (including rebuilds): Bison 25, Heron 24.
+  - Most dancers at once: 2.
+  - Kin fight-backs: 8 each.
+  - Kin club kills: Bison 7, Heron 12.
+  - AI Kin defences: 20 and 24.
+- **Tuning:** no unit, building or spell numbers changed. In the AI, the dance threshold dropped from 14 Kin to 8, and dancers no longer count toward the training minimum. Without that, AI campfires never got dancers.
+- **Quick seeds** for `npm test` are now 21, 26 and 29. Seed 28 no longer needs a bridge, and 24 and 28 ran long. Both 21 and 29 have Spiritcaller bridges.
+
+### Tests
+
+| Run | Files | Tests | Time |
+| --- | --- | --- | --- |
+| `npm test` | 32 | 335 | 1:11 |
+| `npm run test:full` | 42 | 356 | 3:55 |
+
+- **New:**
+  - `tests/tools/art9b.test.ts`: v5 ids with the blue key, v4 with red; every sheet's data-file frames are in the atlas; blue cloth and its shading are marked and turquoise and teal are not.
+  - `tests/client/anims9b.test.ts`: jump on 2+ height steps, the turn and back frames, hurt and landing times, and cast by tier.
+  - `tests/sim/kinclub.test.ts`: blows, fleeing against fighting back, going back to work, attack-move, Guard refusing Kin.
+  - `tests/sim/campfire.test.ts`: spots, mana, healing, one per tribe, Dock shore checks, the coming-soon gate, AI campfire and dancers.
+- **Updated:** the building art tests (v5 finished pictures, v4 stages kept), the atlas sheet list, `spirit.test` (the `dancing` income) and `combat.test` (a caught Kin now fights back), plus the rivalry recordings.
+
+### Problems
+
+- **Speckled unit cloth.** Fixed by growing through dark navy; see the recolour check. Part of what I first saw was my own check script, which shrank the picture before recolouring and so blended marked and unmarked pixels.
+- **The landing never played.** Tribe Kin go back to work on the tick they land, and the landing was only allowed while idle. It now plays for 0.8 s whatever comes next.
+- **Scaffold poles stood on the ground footprint.** With the steep camera, the back poles floated far above the roof. They are now pinned to the picture.
+- **Two stalemates outside the sweep** (seeds 30 and 32, in an exploratory 21–40 run) are worth a look later.
+
+### Art Elliott could make next
+
+- Warrior dance sheets (Spearbearer, Emberthrower, Truthsinger, Shade), so the whole winning tribe dances at Victory.
+- v5 Spearbearer, Emberthrower, Truthsinger, Shade and Wanderer sets in the blue key (idle, walk, action, hurt, die, turn).
+- A v5 Kin carry idle, to match the v5 carry walk.
+- Back views (or a back idle) for the Kin and Spiritcaller, instead of a held turn frame.
+- A v5 woodpile and stump, so the props match the new buildings.
+- Side views of the buildings (only the front exists), for when the camera swings round.
+- A v5 Dock and Balloon Lodge in use: a boat and a balloon, for when they come out of "coming soon".
+- A ragdoll and landing for each warrior, so Spirit Bolt throws look the same for everyone.
+- Spiritcaller praying-at-circle art from behind (she kneels facing the circle).

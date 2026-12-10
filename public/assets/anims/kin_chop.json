@@ -2,11 +2,11 @@
  "id": "kin_chop",
  "version": 2,
  "mode": "strike",
- "frameW": 108,
- "frameH": 137,
+ "frameW": 112,
+ "frameH": 152,
  "anchor": [
-  22.3,
-  134.72
+  46.61,
+  150.23
  ],
  "frames": [
   {
@@ -61,17 +61,16 @@
  ],
  "report": {
   "id": "kin_chop",
-  "sheet": "1768x890",
+  "sheet": "1774x887",
   "steps": [
-   "cell lines erased: 3 rows, 5 columns",
-   "scale 0.305 out px per raw px: frame 1 (standing, 419 px tall) matches the idle image's 128 px",
+   "scale 0.359 out px per raw px: frame 1 (standing, 357 px tall) matches the idle image's 128 px",
    "sizes: every frame within 15% of the median figure size",
    "facing: every frame faces the same way",
    "duplicates: not checked (every drawn frame is a distinct beat of this action)",
-   "kept the drawn order: the best reordering (1 7 6 5 4 3 2 8) would only cut the total pose change by 0%",
-   "steps: the largest pose change (frame 2 to 3) is 1.12x the median step, under the 1.7x that calls for an in-between",
+   "kept the drawn order: the best reordering (1 5 2 3 4 6 7 8) would only cut the total pose change by 3%",
+   "steps: the largest pose change (frame 5 to 6) is 1.24x the median step, under the 1.7x that calls for an in-between",
    "chop: the hit lands on drawn frame 6, timed to the sim's chop tick",
-   "mirrored: the axe moves to the other hand when mirrored; at game size it isn't noticeable"
+   "mirrored: the axe moves to the other hand when mirrored; at game size it is not noticeable"
   ],
   "frames": [
    {
@@ -79,29 +78,29 @@
     "bbox": [
      0,
      0,
-     251,
-     419
+     274,
+     357
     ],
-    "height": 419,
-    "bodyHeight": 410,
-    "area": 47813,
+    "height": 357,
+    "bodyHeight": 344,
+    "area": 42950,
     "com": [
-     99,
-     213
+     128,
+     195
     ],
     "feet": [
-     23,
-     167
+     20,
+     204
     ],
-    "contacts": 1,
+    "contacts": 2,
     "tip": [
-     198,
-     408
+     138,
+     0
     ],
     "lum": 101,
     "at": [
-     116,
-     19
+     82,
+     69
     ],
     "kept": true,
     "position": 1,
@@ -112,29 +111,29 @@
     "bbox": [
      0,
      0,
-     261,
-     414
+     283,
+     371
     ],
-    "height": 414,
-    "bodyHeight": 409,
-    "area": 48713,
+    "height": 371,
+    "bodyHeight": 364,
+    "area": 42684,
     "com": [
-     100,
-     198
+     125,
+     183
     ],
     "feet": [
-     23,
-     174
+     19,
+     198
     ],
-    "contacts": 1,
+    "contacts": 2,
     "tip": [
-     199,
-     402
+     231,
+     362
     ],
     "lum": 103,
     "at": [
-     557,
-     25
+     535,
+     55
     ],
     "kept": true,
     "position": 2,
@@ -145,29 +144,29 @@
     "bbox": [
      0,
      0,
-     237,
-     434
+     232,
+     408
     ],
-    "height": 434,
-    "bodyHeight": 425,
-    "area": 48729,
+    "height": 408,
+    "bodyHeight": 396,
+    "area": 44143,
     "com": [
-     116,
-     219
+     124,
+     208
     ],
     "feet": [
-     37,
-     202
+     20,
+     199
     ],
-    "contacts": 1,
+    "contacts": 2,
     "tip": [
-     234,
-     422
+     228,
+     401
     ],
-    "lum": 102,
+    "lum": 103,
     "at": [
-     983,
-     4
+     979,
+     18
     ],
     "kept": true,
     "position": 3,
@@ -178,29 +177,29 @@
     "bbox": [
      0,
      0,
-     282,
-     429
+     232,
+     413
     ],
-    "height": 429,
-    "bodyHeight": 423,
-    "area": 49358,
+    "height": 413,
+    "bodyHeight": 404,
+    "area": 44161,
     "com": [
-     137,
-     207
+     111,
+     206
     ],
     "feet": [
-     66,
-     247
+     19,
+     200
     ],
-    "contacts": 1,
+    "contacts": 2,
     "tip": [
-     279,
-     417
+     230,
+     405
     ],
-    "lum": 103,
+    "lum": 106,
     "at": [
-     1398,
-     10
+     1422,
+     13
     ],
     "kept": true,
     "position": 4,
@@ -211,29 +210,29 @@
     "bbox": [
      0,
      0,
-     305,
-     404
+     277,
+     358
     ],
-    "height": 404,
-    "bodyHeight": 393,
-    "area": 52354,
+    "height": 358,
+    "bodyHeight": 347,
+    "area": 43997,
     "com": [
-     120,
-     199
+     129,
+     188
     ],
     "feet": [
-     31,
-     223
+     19,
+     201
     ],
-    "contacts": 1,
+    "contacts": 2,
     "tip": [
-     254,
-     391
+     231,
+     350
     ],
-    "lum": 103,
+    "lum": 104,
     "at": [
-     101,
-     476
+     91,
+     511
     ],
     "kept": true,
     "position": 5,
@@ -244,30 +243,29 @@
     "bbox": [
      0,
      0,
-     285,
-     366
+     271,
+     324
     ],
-    "height": 366,
-    "bodyHeight": 353,
-    "area": 48907,
+    "height": 324,
+    "bodyHeight": 316,
+    "area": 42236,
     "com": [
-     137,
-     191
+     123,
+     173
     ],
     "feet": [
-     57,
-     240,
-     257
+     20,
+     227
     ],
-    "contacts": 1,
+    "contacts": 2,
     "tip": [
-     263,
-     352
+     252,
+     323
     ],
-    "lum": 103,
+    "lum": 106,
     "at": [
-     513,
-     515
+     531,
+     547
     ],
     "kept": true,
     "position": 6,
@@ -278,29 +276,29 @@
     "bbox": [
      0,
      0,
-     280,
-     374
+     279,
+     351
     ],
-    "height": 374,
-    "bodyHeight": 352,
-    "area": 46124,
+    "height": 351,
+    "bodyHeight": 338,
+    "area": 43458,
     "com": [
-     135,
-     192
+     119,
+     181
     ],
     "feet": [
-     61,
-     241
+     21,
+     204
     ],
-    "contacts": 1,
+    "contacts": 2,
     "tip": [
-     255,
-     358
+     234,
+     342
     ],
     "lum": 104,
     "at": [
-     951,
-     508
+     975,
+     519
     ],
     "kept": true,
     "position": 7,
@@ -311,29 +309,29 @@
     "bbox": [
      0,
      0,
-     259,
-     421
+     279,
+     356
     ],
-    "height": 421,
-    "bodyHeight": 412,
-    "area": 47801,
+    "height": 356,
+    "bodyHeight": 344,
+    "area": 43262,
     "com": [
-     100,
-     213
+     122,
+     190
     ],
     "feet": [
-     23,
-     169
+     20,
+     206
     ],
-    "contacts": 1,
+    "contacts": 2,
     "tip": [
-     200,
-     408
+     237,
+     348
     ],
-    "lum": 102,
+    "lum": 103,
     "at": [
-     1440,
-     460
+     1414,
+     513
     ],
     "kept": true,
     "position": 8,
@@ -351,6 +349,6 @@
    8
   ],
   "inBetweens": 0,
-  "tribePixels": 5033
+  "tribePixels": 4739
  }
 }

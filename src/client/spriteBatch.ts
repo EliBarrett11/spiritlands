@@ -124,7 +124,14 @@ export interface SpriteExtra {
  * How far grounded sprites (buildings) lean back from upright, away from the
  * camera: the v3 art is drawn from about 55 degrees above.
  */
-export const GROUNDED_LEAN_DEG = 55;
+export const GROUNDED_LEAN_DEG = leanOverride() ?? 55;
+
+/** `?lean=N` (debug, stage 9b): try another lean for every building, in degrees. */
+function leanOverride(): number | null {
+  if (typeof location === 'undefined') return null;
+  const v = Number(new URLSearchParams(location.search).get('lean'));
+  return v > 0 && v < 90 ? v : null;
+}
 /** Depth pull toward the camera per unit of sprite height, for grounded sprites. */
 export const GROUNDED_DEPTH_PULL = 0.6;
 
@@ -279,17 +286,36 @@ const spriteFragment = /* glsl */ `
     if (isWind(c.a)) return vec4(0.0);
     return c;
   }
+  // Smooth value noise in atlas texels (stage 9b: a burning ruin's holes).
+  float vnoise2(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash13(vec3(i, 11.0)), b = hash13(vec3(i + vec2(1.0, 0.0), 11.0));
+    float c = hash13(vec3(i + vec2(0.0, 1.0), 11.0)), d = hash13(vec3(i + vec2(1.0, 1.0), 11.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  }
   float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
   float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
   void main() {
     // A lodge being built rises out of the ground: only the bottom part
     // shows, with a slightly ragged top edge.
     if (vFx.z < 0.999) {
-      float rag = (hash13(vec3(floor(vUv * 900.0), 3.0)) - 0.5) * 0.015;
+      float rag = (hash13(vec3(floor(vUv * uMapSize / 4.0), 3.0)) - 0.5) * 0.015;
       if (vCornerY > vFx.z + rag) discard;
     }
     vec4 c = windSample(texture2D(uMap, vUv));
     if (c.a < 0.5) discard;
+    // Stage 9b: past charcoal (char above 1) a burning ruin breaks up:
+    // holes eat in from the top, edged with scorch and a few live embers.
+    float holes = max(vFx.w - 1.0, 0.0);
+    float scorch = 0.0;
+    if (holes > 0.001) {
+      vec2 tp = vUv * uMapSize;
+      float n = vnoise2(tp / 26.0) * 0.65 + vnoise2(tp / 9.0) * 0.35;
+      float th = holes * (0.3 + 0.55 * vCornerY);
+      if (n < th) discard;
+      scorch = 1.0 - smoothstep(th, th + 0.09, n);
+    }
     if (vFx.y < 0.999 && bayer4(gl_FragCoord.xy) + 1.0 / 32.0 > vFx.y) discard;
     // Cross-fades are dithered (sprites are alpha-tested): the incoming and
     // outgoing pictures use complementary halves of the same pattern.
@@ -317,9 +343,14 @@ const spriteFragment = /* glsl */ `
       float lum = dot(rgb, vec3(0.3, 0.55, 0.15));
       float reach = clamp(vFx.w * 1.6 - vCornerY * 0.6, 0.0, 1.0);
       rgb = mix(rgb, vec3(0.05, 0.04, 0.035) + lum * vec3(0.16, 0.12, 0.1), reach);
-      float h = hash13(vec3(floor(vUv * 420.0), 7.0));
+      // Hashed on texels (stage 9b): on the atlas's UVs the cells were tall streaks.
+      float h = hash13(vec3(floor(vUv * uMapSize / 3.0), 7.0));
       float flick = 0.5 + 0.5 * sin(uTime * (6.0 + h * 9.0) + h * 40.0);
-      ember = step(0.9, h) * reach * flick * smoothstep(0.1, 0.5, vFx.w) * step(lum, 0.45);
+      ember = step(0.94, h) * reach * flick * smoothstep(0.1, 0.5, vFx.w) * step(lum, 0.45);
+      // Stage 9b: a ruin is desaturated, and its hole edges scorched black with embers glowing in them.
+      rgb = mix(rgb, vec3(dot(rgb, vec3(0.3, 0.55, 0.15))), min(1.0, vFx.w) * 0.6);
+      rgb = mix(rgb, vec3(0.02, 0.015, 0.01), scorch);
+      ember = max(ember, scorch * step(0.55, h) * flick * (1.0 - holes * 0.7));
     }
     // Lit like the ground beneath (mostly by the surface normal), so sprites
     // follow the day-night cycle. A touch of the facing direction adds shape.

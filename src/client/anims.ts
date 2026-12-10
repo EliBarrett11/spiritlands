@@ -176,3 +176,101 @@ export function frameSlot(d: AnimData, t: number): number {
   for (let k = 0; k < d.frames.length; k++) if (c < d.frames[k]!.start + d.frames[k]!.dur) return k;
   return d.frames.length - 1;
 }
+
+// ---------------------------------------------------------------------------
+// Stage 9b: the v5 sheets (turn, hurt, ragdoll and land, jump, dance, the
+// big cast). Pure choices, tested in tests/client/anims9b.test.ts.
+
+/** Seconds a turn takes (the turn sheet played through the front or the back). */
+export const TURN_S = 0.34;
+/** Seconds the hurt sheet plays on a hit (blended in and out). */
+export const HURT_S = 0.5;
+/** Seconds the landing (a roll and getting up) plays after a throw ends, whatever the unit does next. */
+export const LAND_S = 0.8;
+/** Ragdoll frames per second while thrown. */
+export const RAGDOLL_FPS = 11;
+/** Seconds idle at home with no orders before the Spiritcaller kneels to pray at the circle (visual only). */
+export const CALLER_PRAY_AFTER_S = 10;
+/** Height difference (sim height units) between two nodes of a path step that makes a unit jump: 2 steps of 4. */
+export const JUMP_MIN_RISE = 8;
+
+/** Drawn frames (1-based) of the turn sheets, facing the way the walk faces (right) unless flipped. */
+export const TURN_FRONT = 1;
+export const TURN_SIDE = 3;
+export const TURN_BACK = 6;
+
+/** One shown frame of a turn: the drawn frame and whether it is mirrored (on top of the old facing). */
+export interface TurnStep { raw: number; flip: boolean }
+/** Right to left through the front: side, three-quarter, front, then the mirrored three-quarter and side. */
+const TURN_VIA_FRONT: readonly TurnStep[] = [
+  { raw: 3, flip: false }, { raw: 2, flip: false }, { raw: 1, flip: false }, { raw: 2, flip: true }, { raw: 3, flip: true },
+];
+/** Right to left through the back: side, away, back, away on the other side, side (drawn that way, frames 3 to 8). */
+const TURN_VIA_BACK: readonly TurnStep[] = [3, 4, 5, 6, 7, 8].map((raw) => ({ raw, flip: false }));
+
+/**
+ * The turn frame `seconds` into a turn (null once done). A unit turning to
+ * face away from the camera (walking up the screen) turns through its back,
+ * otherwise through its front. Turning left to right plays the same steps
+ * mirrored. `flip` in the result is the sprite's mirror (true: looking left).
+ */
+export function turnStep(seconds: number, viaBack: boolean, toLeft: boolean): TurnStep | null {
+  if (seconds < 0 || seconds >= TURN_S) return null;
+  const seq = viaBack ? TURN_VIA_BACK : TURN_VIA_FRONT;
+  const s = seq[Math.min(seq.length - 1, Math.floor((seconds / TURN_S) * seq.length))]!;
+  // The steps go right to left; a turn to the right is the mirror.
+  return { raw: s.raw, flip: toLeft ? s.flip : !s.flip };
+}
+
+/**
+ * A standing unit whose last walk went up the screen (away from the camera)
+ * shows its back: straight back, or three-quarter back toward the side it
+ * last moved. `dx`, `dy` are its last screen motion (y up). Null: face front
+ * as usual. Returns the drawn turn frame and its mirror.
+ */
+export function backFrame(dx: number, dy: number): TurnStep | null {
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-9 || dy < 0.55 * len) return null;
+  if (Math.abs(dx) < 0.3 * len) return { raw: TURN_BACK, flip: false };
+  // Frame 5 looks away to the right, 7 away to the left.
+  return dx > 0 ? { raw: 5, flip: false } : { raw: 7, flip: false };
+}
+
+/**
+ * Jumping a path step (stage 9b): when the two nodes of the step the unit
+ * is walking differ by JUMP_MIN_RISE or more, the jump sheet plays across
+ * the step, `progress` 0..1 of the way. Null: no jump (walk as usual).
+ */
+export function jumpTime(heightFrom: number, heightTo: number, progress: number): number | null {
+  if (Math.abs(heightTo - heightFrom) < JUMP_MIN_RISE) return null;
+  if (progress < 0 || progress >= 1) return null;
+  return progress;
+}
+
+/** Thrown: the ragdoll loop while in the air, `seconds` into the throw. */
+export function ragdollTime(d: AnimData, seconds: number): number {
+  return wrap((seconds * RAGDOLL_FPS) / Math.max(1, d.frames.length));
+}
+
+/** The landing roll `seconds` after touching down; null once it is over. */
+export function landTime(seconds: number): number | null {
+  if (seconds < 0 || seconds >= LAND_S) return null;
+  return seconds / LAND_S;
+}
+
+/** The hurt sheet `seconds` after a hit; null once it is over. */
+export function hurtTime(seconds: number): number | null {
+  if (seconds < 0 || seconds >= HURT_S) return null;
+  return seconds / HURT_S;
+}
+
+/** The Spiritcaller's cast sheet for a spell tier: the quick cast for tiers 1 and 2, the big one for 3 and 4. */
+export function castSheet(tier: number): 'spiritcaller_cast' | 'spiritcaller_cast_big' {
+  return tier >= 3 ? 'spiritcaller_cast_big' : 'spiritcaller_cast';
+}
+
+/** The frame (in d.frames) holding drawn frame `raw`, if the sheet kept it. */
+export function rawSlot(d: AnimData, raw: number): number {
+  const k = d.frames.findIndex((f) => f.raw === raw);
+  return k >= 0 ? k : 0;
+}

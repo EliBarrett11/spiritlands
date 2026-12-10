@@ -2,11 +2,11 @@
  "id": "spiritcaller_walk",
  "version": 2,
  "mode": "distance",
- "frameW": 101,
- "frameH": 130,
+ "frameW": 70,
+ "frameH": 125,
  "anchor": [
-  49.2,
-  128.39
+  35.66,
+  122.59
  ],
  "frames": [
   {
@@ -66,19 +66,18 @@
    "plant": true
   }
  ],
- "cycleBodyHeights": 1.44,
+ "cycleBodyHeights": 1.01,
  "report": {
   "id": "spiritcaller_walk",
-  "sheet": "1796x902",
+  "sheet": "1774x887",
   "steps": [
-   "cell lines erased: 3 rows, 5 columns",
-   "scale 0.3 out px per raw px: median figure area matches the idle image's 6290 px",
+   "scale 0.295 out px per raw px: median figure area matches the idle image's 3871 px",
    "sizes: every frame within 15% of the median figure size",
    "facing: every frame faces the same way",
    "duplicates: none",
-   "kept the drawn order: the closest-outline order (1 6 5 4 3 8 2 7) hops between the two strides 6 times, which would swap the legs every frame",
-   "steps: the largest pose change (frame 8 to 1) is 1.35x the median step, under the 1.7x that calls for an in-between",
-   "distance driven: one loop = 1.44 body heights of ground (2 steps of the widest leg span); foot plants on drawn frames 1, 2, 3, 4, 5, 6, 7, 8",
+   "kept the drawn order: the closest-outline order (1 3 5 4 6 2 7 8) hops between the two strides 6 times, which would swap the legs every frame",
+   "steps: the largest pose change (frame 5 to 6) is 1.08x the median step, under the 1.7x that calls for an in-between",
+   "distance driven: one loop = 1.01 body heights of ground (2 steps of the widest leg span); foot plants on drawn frames 1, 2, 3, 4, 5, 6, 7, 8",
    "mirrored: the staff swaps from her front hand to her back hand"
   ],
   "frames": [
@@ -87,26 +86,26 @@
     "bbox": [
      0,
      0,
-     317,
-     417
+     213,
+     407
     ],
-    "height": 417,
-    "bodyHeight": 403,
-    "area": 73225,
+    "height": 407,
+    "bodyHeight": 396,
+    "area": 46237,
     "com": [
-     147,
-     209
+     100,
+     194
     ],
     "feet": [
-     79,
-     237
+     35,
+     135
     ],
-    "contacts": 2,
+    "contacts": 1,
     "tip": null,
-    "lum": 100,
+    "lum": 92,
     "at": [
-     60,
-     19
+     120,
+     17
     ],
     "kept": true,
     "position": 1,
@@ -117,25 +116,26 @@
     "bbox": [
      0,
      0,
-     311,
-     415
+     213,
+     400
     ],
-    "height": 415,
-    "bodyHeight": 406,
-    "area": 69266,
+    "height": 400,
+    "bodyHeight": 389,
+    "area": 43029,
     "com": [
-     144,
-     199
+     99,
+     186
     ],
     "feet": [
-     197
+     92,
+     143
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 99,
+    "lum": 93,
     "at": [
-     512,
-     19
+     561,
+     23
     ],
     "kept": true,
     "position": 2,
@@ -146,25 +146,27 @@
     "bbox": [
      0,
      0,
-     310,
-     415
+     210,
+     397
     ],
-    "height": 415,
-    "bodyHeight": 406,
-    "area": 66637,
+    "height": 397,
+    "bodyHeight": 386,
+    "area": 45992,
     "com": [
-     144,
-     199
+     105,
+     189
     ],
     "feet": [
-     169
+     66,
+     145,
+     189
     ],
-    "contacts": 1,
+    "contacts": 2,
     "tip": null,
-    "lum": 100,
+    "lum": 93,
     "at": [
-     959,
-     19
+     1003,
+     24
     ],
     "kept": true,
     "position": 3,
@@ -175,25 +177,25 @@
     "bbox": [
      0,
      0,
-     295,
-     416
+     209,
+     406
     ],
-    "height": 416,
-    "bodyHeight": 406,
-    "area": 65859,
+    "height": 406,
+    "bodyHeight": 395,
+    "area": 42957,
     "com": [
-     127,
-     199
+     103,
+     185
     ],
     "feet": [
-     139
+     98
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 101,
+    "lum": 92,
     "at": [
-     1423,
-     16
+     1446,
+     20
     ],
     "kept": true,
     "position": 4,
@@ -204,26 +206,26 @@
     "bbox": [
      0,
      0,
-     305,
-     421
+     213,
+     401
     ],
-    "height": 421,
-    "bodyHeight": 406,
-    "area": 70190,
+    "height": 401,
+    "bodyHeight": 389,
+    "area": 45085,
     "com": [
-     136,
-     204
+     107,
+     193
     ],
     "feet": [
-     90,
-     199
+     35,
+     165
     ],
     "contacts": 2,
     "tip": null,
-    "lum": 101,
+    "lum": 92,
     "at": [
-     73,
-     462
+     112,
+     463
     ],
     "kept": true,
     "position": 5,
@@ -234,26 +236,26 @@
     "bbox": [
      0,
      0,
-     314,
-     413
+     208,
+     405
     ],
-    "height": 413,
-    "bodyHeight": 400,
-    "area": 71235,
+    "height": 405,
+    "bodyHeight": 395,
+    "area": 42923,
     "com": [
-     145,
-     204
+     99,
+     186
     ],
     "feet": [
-     85,
-     219
+     79,
+     165
     ],
-    "contacts": 2,
+    "contacts": 1,
     "tip": null,
-    "lum": 101,
+    "lum": 92,
     "at": [
-     512,
-     466
+     561,
+     462
     ],
     "kept": true,
     "position": 6,
@@ -264,25 +266,25 @@
     "bbox": [
      0,
      0,
-     315,
-     419
+     213,
+     407
     ],
-    "height": 419,
-    "bodyHeight": 408,
-    "area": 69895,
+    "height": 407,
+    "bodyHeight": 398,
+    "area": 44573,
     "com": [
-     148,
-     201
+     99,
+     190
     ],
     "feet": [
-     213
+     96
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 99,
+    "lum": 95,
     "at": [
-     960,
-     464
+     1006,
+     463
     ],
     "kept": true,
     "position": 7,
@@ -293,26 +295,25 @@
     "bbox": [
      0,
      0,
-     302,
-     417
+     212,
+     403
     ],
-    "height": 417,
-    "bodyHeight": 409,
-    "area": 68800,
+    "height": 403,
+    "bodyHeight": 392,
+    "area": 44075,
     "com": [
-     139,
-     197
+     101,
+     190
     ],
     "feet": [
-     171,
-     237
+     113
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 101,
+    "lum": 93,
     "at": [
-     1420,
-     466
+     1449,
+     463
     ],
     "kept": true,
     "position": 8,
@@ -330,6 +331,6 @@
    8
   ],
   "inBetweens": 0,
-  "tribePixels": 7060
+  "tribePixels": 4125
  }
 }

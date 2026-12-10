@@ -17,7 +17,7 @@ import {
 import { TICK_RATE } from '../sim/state';
 import { HEIGHT_SCALE, PLANET_RADIUS, type GridLocation, type PlanetView } from './planetMesh';
 import { positionDir, type BuildGhost, type ScreenSprite } from './entityView';
-import { BT_HUT, BUILDING_TYPES, FACING_DIRS, TRAIN_QUEUE_MAX, buildingTypeOf, sideLo } from '../sim/buildings';
+import { BT_HUT, BUILDING_TYPES, FACING_DIRS, TRAIN_QUEUE_MAX, buildingTypeOf, isComingSoon, sideLo } from '../sim/buildings';
 import { ROLE_EMBER, ROLE_SHADE, ROLE_SPEAR, ROLE_TRUTH } from '../sim/entities';
 
 /** What the player sees of each building type (index: BT_*). */
@@ -28,6 +28,9 @@ export const BUILDING_INFO: readonly { label: string; hint: string }[] = [
   { label: 'Truthsinger Lodge', hint: 'Trains Truthsingers: 1 Kin + 4 wood, 20 s.' },
   { label: 'Shade Lodge', hint: 'Trains Shades: 1 Kin + 3 wood, 15 s.' },
   { label: 'Watchtower', hint: 'A lookout over the village.' },
+  { label: 'Campfire', hint: 'Kin dance round it for mana (0.2 a second each, up to 8); your units resting nearby heal. One per tribe.' },
+  { label: 'Dock', hint: 'Coming soon: boats. Must touch the shore, its pier over the water.' },
+  { label: 'Balloon Lodge', hint: 'Coming soon: spirit balloons.' },
 ];
 
 /** Names of the units the lodges train, by role. */
@@ -137,7 +140,16 @@ export class BuildTool {
     return k < 0 ? BT_HUT : k;
   }
 
+  /** Stage 9b: whether "coming soon" buildings (Dock, Balloon Lodge) may be placed (only with ?debug=stages). */
+  comingSoon = false;
+
+  /** Whether a building type can be picked now. */
+  allowed(btype: number): boolean {
+    return this.comingSoon || !isComingSoon(btype);
+  }
+
   set(building: string | null): void {
+    if (building && !this.allowed(buildingTypeOf(building))) return;
     if (this.building && !building) this.closedAt = performance.now();
     if (building) this.lastType = building;
     this.building = building;

@@ -47,12 +47,14 @@ describe('stage 5c art', () => {
 
   it('reads every v4 piece from art/raw/v4/', () => {
     const v4 = new Set([...V4_TEXTURES, ...V4_SPRITES, ...V4_VIEWS]);
+    // Stage 9b: the Kin and Spiritcaller stills and the circle come from art/raw/v5/ now.
+    const v5 = new Set(['kin_idle', 'spiritcaller_idle', 'spirit_circle']);
     for (const item of manifest.items) {
-      if (v4.has(item.id)) expect(item.dir, item.id).toBe('v4');
+      if (v4.has(item.id)) expect(item.dir, item.id).toBe(v5.has(item.id) ? 'v5' : 'v4');
     }
   });
 
-  it('has only the stage 5d and 5e animation sheets, each with its data file', () => {
+  it('has only the stage 5d, 5e and 9b animation sheets, each with its data file', () => {
     // Stage 5c removed the old sheets; stage 5d brought in the cleaned v4
     // ones; stage 5e added idles, deaths and the new units' actions.
     expect(Object.keys(atlas.animations ?? {}).sort()).toEqual([
@@ -61,6 +63,10 @@ describe('stage 5c art', () => {
       'spearbearer_die', 'spearbearer_idle_loop', 'spiritcaller_cast', 'spiritcaller_die',
       'spiritcaller_idle_loop', 'spiritcaller_walk', 'truthsinger_chant', 'truthsinger_die',
       'truthsinger_idle_loop', 'wanderer_walk', 'emberthrower_die',
+      // Stage 9b: the v5 sets.
+      'kin_attack', 'kin_hurt', 'kin_jump', 'kin_ragdoll', 'kin_land', 'kin_dance', 'kin_turn',
+      'spiritcaller_turn', 'spiritcaller_pray', 'spiritcaller_attack', 'spiritcaller_hurt', 'spiritcaller_ragdoll',
+      'spiritcaller_land', 'spiritcaller_dance', 'spiritcaller_cast_big',
     ].sort());
     for (const a of Object.values(atlas.animations ?? {}) as { file: string; data: string }[]) {
       expect(existsSync(join(root, 'public/assets', a.file)), a.file).toBe(true);
@@ -80,11 +86,12 @@ describe('stage 5c art', () => {
   it('draws trees about 256 px tall and buildings about 320 px wide', () => {
     for (const id of ['tree_spirit', 'tree_pine', 'tree_orange']) expect(atlas.sprites[id].h, id).toBe(256);
     expect(atlas.views.spirit_circle.w).toBe(320);
-    // The lodge's stages share one frame (and so one scale and base point),
-    // wide enough for the charred hut, which is drawn a little larger.
+    expect(atlas.views.lodge.w).toBe(320);
+    // The retired v4 lodge's stages share one frame (and so one scale and
+    // base point), wide enough for the charred hut, which is drawn a little larger.
     const stages = ['lodge_site', 'lodge_frame', 'lodge_s', 'lodge_charred'].map((id) => atlas.views[id]);
     for (const v of stages) {
-      expect(v.stageOf).toBe('lodge');
+      expect(v.stageOf).toBe('lodge_v4');
       expect([v.w, v.h, v.anchor]).toEqual([stages[2].w, stages[2].h, stages[2].anchor]);
     }
     expect(stages[2].w).toBeGreaterThanOrEqual(320);

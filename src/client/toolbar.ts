@@ -1,6 +1,6 @@
 // Bottom tool bar: camera / raise / lower / flatten, the brush size, and
 // building. While building, a menu above the bar lists every building type
-// with its cost and what it is for (keys 1-6 pick one).
+// with its cost and what it is for (keys 1-9 pick one).
 
 import { BRUSH_SIZES, TOOL_COLORS, type SculptTool, type Tool } from './sculptTool';
 import type { BuildTool } from './buildTool';
@@ -51,6 +51,8 @@ export function createToolbar(parent: HTMLElement, sculpt: SculptTool, build: Bu
     .bm.open { display: flex; }
     .bm button { all: unset; cursor: pointer; width: 104px; padding: 5px 6px; border-radius: 7px; border: 1px solid transparent; color: #b9c8ca; }
     .bm button:hover { background: rgba(255,255,255,0.06); }
+    .bm button.soon { opacity: 0.42; cursor: default; }
+    .bm button.soon:hover { background: none; }
     .bm button.on { background: rgba(255, 200, 120, 0.12); border-color: #ffc878; color: #ffe2b0; }
     .bm .nm { font-weight: bold; }
     .bm .cost { color: #ffc878; }
@@ -112,7 +114,7 @@ export function createToolbar(parent: HTMLElement, sculpt: SculptTool, build: Bu
   sep2.className = 'sep';
   bar.appendChild(sep2);
   const lodgeBtn = document.createElement('button');
-  lodgeBtn.title = 'Build (B): pick a building above the bar (or 1-6). Shift-click to place several, R to turn, Esc or right-click to stop.';
+  lodgeBtn.title = 'Build (B): pick a building above the bar (or 1-9). Shift-click to place several, R to turn, Esc or right-click to stop.';
   lodgeBtn.innerHTML = `${ICONS.lodge}<div>Build</div><div class="k">B</div>`;
   lodgeBtn.style.setProperty('--c', '#ffc878');
   lodgeBtn.style.width = '72px';
@@ -130,7 +132,11 @@ export function createToolbar(parent: HTMLElement, sculpt: SculptTool, build: Bu
     b.title = `${info.label}: ${t.cost} wood, ${t.width} x ${t.depth}. ${info.hint}`;
     b.innerHTML = `<div><span class="nm">${info.label}</span><span class="k">${k + 1}</span></div>` +
       `<div><span class="cost">${t.cost} wood</span> · ${t.width}×${t.depth}</div><div class="h">${info.hint}</div>`;
-    b.addEventListener('click', () => { sculpt.setTool(null); build.set(t.name); });
+    if (!build.allowed(k)) {
+      b.classList.add('soon');
+      b.title = `${info.label}: coming soon. ${info.hint}`;
+    }
+    b.addEventListener('click', () => { if (!build.allowed(k)) return; sculpt.setTool(null); build.set(t.name); });
     menu.appendChild(b);
     return { b, name: t.name };
   });

@@ -22,6 +22,32 @@ import type { DustPuffs } from './sculptTool';
 import type { SpellFx } from './spellFx';
 import type { EntityView } from './entityView';
 import { BT_EMBER, BT_HUT, BT_SHADE, BT_TRUTH } from '../sim/buildings';
+import { lighting } from './shaders';
+
+/** Stage 9b: the Campfire's building type (BT_CAMPFIRE in sim/buildings.ts). */
+const BT_CAMPFIRE_FX = 6;
+
+/**
+ * Stage 9b: points on the v5 pictures (fractions of the picture's width from
+ * the left and of its height from the top), measured from art/raw/v5.
+ */
+export const FX_POINTS = {
+  /** The hut's roof: the framed diamond in the middle of the thatch (smoke). */
+  hutSmoke: [0.48, 0.27],
+  /** The Ember Lodge's roof pit (fire, sparks) and its four vents (smoke). */
+  emberPit: [0.485, 0.31],
+  emberVents: [[0.2, 0.39], [0.485, 0.16], [0.76, 0.39], [0.485, 0.56]],
+  /** The Truth Lodge's medallion, its cap and the gem over the door (spirit glow). */
+  truthMedallion: [0.485, 0.26],
+  truthCap: [0.485, 0.08],
+  truthGem: [0.495, 0.76],
+  /** The Shade Lodge's top knot (a dark wisp). */
+  shadeKnot: [0.405, 0.1],
+  /** The Campfire's fire: its heart and the flame tops. */
+  campfire: [0.46, 0.375],
+  campfireTop: [0.46, 0.25],
+} as const;
+
 
 export interface FxSettings {
   fire: boolean;
@@ -146,27 +172,47 @@ export class BuildingFx {
       }
       if (b.stage !== 'finished') continue;
       const flick = (k: number) => 0.85 + 0.1 * Math.sin(time * 11 + k * 1.7 + b.id) + 0.05 * Math.sin(time * 23 + k);
+      const P = FX_POINTS;
       if (b.btype === BT_HUT && b.lit && s.smoke) {
-        if (this.chance(2.2, dt)) this.puff(b.at(0.5, 0.2, _p), _up, 1, 6, 0.25);
+        if (this.chance(2.2, dt)) this.puff(b.at(P.hutSmoke[0], P.hutSmoke[1], _p), _up, 1, 6, 0.25);
       } else if (b.btype === BT_EMBER) {
-        const roof = b.at(0.5, 0.17, _q);
+        // The roof pit burns; the vents breathe smoke.
+        const roof = b.at(P.emberPit[0], P.emberPit[1], _q);
         if (s.smoke && this.chance(1.4, dt)) this.puff(_p.copy(roof).addScaledVector(_up, cell * 0.1), _up, 1, 4, 0.35);
         if (s.smoke && this.chance(5, dt)) {
           _v.copy(_up).multiplyScalar(0.9 + Math.random() * 0.8).addScaledVector(_side, (Math.random() - 0.5) * 0.5);
           this.spark(roof, _v, EMBER, 0.06, 0.9 + Math.random() * 0.6, -0.4);
         }
+        if (s.smoke && this.chance(1.6, dt)) {
+          const v = P.emberVents[Math.floor(Math.random() * P.emberVents.length)]!;
+          this.puff(b.at(v[0], v[1], _p), _up, 1, 6, 0.2);
+        }
         this.hold(roof, FIRE, 0.55 * flick(0), dt);
-        this.hold(b.at(0.8, 0.6, _p), TORCH, 0.28 * flick(1), dt);
       } else if (b.btype === BT_TRUTH) {
-        this.hold(b.at(0.5, 0.12, _p), CROWN, 0.32 * (0.8 + 0.2 * Math.sin(time * 1.6 + b.id)), dt);
-        const flames: [number, number][] = [[0.16, 0.74], [0.84, 0.74], [0.71, 0.78]];
-        flames.forEach(([x, y], k) => {
-          const at = b.at(x, y, _p);
-          this.hold(at, SPIRIT, 0.2 * flick(k + 2), dt);
-          if (s.smoke && this.chance(0.8, dt)) this.spark(at, _v.copy(_up).multiplyScalar(0.35), SPIRIT, 0.06, 1.3, -0.1);
-        });
+        this.hold(b.at(P.truthMedallion[0], P.truthMedallion[1], _p), CROWN, 0.3 * (0.8 + 0.2 * Math.sin(time * 1.6 + b.id)), dt);
+        this.hold(b.at(P.truthCap[0], P.truthCap[1], _p), SPIRIT, 0.18 * flick(2), dt);
+        const gem = b.at(P.truthGem[0], P.truthGem[1], _p);
+        this.hold(gem, SPIRIT, 0.2 * flick(3), dt);
+        if (s.smoke && this.chance(0.8, dt)) this.spark(gem, _v.copy(_up).multiplyScalar(0.35), SPIRIT, 0.06, 1.3, -0.1);
       } else if (b.btype === BT_SHADE && s.smoke) {
-        if (this.chance(0.9, dt)) this.puff(b.at(0.53, 0.18, _p), _up, 1, 4, 0.2);
+        if (this.chance(0.9, dt)) this.puff(b.at(P.shadeKnot[0], P.shadeKnot[1], _p), _up, 1, 4, 0.2);
+      } else if (b.btype === BT_CAMPFIRE_FX && s.fire) {
+        // Stage 9b: the Campfire burns live: flickering flames and sparks over
+        // the painted fire, a warm glow that grows strong at night.
+        const heart = b.at(P.campfire[0], P.campfire[1], _q);
+        const night = 1 - THREE.MathUtils.smoothstep(_up.dot(lighting.uSunDir.value), -0.18, 0.25);
+        if (this.chance(16, dt)) {
+          _p.copy(heart).addScaledVector(_side, (Math.random() - 0.5) * b.width * 0.12);
+          this.puff(_p, _up, 1, 3, 0.45);
+        }
+        if (this.chance(6, dt)) {
+          _v.copy(_up).multiplyScalar(0.8 + Math.random() * 0.9).addScaledVector(_side, (Math.random() - 0.5) * 0.4);
+          this.spark(heart, _v, EMBER, 0.05, 0.8 + Math.random() * 0.7, -0.5);
+        }
+        if (s.smoke && this.chance(1.2, dt)) this.puff(b.at(P.campfireTop[0], P.campfireTop[1], _p), _up, 1, 4, 0.3);
+        this.hold(heart, FIRE, (0.4 + 0.45 * night) * flick(4), dt);
+        // The warm light on the ground round it at night (a wide, faint glow).
+        if (night > 0.05) this.hold(_p.copy(heart).addScaledVector(_up, -b.height * 0.1), TORCH, 0.8 * night * flick(5), dt);
       }
     }
 
@@ -176,6 +222,12 @@ export class BuildingFx {
         if (st.busy && this.chance(3, dt)) {
           _up.copy(st.pos).normalize();
           this.puff(_p.copy(st.pos).addScaledVector(_side, (Math.random() - 0.5) * st.width * 0.8), _up, 3, 0, 0.5);
+        }
+        // Stage 9b: dust and wood chips off the rising wall's top edge.
+        if (st.busy && st.edge && this.chance(4, dt)) {
+          _up.copy(st.edge).normalize();
+          _p.copy(st.edge).addScaledVector(_side, (Math.random() - 0.5) * st.width * 0.7);
+          this.puff(_p, _up, 2, Math.random() < 0.5 ? 2 : 0, 0.45);
         }
       }
     }

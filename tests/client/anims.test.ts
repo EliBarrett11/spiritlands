@@ -51,20 +51,27 @@ describe('looped actions', () => {
 });
 
 describe('building art', () => {
-  it('has every stage picture for every building, sharing one frame (scale and anchor) per building', () => {
+  it('has a v5 finished picture for every building type (stages drawn in code)', () => {
     for (const t of BUILDING_TYPES) {
-      const id = t.name === 'lodge' ? 'lodge_s' : t.name;
-      const stages = t.name === 'lodge'
-        ? ['lodge_s', 'lodge_site', 'lodge_frame', 'lodge_charred']
-        : [id, `${id}_site`, `${id}_frame`, ...(t.name === 'tower' ? [] : [`${id}_charred`])];
-      const first = atlas.views[stages[0]!];
+      const v = atlas.views[t.name];
+      expect(v, t.name).toBeDefined();
+      expect(v.stage, t.name).toBe('finished');
+      expect(v.w, t.name).toBe(320);
+    }
+  });
+  it('keeps the retired v4 stage pictures, sharing one frame (scale and anchor) per building', () => {
+    const V4: [string, string][] = [['lodge_s', 'lodge'], ['spear_lodge_v4', 'spear_lodge'], ['ember_lodge_v4', 'ember_lodge'],
+      ['truth_lodge_v4', 'truth_lodge'], ['shade_lodge_v4', 'shade_lodge'], ['tower_v4', 'tower']];
+    for (const [fin, pre] of V4) {
+      const stages = [fin, `${pre}_site`, `${pre}_frame`, ...(pre === 'tower' ? [] : [`${pre}_charred`])];
+      const first = atlas.views[fin];
       for (const s of stages) {
         const v = atlas.views[s];
         expect(v, s).toBeDefined();
         expect([v.w, v.h, ...v.anchor], s).toEqual([first.w, first.h, ...first.anchor]);
       }
     }
-    // The tower has no charred picture: it burns and caves in in code.
+    // The tower never had a charred picture: it burns and caves in in code.
     expect(atlas.views.tower_charred).toBeUndefined();
   });
 });

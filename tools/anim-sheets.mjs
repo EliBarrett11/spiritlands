@@ -485,6 +485,9 @@ export function warpBetween(a, b) {
  * sprite as processed ({ img, contentHeight, area }) to match the size of.
  * Returns the strip, its frame size and anchor, the data file and the report.
  */
+/** Each processed sheet's scale (out px per raw px), for sheets sized "like" another (stage 9b). */
+const sheetScales = new Map();
+
 export async function processSheet(item, raw, ref, out) {
   const cols = item.cols ?? 4, rows = item.rows ?? 2, count = item.frames ?? cols * rows;
   const report = { id: item.id, sheet: `${raw.w}x${raw.h}`, steps: [], frames: [] };
@@ -514,7 +517,14 @@ export async function processSheet(item, raw, ref, out) {
   // reference frame, or by area (sqrt) for sheets with no standing frame.
   let s;
   const size = item.size ?? { by: 'area' };
-  if (size.by === 'height') {
+  if (size.by === 'like') {
+    // Stage 9b: a sheet with no standing frame (kneeling prayer, a tumble)
+    // takes the scale of a sibling sheet drawn at the same size.
+    const like = sheetScales.get(size.sheet);
+    if (!like) throw new Error(`${item.id}: size "like" ${size.sheet}, which isn't processed yet (put it earlier in the manifest)`);
+    s = like * (size.k ?? 1);
+    say(`scale ${round3(s)} out px per raw px: the same as ${size.sheet} (drawn at the same size, and this sheet has no standing frame to measure)`);
+  } else if (size.by === 'height') {
     const fr = (size.frame ?? 1) - 1;
     s = (ref.contentHeight * (size.k ?? 1)) / ms[fr].height;
     say(`scale ${round3(s)} out px per raw px: frame ${fr + 1} (standing, ${ms[fr].height} px tall) matches the idle image's ${ref.contentHeight} px${size.k ? ` x ${size.k}` : ''}`);
@@ -552,6 +562,11 @@ export async function processSheet(item, raw, ref, out) {
         if (f.img.data[(y * f.img.w + x) * 4 + 3] >= 128) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
       }
       return { x: Number.isFinite(x0) ? (x0 + x1) / 2 : m.torsoX, y: m.bottom + 1 };
+    }
+    if (anchorMode === 'centre') {
+      // Tumbling in the air (stage 9b ragdoll): the body's centre of mass, so
+      // it turns about its middle; the client lifts it to the thrown height.
+      return { x: m.com[0], y: m.com[1] };
     }
     if (anchorMode === 'feet') {
       const planted = m.feet.filter((ft) => ft.low >= m.bottom - Math.max(2, m.height * 0.02));
@@ -593,6 +608,7 @@ export async function processSheet(item, raw, ref, out) {
   }
   const fw = frames[0].w, fh = frames[0].h;
   const anchorOut = [round2(L * s), round2(U * s)];
+  sheetScales.set(item.id, s);
 
   // 4. Judge.
   const desc = frames.map(descriptor);
@@ -609,7 +625,7 @@ export async function processSheet(item, raw, ref, out) {
     const nb = [rawOrder[(i + n - 1) % n], rawOrder[(i + 1) % n]].filter((u) => u !== v);
     const md = descriptor(mirror(frames[v]));
     const dFwd = nb.reduce((s2, u) => s2 + dist[v][u], 0), dMir = nb.reduce((s2, u) => s2 + poseDistance(md, desc[u]), 0);
-    if (dMir < dFwd * 0.6) {
+    if (dMir < dFwd * 0.6 && !item.keepFacing) {
       frames[v] = mirror(frames[v]);
       desc[v] = descriptor(frames[v]);
       notes[v].push('faced the wrong way: mirrored');
@@ -627,7 +643,8 @@ export async function processSheet(item, raw, ref, out) {
     if (k >= 0) { kept.splice(k, 1); notes[v - 1].push(`dropped by hand: ${item.dropReason ?? 'breaks the motion'}`); }
   }
   if (!frameScale.some((v) => v !== 1)) say(`sizes: every frame within ${Math.round((item.sizeTolerance ?? 0.15) * 100)}% of the median figure size`);
-  if (!notes.some((list) => list.some((t) => t.startsWith('faced')))) say('facing: every frame faces the same way');
+  if (item.keepFacing) say(`facing: kept as drawn (${item.keepFacingNote ?? 'the frames turn on purpose'})`);
+  else if (!notes.some((list) => list.some((t) => t.startsWith('faced')))) say('facing: every frame faces the same way');
   if (!notes.some((list) => list.some((t) => t.startsWith('duplicate')))) say(item.keepAll ? 'duplicates: not checked (every drawn frame is a distinct beat of this action)' : 'duplicates: none');
   let order = kept;
   const mode = item.play?.mode ?? 'loop';
@@ -1032,7 +1049,10 @@ export function markWind(img, masks) {
       const [hh, sat, val] = hsv(r, g, bl);
       const red = (g === 0 && bl === 0) || ((hh < 20 || hh > 335) && sat > 0.45 && val > 0.3);
       const pale = sat < 0.35 && val > 0.55; // feathers, hide
-      const ok = m.colour === 'red' ? red : m.colour === 'pale' ? pale : m.colour === 'red+pale' ? red || pale : true;
+      // Stage 9b: v5 cloth is royal blue (and turquoise trim).
+      const blue = (g === 0 && bl === 0) || (hh >= 165 && hh <= 248 && sat > 0.35 && val > 0.2);
+      const ok = m.colour === 'red' ? red : m.colour === 'pale' ? pale : m.colour === 'red+pale' ? red || pale
+        : m.colour === 'blue' ? blue : m.colour === 'blue+pale' ? blue || pale : true;
       if (!ok) continue;
       const d = m.from === 'left' ? x - x0 : m.from === 'right' ? x1 - x : m.from === 'top' ? y - y0 : y1 - y;
       const k = Math.min(1, Math.max(0.15, d / Math.max(1, span))) * (m.strength ?? 1);

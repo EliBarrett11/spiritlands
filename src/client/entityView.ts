@@ -28,9 +28,10 @@ import { MIRE_SINK_TICKS } from '../sim/spells';
 import {
   KIN_BUILDING, KIN_CASTING, KIN_CHOPPING, KIN_DEAD, KIN_DYING, KIN_FIGHTING, KIN_HOME, KIN_IDLE, KIN_PRAYING, KIN_THROWN, JOB_NONE,
   KIN_MOVING, CHOP_STRIKE_TICKS, CHOP_TICKS, KIN_CHANTING, KIN_SABOTAGE, KIN_TOWER,
+  KIN_DANCING,
 } from '../sim/kin';
-import { EMBER_RELOAD_TICKS, EMBER_RELEASE_TICK } from '../sim/units';
-import { BT_HUT, BUILDING_TYPES, FACING_DIRS, sideLo } from '../sim/buildings';
+import { EMBER_RELOAD_TICKS, EMBER_RELEASE_TICK, KIN_CLUB_TICKS, KIN_CLUB_HIT_TICK } from '../sim/units';
+import { BT_CAMPFIRE, BT_HUT, BUILDING_TYPES, FACING_DIRS, sideLo } from '../sim/buildings';
 import { BUILD_WORK, LODGE_BUILD, LODGE_HAUL, LODGE_LEVEL, WRECK_TICKS } from '../sim/lodges';
 import { ATTACK_TICKS, HIT_TICK } from '../sim/combat';
 import { PILE_MAX } from '../sim/woodpiles';
@@ -38,9 +39,11 @@ import { TREE_FULL } from '../sim/trees';
 import { CAST_TICKS, CONVERT_TICKS, DEATH_TICKS, MAX_HP, THROW_TICKS, isActive } from '../sim/spirit';
 import { CAST_RELEASE, emptyPose, unitPose, type PoseState } from './poses';
 import {
-  ANIM_BLEND_S, type AnimData, type AnimLibrary, deathTime, frameSlot, idleTime, loopTime, onceTime, prayFrame,
+  ANIM_BLEND_S, type AnimData, type AnimLibrary, deathTime, frameSlot, idleTime, loopTime, onceTime, periodOf, prayFrame,
   sectionLength, strikeTime, walkTime,
+  CALLER_PRAY_AFTER_S, backFrame, castSheet, hurtTime, jumpTime, landTime, ragdollTime, rawSlot, turnStep,
 } from './anims';
+import { SPELLS } from '../sim/spells';
 import { HEIGHT_SCALE, PLANET_RADIUS, type PlanetView } from './planetMesh';
 import type { PackedAtlas, SpriteFrame } from './spriteAtlas';
 import { cameraAngle, chooseView, facingVector, VIEW_FADE_S, VIEW_NAMES } from './buildingViews';
@@ -69,6 +72,10 @@ export const SPRITE_IDS = [
   'kin_idle_loop', 'spiritcaller_idle_loop', 'spearbearer_idle_loop', 'emberthrower_idle_loop', 'truthsinger_idle_loop',
   'kin_die', 'spiritcaller_die', 'spearbearer_die', 'emberthrower_die', 'truthsinger_die',
   'kin_build', 'spearbearer_attack', 'emberthrower_throw', 'truthsinger_chant', 'shade_prowl', 'shade_kneel',
+  // Stage 9b: the v5 sheets.
+  'kin_attack', 'kin_hurt', 'kin_jump', 'kin_ragdoll', 'kin_land', 'kin_dance', 'kin_turn',
+  'spiritcaller_attack', 'spiritcaller_hurt', 'spiritcaller_ragdoll', 'spiritcaller_land', 'spiritcaller_dance', 'spiritcaller_turn',
+  'spiritcaller_pray', 'spiritcaller_cast_big',
 ] as const;
 
 /**
@@ -162,11 +169,15 @@ export interface BuildingFamily {
   leanDeg?: number;
 }
 
-/** The one lodge, with its v4 stage pictures (stage 5d). */
+/**
+ * Stage 9b: v5 art. Every building has one finished picture; its site, its
+ * rise behind a scaffold and its burning ruin are drawn in code from it
+ * (CODE_STAGES). `cells` is the picture's full width in cells (roofs
+ * overhang the footprint a little); `frontCells` how far in front of the
+ * footprint's middle the picture's bottom edge lies.
+ */
 export const LODGE_FAMILY: BuildingFamily = {
-  finished: 'lodge_s', site: 'lodge_site', frame: 'lodge_frame', charred: 'lodge_charred',
-  cells: LODGE_FOOTPRINT_CELLS * LODGE_FILL,
-  footprint: [LODGE_FOOTPRINT_CELLS, LODGE_FOOTPRINT_CELLS],
+  finished: 'lodge', cells: 2.75, footprint: [LODGE_FOOTPRINT_CELLS, LODGE_FOOTPRINT_CELLS], frontCells: 1.15,
 };
 
 /** Which stage picture a lodge shows: site while levelling and hauling, frame while building, then the hut. */
@@ -177,38 +188,53 @@ export function lodgeStage(l: Lodge, alpha = 0): 'site' | 'frame' | 'finished' |
 }
 /** How far a fire has burnt (lodgeLook's char) when the hut gives way to the charred picture. */
 const CHARRED_AT = 0.85;
-export const SPEAR_FAMILY: BuildingFamily = {
-  finished: 'spear_lodge', site: 'spear_lodge_site', frame: 'spear_lodge_frame', charred: 'spear_lodge_charred',
-  cells: 3.8, footprint: [4, 2], frontCells: 0.62,
-};
-/** The Ember Lodge: its site is its frame, sunk into the ground (there is no site picture). */
-export const EMBER_FAMILY: BuildingFamily = {
-  finished: 'ember_lodge', site: 'ember_lodge_site', frame: 'ember_lodge_frame', charred: 'ember_lodge_charred',
-  cells: 2.75, footprint: [3, 3], frontCells: 0.9,
-};
-export const TRUTH_FAMILY: BuildingFamily = {
-  finished: 'truth_lodge', site: 'truth_lodge_site', frame: 'truth_lodge_frame', charred: 'truth_lodge_charred',
-  cells: 2.75, footprint: [3, 3], frontCells: 0.9,
-};
-export const SHADE_FAMILY: BuildingFamily = {
-  finished: 'shade_lodge', site: 'shade_lodge_site', frame: 'shade_lodge_frame', charred: 'shade_lodge_charred',
-  cells: 3.7, footprint: [4, 3], frontCells: 0.85,
-};
-/**
- * The watchtower: tall and narrow. It has no charred picture, so it burns
- * and caves in from the finished one in code, and leaves no ruin picture.
- */
+/** The horseshoe Spear Lodge. */
+export const SPEAR_FAMILY: BuildingFamily = { finished: 'spear_lodge', cells: 3.9, footprint: [4, 2], frontCells: 0.8 };
+/** The Ember Lodge: fire pit and vents on the roof. */
+export const EMBER_FAMILY: BuildingFamily = { finished: 'ember_lodge', cells: 2.8, footprint: [3, 3], frontCells: 1.15 };
+/** The round Truth Lodge with its medallion. */
+export const TRUTH_FAMILY: BuildingFamily = { finished: 'truth_lodge', cells: 2.85, footprint: [3, 3], frontCells: 1.15 };
+/** The blue tent of the Shade Lodge. */
+export const SHADE_FAMILY: BuildingFamily = { finished: 'shade_lodge', cells: 3.3, footprint: [4, 3], frontCells: 1.1 };
+/** The watchtower: tall and narrow, standing more upright than the rest. */
 export const TOWER_FAMILY: BuildingFamily = {
-  finished: 'tower', site: 'tower_site', frame: 'tower_frame',
-  cells: 1.7, footprint: [2, 2], frontCells: 0.55, leanDeg: TOWER_LEAN_DEG,
+  finished: 'tower', cells: 1.75, footprint: [2, 2], frontCells: 0.75, leanDeg: TOWER_LEAN_DEG,
 };
+/** Stage 9b: the Campfire (Kin dance round it). */
+export const CAMPFIRE_FAMILY: BuildingFamily = { finished: 'campfire', cells: 1.95, footprint: [2, 2], frontCells: 0.7 };
+/** Stage 9b: the Dock (coming soon): the pier reaches out over the water in front. */
+export const DOCK_FAMILY: BuildingFamily = { finished: 'dock', cells: 2.7, footprint: [3, 3], frontCells: 1.6 };
+/** Stage 9b: the Balloon Lodge (coming soon). */
+export const BALLOON_FAMILY: BuildingFamily = { finished: 'balloon_lodge', cells: 3.9, footprint: [4, 2], frontCells: 0.8 };
 /** Every building's family, by type (BT_* in sim/buildings.ts). */
 export const FAMILIES: readonly BuildingFamily[] = [
-  LODGE_FAMILY, SPEAR_FAMILY, EMBER_FAMILY, TRUTH_FAMILY, SHADE_FAMILY, TOWER_FAMILY,
+  LODGE_FAMILY, SPEAR_FAMILY, EMBER_FAMILY, TRUTH_FAMILY, SHADE_FAMILY, TOWER_FAMILY, CAMPFIRE_FAMILY, DOCK_FAMILY, BALLOON_FAMILY,
 ];
 export function familyOf(btype: number): BuildingFamily {
   return FAMILIES[btype] ?? LODGE_FAMILY;
 }
+/** Stage 9b: whether a family's site, frame and ruin are drawn in code (no stage pictures). */
+export function codeStages(fam: BuildingFamily): boolean {
+  return !fam.site && !fam.frame;
+}
+
+/**
+ * The v4 buildings with their stage pictures (stage 5d/5e), retired by the
+ * v5 art in stage 9b; ?debug=stages still shows them in a "v4" row.
+ */
+export const V4_FAMILIES: readonly BuildingFamily[] = [
+  { finished: 'lodge_s', site: 'lodge_site', frame: 'lodge_frame', charred: 'lodge_charred',
+    cells: LODGE_FOOTPRINT_CELLS * LODGE_FILL, footprint: [LODGE_FOOTPRINT_CELLS, LODGE_FOOTPRINT_CELLS] },
+  { finished: 'spear_lodge_v4', site: 'spear_lodge_site', frame: 'spear_lodge_frame', charred: 'spear_lodge_charred',
+    cells: 3.8, footprint: [4, 2], frontCells: 0.62 },
+  { finished: 'ember_lodge_v4', site: 'ember_lodge_site', frame: 'ember_lodge_frame', charred: 'ember_lodge_charred',
+    cells: 2.75, footprint: [3, 3], frontCells: 0.9 },
+  { finished: 'truth_lodge_v4', site: 'truth_lodge_site', frame: 'truth_lodge_frame', charred: 'truth_lodge_charred',
+    cells: 2.75, footprint: [3, 3], frontCells: 0.9 },
+  { finished: 'shade_lodge_v4', site: 'shade_lodge_site', frame: 'shade_lodge_frame', charred: 'shade_lodge_charred',
+    cells: 3.7, footprint: [4, 3], frontCells: 0.85 },
+  { finished: 'tower_v4', site: 'tower_site', frame: 'tower_frame', cells: 1.7, footprint: [2, 2], frontCells: 0.55, leanDeg: 40 },
+];
 
 /**
  * The stage 5e families share one frame per building (the pipeline fits
@@ -216,8 +242,9 @@ export function familyOf(btype: number): BuildingFamily {
  * structure width and base point: one scale and one anchor per building.
  */
 export function registerFamilyArt(atlas: PackedAtlas): void {
-  for (const fam of FAMILIES) {
-    if (fam === LODGE_FAMILY) continue;
+  for (const fam of [...FAMILIES, ...V4_FAMILIES]) {
+    // The v4 hut's stages keep their hand-measured sizes (BUILDING_ART).
+    if (fam.finished === 'lodge_s') continue;
     const structPx = atlas.viewSets.get(fam.finished)?.structPx ?? 320;
     const frontPx = ((fam.frontCells ?? 0.6) * structPx) / fam.cells;
     for (const id of [fam.finished, fam.site, fam.frame, fam.charred]) {
@@ -247,6 +274,8 @@ export function buildingDir(n: number, face: number, gi: number, gj: number, bty
 
 /** How a lodge looks at a stage, all drawn from the one hut picture. */
 export interface LodgeLook {
+  /** Stage 9b: how far a burning ruin has broken up (holes, scorched edges), 0..1. */
+  holes?: number;
   /** Share of the hut shown, from the ground up (1: whole). */
   reveal: number;
   /** Scaffolding poles standing (0 none .. 1 all). */
@@ -265,7 +294,7 @@ export function lodgeLook(l: Lodge, alpha = 0): LodgeLook {
   if (l.wreck) {
     const t = Math.min(1, Math.max(0, (WRECK_TICKS - l.wreck + alpha) / WRECK_TICKS));
     const cave = Math.max(0, (t - 0.55) / 0.45);
-    return { reveal: 1, scaffold: 0, char: Math.min(1, t / 0.5), stand: 1 - 0.7 * cave * cave };
+    return { reveal: 1, scaffold: 0, char: Math.min(1, t / 0.5), stand: 1 - 0.7 * cave * cave, holes: Math.max(0, Math.min(1, (t - 0.45) / 0.5)) };
   }
   if (l.built) return { reveal: 1, scaffold: 0, char: 0, stand: 1 };
   if (l.phase === LODGE_LEVEL) return { reveal: 0, scaffold: SCAFFOLD.level, char: 0, stand: 1 };
@@ -300,6 +329,8 @@ export interface DrawnBuilding {
 export interface ScreenSprite {
   id: number;
   kind: number;
+  /** Too low to hide a unit behind it (the Campfire): no silhouettes. */
+  low?: boolean;
   /** Screen pixels: feet position and top. */
   x: number;
   y: number;
@@ -393,7 +424,7 @@ export class EntityView {
   /** Burning lodges this frame: base position, width and how far gone (0..1), for flames, embers and smoke. */
   readonly fires: { pos: THREE.Vector3; width: number; t: number }[] = [];
   /** Lodges being built this frame: base position and width, and whether builders are at work (for dust). */
-  readonly sites: { pos: THREE.Vector3; width: number; busy: boolean }[] = [];
+  readonly sites: { pos: THREE.Vector3; width: number; busy: boolean; edge?: THREE.Vector3 }[] = [];
   /** Praying units this frame (their heads), for rising motes. */
   readonly prayers: THREE.Vector3[] = [];
   /** The staff crystal of each casting Spiritcaller this frame, and how bright (0..1). */
@@ -430,6 +461,16 @@ export class EntityView {
   private clips = new Map<number, { cur: Shown; prev: Shown | null; t0: number }>();
   /** When each unit stopped praying (for the prayer's ease out). */
   private prayEnd = new Map<number, number>();
+  /** Stage 9b: a turn in progress (since when, which way, through the back or the front). */
+  private turns = new Map<number, { t0: number; toLeft: boolean; viaBack: boolean }>();
+  /** Stage 9b: each unit's last screen motion while walking (x right, y up), for facing away when it stops. */
+  private lastMotion = new Map<number, { dx: number; dy: number }>();
+  /** Stage 9b: when each unit last touched down from a throw (the landing roll). */
+  private landAt = new Map<number, number>();
+  /** Stage 9b: a burning ruin's collapse last frame (1 standing), to puff dust as it comes down. */
+  private caving = new Map<number, number>();
+  /** Stage 9b: units shown praying at home (the Spiritcaller kneeling at the circle), for the ease out. */
+  private homePraying = new Set<number>();
   /** Axe strokes counted so far in each unit's current chop (to spot a new one landing). */
   private strokes = new Map<number, number>();
   /** When each tree was last struck (for its shake). */
@@ -780,7 +821,7 @@ export class EntityView {
       } else {
         // No charred picture: a burnt heap of the finished one, caved in.
         this.drawBuilding(view, id, r.dir, fam.finished, fam.cells, r.face, r.facing, camera, time, {
-          tribe: r.tribe, crossfade: false, opacity, shadow: 0.4, char: 1, stand: 0.3,
+          tribe: r.tribe, crossfade: false, opacity, shadow: 0.4, char: 1.85, stand: 0.3,
         });
       }
     }
@@ -792,7 +833,7 @@ export class EntityView {
       const midY = (u.y + u.top) / 2;
       let hidden = false;
       for (const s of this.screen) {
-        if (s.kind === KIND_KIN || s.depth >= u.depth) continue;
+        if (s.kind === KIND_KIN || s.low || s.depth >= u.depth) continue;
         // A lodge's picking box is the lower 60% of the hut; the picture reaches higher.
         const top = s.kind === KIND_LODGE ? s.y - (s.y - s.top) / 0.6 : s.top;
         if (Math.abs(u.x - s.x) < s.halfW * 0.8 && midY < s.y && midY > top) { hidden = true; break; }
@@ -820,7 +861,7 @@ export class EntityView {
       /** Report it for building effects. */
       fx?: { btype: number; stage: string; lit: boolean; burn: number; hurt: number };
     } = {},
-  ): { pos: THREE.Vector3; width: number; height: number; set: string } {
+  ): { pos: THREE.Vector3; width: number; height: number; set: string; at: (fx: number, fy: number, out?: THREE.Vector3) => THREE.Vector3 } {
     const { cell } = this;
     const meas = BUILDING_ART[art] ?? { structPx: 200, frontPx: 90 };
     const v = this.pickView(view, id, art, face, facing, dir, camera);
@@ -859,8 +900,9 @@ export class EntityView {
     } else {
       this.drawPicture(id, _bp, pic, time, o.highlight ?? 0, nrm, sortAt);
     }
-    if (o.fx) {
-      // Where points of the picture are, leaned as the shader leans it.
+    // Where points of the picture are, leaned as the shader leans it.
+    let at: (fx: number, fy: number, out?: THREE.Vector3) => THREE.Vector3;
+    {
       const up = _bp.clone().normalize();
       const camUp = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
       const away = camUp.addScaledVector(up, -camUp.dot(up));
@@ -871,15 +913,17 @@ export class EntityView {
       const base = _bp.clone();
       const ax = v.flip ? 1 - frame.anchorX : frame.anchorX, ay = frame.anchorY;
       const stand = (o.stand ?? 1) * settle;
-      this.buildingsDrawn.push({
-        id, btype: o.fx.btype, stage: o.fx.stage, lit: o.fx.lit, burn: o.fx.burn, hurt: o.fx.hurt, pos: base, width, height,
-        opacity: o.opacity ?? 1,
-        at: (fx, fy, out = new THREE.Vector3()) => out.copy(base)
-          .addScaledVector(right, ((v.flip ? 1 - fx : fx) - ax) * width)
-          .addScaledVector(tall, (1 - fy - ay) * height * stand),
-      });
+      at = (fx, fy, out = new THREE.Vector3()) => out.copy(base)
+        .addScaledVector(right, ((v.flip ? 1 - fx : fx) - ax) * width)
+        .addScaledVector(tall, (1 - fy - ay) * height * stand);
+      if (o.fx) {
+        this.buildingsDrawn.push({
+          id, btype: o.fx.btype, stage: o.fx.stage, lit: o.fx.lit, burn: o.fx.burn, hurt: o.fx.hurt, pos: base, width, height,
+          opacity: o.opacity ?? 1, at,
+        });
+      }
     }
-    return { pos: _bp, width, height, set: v.set };
+    return { pos: _bp, width, height, set: v.set, at };
   }
 
   /**
@@ -896,8 +940,12 @@ export class EntityView {
     const fam = familyOf(e.btype);
     const stage = lodgeStage(e, alpha);
     const art = fam[stage] ?? fam.finished;
-    // Without a charred picture (the tower) the finished one burns and caves in, in code.
+    // Without a charred picture the finished one burns, breaks up and caves in, in code.
     const codeFire = stage === 'charred' && !fam.charred;
+    // Stage 9b: v5 buildings have no stage pictures: the site is the bottom
+    // of the finished picture, the frame is it rising behind a scaffold.
+    const code = codeStages(fam);
+    const reveal = !code ? undefined : stage === 'site' ? SITE_REVEAL : stage === 'frame' ? look.reveal : undefined;
     let st = this.stageAt.get(e.id);
     const changed = !!st && st.stage !== stage;
     if (!st || changed) this.stageAt.set(e.id, (st = { stage, since: changed ? time : -99 }));
@@ -906,15 +954,25 @@ export class EntityView {
     const settle = age >= 0 && age < SETTLE_S
       ? 1 + SETTLE_AMOUNT * Math.cos((age / SETTLE_S) * Math.PI * 1.5) * (1 - age / SETTLE_S) : 1;
     // The finished hut darkens as it burns; the charred picture is already burnt.
-    const char = stage === 'finished' || codeFire ? look.char : 0;
+    // Stage 9b: past charcoal (char above 1) the ruin breaks up: holes and scorched edges.
+    const char = stage === 'finished' || codeFire ? look.char + (codeFire ? look.holes ?? 0 : 0) : 0;
     buildingDir(match.planet.n, e.face, e.gi, e.gj, e.btype, e.facing, _cdir);
     const b = this.drawBuilding(view, e.id, _cdir, art, fam.cells, e.face, e.facing, camera, time, {
-      tribe: e.tribe, highlight: selected ? 0.45 : hover ? 0.3 : 0, shadow: stage === 'site' ? 0 : 0.55, char, settle,
+      tribe: e.tribe, highlight: selected ? 0.45 : hover ? 0.3 : 0, shadow: stage === 'site' ? 0 : 0.55, char, settle, reveal,
       stand: codeFire ? look.stand : stage === 'charred' ? Math.max(0.8, look.stand) : undefined,
       fx: { btype: e.btype, stage, lit: !!e.built && !e.wreck && (e.occupants > 0 || e.queue > 0 || e.btype !== BT_HUT), burn: e.wreck ? look.char : 0,
         hurt: e.wreck ? 0 : 1 - e.hp / Math.max(1, BUILDING_TYPES[e.btype]!.hp) },
     });
     if (changed) this.puffs.push({ pos: b.pos.clone(), width: b.width });
+    if (code && !e.built && !e.wreck) {
+      this.drawCodeSite(view, _cdir, e.face, e.facing, BUILDING_TYPES[e.btype]?.cost ?? 5, e.delivered, fam, b, stage === 'frame' ? look.reveal : 0);
+    }
+    // Caving in (stage 9b): a burst of dust as the ruin comes down.
+    if (codeFire && look.stand < 0.97) {
+      const was = this.caving.get(e.id) ?? 1;
+      if (was >= 0.97) this.puffs.push({ pos: b.pos.clone(), width: b.width * 1.2 });
+      this.caving.set(e.id, look.stand);
+    }
     if (selected || (enemy && !e.wreck)) {
       // A selection ring round the footprint's middle (red for an enemy building under the cursor).
       this.groundPos(view, _cdir, _pos);
@@ -928,11 +986,15 @@ export class EntityView {
       this.burning.set(e.id, { dir: _cdir.clone(), face: e.face, facing: e.facing, tribe: e.tribe, btype: e.btype });
     }
     if (!e.built && !e.wreck) {
-      this.sites.push({ pos: b.pos.clone(), width: b.width, busy: e.phase === LODGE_BUILD && e.workers > 0 || e.phase === LODGE_LEVEL });
+      const busy = e.phase === LODGE_BUILD && e.workers > 0 || e.phase === LODGE_LEVEL;
+      // Stage 9b: where the rising wall's top edge is, for dust and chips off it.
+      const edge = code && stage === 'frame' ? b.at(0.5, 1 - look.reveal) : undefined;
+      this.sites.push({ pos: b.pos.clone(), width: b.width, busy, edge });
     }
     const frame = this.atlas.get(b.set).frames[0]!;
     const shown = stage === 'site' ? 0.45 : stage === 'frame' ? 0.8 : 1;
     const scr = this.addScreen(e, b.pos, Math.max(b.height * 0.6 * shown, this.cell), frame.w / frame.h / 0.6, camera, w, h);
+    if (scr && e.btype === BT_CAMPFIRE) scr.low = true;
     // Stage 8: a health bar over a hurt building, in its tribe's colour, fading after the last hit.
     const max = BUILDING_TYPES[e.btype]!.hp;
     const last = this.lastHp.get(e.id);
@@ -960,6 +1022,83 @@ export class EntityView {
       this.groundPos(view, _gd, _pos);
       const hgt = hutHeight * (0.62 + 0.08 * ((k * 7) % 3));
       this.sprites.add(_pos, pole, hgt, (k & 1) === 1, 0, 0, undefined, { pose: { sx: 1, sy: 1, shear: 0, rot: (k % 3 - 1) * 0.05 } });
+    }
+  }
+
+  /**
+   * Stage 9b: a v5 building site, drawn in code round the finished picture
+   * (which drawLodge reveals from the bottom up). While levelling and
+   * hauling: a short stake at each corner of the footprint and the logs
+   * brought so far, stacked beside it. While building: a scaffold of poles
+   * round the footprint (those at the back stand behind the picture, those
+   * at the front before it) with two rails across the front, one at the
+   * rising wall's top edge; the stack shrinks as the logs go in.
+   */
+  drawCodeSite(
+    view: PlanetView, dir: THREE.Vector3, face: number, facing: number, cost: number, delivered: number, fam: BuildingFamily,
+    b: { pos: THREE.Vector3; width: number; height: number; at: (fx: number, fy: number, out?: THREE.Vector3) => THREE.Vector3 },
+    rise: number,
+  ): void {
+    const centre = _sc.copy(dir);
+    const fv = facingVector(face, facing, centre, _fv2);
+    const sv = _sv.crossVectors(centre, fv).normalize();
+    const hw = ((fam.footprint[0] * 0.5 + 0.08) * this.cell) / PLANET_RADIUS;
+    const hd = ((fam.footprint[1] * 0.5 + 0.08) * this.cell) / PLANET_RADIUS;
+    const pole = this.atlas.get('fx_pole').frames[0]!;
+    const kinH = this.kinHeight;
+    const building = rise > 0;
+    if (!building) {
+      // The site: a stake at each corner of the footprint.
+      ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).forEach(([a, c], k) => {
+        _gd.copy(centre).addScaledVector(sv, a * hw).addScaledVector(fv, c * hd).normalize();
+        this.groundPos(view, _gd, _pos);
+        this.sprites.add(_pos, pole, kinH * 0.5 * (0.9 + 0.06 * ((k * 5) % 3)), (k & 1) === 1, 0, 0, undefined, {
+          pose: { sx: 1, sy: 1, shear: 0, rot: ((k % 3) - 1) * 0.04 },
+        });
+      });
+    } else {
+      // The scaffold, pinned to the picture so it frames what has risen: four
+      // poles along the front, two at the back corners of the rising edge.
+      const top = Math.min(1, rise + 0.12);
+      const frontH = Math.max(kinH * 1.1, b.height * top * 0.62);
+      ([[0.03, 0.985], [0.36, 0.99], [0.64, 0.99], [0.97, 0.985]] as const).forEach(([fx, fy], k) => {
+        b.at(fx, fy, _lp);
+        b.at(fx, 0.999, _ls);
+        this.sprites.add(_lp, pole, frontH * (0.94 + 0.05 * ((k * 5) % 3)), (k & 1) === 1, 0, 0, undefined, {
+          pose: { sx: 1, sy: 1, shear: 0, rot: ((k % 3) - 1) * 0.03 }, sortPos: _ls,
+        });
+      });
+      ([0.06, 0.94] as const).forEach((fx, k) => {
+        b.at(fx, Math.max(0.05, 1 - rise * 0.8), _lp);
+        this.sprites.add(_lp, pole, kinH * 0.9, k === 1, 0, 0, undefined, {
+          pose: { sx: 1, sy: 1, shear: 0, rot: (k ? 1 : -1) * 0.03 },
+        });
+      });
+    }
+    if (building) {
+      // Rails: lashed across the front, one at the wall's rising top edge.
+      for (const y of [Math.min(0.92, rise * 0.98), rise * 0.45]) {
+        if (y < 0.08) continue;
+        b.at(0.02, 1 - y, _lp);
+        b.at(0.5, 0.97, _ls);
+        this.sprites.add(_lp, pole, b.width * 0.96, false, 0, 0, undefined, {
+          pose: { sx: 0.9, sy: 1, shear: 0, rot: -Math.PI / 2 }, sortPos: _ls,
+        });
+      }
+    }
+    // The logs at the site: those brought so far while hauling, then fewer as the walls go up.
+    const logs = Math.max(0, Math.min(10, building ? Math.round(cost * (1 - rise)) : delivered));
+    if (logs > 0) {
+      const log = this.atlas.get('fx_log').frames[0]!;
+      _gd.copy(centre).addScaledVector(sv, -hw * 1.2).addScaledVector(fv, hd * 0.9).normalize();
+      this.groundPos(view, _gd, _pos);
+      const up = _lu.copy(_pos).normalize();
+      const lh = kinH * 0.2;
+      for (let k = 0; k < logs; k++) {
+        const row = Math.floor(k / 3), col = k % 3;
+        _lp.copy(_pos).addScaledVector(sv, (col - 1) * lh * 0.55).addScaledVector(up, row * lh * 0.45);
+        this.sprites.add(_lp, log, lh, (k & 1) === 1, 0, 0, undefined);
+      }
     }
   }
 
@@ -1087,10 +1226,13 @@ export class EntityView {
 
     // Facing: sprites look right; flip when moving (or working toward) left on screen.
     let left = this.facingLeft.get(e.id) ?? false;
+    const wasLeft = left;
     const faceToward = (td: THREE.Vector3) => {
       const a = _top.copy(base).project(camera).x;
       const b = td.multiplyScalar(base.length()).project(camera).x;
       if (Math.abs(b - a) > 1e-5) left = b < a;
+      // Working toward something: it faces it, not away from the camera.
+      this.lastMotion.delete(e.id);
     };
     let flightDx = 0;
     if ((moving || e.state === KIN_THROWN) && prev) {
@@ -1104,6 +1246,7 @@ export class EntityView {
       flightDx = dx;
       const turn = left ? dx > 0 : dx < 0;
       if (moving && turn && Math.abs(dx) > FLIP_SIDEWAYS * Math.hypot(dx, dy) && Math.abs(dx) > 1e-6) left = !left;
+      if (moving && Math.hypot(dx, dy) > 1e-6) this.lastMotion.set(e.id, { dx, dy });
     } else if (e.state === KIN_CHOPPING) {
       const tree = match.entities.byId.get(e.jobTree);
       if (tree) faceToward(positionDir(match.planet.n, tree.face, tree.x, tree.y, _t1));
@@ -1116,6 +1259,12 @@ export class EntityView {
       const t = match.entities.byId.get(e.target);
       if (t) faceToward(positionDir(match.planet.n, t.face, t.x, t.y, _t1));
     }
+    // Stage 9b: a change of side (more than a quarter turn) plays the turn
+    // sheet, through the back when heading away from the camera.
+    if (left !== wasLeft && this.facingLeft.has(e.id) && e.state !== KIN_THROWN && e.state !== KIN_DYING) {
+      const m = this.lastMotion.get(e.id);
+      this.turns.set(e.id, { t0: time, toLeft: left, viaBack: !!m && m.dy > 0.35 * Math.hypot(m.dx, m.dy) });
+    }
     this.facingLeft.set(e.id, left);
 
     // The pose, from the unit's state, the ground it has covered and the clock.
@@ -1123,6 +1272,8 @@ export class EntityView {
     let ps = this.poseState.get(e.id);
     if (!ps || ps.state !== state) {
       if (ps?.state === 'pray') this.prayEnd.set(e.id, time);
+      // Stage 9b: touching down from a throw starts the landing roll.
+      if (ps?.state === 'thrown') this.landAt.set(e.id, time);
       this.poseState.set(e.id, (ps = { state, since: time }));
     }
     const lastHp = this.lastHp.get(e.id);
@@ -1141,6 +1292,8 @@ export class EntityView {
 
     // The sheet frame to show, if this state has a sheet; else the still picture, posed in code.
     const sheet = this.sheetFrame(match, e, state, progress, time, alpha, walked, phase, ps.since);
+    // A turn or a back-facing frame sets its own mirror.
+    const drawLeft = sheet?.flip ?? left;
     const art = ROLE_ART[e.role] ?? ROLE_ART[ROLE_KIN]!;
     const still = e.carrying && atlas.has('kin_carry_idle') && this.anims.size > 0 ? 'kin_carry_idle'
       : atlas.has(art.still) ? art.still : 'kin_idle';
@@ -1160,6 +1313,8 @@ export class EntityView {
       // Thrown: an arc through the air.
       const t = THREE.MathUtils.clamp(progress, 0, 1);
       base.addScaledVector(up, Math.sin(Math.PI * t) * this.cell * THROW_ARC_CELLS);
+      // The ragdoll sheet is anchored at the body's middle: lift it so it tumbles clear of the ground.
+      if (sheet?.id.endsWith('_ragdoll')) base.addScaledVector(up, height * RAGDOLL_LIFT);
     }
     // Stage 9: sinking into a mire (down to the shoulders, then gone), or knocked flat by an Earthshake.
     if (e.sink > 0) {
@@ -1184,7 +1339,7 @@ export class EntityView {
     // Cross-fade (dithered) from the last animation when it changes: walk to
     // idle, a cast blending back, and so on.
     let cs = this.clips.get(e.id);
-    const shown: Shown = { clip, frame, height };
+    const shown: Shown = { clip, frame, height, left: drawLeft };
     if (!cs) this.clips.set(e.id, (cs = { cur: shown, prev: null, t0: -99 }));
     else if (cs.cur.clip !== clip) {
       cs.prev = cs.cur;
@@ -1195,11 +1350,11 @@ export class EntityView {
     if (blend >= 1 || blend < 0) cs.prev = null;
     const fade = cs.prev ? Math.max(0, Math.min(1, blend)) : 1;
     if (cs.prev && pose.opacity >= 1) {
-      this.sprites.add(base, cs.prev.frame, cs.prev.height, left, hover ? 1 : 0, 0, nrm, {
+      this.sprites.add(base, cs.prev.frame, cs.prev.height, cs.prev.left ?? drawLeft, hover ? 1 : 0, 0, nrm, {
         fade, fadeOut: true, tribe, flash: pose.flash, sortPos: ground,
       });
     }
-    this.sprites.add(base, frame, height, left, hover ? 1 : 0, 0, nrm, {
+    this.sprites.add(base, frame, height, drawLeft, hover ? 1 : 0, 0, nrm, {
       pose: sp, flash: pose.flash, opacity: pose.opacity, tribe, fade, sortPos: ground,
     });
     const shadowR = this.cell * (e.role === ROLE_CALLER ? 0.26 : 0.2);
@@ -1212,10 +1367,10 @@ export class EntityView {
     else if (opts.hoverEnemy === e.id && isActive(e)) this.decals.add(ground, this.cell * 0.4 * scale, DECAL_ENEMY, 1);
     const s = e.state === KIN_DYING ? null : this.addScreen(e, base, kinH * scale, 0.55, camera, w, h);
     if (s && e.tribe === this.localTribe && e.role !== ROLE_WANDERER) {
-      this.ownDrawn.push({ e, pos: base.clone(), frame, height, left, x: s.x, y: s.y, top: s.top, depth: s.depth });
+      this.ownDrawn.push({ e, pos: base.clone(), frame, height, left: drawLeft, x: s.x, y: s.y, top: s.top, depth: s.depth });
     }
     if (e.state === KIN_DYING && sheet) {
-      this.dyingSeen.set(e.id, { pos: base.clone(), frame, height, left, tribe, seen: time });
+      this.dyingSeen.set(e.id, { pos: base.clone(), frame, height, left: drawLeft, tribe, seen: time });
     }
 
     // Points on the picture (fractions of its width from the feet, and of
@@ -1310,7 +1465,7 @@ export class EntityView {
   private sheetFrame(
     match: MatchState, e: Kin, state: PoseState, progress: number, time: number, alpha: number,
     walked: number, phase: number, since: number,
-  ): { id: string; index: number; slot: number } | null {
+  ): { id: string; index: number; slot: number; flip?: boolean } | null {
     const get = (id: string): AnimData | null => (this.atlas.has(id) ? this.anims.get(id) ?? null : null);
     const at = (id: string, t: number) => {
       const d = get(id);
@@ -1318,16 +1473,40 @@ export class EntityView {
       const slot = frameSlot(d, t);
       return { id, index: d.frames[slot]!.index, slot };
     };
+    // A drawn frame of a sheet by its number (the turn sheets), mirrored or not.
+    const atRaw = (id: string, raw: number, flip: boolean) => {
+      const d = get(id);
+      if (!d) return null;
+      const slot = rawSlot(d, raw);
+      return { id, index: d.frames[slot]!.index, slot: -1, flip };
+    };
     const art = ROLE_ART[e.role] ?? ROLE_ART[ROLE_KIN]!;
+    const pre = art.prefix;
     if (state === 'dying') {
       // Played once from when the fall began, then the last frame held.
-      const id = `${art.prefix}_die`;
+      const id = `${pre}_die`;
       const d = get(id);
       return d ? at(id, deathTime(d, time - since)) : null;
     }
+    if (state === 'thrown') {
+      // Stage 9b: tumbling through the air (the sheet loops for the whole flight).
+      const id = `${pre}_ragdoll`;
+      const d = get(id);
+      return d ? at(id, ragdollTime(d, time - since)) : null;
+    }
+    // Stage 9b: the landing roll after a throw, from the tick the sim lands
+    // it. Kin get straight back to work (or flee) on that tick, so the roll
+    // plays on whatever they do next; it is short enough to read as rolling
+    // to their feet.
+    const landed = this.landAt.get(e.id);
+    if (landed !== undefined) {
+      const lt = landTime(time - landed);
+      if (lt !== null && get(`${pre}_land`)) return at(`${pre}_land`, lt);
+      this.landAt.delete(e.id);
+    }
     // ?debug=anims: the action, over and over.
     const shown = this.actionDebug.get(e.id);
-    if (shown !== undefined && state !== 'thrown') {
+    if (shown !== undefined) {
       const d = get(art.action);
       if (d) {
         const t = art.actionMode === 'strike' ? strikeTime(d, loopTime(d, time - shown)) : loopTime(d, time - shown);
@@ -1351,12 +1530,52 @@ export class EntityView {
       return null;
     }
     if (e.state === KIN_FIGHTING) {
-      // A strike a second (stage 6): the thrust frame lands on the sim's hit tick.
-      const d = get(art.action);
+      // A strike a second (stage 6): the thrust frame lands on the sim's hit
+      // tick. Stage 9b: the Kin's club and the Spiritcaller's staff have
+      // their own attack sheets; the club swings on the club's own period.
+      const id = get(`${pre}_attack`) ? `${pre}_attack` : art.action;
+      const d = get(id);
       if (d) {
-        const into = ATTACK_TICKS - e.atkTimer + alpha;
-        const stroke = ((((into - HIT_TICK) % ATTACK_TICKS) + ATTACK_TICKS) % ATTACK_TICKS) / ATTACK_TICKS;
-        return at(art.action, strikeTime(d, stroke));
+        const period = e.role === ROLE_KIN ? KIN_CLUB_TICKS : ATTACK_TICKS;
+        const hitTick = e.role === ROLE_KIN ? KIN_CLUB_HIT_TICK : HIT_TICK;
+        const into = period - e.atkTimer + alpha;
+        const stroke = ((((into - hitTick) % period) + period) % period) / period;
+        // A hit taken while the own blow is still a way off: a short flinch first.
+        const ht = hurtTime((time - (this.hitTime.get(e.id) ?? -99)) * 2);
+        if (ht !== null && stroke > 0.15 && stroke < 0.55 && get(`${pre}_hurt`)) return at(`${pre}_hurt`, ht * 0.6);
+        return at(id, strikeTime(d, stroke));
+      }
+    }
+    // Stage 9b: a hit plays the hurt sheet (blended in and out by the cross-fade).
+    if (state === 'idle' || state === 'chop') {
+      const ht = hurtTime(time - (this.hitTime.get(e.id) ?? -99));
+      if (ht !== null && get(`${pre}_hurt`)) return at(`${pre}_hurt`, ht);
+    }
+    // Stage 9b: dancing round a Campfire, and every survivor of the winning tribe at Victory.
+    if (e.state === KIN_DANCING || (state === 'idle' && match.result.winner === e.tribe)) {
+      const id = `${pre}_dance`;
+      const d = get(id);
+      if (d) return at(id, loopTime(d, time + phase * periodOf(d)));
+    }
+    // Stage 9b: turning round (more than a quarter turn).
+    const turn = this.turns.get(e.id);
+    if (turn) {
+      const st = turnStep(time - turn.t0, turn.viaBack, turn.toLeft);
+      if (st && (state === 'idle' || state === 'walk' || state === 'carry') && !e.carrying) {
+        const r = atRaw(`${pre}_turn`, st.raw, st.flip);
+        if (r) return r;
+      }
+      if (!st) this.turns.delete(e.id);
+    }
+    if ((state === 'walk' || state === 'carry') && !e.carrying && e.pathIdx > 0 && e.pathIdx < e.path.length) {
+      // Stage 9b: a path step up or down two height steps or more is jumped.
+      const a = e.path[e.pathIdx - 1]!, b = e.path[e.pathIdx]!;
+      if (get(`${pre}_jump`)) {
+        const da = nodeDir(match, a, _j1), db = nodeDir(match, b, _j2);
+        const here = positionDir(match.planet.n, e.face, e.x, e.y, _j3);
+        const span = da.angleTo(db);
+        const jt = jumpTime(match.heights[a]!, match.heights[b]!, span > 1e-9 ? da.angleTo(here) / span : 1);
+        if (jt !== null) return at(`${pre}_jump`, jt);
       }
     }
     if (state === 'walk' || state === 'carry') {
@@ -1378,13 +1597,32 @@ export class EntityView {
       return d ? at('kin_chop', strikeTime(d, (time / HAMMER_PERIOD_S + phase) % 1)) : null;
     }
     if (state === 'cast' && e.role === ROLE_CALLER) {
-      return at('spiritcaller_cast', onceTime(get('spiritcaller_cast') ?? EMPTY, progress, CAST_RELEASE));
+      // Stage 9b: the quick cast for tiers 1 and 2, the big one for 3 and 4,
+      // either way released on the sim's release tick.
+      const big = castSheet(SPELLS[e.spell]?.tier ?? 1);
+      const id = get(big) ? big : 'spiritcaller_cast';
+      return at(id, onceTime(get(id) ?? EMPTY, progress, CAST_RELEASE));
     }
-    if (e.role === ROLE_KIN) {
-      const d = get('kin_pray');
+    // Stage 9b: the Spiritcaller kneels at her circle when left idle at home with no orders (visual only).
+    if (e.role === ROLE_CALLER) {
+      const home = match.tribes[e.tribe];
+      const atHome = state === 'idle' && e.job === JOB_NONE && e.orders.length === 0 && !!home &&
+        nodeDir(match, home.homeNode, _j1).angleTo(positionDir(match.planet.n, e.face, e.x, e.y, _j2)) * PLANET_RADIUS < this.cell * CALLER_PRAY_CELLS;
+      const d = get('spiritcaller_pray');
+      if (d && atHome && time - since > CALLER_PRAY_AFTER_S) {
+        this.homePraying.add(e.id);
+        const f = prayFrame(d, time - since - CALLER_PRAY_AFTER_S, -1);
+        if (f !== null) return { id: 'spiritcaller_pray', index: f, slot: -1 };
+      } else if (this.homePraying.delete(e.id)) {
+        this.prayEnd.set(e.id, time);
+      }
+    }
+    if (e.role === ROLE_KIN || e.role === ROLE_CALLER) {
+      const pid = `${pre}_pray`;
+      const d = get(pid);
       if (d && state === 'pray') {
         const f = prayFrame(d, time - since, -1);
-        return f === null ? null : { id: 'kin_pray', index: f, slot: -1 };
+        return f === null ? null : { id: pid, index: f, slot: -1 };
       }
       // Just stopped praying and standing: get up (the out section) before going back to the still.
       const end = this.prayEnd.get(e.id);
@@ -1392,12 +1630,22 @@ export class EntityView {
         const outFor = time - end;
         if (outFor >= 0 && outFor < sectionLength(d, 'out')) {
           const f = prayFrame(d, 0, outFor);
-          if (f !== null) return { id: 'kin_pray', index: f, slot: -1 };
+          if (f !== null) return { id: pid, index: f, slot: -1 };
         }
+      }
+    }
+    // Stage 9b: standing after walking away from the camera, it shows its back.
+    if (state === 'idle' && !e.carrying) {
+      const m = this.lastMotion.get(e.id);
+      const bf = m ? backFrame(m.dx, m.dy) : null;
+      if (bf) {
+        const r = atRaw(`${pre}_turn`, bf.raw, bf.flip);
+        if (r) return r;
       }
     }
     if (state === 'idle' && !e.carrying) {
       // Idle loops: each unit at its own point of the loop and its own speed.
+      // (A unit that last walked away from the camera shows its back instead, above.)
       const id = `${art.prefix}_idle_loop`;
       const d = get(id);
       if (d) {
@@ -1473,14 +1721,16 @@ export class EntityView {
    * the feet and of the height), for effects.
    */
   drawSheet(
-    view: PlanetView, dir: THREE.Vector3, id: string, t: number, tribe = 0, left = false, opacity = 1,
+    view: PlanetView, dir: THREE.Vector3, id: string, t: number, tribe = 0, left = false, opacity = 1, index?: number,
   ): { pos: THREE.Vector3; height: number; slot: number; at: (fx: number, fy: number) => THREE.Vector3 } | null {
     const d = this.anims.get(id);
     if (!d || !this.atlas.has(id)) return null;
     const slot = frameSlot(d, t);
-    const frame = this.atlas.get(id).frames[d.frames[slot]!.index]!;
+    const frame = this.atlas.get(id).frames[index ?? d.frames[slot]!.index]!;
     const height = frame.h * this.kinPxScale * (id.startsWith('spiritcaller') ? CALLER_SCALE : 1);
     const pos = this.groundPos(view, dir, new THREE.Vector3());
+    // Stage 9b: the ragdoll sheet is anchored at the body's middle: lift it clear of the ground.
+    if (id.endsWith('_ragdoll')) pos.addScaledVector(pos.clone().normalize(), height * RAGDOLL_LIFT);
     const nrm = this.groundNormal(view, dir, this.cell * 0.3, new THREE.Vector3());
     this.decals.add(pos, this.cell * 0.2, DECAL_SHADOW, 0.8 * opacity, nrm);
     this.sprites.add(pos, frame, height, left, 0, 0, nrm, { tribe, opacity });
@@ -1542,6 +1792,13 @@ const _g1 = new THREE.Vector3();
 const _bp = new THREE.Vector3();
 const _bn = new THREE.Vector3();
 const _fv = new THREE.Vector3();
+const _fv2 = new THREE.Vector3();
+const _sv = new THREE.Vector3();
+const _sc = new THREE.Vector3();
+const _ls = new THREE.Vector3();
+const _lu = new THREE.Vector3();
+/** Stage 9b: share of the finished picture a v5 site shows from the bottom (its floor and the foot of its walls). */
+export const SITE_REVEAL = 0.1;
 const _kg = new THREE.Vector3();
 const _ku = new THREE.Vector3();
 /** Units face the other way only when moving at least this sideways on screen (share of their motion). */
@@ -1554,6 +1811,11 @@ const CALLER_SCALE = 1.12;
 const SCAFFOLD_POLES = 6;
 /** Height of a thrown unit's arc, in cells. */
 const THROW_ARC_CELLS = 1.1;
+/** Stage 9b: the ragdoll sheet's anchor (the body's middle) sits this share of its height above the throw arc. */
+const RAGDOLL_LIFT = 0.42;
+/** Stage 9b: how near its Spirit Circle (cells) the Spiritcaller kneels to pray when left idle. */
+const CALLER_PRAY_CELLS = 3.2;
+const _j1 = new THREE.Vector3(), _j2 = new THREE.Vector3(), _j3 = new THREE.Vector3();
 /** Cross-fade time when a building's picture changes (a new stage or size). */
 const STAGE_FADE_S = Math.max(VIEW_FADE_S, 0.35);
 /** View-state key for the build ghost (never an entity id). */
@@ -1578,6 +1840,8 @@ interface Shown {
   clip: string;
   frame: SpriteFrame;
   height: number;
+  /** Its mirror (stage 9b: a turn sets its own). */
+  left?: boolean;
 }
 
 const _ga = new THREE.Vector3();
