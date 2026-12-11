@@ -187,9 +187,9 @@ export function drawVehicleMark(ctx: CanvasRenderingContext2D, x: number, y: num
 const PANEL_CSS = `
 .sel-ctx > .vp.on { display: flex; }
 .sel-ctx:has(> .vp.on) > .sp { display: none; }
-.vp .sp-tiles { gap: 6px; margin-top: 6px; }
-.vp .sp-tiles .r { width: 46px; height: 50px; }
-.vp .sp-tiles .r img { height: 46px; }
+.vp .sp-tiles { gap: 5px; margin-top: 6px; flex-wrap: nowrap; }
+.vp .sp-tiles .r { flex: 1 1 0; min-width: 0; max-width: 46px; height: 50px; }
+.vp .sp-tiles .r img { height: 46px; max-width: none; }
 .vp .sp-tiles .r.e { opacity: .32; cursor: default; box-shadow: inset 0 0 0 1px rgba(203,185,148,.35); background: rgba(0,0,0,.35); }
 .vp .sp-tiles .r.e:hover { transform: none; }
 .vp .tp-pic img { max-height: 46px; }

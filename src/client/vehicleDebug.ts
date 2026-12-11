@@ -129,14 +129,28 @@ export class VehicleDebug {
     if (this.water && this.land) return;
     const g = match.graph;
     const home = match.tribes[0]?.homeNode ?? 0;
+    // All water within `r` steps (its own search: bfs below is not re-entrant).
     const open = (u: number, r: number) => {
-      let ok = true;
-      bfs(g, u, r, (w) => { if (!isWater(match, w)) ok = false; return ok; });
-      return ok;
+      const seen = new Set([u]);
+      let ring = [u];
+      for (let d = 0; d < r; d++) {
+        const next: number[] = [];
+        for (const a of ring) {
+          for (let k = 0; k < g.count[a]!; k++) {
+            const b = g.nbr[a * 8 + k]!;
+            if (seen.has(b)) continue;
+            if (!isWater(match, b)) return false;
+            seen.add(b);
+            next.push(b);
+          }
+        }
+        ring = next;
+      }
+      return true;
     };
     // Open water (four steps of water all round) for the canoes, nearest our village.
     bfs(g, home, 80, (u) => {
-      if (!this.water && isWater(match, u) && open(u, 4)) this.water = this.spot(match, u);
+      if (!this.water && isWater(match, u) && open(u, 7)) this.water = this.spot(match, u);
       if (!this.land && !isWater(match, u) && !match.blocked[u]) {
         // Land a little way out from the centre, for the balloons.
         const s = this.spot(match, u);
@@ -169,7 +183,7 @@ export class VehicleDebug {
     const place = (list: VehicleScene[], base: Spot | null, kind: number) => {
       if (!base) return;
       list.forEach((scene, k) => {
-        const di = (k - (list.length - 1) / 2) * (kind === KIND_CANOE ? 5 : 6);
+        const di = (k - (list.length - 1) / 2) * (kind === KIND_CANOE ? 4 : 6);
         const dj = kind === KIND_CANOE ? (k % 2) * 1.2 : (k % 2) * 2;
         const seats = scene === 'rock' ? 0 : kind === KIND_CANOE ? (scene === 'paddle' ? 6 : 4) : 3;
         const v: Vehicle = {

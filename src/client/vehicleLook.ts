@@ -179,7 +179,7 @@ export function balloonFall(t: number, side = 1): { sy: number; sx: number; flip
   const u = Math.max(0, Math.min(1, t));
   const spin = BALLOON_FALL_TURNS * Math.PI * 2 * u * u;
   const c = Math.cos(spin);
-  return { sy: 1 - 0.2 * smooth(u * 1.4), sx: Math.max(0.12, Math.abs(c)) * (1 + 0.1 * u), flip: c < 0, rot: side * 0.55 * smooth(u) };
+  return { sy: 1 - 0.2 * smooth(u * 1.4), sx: Math.max(0.38, Math.abs(c)) * (1 + 0.1 * u), flip: c < 0, rot: side * 0.55 * smooth(u) };
 }
 
 /** Moves a floating height toward its target at the climb and sink rates. */
