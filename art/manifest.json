@@ -1089,6 +1089,28 @@
       }
     },
     {
+      "id": "boat",
+      "file": "boat.png",
+      "dir": "v5",
+      "kind": "sprite",
+      "category": "building",
+      "smooth": true,
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 11b: the canoe (one picture). Its eye-sails and hull bands take the tribe colour; the turquoise and gold stay. Drawn lying on the water, turned to its heading (src/client/vehicles.ts)."
+    },
+    {
+      "id": "balloon",
+      "file": "balloon.png",
+      "dir": "v5",
+      "kind": "sprite",
+      "category": "building",
+      "smooth": true,
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 11b: the balloon (one picture). Its blue envelope panels and basket cloths take the tribe colour; the turquoise, cream and gold stay. Drawn floating over the ground (src/client/vehicles.ts)."
+    },
+    {
       "id": "balloon_lodge",
       "kind": "stages",
       "category": "building",
