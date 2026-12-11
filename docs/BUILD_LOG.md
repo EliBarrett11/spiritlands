@@ -1785,3 +1785,131 @@ The quick seeds `npm test` plays are now **33, 34 and 43** (the old 21, 26 and 2
 - **The rival never cast Fire Mountain on Hard after the merge.** It aimed at a remembered building whose edge it had glimpsed but whose centre was still unexplored. The sim refuses spells on unexplored ground, so every try failed. It now aims only at remembered buildings on explored ground.
 - **The lodge panel sat under the minimap** (an older layout bug, not caught in earlier screenshots because no lodge was selected in them). It now sits above it, like the selection panel.
 - **Endgame stalls.** The second helper added three rules so a beaten tribe doesn't drag a match past the limit: no gathering below 4 Kin; two lodges with 1 Kin each pool them so they can breed; and the rival places no site with no Kin. DESIGN.md has them.
+
+## Stage 11: look and feel from Elliott's playtest (2026-12-11)
+
+Prompt: [`prompts/stage-11-look-and-feel.md`](prompts/stage-11-look-and-feel.md)
+
+Four parts were built side by side: the sim (unit spacing, balance), the effects, and the interface by three helper agents, and the night, plots, foundations and two-layer buildings by me. I then merged and tuned them. The agents' fuller notes are in [`notes/stage-11-sim.md`](notes/stage-11-sim.md), [`notes/stage-11-fx.md`](notes/stage-11-fx.md) and [`notes/stage-11-ui.md`](notes/stage-11-ui.md).
+
+### Before and after (`screenshots/stage-11/`)
+
+| Before | After | Shows |
+| --- | --- | --- |
+| ![](screenshots/stage-11/before/night-village.png) | ![](screenshots/stage-11/after/night-village.png) | Night at the default Night brightness. Before: near-black ground, markers as solid red discs, the campfire a white blob. After: moonlit blue-silver ground you can read, soft markers, a live campfire and the Ember Lodge's fire pit lighting warm pools, Emberthrowers' hands burning. `after/night-village-moon-only.png` is the same with the effect lights off: just the moon. |
+| ![](screenshots/stage-11/before/day-village.png) | ![](screenshots/stage-11/after/day-village.png) | The same village by day: foundations under every building, the new interface |
+| ![](screenshots/stage-11/before/crowd-30.png) | ![](screenshots/stage-11/after/crowd-30.png) | 30 units sent to one spot: before, most of them stacked on the point (only a handful visible); after, each on its own space, still filing in when the shot was taken |
+| ![](screenshots/stage-11/before/circle-behind.png) | ![](screenshots/stage-11/after/circle-behind.png) | Kin walking behind the Spirit Circle: before they showed through the stones; after the stones hide them (own units get the faint silhouette) |
+| ![](screenshots/stage-11/before/hut-plot-a.png) | ![](screenshots/stage-11/after/hut-plot-a.png) | The build ghost and plot at one camera turn: lined up with the picture, covering the footprint |
+| ![](screenshots/stage-11/before/hut-plot-b.png) | ![](screenshots/stage-11/after/hut-plot-b.png) | The same at another turn: the plot turns with the camera |
+| ![](screenshots/stage-11/before/ember-battle.png) | ![](screenshots/stage-11/after/ember-battle.png) | A battle: units spaced, softer scorches, burning hands, hit sparks |
+| ![](screenshots/stage-11/before/hud.png) | ![](screenshots/stage-11/after/hud.png) | The interface: carved wood and bone, the mana orb, the round minimap |
+
+Every spell, before and after: `before/spell-*.png` and `after/spell-*.png` (Spirit Bolt, Stinging Swarm, Sky Spear, Spirit Ward, Whirlwind, Sinking Mire, Earthshake, Fire Mountain, Land Bridge, Level Ground). The effects agent's closer shots of each, and of Emberthrowers by day and night, are in `fx/`.
+
+**Every building at two camera turns** (`after/buildings/rowN-h68.png` and `rowN-h246.png`, from `?debug=stages&row=N&fog=off`): rows 1–9 are the Lodge, War Lodge, Ember Lodge, Truthsinger Lodge, Shade Lodge, Lookout Tower, Campfire, Dock and Balloon Lodge. Each row shows the site, rising, finished (on its foundation, with three Kin walking round it), burning and charred stages.
+
+**The interface at three sizes** (`ui/hud-1280x720.png`, `ui/hud-1920x1080.png`, `ui/hud-2560x1440.png`), and the title, pause, settings and end screens and the glyph sheet in `ui/`.
+
+### What was built
+
+- **Night you can see in (Part 1).** A moon rides opposite the sun and lights the night side blue-silver; the night ambient is raised but stays clearly night. Sprites get a faint cool rim of moonlight on their top and sides. Markers and selection rings glow softly at night instead of shining as solid discs. Fires, lit doorways, fireballs and spells light warm pools on the ground and on sprites (the effects' point lights). The settings menu's **Night brightness** slider (remembered; the middle is the default) moves the night ambient, the moonlight and the rim; darker settings make the warm lights a touch stronger.
+- **Unit spacing (Part 2, sim).** Bodies of 0.35 cell (Spiritcaller 0.4), pushed apart once a tick through a spatial hash on the walking graph, in integer steps. Units in training lines, praying, dancing, levelling, building or chopping are anchors and keep their spots. Walkers side-step what is ahead and stop next to a taken spot, so a group sent to one point ends in a ring round it. One AI fix came with it: a wave now gives up camping an enemy Spirit Circle once it has seen it, and searches.
+- **Plots and foundations (Part 3).** The plot and the build ghost line up with the picture and turn with the camera, sized to cover the footprint; the green/red check stays on the grid. Every finished building sits on a foundation inside its walkway: worn earth, round for the Truthsinger Lodge and Spirit Circle, an ash ring for the Campfire, a muddy bank for the Dock (`FOUNDATIONS` turns them off). The bottom rows of each picture fade into it.
+- **Buildings you can't see through (Part 4).** Each picture is split into a ground part and an upright part by an ellipse tuned per picture (`ground` in `art/manifest.json`, carried into the atlas; tuned on `?debug=stages`, which now walks three Kin round every finished building). The upright part writes depth as if standing up from the building's base line, pulled toward the camera on slopes so a hill behind can't cut it. Units write depth from their feet, so they are hidden pixel by pixel behind uprights and never cut when in front.
+- **Effects (Part 5, by the effects agent).** A GPU particle engine (`src/client/fx/`): particles moved in the shader, ribbon trails, ground marks that follow the terrain, a pool of point lights, heat haze and shockwaves on High, tuned bloom. Emberthrowers' hands burn and a throw draws the fire into one hand; fireballs fly with flame and smoke trails. All ten spells have a wind-up, release, effect and aftermath. Hits flash, deaths raise dust, chants glow, burning buildings have layered fire, water splashes. A test plays a battle with every spell cast, with and without effects, and checks the checksums match.
+- **Interface (Part 6, by the UI agent).** One themed interface drawn in code: carved dark wood, bone inlay, turquoise spirit light, gold for costs and titles, Cinzel and Alegreya Sans (OFL licences in `public/fonts/`), 36 code-drawn glyphs. Eight docks scaled together (0.78 at 720p, 1 at 1080p, 1.17 at 1440p) with a no-overlap test at seven screen sizes. New title, pause, settings and end screens; a remembered settings store; silent sound hooks ready for the sound stage. New key: J prays.
+
+### Effects budget
+
+Set in `FX_QUALITY` (`src/client/fx/engine.ts`); Low follows the existing High/Low setting.
+
+| | High | Low |
+| --- | --- | --- |
+| Spawn density | 1 | 0.45 |
+| Alpha particles, at most | 8,192 | 3,072 |
+| Glow particles, at most | 16,384 | 6,144 |
+| Distortion particles | 512 | none |
+| Real point lights (the rest become ground glows) | 8 | 4 |
+| Soft particles | yes | no |
+| Heat haze and shockwaves | yes | no |
+| Smallest particle | 5 px | 4 px |
+| Draw calls added | 4 + depth pre-pass + distortion target + 1 composer pass | 4 + depth pre-pass |
+
+Measured in a 30 v 30 battle (two thirds Emberthrowers, 106 Kin on the map), mid zoom, 1280 × 800, 120 frames, headless software rendering:
+
+| | High | Low |
+| --- | --- | --- |
+| Effects CPU per frame, mean / max | 0.99 / 4.2 ms | 0.90 / 2.9 ms |
+| Alpha particles alive, mean / max | 209 / 277 | 119 / 172 |
+| Glow particles alive, mean / max | 2,260 / 2,729 | 1,304 / 1,619 |
+| Ribbon vertices, max | 414 | 706 |
+| Ground marks, max | 48 | 60 |
+| Lights offered / real | 49 / 8 | 44 / 4 |
+| Draw calls, whole frame / effects hidden | 154 / 150 | 137 / 133 |
+
+The pools run at about a sixth of their caps. **60 fps on a mid-range laptop is not measured**: this machine renders in software (about 4 fps), so only the counts above are exact. On a real GPU the cost is fill rate (overlapping soft particles at the hands and in smoke), which the density, caps and smallest size trade off.
+
+### Balance (Normal, seeds 1–20, fog on)
+
+Before is stage 10 (`tools/balance/after-stage10.jsonl`); after is this stage (`tools/balance/after-stage11.jsonl`).
+
+| Seed | Before | After |
+| --- | --- | --- |
+| 1 | Heron 25:59 | Heron 25:48 |
+| 2 | Heron 27:36 | Heron 19:23 |
+| 3 | Heron 49:45 | Bison 47:21 |
+| 4 | Heron 25:54 | Heron 38:14 |
+| 5 | Bison 23:47 | Bison 25:08 |
+| 6 | Bison 21:32 | Heron 31:04 |
+| 7 | Bison 45:01 | Heron 44:57 |
+| 8 | Bison 27:25 | Bison 23:47 |
+| 9 | Bison 28:13 | Heron 46:51 |
+| 10 | Heron 43:12 | Bison 42:52 |
+| 11 | Heron 43:49 | Bison 26:32 |
+| 12 | Bison 47:25 | Bison 21:42 |
+| 13 | Bison 29:48 | Bison 23:58 |
+| 14 | Heron 29:23 | Bison 43:45 |
+| 15 | Heron 36:12 | Heron 58:41 |
+| 16 | Heron 35:50 | Heron 35:17 |
+| 17 | Heron 28:15 | Heron 46:30 |
+| 18 | Heron 47:37 | Heron 44:47 |
+| 19 | Heron 26:07 | Heron 28:33 |
+| 20 | Bison 56:20 | Bison 20:50 |
+| **Wins** | **Bison 8, Heron 12** | **Bison 9, Heron 11** |
+
+Each tribe wins 8–12 and every match ends inside 60 minutes; the average is 34:48 (34:57 before). The rivalry recordings were re-recorded. The quick seeds in `npm test` are now **37, 41 and 43**.
+
+### Tests and speed
+
+| Run | Files | Tests | Time |
+| --- | --- | --- | --- |
+| `npm test` | 45 | 454 | 1:10 |
+| `npm run test:full` | 55 | 475 | 4:19 (a screenshot run shared the machine for part of it) |
+
+- **New tests:** `spacing.test.ts` (8: radii, two units to one point, units on one spot, crowds of 30 by one order and by thirty, walking round a standing unit, a 600-tick two-sim replay); `stage11.test.ts` (8: the plot turns with the camera at 16 turns and covers the footprint, foundations on and off with the constant, the ground/upright split exists for every building, the depth map); `fx.test.ts` (8, including the effects-don't-touch-the-sim replay); `uiLayout.test.ts` (no overlaps at seven screen sizes) and the settings store's tests.
+- **Spacing cost:** about +0.2 ms a tick in the 300-unit match (3.03 ms here in the `npm test` run).
+
+### Problems
+
+- **The effects' night boost lit the whole village.** After the merge the default night looked like a green dusk: every fire's light was 2.2× stronger at night and, with the fire pits and Emberthrower hands, they covered most of the village. The boost is now 1 (lights as strong as by day, so they make pools against the moonlit ground), and the Night brightness slider scales it.
+- **Buildings cut by the terrain on slopes.** With per-pixel depth, the far edge of a building on a slope fell under the hill behind it and roof chunks vanished. The depth is now pulled toward the camera in proportion to its height in the picture.
+- **Foundations too big.** The first foundation at a 45° camera turn was a 4.6-cell dirt yard; it is now capped to the picture's own ground.
+- **Markers at night** were solid red discs; they are now toned down at night.
+- **Screenshot runs stalled** when every scene ran in one browser; one browser per scene fixed it.
+- **A stray branch.** I pushed a backup branch `claude/stage11-client-wip` to GitHub by mistake and couldn't delete it from here (the delete was refused). It holds nothing that isn't on main; it can be deleted on GitHub.
+
+### For Elliott's attention
+
+- **The 300-unit speed test on GitHub's runner** is estimated at about 5.8 ms against its 6 ms limit. If it fails on CI, the next step is to check each pair of units every third tick.
+- **Seed 15 now takes 58:41**, close to the 60-minute limit.
+- **60 fps on a real laptop is unmeasured** (software rendering here). Try a big Emberthrower battle on High at night; if it stutters, Low halves the particles and lights.
+- **Night:** try the Night brightness slider in settings; the middle is the default.
+- **Hand fire positions** on the Emberthrower are measured by eye per frame, so they can drift a pixel or two off the hands.
+
+### Art that would help
+
+- **Effects:** painted flipbook flame and smoke sheets (8 × 8 frames) for fire, the ash plume and the whirlwind; hand marks in the Emberthrower sheets; a lightning strip and a rune alphabet in the sprites' style; a few painted ground decals (scorch, crack, mud).
+- **Buildings:** a painted ground/upright mask per building picture (or a height channel) would replace the ellipse split and make depth exact on odd shapes like the War Lodge's horseshoe and the Dock. Painted foundations to match each building.
+- **Night:** a moon in the sky, and night versions of lit doorways and windows painted into the building pictures.
+- **Interface:** a painted 9-slice frame set, mana orb, minimap ring, resource and order icons, unit portraits and building card icons, and a title backdrop or logo lettering.
