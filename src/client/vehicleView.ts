@@ -427,7 +427,7 @@ export class VehicleView {
     const hullSort = _sort.copy(pos).addScaledVector(toCam, cell * 0.6).clone();
     const selected = opts.selected === v.id;
     const hover = opts.hover === v.id;
-    ev.sprites.add(drawPos, frame, drawH, pose.flip, hover || selected ? 0.6 : 0, 0, up, {
+    ev.sprites.add(drawPos, frame, drawH, pose.flip, selected ? 0.2 : hover ? 0.3 : 0, 0, up, { // stage 11b: soft, or a selected canoe washes out at night
       grounded: true, tribe: v.tribe, pose: { sx: pose.sx, sy: 1, shear: 0, rot }, sortPos: hullSort, opacity: sink.opacity,
     });
 
@@ -626,7 +626,7 @@ export class VehicleView {
     }
     const selected = opts.selected === v.id;
     const hover = opts.hover === v.id;
-    this.air.add(base, frame, height, flip, hover || selected ? 0.5 : 0, 0, up, {
+    this.air.add(base, frame, height, flip, selected ? 0.2 : hover ? 0.3 : 0, 0, up, { // stage 11b: soft, or a selected balloon washes out at night
       tribe: v.tribe, pose: { sx, sy, shear: 0, rot }, opacity: wrecked && fallT > 0.97 ? 0 : 1,
     });
     this.standingAxes(base, camera);
