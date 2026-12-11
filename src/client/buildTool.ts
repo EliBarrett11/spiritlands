@@ -30,8 +30,8 @@ export const BUILDING_INFO: readonly { label: string; hint: string }[] = [
   { label: BUILDING_NAMES[BT_SHADE]!, hint: `Trains ${unitPlural(ROLE_SHADE)}: 1 Kin + 3 wood, 15 s.` },
   { label: BUILDING_NAMES[BT_TOWER]!, hint: 'A lookout over the village.' },
   { label: BUILDING_NAMES[BT_CAMPFIRE]!, hint: 'Kin dance round it for mana (0.2 a second each, up to 8); your units resting nearby heal. One per tribe.' },
-  { label: BUILDING_NAMES[BT_DOCK]!, hint: 'Coming soon: boats. Must touch the shore, its pier over the water.' },
-  { label: BUILDING_NAMES[BT_BALLOON]!, hint: 'Coming soon: spirit balloons.' },
+  { label: BUILDING_NAMES[BT_DOCK]!, hint: 'Builds canoes (K). Must touch the shore, its pier over the water.' } /* stage 11b */,
+  { label: BUILDING_NAMES[BT_BALLOON]!, hint: 'Builds balloons (K) that carry units over anything.' } /* stage 11b */,
 ];
 
 /** Names of the units (re-exported from names.ts, the one table). */

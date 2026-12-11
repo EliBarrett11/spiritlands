@@ -228,6 +228,36 @@
       "smooth": true,
       "tribePixels": 0
     },
+    "boat": {
+      "file": "sprites/boat.png",
+      "category": "building",
+      "w": 320,
+      "h": 163,
+      "anchor": [
+        89,
+        163
+      ],
+      "refH": 163,
+      "pixelBlock": 5.1,
+      "blocksPerPixel": 1,
+      "smooth": true,
+      "tribePixels": 1332
+    },
+    "balloon": {
+      "file": "sprites/balloon.png",
+      "category": "building",
+      "w": 320,
+      "h": 611,
+      "anchor": [
+        152,
+        611
+      ],
+      "refH": 611,
+      "pixelBlock": 2.4,
+      "blocksPerPixel": 1,
+      "smooth": true,
+      "tribePixels": 30684
+    },
     "spearbearer_idle": {
       "file": "sprites/spearbearer_idle.png",
       "category": "unit",

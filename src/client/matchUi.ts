@@ -24,6 +24,7 @@ import { dock } from './ui/layout';
 import { topBar } from './ui/topBar';
 import { sfx } from './ui/sfx';
 import { segmented, settingsPanel } from './ui/settingsPanel';
+import { VEHICLE_STAT_ROWS } from './vehicleUi'; // stage 11b
 
 export type DifficultyName = 'easy' | 'normal' | 'hard';
 
@@ -231,6 +232,7 @@ const STAT_ROWS: { label: string; value: (s: TribeStats) => number | string }[] 
   { label: 'Buildings sabotaged', value: (s) => s.sabotaged },
   { label: 'Won over by chant', value: (s) => s.chanted },
   { label: 'Warriors taken by chant', value: (s) => s.unitsTaken },
+  ...VEHICLE_STAT_ROWS, // stage 11b: canoes and balloons
 ];
 
 export function formatMatchTime(ticks: number): string {
