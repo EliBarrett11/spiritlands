@@ -3,6 +3,8 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   base: '/spiritlands/',
+  // Agent worktrees live under .claude/; their edits must not reload this dev server.
+  server: { watch: { ignored: ['**/.claude/**'] } },
   build: {
     target: 'es2022',
     assetsDir: 'bundle',
