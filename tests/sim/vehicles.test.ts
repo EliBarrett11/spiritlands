@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { planetIndex } from '../../src/sim/planet';
 import {
-  BALLOON_SEATS, CANOE_SEATS, KIND_BALLOON, KIND_CANOE, ROLE_EMBER, ROLE_KIN, ROLE_SPEAR, VEH_IDLE, VEH_MOVING, VEH_WRECKED,
+  BALLOON_SEATS, CANOE_SEATS, KIND_BALLOON, KIND_CANOE, KIND_KIN, ROLE_EMBER, ROLE_KIN, ROLE_SPEAR, VEH_IDLE, VEH_MOVING, VEH_WRECKED,
   type Kin, type Vehicle,
 } from '../../src/sim/entities';
 import { BT_BALLOON, BT_DOCK, BT_TOWER } from '../../src/sim/buildings';
@@ -16,6 +16,8 @@ import {
 import { MAX_HP } from '../../src/sim/spirit';
 import { UNITS } from '../../src/sim/units';
 import { building, lab, N, nodeOf, order, put, run, type Lab } from './unitlab';
+import { checksumState, step } from '../../src/sim/state';
+import { seesNode, visibleTo } from '../../src/sim/fog';
 
 // (Loosely typed: several event types share one union member.)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -275,5 +277,66 @@ describe('the balloon', () => {
     expect(events(L, 'inWater').map((e) => e.unit)).toEqual([b.id]);
     run(L, DROWN_TICKS + 2);
     expect(b.hp).toBe(0);
+  });
+});
+
+describe('vehicles and determinism', () => {
+  /** A lake lab (fog on) with canoes and balloons of both tribes doing everything: sailing, flying, landing, sinking, falling. */
+  function scene(): Lab {
+    const L = lab(11, true);
+    for (let j = 5; j <= 58; j++) for (let i = 40; i <= 60; i++) L.s.heights[planetIndex(N, L.face, i, j)] = -4;
+    const c0 = canoe(L, 41, 30, 0), c1 = canoe(L, 41, 40, 1);
+    const b0 = balloon(L, 20, 20, 0), b1 = balloon(L, 20, 44, 1);
+    const fill = (v: Vehicle, n: number) => {
+      const ks: Kin[] = [];
+      for (let k = 0; k < n; k++) ks.push(put(L, v.tribe, k % 2 ? ROLE_EMBER : ROLE_SPEAR, 36 - (k % 3), (v.kind === KIND_CANOE ? 28 : 18) + Math.floor(k / 3) + (v.tribe ? 12 : 0)));
+      order(L, v.tribe, { type: 'Board', units: ks.map((k) => k.id), vehicle: v.id });
+    };
+    fill(c0, 6); fill(c1, 6); fill(b0, 4); fill(b1, 4);
+    return L;
+  }
+  function script(L: Lab): void {
+    const [c0, c1, b0, b1] = L.s.entities.list.filter((e) => e.kind === KIND_CANOE || e.kind === KIND_BALLOON) as Vehicle[];
+    const t = L.s.tick;
+    if (t === 150) {
+      order(L, 0, { type: 'MoveVehicle', vehicle: c0!.id, face: L.face, i: 55, j: 34 });
+      order(L, 1, { type: 'MoveVehicle', vehicle: c1!.id, face: L.face, i: 55, j: 34 });
+      order(L, 0, { type: 'MoveVehicle', vehicle: b0!.id, face: L.face, i: 50, j: 20 });
+      order(L, 1, { type: 'Unload', vehicle: b1!.id, face: L.face, i: 30, j: 50 });
+    }
+    if (t === 400) {
+      order(L, 0, { type: 'Unload', vehicle: c0!.id, face: L.face, i: 62, j: 30 });
+      // (Dealt between steps: their events are kept by hand.)
+      const n0 = L.s.events.length;
+      if (c1 && !c1.dead) damageVehicle(L.s, c1, CANOE_HP, -1, 0);
+      if (b0 && !b0.dead) damageVehicle(L.s, b0, BALLOON_HP, -1, 1);
+      L.events.push(...L.s.events.slice(n0));
+    }
+  }
+  it('two sims in step stay in step (and vehicles are in the checksum and the fog)', () => {
+    const A = scene(), B = scene();
+    for (let t = 0; t < 700; t++) {
+      const a = step(A.s, A.q.take(A.s.tick)), b = step(B.s, B.q.take(B.s.tick));
+      A.events.push(...A.s.events); B.events.push(...B.s.events);
+      expect(a).toBe(b);
+      script(A); script(B);
+    }
+    for (const type of ['boarded', 'unloaded', 'vehicleWrecked', 'vehicleGone', 'landed'] as const) {
+      expect([type, events(A, type).length > 0]).toEqual([type, true]);
+      expect(events(B, type).length).toBe(events(A, type).length);
+    }
+    // A vehicle's fields are in the checksum.
+    const v = A.s.entities.list.find((e) => e.kind === KIND_CANOE && !e.dead) as Vehicle;
+    const c = checksumState(A.s);
+    v.alt++;
+    expect(checksumState(A.s)).not.toBe(c);
+    v.alt--;
+    const k = A.s.entities.list.find((e) => e.kind === KIND_KIN && !e.dead) as Kin;
+    k.drown++;
+    expect(checksumState(A.s)).not.toBe(c);
+    k.drown--;
+    // A canoe out on the lake sees round it (sight 8): its tribe sees the water there.
+    expect(seesNode(A.s, v.tribe, v.node)).toBe(true);
+    expect(visibleTo(A.s, v.tribe, v)).toBe(true);
   });
 });

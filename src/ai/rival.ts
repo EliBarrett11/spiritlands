@@ -102,18 +102,20 @@ import { chord2 } from '../sim/topology';
 import { isqrt } from '../sim/fixed';
 import { nodeHeight } from '../sim/pathfind';
 import {
-  type Kin, type Lodge, KIND_CIRCLE, KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_CALLER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SPEAR, ROLE_TRUTH,
+  type Kin, type Lodge, type Vehicle, CANOE_SEATS, KIND_BALLOON, KIND_CANOE, VEH_IDLE, vehiclesOf, KIND_CIRCLE, KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_CALLER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SPEAR, ROLE_TRUTH,
   ROLE_WANDERER,
 } from '../sim/entities';
 import { TREE_FULL } from '../sim/trees';
 import {
-  BT_CAMPFIRE, BT_EMBER, BT_HUT, BT_SHADE, BT_SPEAR, BT_TOWER, BT_TRUTH, BUILDING_TYPES,
+  BT_BALLOON, BT_CAMPFIRE, BT_DOCK, BT_EMBER, BT_HUT, BT_SHADE, BT_SPEAR, BT_TOWER, BT_TRUTH, BUILDING_TYPES,
 } from '../sim/buildings';
 import {
   JOB_ATTACK, JOB_DANCE, JOB_FLEE, JOB_GATHER, JOB_MOVE, JOB_NONE, JOB_PRAY, JOB_TOWER, KIN_CARRYING, KIN_FIGHTING, KIN_HOME,
-  KIN_IDLE, KIN_SABOTAGE, KIN_TOWER, stepsChord2,
+  KIN_IDLE, KIN_SABOTAGE, KIN_TOWER, stepsChord2, KIN_ABOARD, JOB_BOARD,
 } from '../sim/kin';
-import { SPOT_OK, checkLodgeSpot, defaultFacing, levelJumpsAt } from '../sim/lodges';
+import { SPOT_OK, checkLodgeSpot, defaultFacing, levelJumpsAt, pierNode, lodgeById } from '../sim/lodges';
+import { BALLOON_WOOD, CANOE_MAX, CANOE_WOOD, vehicleById, vehicleCount, wrecked } from '../sim/vehicles';
+import { MAX_NEIGHBOURS } from '../sim/graph';
 import {
   MAX_HP, SECOND, SPELL_BOLT, SPELL_BRIDGE, SPELL_COST, SPELL_IDS, SPELL_RANGE, isActive,
 } from '../sim/spirit';
@@ -263,7 +265,36 @@ export const PHASE_HOME = 0;
 export const PHASE_GATHER = 1;
 export const PHASE_ATTACK = 2;
 export const PHASE_RETREAT = 3;
-export const PHASE_NAMES = ['home', 'gathering', 'attacking', 'retreating'] as const;
+/** Stage 11b: a wave by canoe boarding at the Dock, then on the water. */
+export const PHASE_EMBARK = 4;
+export const PHASE_SAIL = 5;
+export const PHASE_NAMES = ['home', 'gathering', 'attacking', 'retreating', 'embarking', 'sailing'] as const;
+
+// --- Stage 11b: canoes and balloons
+/** A target whose walk is more than this many times the straight line (or that can't be walked to) is gone for by water. */
+export const SEA_DETOUR = 3;
+/** How far from home (steps) it looks for a shore for the Dock, and how many shore points it tries. */
+export const DOCK_SEARCH = 40;
+export const DOCK_TRIES = 80;
+/** Water within this many cells of the target counts as reaching it (the Dock's water must). */
+export const SEA_REACH = 8;
+/** After a failed look for a Dock spot, it waits this long before looking again (and builds as usual meanwhile). */
+export const DOCK_RETRY = 2 * 60 * SECOND;
+/** A canoe within this many cells of its Dock is at home (ready for a wave). */
+export const DOCK_NEAR = 12;
+/** Most time to board, and to sail and land, before the wave goes on without the stragglers. */
+export const EMBARK_WAIT = 60 * SECOND;
+export const SAIL_WAIT = 150 * SECOND;
+/** Hard: the Balloon Lodge after this many waves; balloons it keeps; raiders a balloon takes. */
+export const BALLOON_AFTER_WAVES = 3;
+export const BALLOONS_WANTED = 2;
+export const RAID_MIN = 2;
+export const RAID_MAX = 4;
+/** Most time a raid waits to board, and to find a landing. */
+export const RAID_BOARD_WAIT = 30 * SECOND;
+export const RAID_FLY_WAIT = 120 * SECOND;
+/** A balloon within this many cells of its lodge is at home. */
+export const BALLOON_NEAR = 8;
 
 export interface RivalOptions {
   /** Difficulty index (difficulty.ts). Default Normal. */
@@ -368,6 +399,23 @@ export class RivalAI {
   /** Times the Spiritcaller was sent home to heal (for tests and the sweep). */
   callerRetreats = 0;
   private knownCache: { tick: number; tribe: number; match: MatchState | null; list: KnownLodge[] } = { tick: -1, tribe: -1, match: null, list: [] };
+  /** Stage 11b: whether the target (or the place it looks for one) is best gone for by water, and for which node and when it was worked out. */
+  sea = false;
+  private seaNode = -1;
+  private seaAt = -1;
+  /** Stage 11b: the tick the last look for a Dock spot failed (-1: none). */
+  private noDockAt = -1;
+  /** Stage 11b: this wave goes by canoe, in these canoes. */
+  bySea = false;
+  boats: number[] = [];
+  /** Stage 11b: one passenger left in each canoe that has landed a wave, to sail it home (phase 0 out, 1 going home, 2 getting off). */
+  rowers: { vehicle: number; unit: number; phase: number }[] = [];
+  /** Stage 11b: waves sent by canoe (for tests and the sweep). */
+  canoeWaves = 0;
+  /** Stage 11b (Hard): the balloon raid under way, if any (phase 0 boarding, 1 flying to land). */
+  raid: { vehicle: number; units: number[]; target: number; phase: number; tick: number; tries: number; drop: number } | null = null;
+  /** Stage 11b: balloon raids that landed (for tests and the sweep). */
+  balloonRaids = 0;
 
   constructor(readonly player: PlayerId, opts: RivalOptions = {}) {
     this.diff = DIFFICULTIES[opts.difficulty ?? DIFF_NORMAL] ?? DIFFICULTIES[DIFF_NORMAL]!;
@@ -416,10 +464,20 @@ export class RivalAI {
     // Build: one site at a time. Lost buildings are rebuilt by the same rules.
     // (Stage 10: and only with Kin left to build it; a tribe with none would
     // otherwise put a fresh site down each time the last was wrecked.)
+    // Stage 11b: whether the target is across water (or a long way round).
+    this.seaCheck(m, tribe.id, tribe.homeNode);
     if (!site && kin.length > 0) {
-      const want = this.nextBuilding(lodges, huts.length, builtHuts);
+      let want = this.nextBuilding(lodges, huts.length, builtHuts);
+      // Stage 11b: the Dock (Normal and Hard) or the Balloon Lodge (Hard) first, when wanted.
+      const yard = this.boatyard(m, lodges);
+      let dock: { face: number; i: number; j: number; facing: number } | null = null;
+      if (yard === BT_DOCK && tribe.wood >= BUILDING_TYPES[BT_DOCK]!.cost) {
+        dock = this.dockSpot(m, tribe.homeNode, this.seaNode);
+        if (dock) want = BT_DOCK;
+        else this.noDockAt = m.tick;
+      } else if (yard === BT_BALLOON) want = BT_BALLOON;
       if (want >= 0 && tribe.wood >= BUILDING_TYPES[want]!.cost) {
-        const spot = this.buildSpot(m, tribe.homeNode, tribe.id, want);
+        const spot = dock ?? this.buildSpot(m, tribe.homeNode, tribe.id, want);
         if (spot) out.push({ type: 'PlaceBuilding', building: BUILDING_TYPES[want]!.name, ...spot });
         // Stage 9: out of flat land, the Spiritcaller levels some.
         this.noRoom = !spot;
@@ -428,7 +486,7 @@ export class RivalAI {
 
     // Train: one at a time per unit lodge, toward the army mix.
     this.react(m, tribe.id);
-    const groupSet = new Set([...this.group, ...this.raiders, ...this.escort]);
+    const groupSet = new Set([...this.group, ...this.raiders, ...this.escort, ...this.boatCrew()]);
     const atHome = army.filter((k) => !groupSet.has(k.id));
     const wantArmy = this.attacks ? (this.late(m) ? WAVE_MAX : HOME_GUARD + waveSize(this.diff, this.waves)) : MAX_SPEARS;
     const counts = [0, 0, 0, 0];
@@ -460,6 +518,8 @@ export class RivalAI {
       counts[pick]!++;
       total++;
     }
+    // Stage 11b: canoes at the Dock, balloons at the Balloon Lodge.
+    wood = this.buildBoats(m, tribe.id, lodges, wood, out);
 
     // Stage 9b: the last defence, Kin with clubs, when there are no warriors at all.
     const defending = army.length === 0 ? this.kinDefence(m, tribe.id, tribe.homeNode, kin, out) : new Set<number>();
@@ -514,6 +574,9 @@ export class RivalAI {
     // Waves.
     const home = atHome.filter((k) => k.state !== KIN_TOWER && k.job !== JOB_TOWER && !posted.has(k.id));
     if (this.attacks) this.waveOrders(m, tribe.id, tribe.homeNode, home, out);
+    // Stage 11b: canoes sailed home by their rowers, and (Hard) balloon raids.
+    this.rowerOrders(m, tribe.id, out);
+    if (this.attacks) this.balloonOrders(m, tribe.id, home.filter((k) => !this.group.includes(k.id)), out);
 
     // The Spiritcaller: with the wave, or converting Wanderers near home.
     // Stage 10: below CALLER_RETREAT_HP she goes home to heal, and stays
@@ -540,7 +603,7 @@ export class RivalAI {
     }
 
     // Warriors at home (not in the group, the raid or the tower) go and guard it.
-    const inWave = new Set([...this.group, ...this.raiders, ...this.escort]);
+    const inWave = new Set([...this.group, ...this.raiders, ...this.escort, ...this.boatCrew()]);
     const idle = home.filter((k) => !inWave.has(k.id) && k.guard !== GUARD_RADIUS && k.target < 0 && k.job !== JOB_TOWER)
       .map((k) => k.id);
     if (idle.length > 0) out.push({ type: 'Guard', units: idle, ...gridOf(m, tribe.homeNode), radius: GUARD_RADIUS });
@@ -655,7 +718,8 @@ export class RivalAI {
     }
     const topo = m.graph.topo;
     // Late in the match everyone at home joins the wave that's out.
-    if (late && (this.phase === PHASE_GATHER || this.phase === PHASE_ATTACK) && atHome.length > 0) {
+    // (Stage 11b: not after a wave that went by water.)
+    if (late && !this.bySea && (this.phase === PHASE_GATHER || this.phase === PHASE_ATTACK) && atHome.length > 0) {
       const join = atHome.map((k) => k.id);
       this.group = [...this.group, ...join].sort((x, y) => x - y);
       this.groupStart += join.length;
@@ -677,6 +741,8 @@ export class RivalAI {
         if (spare < need && !(waited && spare * 2 >= need)) return;
         const goal = this.pickGoal(m, tribe, home, true);
         if (goal === -1) return;
+        // Stage 11b: across water (or a long way round), by canoe once there is a Dock.
+        if (this.seaWave(m, tribe, home, goal, atHome, need, spare, waited, out)) return;
         // The newest go; the oldest stay as the guard.
         const go = late ? atHome : atHome.slice().sort((x, y) => y.id - x.id).slice(0, Math.min(need, spare));
         this.group = go.map((k) => k.id).sort((x, y) => x - y);
@@ -718,7 +784,17 @@ export class RivalAI {
         out.push({ type: 'AttackMove', units: this.group, ...gridOf(m, this.goalNode(m, this.goal)) });
         return;
       }
+      case PHASE_EMBARK:
+      case PHASE_SAIL:
+        this.seaOrders(m, alive, out);
+        return;
       case PHASE_ATTACK: {
+        if (this.bySea) {
+          // Stage 11b: landed by canoe, there is no going back: they fight on (those still aboard land first).
+          const ashore = alive.filter((k) => k.state !== KIN_ABOARD);
+          if (ashore.length > 0) this.fightOrders(m, tribe, home, ashore, out);
+          return;
+        }
         // (Late in the match it never falls back.)
         if (!late && alive.length * 100 <= this.groupStart * (100 - RETREAT_LOSS)) {
           this.phase = PHASE_RETREAT;
@@ -751,14 +827,17 @@ export class RivalAI {
   private members(m: MatchState, tribe: number, ids: readonly number[]): Kin[] {
     return ids
       .map((id) => m.entities.byId.get(id))
-      .filter((e): e is Kin => !!e && e.kind === KIND_KIN && !e.dead && e.tribe === tribe && isActive(e));
+      .filter((e): e is Kin => !!e && e.kind === KIND_KIN && !e.dead && e.tribe === tribe && (isActive(e) || e.state === KIN_ABOARD));
   }
 
   /** Shades: each without work goes to sabotage the enemy building farthest out from its Spirit Circle. */
   private raidOrders(m: MatchState, tribe: number, out: CommandPayload[]): void {
     const alive = this.members(m, tribe, this.raiders);
     this.raiders = alive.map((k) => k.id);
-    const idle = alive.filter((k) => k.state !== KIN_SABOTAGE && (k.target < 0 || !m.entities.byId.get(k.target)));
+    // (Stage 11b: not those off on a balloon raid, nor any aboard.)
+    const flying = new Set(this.raid?.units ?? []);
+    const idle = alive.filter((k) => k.state !== KIN_SABOTAGE && k.state !== KIN_ABOARD && !flying.has(k.id)
+      && (k.target < 0 || !m.entities.byId.get(k.target)));
     if (idle.length === 0) return;
     const topo = m.graph.topo;
     const far2 = stepsChord2(m.graph, RAID_OUTLYING * 10);
@@ -790,6 +869,8 @@ export class RivalAI {
     this.groupStart = 0;
     this.withCaller = false;
     this.cut = false;
+    this.bySea = false;
+    this.boats = [];
   }
 
   /** Whether `goal` can be walked to from `from` over land (looking REACH_STEPS steps out). */
@@ -1679,6 +1760,418 @@ export class RivalAI {
   }
 
   /** A valid spot for a building near home, rings outward, in node order (stage 10: the flattest of the first few). */
+  // --- Stage 11b: canoes and balloons
+
+  /** Units off on boat work: rowers sailing canoes home, and a balloon raid. */
+  private boatCrew(): number[] {
+    return [...this.rowers.map((r) => r.unit), ...(this.raid?.units ?? [])];
+  }
+
+  /**
+   * Whether the target it would go for (the nearest known enemy building or
+   * unit, else the place a wave would look for one) is best gone for by
+   * water: it can't be walked to, or the walk is more than SEA_DETOUR times
+   * the straight line. Worked out again when the target changes, and once a
+   * minute (a Land Bridge may have joined the land).
+   */
+  private seaCheck(m: MatchState, tribe: number, home: number): void {
+    if (this.diff.boats <= 0 || !this.attacks) {
+      this.sea = false;
+      return;
+    }
+    const goal = this.findGoal(m, tribe, home);
+    const node = goal >= 0 ? this.goalNode(m, goal) : m.fogOn && this.searchNode >= 0 ? this.searchNode : -1;
+    if (node === this.seaNode && this.seaAt >= 0 && m.tick - this.seaAt < 60 * SECOND) return;
+    this.seaNode = node;
+    this.seaAt = m.tick;
+    this.sea = this.seaRoute(m, home, node);
+  }
+
+  /** Whether `goal` can't be walked to from `from`, or only the long way round (SEA_DETOUR). */
+  seaRoute(m: MatchState, from: number, goal: number): boolean {
+    if (from < 0 || goal < 0) return false;
+    if (goal === this.seaNode && this.seaAt >= 0) return this.sea;
+    let depth = -1;
+    bfs(m.graph, from, REACH_STEPS, (u, d) => {
+      if (depth >= 0 || !land(m, u)) return false;
+      if (u === goal) depth = d;
+      return depth < 0;
+    });
+    if (depth < 0) return true;
+    const cell = isqrt(stepsChord2(m.graph, 10));
+    const cells = cell > 0 ? Math.floor(isqrt(chord2(m.graph.topo, from, goal)) / cell) : 0;
+    return depth > SEA_DETOUR * Math.max(1, cells);
+  }
+
+  /** The Dock (Normal and Hard, when the target is across water) or the Balloon Lodge (Hard, after BALLOON_AFTER_WAVES waves) it wants now, or -1. */
+  private boatyard(m: MatchState, lodges: readonly Lodge[]): number {
+    if (!this.attacks || this.diff.boats <= 0) return -1;
+    const has = (bt: number) => lodges.some((l) => l.btype === bt);
+    if (this.sea && !has(BT_DOCK) && lodges.some((l) => l.btype === BT_SPEAR && l.built)
+      && (this.noDockAt < 0 || m.tick - this.noDockAt >= DOCK_RETRY)) return BT_DOCK;
+    if (this.diff.boats >= 2 && this.waves >= BALLOON_AFTER_WAVES && !has(BT_BALLOON)) return BT_BALLOON;
+    return -1;
+  }
+
+  /**
+   * A spot for the Dock: on the shore within DOCK_SEARCH steps of home,
+   * nearest the target first, its pier over water that reaches the target
+   * (within SEA_REACH cells of it); null if there is none.
+   */
+  private dockSpot(m: MatchState, home: number, target: number): { face: number; i: number; j: number; facing: number } | null {
+    const topo = m.graph.topo;
+    const coast: number[] = [];
+    bfs(m.graph, home, DOCK_SEARCH, (u) => {
+      if (!land(m, u)) return false;
+      if (!m.blocked[u]) {
+        const base = u * MAX_NEIGHBOURS;
+        for (let k = 0; k < m.graph.count[u]!; k++) {
+          if (!land(m, m.graph.nbr[base + k]!)) { coast.push(u); break; }
+        }
+      }
+      return true;
+    });
+    if (target >= 0) {
+      const d = new Map(coast.map((u) => [u, chord2(topo, u, target)]));
+      coast.sort((a, b) => d.get(a)! - d.get(b)! || a - b);
+    }
+    const tried = new Set<number>();
+    const dry = new Set<number>();
+    for (let c = 0; c < coast.length && c < DOCK_TRIES; c++) {
+      const u0 = coast[c]!;
+      const cands = [u0];
+      const base = u0 * MAX_NEIGHBOURS;
+      for (let k = 0; k < m.graph.count[u0]!; k++) cands.push(m.graph.nbr[base + k]!);
+      for (const u of cands) {
+        if (tried.has(u) || !land(m, u)) continue;
+        tried.add(u);
+        const { face, i, j } = gridOf(m, u);
+        for (let f = 0; f < 4; f++) {
+          if (checkLodgeSpot(m, face, i, j, f, BT_DOCK) !== SPOT_OK) continue;
+          const pier = pierNode(m, face, i, j, f);
+          if (pier < 0 || dry.has(pier)) continue;
+          if (target >= 0 && !this.seaReaches(m, pier, target, dry)) continue;
+          return { face, i, j, facing: f };
+        }
+      }
+    }
+    return null;
+  }
+
+  /** Whether the water at `from` reaches within SEA_REACH cells of `target` (the water it searched is added to `dry` if not). */
+  private seaReaches(m: MatchState, from: number, target: number, dry: Set<number>): boolean {
+    const topo = m.graph.topo;
+    const r2 = stepsChord2(m.graph, SEA_REACH * 10);
+    let ok = false;
+    const seen: number[] = [];
+    bfs(m.graph, from, REACH_STEPS, (u) => {
+      if (ok || land(m, u)) return false;
+      seen.push(u);
+      if (chord2(topo, u, target) <= r2) ok = true;
+      return !ok;
+    }, 40000);
+    if (!ok) for (const u of seen) dry.add(u);
+    return ok;
+  }
+
+  /** Orders canoes (while the target is across water) and (Hard) balloons. Returns the wood left. */
+  private buildBoats(m: MatchState, tribe: number, lodges: readonly Lodge[], wood: number, out: CommandPayload[]): number {
+    if (!this.attacks || this.diff.boats <= 0) return wood;
+    if (this.sea) {
+      const want = Math.min(CANOE_MAX, Math.ceil(waveSize(this.diff, this.waves) / (CANOE_SEATS - 1)));
+      let have = vehicleCount(m, tribe, KIND_CANOE);
+      for (const l of lodges) {
+        if (l.btype !== BT_DOCK || !l.built || l.queue > 0 || have >= want || wood < CANOE_WOOD) continue;
+        out.push({ type: 'BuildVehicle', building: l.id });
+        have++;
+        wood -= CANOE_WOOD;
+      }
+    }
+    if (this.diff.boats >= 2) {
+      let have = vehicleCount(m, tribe, KIND_BALLOON);
+      for (const l of lodges) {
+        if (l.btype !== BT_BALLOON || !l.built || l.queue > 0 || have >= BALLOONS_WANTED || wood < BALLOON_WOOD) continue;
+        out.push({ type: 'BuildVehicle', building: l.id });
+        have++;
+        wood -= BALLOON_WOOD;
+      }
+    }
+    return wood;
+  }
+
+  /** The tribe's empty canoes waiting at their Dock (within DOCK_NEAR cells), lowest id first. */
+  private homeCanoes(m: MatchState, tribe: number): Vehicle[] {
+    const near2 = stepsChord2(m.graph, DOCK_NEAR * 10);
+    const out: Vehicle[] = [];
+    for (const v of vehiclesOf(m.entities)) {
+      if (v.dead || wrecked(v) || v.tribe !== tribe || v.kind !== KIND_CANOE || v.passengers.length > 0 || v.state !== VEH_IDLE) continue;
+      if (this.rowers.some((r) => r.vehicle === v.id)) continue;
+      const dock = v.home >= 0 ? lodgeById(m, v.home) : null;
+      if (!dock || chord2(m.graph.topo, v.node, dock.node) > near2) continue;
+      out.push(v);
+    }
+    return out;
+  }
+
+  /**
+   * A wave due for a target across water (or the long way round), once the
+   * tribe has a Dock: it waits for canoes (enough for the wave, or any once
+   * it has waited WAVE_WAIT), then boards them in loads of CANOE_SEATS.
+   * Without a Dock yet it waits for the one it is building. Returns false to
+   * send the wave the old way (no spot for a Dock, waited WAVE_WAIT for the
+   * Dock or a canoe, or late in the match).
+   */
+  private seaWave(
+    m: MatchState, tribe: number, home: number, goal: number, atHome: Kin[], need: number, spare: number, waited: boolean,
+    out: CommandPayload[],
+  ): boolean {
+    if (this.diff.boats <= 0) return false;
+    const goalNode = this.goalNode(m, goal);
+    if (goalNode < 0 || !this.seaRoute(m, home, goalNode)) return false;
+    let dock = false;
+    for (const e of m.entities.list) if (e.kind === KIND_LODGE && !e.dead && e.tribe === tribe && e.btype === BT_DOCK && e.built && !e.wreck) dock = true;
+    const late = this.late(m);
+    // No Dock yet: it waits for the one it is building (for up to WAVE_WAIT), unless there is no spot for one.
+    if (!dock) return !late && !waited && this.sea && (this.noDockAt < 0 || m.tick - this.noDockAt >= DOCK_RETRY);
+    const canoes = this.homeCanoes(m, tribe);
+    if (canoes.length === 0) return !late && !waited;
+    const wanted = Math.min(CANOE_MAX, Math.ceil(need / (CANOE_SEATS - 1)));
+    if (canoes.length < wanted && !waited && !late) return true;
+    const count = Math.min(late ? atHome.length : Math.min(need, spare), canoes.length * CANOE_SEATS);
+    if (count <= 0) return true;
+    const go = atHome.slice().sort((x, y) => y.id - x.id).slice(0, count);
+    this.group = go.map((k) => k.id).sort((x, y) => x - y);
+    this.unreachable.clear();
+    this.last.clear();
+    this.groupStart = this.group.length;
+    this.goal = goal;
+    this.gather = -1;
+    this.withCaller = false;
+    this.escort = [];
+    this.bySea = true;
+    this.boats = [];
+    for (let k = 0, c = 0; k < this.group.length && c < canoes.length; k += CANOE_SEATS, c++) {
+      const v = canoes[c]!;
+      out.push({ type: 'Board', units: this.group.slice(k, k + CANOE_SEATS), vehicle: v.id });
+      this.boats.push(v.id);
+    }
+    this.phase = PHASE_EMBARK;
+    this.phaseTick = m.tick;
+    this.launchedAt = m.tick;
+    this.waves++;
+    this.tier3 = 0;
+    this.canoeWaves++;
+    return true;
+  }
+
+  /**
+   * A wave by canoe. Boarding: stragglers are sent again; after
+   * EMBARK_WAIT those still ashore stay home. Then each canoe sails for the
+   * target and puts the wave ashore, keeping one aboard (the lowest id) to
+   * sail it home. Once all are ashore (or after SAIL_WAIT) they attack; a
+   * canoe that found no shore by the target takes them to the nearest.
+   */
+  private seaOrders(m: MatchState, alive: Kin[], out: CommandPayload[]): void {
+    const goalNode = this.goalNode(m, this.goal);
+    const aboard = alive.filter((k) => k.state === KIN_ABOARD);
+    if (this.phase === PHASE_EMBARK) {
+      if (aboard.length < alive.length && m.tick - this.phaseTick < EMBARK_WAIT) {
+        const lost = alive.filter((k) => k.state !== KIN_ABOARD && k.job !== JOB_BOARD);
+        for (const id of this.boats) {
+          if (lost.length === 0) break;
+          const v = vehicleById(m, id);
+          if (!v || wrecked(v)) continue;
+          const coming = alive.filter((k) => k.job === JOB_BOARD && k.site === v.id).length;
+          const room = CANOE_SEATS - v.passengers.length - coming;
+          if (room > 0) out.push({ type: 'Board', units: lost.splice(0, room).map((k) => k.id), vehicle: v.id });
+        }
+        return;
+      }
+      // Off they go; any still ashore stay home.
+      this.group = aboard.map((k) => k.id);
+      if (aboard.length === 0) {
+        this.endWave(m.tick);
+        return;
+      }
+      for (const id of this.boats) {
+        const v = vehicleById(m, id);
+        if (!v || wrecked(v) || v.passengers.length === 0) continue;
+        const on = v.passengers.slice().sort((x, y) => x - y);
+        let drop = on;
+        if (on.length > 1) {
+          const rower = on[0]!;
+          this.rowers.push({ vehicle: v.id, unit: rower, phase: 0 });
+          drop = on.slice(1);
+          this.group = this.group.filter((u) => u !== rower);
+        }
+        out.push({ type: 'Unload', vehicle: v.id, units: drop, ...(goalNode >= 0 ? gridOf(m, goalNode) : {}) });
+      }
+      this.groupStart = this.group.length;
+      this.phase = PHASE_SAIL;
+      this.phaseTick = m.tick;
+      return;
+    }
+    // Sailing.
+    if (aboard.length === 0 || m.tick - this.phaseTick >= SAIL_WAIT) {
+      this.phase = PHASE_ATTACK;
+      this.phaseTick = m.tick;
+      const ashore = alive.filter((k) => k.state !== KIN_ABOARD).map((k) => k.id);
+      if (ashore.length > 0 && goalNode >= 0) out.push({ type: 'AttackMove', units: ashore, ...gridOf(m, goalNode) });
+      return;
+    }
+    const mine = new Set(aboard.map((k) => k.id));
+    for (const id of this.boats) {
+      const v = vehicleById(m, id);
+      if (!v || wrecked(v) || v.state !== VEH_IDLE) continue;
+      const drop = v.passengers.filter((p) => mine.has(p));
+      if (drop.length > 0) out.push({ type: 'Unload', vehicle: v.id, units: drop });
+    }
+  }
+
+  /** Rowers sail their canoes home to the Dock once the wave is ashore, and get off there. */
+  private rowerOrders(m: MatchState, tribe: number, out: CommandPayload[]): void {
+    const keep: { vehicle: number; unit: number; phase: number }[] = [];
+    for (const r of this.rowers) {
+      const v = vehicleById(m, r.vehicle);
+      const k = m.entities.byId.get(r.unit);
+      if (!v || wrecked(v) || !k || k.kind !== KIND_KIN || k.dead || k.tribe !== tribe || k.state !== KIN_ABOARD) continue;
+      keep.push(r);
+      if (v.state !== VEH_IDLE) continue;
+      if (r.phase === 0) {
+        // Waiting till the wave is off.
+        if (v.passengers.some((p) => p !== r.unit)) continue;
+        const dock = v.home >= 0 ? lodgeById(m, v.home) : null;
+        const pier = dock ? pierNode(m, dock.face, dock.gi, dock.gj, dock.facing) : -1;
+        const to = pier >= 0 ? pier : dock ? dock.door : -1;
+        if (to >= 0) {
+          out.push({ type: 'MoveVehicle', vehicle: v.id, ...gridOf(m, to) });
+          r.phase = 1;
+        } else {
+          out.push({ type: 'Unload', vehicle: v.id });
+          r.phase = 2;
+        }
+      } else {
+        out.push({ type: 'Unload', vehicle: v.id });
+        r.phase = 2;
+      }
+    }
+    this.rowers = keep;
+  }
+
+  /**
+   * Hard: once BALLOON_AFTER_WAVES waves are out, a balloon raid at a time:
+   * 2 to 4 (Shades near home first, then Emberthrowers, then Spearbearers)
+   * board a balloon at home and are flown behind the enemy's lines, to the
+   * known enemy building farthest from the enemy towers it knows, and put
+   * down by it to attack it.
+   */
+  private balloonOrders(m: MatchState, tribe: number, home: Kin[], out: CommandPayload[]): void {
+    if (this.diff.boats < 2) return;
+    const r = this.raid;
+    if (r) {
+      const v = vehicleById(m, r.vehicle);
+      const units = this.members(m, tribe, r.units);
+      if (!v || wrecked(v) || units.length === 0) {
+        this.raid = null;
+        return;
+      }
+      if (r.phase === 0) {
+        const aboard = units.filter((k) => k.state === KIN_ABOARD && k.vehicle === v.id);
+        if (aboard.length < units.length && m.tick - r.tick < RAID_BOARD_WAIT) return;
+        if (aboard.length === 0) {
+          this.raid = null;
+          return;
+        }
+        r.units = aboard.map((k) => k.id);
+        const t = this.known(m, tribe).find((e) => e.id === r.target) ?? this.raidTarget(m, tribe);
+        if (t) {
+          r.target = t.id;
+          r.drop = t.door;
+        }
+        out.push({ type: 'Unload', vehicle: v.id, ...gridOf(m, r.drop) });
+        r.phase = 1;
+        r.tick = m.tick;
+        return;
+      }
+      if (v.passengers.length === 0) {
+        // Down: they go for the building (and then raid on their own).
+        const ids = units.filter((k) => k.state !== KIN_ABOARD).map((k) => k.id);
+        const t = this.known(m, tribe).find((e) => e.id === r.target);
+        if (t && ids.length > 0) {
+          out.push(t.inSight ? { type: 'Attack', units: ids, target: t.id } : { type: 'AttackMove', units: ids, ...gridOf(m, t.door) });
+        }
+        for (const id of ids) if (!this.raiders.includes(id)) this.raiders.push(id);
+        this.balloonRaids++;
+        this.raid = null;
+        return;
+      }
+      if (v.state !== VEH_IDLE || m.tick - r.tick < 3 * SECOND) return;
+      // Nowhere to land there: another spot near the building, or home after a few tries.
+      r.tries++;
+      r.tick = m.tick;
+      const lodge = v.home >= 0 ? lodgeById(m, v.home) : null;
+      if (r.tries > 6 && lodge) {
+        out.push({ type: 'Unload', vehicle: v.id, ...gridOf(m, lodge.door) });
+        r.drop = lodge.door;
+        r.target = -1;
+        return;
+      }
+      const spots: number[] = [];
+      bfs(m.graph, r.drop, 4, (u) => {
+        if (!land(m, u)) return false;
+        if (!m.blocked[u]) spots.push(u);
+        return true;
+      });
+      if (spots.length > 0) out.push({ type: 'Unload', vehicle: v.id, ...gridOf(m, spots[(r.tries * 7) % spots.length]!) });
+      return;
+    }
+    if (this.waves < BALLOON_AFTER_WAVES) return;
+    const near2 = stepsChord2(m.graph, BALLOON_NEAR * 10);
+    let balloon: Vehicle | null = null;
+    for (const v of vehiclesOf(m.entities)) {
+      if (v.dead || wrecked(v) || v.tribe !== tribe || v.kind !== KIND_BALLOON || v.passengers.length > 0 || v.state !== VEH_IDLE) continue;
+      const lodge = v.home >= 0 ? lodgeById(m, v.home) : null;
+      if (lodge && chord2(m.graph.topo, v.node, lodge.node) <= near2) { balloon = v; break; }
+    }
+    if (!balloon) return;
+    const target = this.raidTarget(m, tribe);
+    if (!target) return;
+    const close2 = stepsChord2(m.graph, 20 * 10);
+    const shades = this.members(m, tribe, this.raiders)
+      .filter((k) => k.role === ROLE_SHADE && k.state !== KIN_SABOTAGE && k.state !== KIN_ABOARD && chord2(m.graph.topo, k.node, balloon.node) <= close2);
+    const ready = (k: Kin) => k.state !== KIN_TOWER && k.job !== JOB_TOWER && k.state !== KIN_ABOARD;
+    const pool = [
+      ...shades,
+      ...home.filter((k) => k.role === ROLE_EMBER && ready(k)),
+      ...home.filter((k) => k.role === ROLE_SPEAR && ready(k)),
+    ];
+    const pick = pool.slice(0, RAID_MAX).map((k) => k.id);
+    if (pick.length < RAID_MIN) return;
+    out.push({ type: 'Board', units: pick, vehicle: balloon.id });
+    this.raid = { vehicle: balloon.id, units: pick, target: target.id, phase: 0, tick: m.tick, tries: 0, drop: target.door };
+  }
+
+  /** The known enemy building farthest from the enemy towers it knows (lowest id on ties), or null. */
+  private raidTarget(m: MatchState, tribe: number): KnownLodge | null {
+    const topo = m.graph.topo;
+    const towers: number[] = [];
+    if (!m.fogOn) {
+      for (const e of m.entities.list) {
+        if (e.kind === KIND_LODGE && !e.dead && !e.wreck && e.tribe >= 0 && e.tribe !== tribe && e.btype === BT_TOWER) towers.push(e.node);
+      }
+    } else {
+      for (const e of m.memory[tribe] ?? []) if (!e.wreck && e.tribe !== tribe && e.btype === BT_TOWER) towers.push(e.node);
+    }
+    let best: KnownLodge | null = null, bestD = -1;
+    for (const e of this.known(m, tribe)) {
+      if (e.fire > 0 || this.unreachable.has(e.id)) continue;
+      let d = 0x7fffffff;
+      for (const t of towers) d = Math.min(d, chord2(topo, t, e.node));
+      if (!best || d > bestD || (d === bestD && e.id < best.id)) { best = e; bestD = d; }
+    }
+    return best;
+  }
+
   private buildSpot(m: MatchState, home: number, tribe: number, btype: number):
     { face: number; i: number; j: number; facing: number } | null {
     const t = m.tribes[tribe]!;

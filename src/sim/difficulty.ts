@@ -32,6 +32,11 @@ export interface Difficulty {
    * builds the lodges for the kinds it uses.
    */
   mix: readonly [number, number, number, number];
+  /**
+   * Stage 11b: what the rival builds to cross water: 0 nothing, 1 a Dock and
+   * canoes (waves by canoe), 2 those and a Balloon Lodge and balloons (raids).
+   */
+  boats: number;
 }
 
 /** A minute in ticks (10 a second). */
@@ -43,15 +48,15 @@ const TIER_3 = [SPELL_WHIRL, SPELL_MIRE, SPELL_SHAKE] as const;
 export const DIFFICULTIES: readonly Difficulty[] = [
   {
     name: 'Easy', firstWave: 12 * MIN, waveEvery: 6 * MIN, firstSize: 4, spells: [SPELL_BOLT], tier3PerWave: 0,
-    trainPercent: 100, mix: [70, 30, 0, 0],
+    trainPercent: 100, mix: [70, 30, 0, 0], boats: 0,
   },
   {
     name: 'Normal', firstWave: 8 * MIN, waveEvery: 5 * MIN, firstSize: 6, spells: [...TIER_1_2, ...TIER_3], tier3PerWave: 1,
-    trainPercent: 100, mix: [55, 25, 20, 0],
+    trainPercent: 100, mix: [55, 25, 20, 0], boats: 1,
   },
   {
     name: 'Hard', firstWave: 5 * MIN, waveEvery: 4 * MIN, firstSize: 8, spells: [...TIER_1_2, ...TIER_3, SPELL_MOUNTAIN],
-    tier3PerWave: -1, trainPercent: 80, mix: [45, 25, 15, 15],
+    tier3PerWave: -1, trainPercent: 80, mix: [45, 25, 15, 15], boats: 2,
   },
 ];
 
