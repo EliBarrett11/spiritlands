@@ -1115,7 +1115,14 @@
           ],
           "n": 83
         }
-      ]
+      ],
+      "ground": {
+        "cx": 0.5,
+        "cy": 0.172,
+        "rx": 0.469,
+        "ry": 0.366,
+        "round": true
+      }
     },
     "lodge": {
       "category": "building",
@@ -1143,7 +1150,13 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 12929
+      "tribePixels": 12929,
+      "ground": {
+        "cx": 0.5,
+        "cy": 0.312,
+        "rx": 0.545,
+        "ry": 0.403
+      }
     },
     "spear_lodge": {
       "category": "building",
@@ -1171,7 +1184,13 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 7616
+      "tribePixels": 7616,
+      "ground": {
+        "cx": 0.503,
+        "cy": 0.203,
+        "rx": 0.513,
+        "ry": 0.241
+      }
     },
     "ember_lodge": {
       "category": "building",
@@ -1199,7 +1218,13 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 5765
+      "tribePixels": 5765,
+      "ground": {
+        "cx": 0.5,
+        "cy": 0.335,
+        "rx": 0.536,
+        "ry": 0.429
+      }
     },
     "truth_lodge": {
       "category": "building",
@@ -1227,7 +1252,14 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 9019
+      "tribePixels": 9019,
+      "ground": {
+        "cx": 0.5,
+        "cy": 0.32,
+        "rx": 0.526,
+        "ry": 0.409,
+        "round": true
+      }
     },
     "shade_lodge": {
       "category": "building",
@@ -1255,7 +1287,13 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 29557
+      "tribePixels": 29557,
+      "ground": {
+        "cx": 0.5,
+        "cy": 0.289,
+        "rx": 0.606,
+        "ry": 0.377
+      }
     },
     "tower": {
       "category": "building",
@@ -1283,7 +1321,13 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 6240
+      "tribePixels": 6240,
+      "ground": {
+        "cx": 0.5,
+        "cy": 0.157,
+        "rx": 0.571,
+        "ry": 0.204
+      }
     },
     "campfire": {
       "category": "building",
@@ -1311,7 +1355,14 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 4220
+      "tribePixels": 4220,
+      "ground": {
+        "cx": 0.509,
+        "cy": 0.382,
+        "rx": 0.513,
+        "ry": 0.523,
+        "round": true
+      }
     },
     "dock": {
       "category": "building",
@@ -1339,7 +1390,13 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 4448
+      "tribePixels": 4448,
+      "ground": {
+        "cx": 0.281,
+        "cy": 0.357,
+        "rx": 0.556,
+        "ry": 0.311
+      }
     },
     "balloon_lodge": {
       "category": "building",
@@ -1367,7 +1424,13 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 3439
+      "tribePixels": 3439,
+      "ground": {
+        "cx": 0.497,
+        "cy": 0.295,
+        "rx": 0.513,
+        "ry": 0.356
+      }
     }
   },
   "animations": {

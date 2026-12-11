@@ -1577,6 +1577,8 @@ async function processViews(item, raw, out, atlas, report) {
       mirrored: item.mirrored ?? {},
       tribePixels,
       tribeCaughtFar: far,
+      // Stage 11: the picture's ground split (its footprint outline; see entityView groundSplits).
+      ground: item.ground ?? undefined,
     };
     report.push(`${item.id}: ${Object.keys(names).join('/')} views ${front.w}x${front.h}, art pixels ${grid.size.toFixed(2)} px x${k} -> ${fw}x${fh}, anchor ${left},${up}, ${tribePixels} tribe px`);
   } catch (err) {

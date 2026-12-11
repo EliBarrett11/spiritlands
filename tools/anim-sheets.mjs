@@ -1178,6 +1178,8 @@ export async function processStages(item, raw, out, atlas, report, lib) {
       rawPerPx: round2(cell), worldScale: 1, leanDeg: item.leanDeg ?? null, smooth: true, stage, stageOf: item.id,
       base: [round2((s.st.base[0] - s.b.x) * s.k), round2((s.st.base[1] - s.b.y) * s.k)], structPx: s.img.w,
       views: { front: { file, baseRun: 0 } }, mirrored: {}, tribePixels,
+      // Stage 11: the picture's ground split (its footprint outline; see entityView groundSplits).
+      ground: s.st.ground ?? undefined,
       padDebug: s.before ? { pad: `sprites/debug/${s.st.id}_pad.png`, nopad: `sprites/debug/${s.st.id}_nopad.png`, kept: !!s.attempt } : undefined,
     };
     report.push(`${s.st.id}: ${stage} stage of ${item.id}, ${s.img.w}x${s.img.h} on a shared ${fw}x${fh} frame, base at ${left},${up}${s.notes.length ? `, ${s.notes.join(', ')}` : ''}${item.tribeColour ? `, ${tribePixels} tribe px` : ''}`);

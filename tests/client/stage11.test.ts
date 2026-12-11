@@ -101,6 +101,16 @@ describe('two layers for every building', () => {
     }
   });
 
+  it('every building picture carries its tuned split in the atlas (from art/manifest.json)', () => {
+    for (const fam of [...FAMILIES, CIRCLE_SPLIT_FAMILY]) {
+      const g = atlasJson.views[fam.finished].ground;
+      expect(g, fam.finished).toBeTruthy();
+      for (const k of ['cx', 'cy', 'rx', 'ry']) expect(g[k], `${fam.finished}.${k}`).toBeGreaterThan(0);
+      expect(g.cy + g.ry, fam.finished).toBeLessThan(1);
+      expect(!!g.round, fam.finished).toBe(!!fam.round);
+    }
+  });
+
   it('upright pixels stand on the far edge of the ground layer; ground pixels on themselves', () => {
     // A 4 x 10 frame, fully opaque; the ground outline covers rows 0..4 (cy 2.5, ry 2.5).
     const W = 4, H = 10;

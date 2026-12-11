@@ -752,7 +752,14 @@
       "tribeColour": true,
       "tribeKey": "blue",
       "smooth": true,
-      "$comment": "Stage 9b: v5 art."
+      "$comment": "Stage 9b: v5 art.",
+      "ground": {
+        "cx": 0.5,
+        "cy": 0.172,
+        "rx": 0.469,
+        "ry": 0.366,
+        "round": true
+      }
     },
     {
       "id": "lodge",
@@ -778,7 +785,13 @@
               "from": "top",
               "strength": 0.55
             }
-          ]
+          ],
+          "ground": {
+            "cx": 0.5,
+            "cy": 0.312,
+            "rx": 0.545,
+            "ry": 0.403
+          }
         }
       }
     },
@@ -817,7 +830,13 @@
               "from": "top",
               "strength": 0.6
             }
-          ]
+          ],
+          "ground": {
+            "cx": 0.503,
+            "cy": 0.203,
+            "rx": 0.513,
+            "ry": 0.241
+          }
         }
       }
     },
@@ -845,7 +864,13 @@
               "from": "top",
               "strength": 0.55
             }
-          ]
+          ],
+          "ground": {
+            "cx": 0.5,
+            "cy": 0.335,
+            "rx": 0.536,
+            "ry": 0.429
+          }
         }
       }
     },
@@ -895,7 +920,14 @@
               "from": "top",
               "strength": 0.5
             }
-          ]
+          ],
+          "ground": {
+            "cx": 0.5,
+            "cy": 0.32,
+            "rx": 0.526,
+            "ry": 0.409,
+            "round": true
+          }
         }
       }
     },
@@ -923,7 +955,13 @@
               "from": "top",
               "strength": 0.35
             }
-          ]
+          ],
+          "ground": {
+            "cx": 0.5,
+            "cy": 0.289,
+            "rx": 0.606,
+            "ry": 0.377
+          }
         }
       }
     },
@@ -973,7 +1011,13 @@
               "from": "top",
               "strength": 0.5
             }
-          ]
+          ],
+          "ground": {
+            "cx": 0.5,
+            "cy": 0.157,
+            "rx": 0.571,
+            "ry": 0.204
+          }
         }
       }
     },
@@ -1012,7 +1056,14 @@
               "from": "top",
               "strength": 0.5
             }
-          ]
+          ],
+          "ground": {
+            "cx": 0.509,
+            "cy": 0.382,
+            "rx": 0.513,
+            "ry": 0.523,
+            "round": true
+          }
         }
       }
     },
@@ -1027,7 +1078,13 @@
       "stages": {
         "finished": {
           "id": "dock",
-          "file": "dock.png"
+          "file": "dock.png",
+          "ground": {
+            "cx": 0.281,
+            "cy": 0.357,
+            "rx": 0.556,
+            "ry": 0.311
+          }
         }
       }
     },
@@ -1042,7 +1099,13 @@
       "stages": {
         "finished": {
           "id": "balloon_lodge",
-          "file": "balloon_lodge.png"
+          "file": "balloon_lodge.png",
+          "ground": {
+            "cx": 0.497,
+            "cy": 0.295,
+            "rx": 0.513,
+            "ry": 0.356
+          }
         }
       }
     },
@@ -2774,5 +2837,6 @@
       "keepFacingNote": "kneeling throughout",
       "mirrorNote": "symmetrical enough"
     }
-  ]
+  ],
+  "$groundComment": "Stage 11: \"ground\" on a building picture is its footprint outline in the picture (fractions of the frame: cx, rx of the width; cy, ry of the height measured up from the bottom; round for an ellipse). Below and inside it the picture is ground (it takes the depth of the ground it shows); above it the picture stands upright on the outline's far edge, so units behind are hidden and show through its gaps. Tuned on ?debug=stages."
 }
