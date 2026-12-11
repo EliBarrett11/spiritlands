@@ -6,12 +6,21 @@
 // brightness, and shows the particles alive, spawns per second and what
 // the effects update costs each frame. G still switches High and Low
 // (which resets these settings to that level's values).
+//
+// Stage 11: a second panel (right) triggers every effect to look at: each
+// spell cast for real by our Spiritcaller (followers are added so every
+// tier is awake, and mana filled), Emberthrowers standing in their fire,
+// an Emberthrower battle, and the one-off effects (fireball impact, Spirit
+// Bolt blast, Sky Spear strike, splash, death puff, conversions). Day and
+// night, three zooms, and the engine's readout: particles alive, trails,
+// ground marks, lights offered and real, update cost and draw calls.
 
 import * as THREE from 'three';
 import { PLANET_RADIUS, type PlanetView } from './planetMesh';
 import { FAMILIES, type EntityView } from './entityView';
 import type { BuildingFx, FxSettings } from './buildingFx';
 import { BUILDING_INFO } from './buildTool';
+import { FxSpellPanel } from './fx/fxPanel';
 
 /** One burn, start to end, then again (seconds). */
 const BURN_S = 9;
@@ -25,8 +34,11 @@ export class FxDebug {
   private across = new THREE.Vector3();
   private down = new THREE.Vector3();
   private labels: HTMLDivElement[] = [];
+  /** Stage 11: every other effect, on a second panel. */
+  readonly effects: FxSpellPanel;
 
   constructor(parent: HTMLElement, private fx: BuildingFx) {
+    this.effects = new FxSpellPanel(parent);
     this.panel = document.createElement('div');
     Object.assign(this.panel.style, {
       position: 'fixed', top: '8px', left: '8px', width: '250px', padding: '8px 10px', zIndex: '12',
@@ -121,6 +133,7 @@ export class FxDebug {
   }
 
   draw(view: PlanetView, entities: EntityView, camera: THREE.Camera, time: number, w: number, h: number): void {
+    this.effects.update();
     // Keep the panel in step with the settings (G resets them).
     for (const { key, el } of this.inputs) {
       const v = this.fx.settings[key];

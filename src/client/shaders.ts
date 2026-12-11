@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { PLANET_RADIUS, HEIGHT_SCALE } from './planetMesh';
 import { fogUniforms, FOG_VERTEX, FOG_FRAGMENT } from './fogView';
+// Stage 11 fx: dynamic point lights from effects (fx/lights.ts).
+import { FX_LIGHT_UNIFORMS, FX_LIGHTS_GLSL } from './fx/lights';
 
 /** Shared lighting uniforms, updated once per frame. */
 export const lighting = {
@@ -24,6 +26,8 @@ export const lighting = {
   uClouds: { value: 1 },
   /** Aerial haze per world unit of air between the camera and a point. */
   uHaze: { value: 0.0055 },
+  /** Stage 11 fx: the effects' point lights (fx/lights.ts). */
+  ...FX_LIGHT_UNIFORMS,
 };
 
 /** Radius of the air shell used for haze (and drawn by the atmosphere). */
@@ -132,6 +136,8 @@ export const COMMON = /* glsl */ `
     air += vec3(1.0, 0.85, 0.65) * pow(max(dot(rd, uSunDir), 0.0), 8.0) * 0.35 * day;
     return mix(col, air, f * 0.85);
   }
+  // Stage 11 fx: fxPointLights(p, n), the effects' dynamic lights (fx/lights.ts).
+  ${FX_LIGHTS_GLSL}
 `;
 
 const terrainVertex = /* glsl */ `
@@ -327,6 +333,7 @@ const terrainFragment = /* glsl */ `
       lit += sunLight(up) * pow(max(dot(n, Hh), 0.0), 60.0) * 0.5 * wetBand * daylight(up);
     }
 
+    lit += col * ao * fxPointLights(vPos, n); // stage 11 fx: lights from fire and spells
     lit = haze(lit, vPos);
     lit = applyFog(lit, vPos);
     gl_FragColor = vec4(lit, 1.0);

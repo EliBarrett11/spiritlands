@@ -17,7 +17,7 @@ import { GlobeCamera } from './globeCamera';
 import { createStarfield, createSunSprite } from './sky';
 import { DebugHud } from './hud';
 import { loadAtlas, loadTerrainTextures } from './assets';
-import { SculptTool, DustPuffs, INPUT_DELAY } from './sculptTool';
+import { SculptTool, INPUT_DELAY } from './sculptTool';
 import { createToolbar } from './toolbar';
 import { RivalHud, TribeHud } from './hud';
 import { Minimap } from './minimap';
@@ -48,6 +48,7 @@ import { StagesDebug } from './stagesDebug';
 import { ScaleDebug } from './scaleDebug';
 import { AnimsDebug } from './animsDebug';
 import { FxDebug } from './fxDebug';
+import { FxDust } from './fx/dust';
 import { loadAnimData } from './anims';
 
 /** Seed from ?seed=123, otherwise a random one (client side only). */
@@ -109,7 +110,9 @@ function qualityFromUrl(): Quality {
 /** Tone mapping exposure (filmic ACES). */
 const EXPOSURE = 1.1;
 /** Bloom on bright things (spell light, the spirit fire, sun glints): strength, radius, threshold. */
-const BLOOM = { strength: 0.5, radius: 0.45, threshold: 0.95 };
+// Stage 11: effects are HDR (fire hearts and magic above 1), so the threshold sits
+// just over white: they glow, sunlit ground and sprites don't wash out.
+const BLOOM = { strength: 0.62, radius: 0.5, threshold: 1.05 };
 
 function setUrlSeed(seed: number): void {
   const url = new URL(location.href);
@@ -317,7 +320,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   // The left button selects (camera mode) or sculpts (tool mode); Space+drag spins in both.
   controls.leftDragRotates = () => spaceHeld;
   scene.add(sculpt.ring);
-  const dust = new DustPuffs();
+  const dust = new FxDust(); // stage 11: the old puffs, drawn by the effects engine
   scene.add(dust.points);
 
   entityView = new EntityView(packed, match!.planet.n, anims);
@@ -348,6 +351,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   scene.add(spells.ring, spells.line);
   spellFx = new SpellFx(() => ({ match, view, entities: entityView! }), dust, floats, camera);
   scene.add(spellFx.show.group);
+  composer.insertPass(spellFx.fx.stage.pass, 1); // stage 11 fx: heat haze and shockwaves (High)
   unitFx = new UnitFx(() => ({ match, view, entities: entityView! }), spellFx, dust, floats);
   const buildingFx = new BuildingFx(dust, spellFx.glow);
   scene.add(spellFx.glow.points);
@@ -764,7 +768,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     }
     hud.setQuality(q);
     buildingFx.setQuality(q);
-    spellFx!.show.setQuality(q);
+    spellFx!.setQuality(q);
   };
   hud.onQuality = () => applyQuality(quality === 'high' ? 'low' : 'high');
   applyQuality(quality);
@@ -1043,6 +1047,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     stars.position.copy(camera.position);
     sun.position.add(camera.position);
 
+    spellFx!.beforeRender(renderer, camera, paused || pauseMenu.visible ? 0 : dt); // stage 11 fx: lights, trails, depth, distortion
     if (quality === 'high') composer.render(dt);
     else renderer.render(scene, camera);
     adaptResolution(dt);

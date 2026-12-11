@@ -15,6 +15,7 @@
 // contact shadow. A lodge shows its stage pictures: site, frame, finished,
 // and charred after a fire. Every sprite is sorted by its base point.
 
+import { emberHandPoints } from './fx/emberHands';
 import * as THREE from 'three';
 import type { MatchState } from '../sim/state';
 import { FACES } from '../sim/planet';
@@ -476,6 +477,22 @@ const _top = new THREE.Vector3();
 const _ndc = new THREE.Vector3();
 const _t1 = new THREE.Vector3();
 
+/** Stage 11 fx: an Emberthrower's hands this frame (world points), for the fire round them. */
+export interface EmberHandsDrawn {
+  id: number;
+  sheet: string | null;
+  index: number;
+  /** Drawn height (world units) and opacity of the unit. */
+  height: number;
+  opacity: number;
+  /** +1 facing right on screen, -1 left. */
+  facing: number;
+  /** [throwing hand, other hand]. */
+  hands: [THREE.Vector3, THREE.Vector3];
+  /** Its feet on the ground. */
+  ground: THREE.Vector3;
+}
+
 export class EntityView {
   readonly sprites: SpriteBatch;
   readonly decals: DecalBatch;
@@ -511,6 +528,8 @@ export class EntityView {
   readonly releases: { pos: THREE.Vector3; facing: number }[] = [];
   /** Chant beats this frame (the singer's chest), for a ring of light. */
   readonly beats: THREE.Vector3[] = [];
+  /** Stage 11 fx: both hands of every Emberthrower drawn this frame (fx/emberHands.ts; unitFx.ts sets them alight). */
+  readonly emberHands: EmberHandsDrawn[] = [];
   /** Units that play their action whatever they are doing (?debug=anims: the A key), and since when. */
   readonly actionDebug = new Map<number, number>();
   /** Animation data by sheet id (empty: people are animated in code from single pictures). */
@@ -802,6 +821,7 @@ export class EntityView {
     this.glints.length = 0;
     this.emberGlows.length = 0;
     this.beats.length = 0;
+    this.emberHands.length = 0;
     this.guardMarks.length = 0;
     const kinH = (KIN_HEIGHT_MILLI / 1000) * cell;
     const dt = this.lastTime < 0 ? 0 : Math.min(0.25, Math.max(0, time - this.lastTime));
@@ -1635,6 +1655,16 @@ export class EntityView {
           this.emberGlows.push({ pos: at(hx, hy, new THREE.Vector3()), strength: 0.03 + 0.05 * fl });
         }
       }
+    }
+    // Stage 11 fx hook: both hands, every frame (the fireballs round them are unitFx.ts's).
+    if (e.role === ROLE_EMBER && state !== 'dying' && pose.opacity > 0.05) {
+      const hp = emberHandPoints(sheet?.id ?? null, sheet?.index ?? 0);
+      const m = drawLeft === left ? 1 : -1;
+      this.emberHands.push({
+        id: e.id, sheet: sheet?.id ?? null, index: sheet?.index ?? -1, height, opacity: pose.opacity, facing: facing * m,
+        hands: [at(hp[0][0] * m, hp[0][1], new THREE.Vector3()), at(hp[1][0] * m, hp[1][1], new THREE.Vector3())],
+        ground: ground.clone(),
+      });
     }
     // The Spiritcaller's staff crystal glows softly all the time (the sheets
     // are drawn without it), brighter while she casts.

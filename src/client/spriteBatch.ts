@@ -357,6 +357,7 @@ const spriteFragment = /* glsl */ `
     // Lit like the ground beneath (mostly by the surface normal), so sprites
     // follow the day-night cycle. A touch of the facing direction adds shape.
     vec3 lit = shade(rgb, normalize(vNormal * 0.8 + vFacing * 0.2), vUp);
+    lit += rgb * fxPointLights(vWorld, normalize(vNormal * 0.5 + vFacing * 0.5)); // stage 11 fx: lights from fire and spells
     lit = mix(lit, vec3(1.0, 0.97, 0.85), vHighlight * 0.3) + vHighlight * 0.05;
     lit += vec3(2.4, 0.9, 0.25) * ember;
     // Flash (positive) or, stage 10, remembered in the fog (negative): darkened and grey.
