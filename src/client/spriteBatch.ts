@@ -427,6 +427,7 @@ const spriteFragment = /* glsl */ `
       float edge = 1.0 - step(0.5, a);
       lit += uMoonColor * edge * nt * (0.18 + 0.45 * uNightLift) * (0.2 + 0.8 * vCornerY);
     }
+    lit += rgb * fxPointLights(vWorld, normalize(vNormal * 0.5 + vFacing * 0.5)) * sink; // stage 11 fx: lights from fire and spells
     lit = mix(lit, vec3(1.0, 0.97, 0.85), vHighlight * 0.3) + vHighlight * 0.05;
     lit += vec3(2.4, 0.9, 0.25) * ember;
     // Flash (positive) or, stage 10, remembered in the fog (negative): darkened and grey.
