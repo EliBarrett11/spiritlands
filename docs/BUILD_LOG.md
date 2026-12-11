@@ -1773,7 +1773,7 @@ The quick seeds `npm test` plays are now **33, 34 and 43** (the old 21, 26 and 2
 | `npm test` | 40 | 417 | 1:11 |
 | `npm run test:full` | 50 | 438 | 3:35 |
 
-- **Fog speed** (`fog.test.ts`, 300 units walking): 0.13 ms a tick averaged (0.64 ms per fog update, one tick in five); the whole tick 3.1 ms. The limits are 1 ms and 6 ms.
+- **Fog speed** (`fog.test.ts`, 300 units walking): 0.13 ms a tick averaged (0.64 ms per fog update, one tick in five); the whole tick 3.1 ms. The limits are 1 ms and 6 ms. The whole-tick limit is checked on the median of 10-tick blocks: the first push to main failed it on the GitHub runner (7.6 ms mean, with the other test files running alongside on two cores).
 - **New tests:** `fog.test.ts` (11), `highground.test.ts` (6), `healing.test.ts` (4), `plots.test.ts` (8), `trainline.test.ts` (9), `orders10.test.ts` (9). Old tests that are about fighting rather than seeing run with `fog: false`. Training tests go through the line.
 - **Keeping `npm test` under 90 s.** After the merge it took 2:10.
   - **Checksum (sim).** `checksumState` was 43% of a tick: it rehashed all 24,576 heights and scanned every ground point each tick. The heights hash is now cached. It is worked out again on any tick the heights change (every sim write reports to `lastChanged`) and every 64 ticks regardless. The ground scan reads four points at a time. The checksum costs 87 µs a tick instead of 190 µs, and matches run about 20% faster, in the game too.
