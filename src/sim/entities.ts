@@ -197,6 +197,8 @@ export interface Kin extends EntityBase {
    * or its throwing range) and never chases; an explicit Attack is still obeyed.
    */
   stand: number;
+  /** Tick this unit was last hurt (healing waits HEAL_DELAY_TICKS after it; healing.ts). */
+  hurtTick: number;
 }
 
 export interface Building extends EntityBase {

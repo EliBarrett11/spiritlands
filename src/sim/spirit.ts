@@ -29,6 +29,7 @@ import { CAMPFIRE_MANA_PER_DANCER } from './buildings';
 import * as SP from './spells';
 import { SPELLS, SPELL_NAMES, SPELL_NONE, WARD_DAMAGE_PERCENT } from './spells';
 import { queueEffect, spellUnlocked } from './spellbook';
+import { explored, groundHeight, rangeBonus } from './fog';
 
 /** Sim ticks per second. Must equal state.TICK_RATE (a test checks); kept here to avoid an import cycle. */
 export const SECOND = 10;
@@ -348,6 +349,7 @@ export function applyDamage(w: World, kin: Kin, amount: number, by = -1, byTribe
   if (kin.ward > 0) amount = idiv(amount * WARD_DAMAGE_PERCENT + 99, 100);
   kin.hitBy = byTribe;
   kin.hp = Math.max(0, kin.hp - amount);
+  kin.hurtTick = w.tick;
   w.events.push({ type: 'hit', unit: kin.id, damage: amount, by });
   if (kin.hp <= 0 && kin.state !== KIN_THROWN) die(w, kin);
   else if (kin.hp > 0) onHurt(w, kin, direct, by);
@@ -634,6 +636,8 @@ export function orderCast(w: World, player: number, spell: unknown, face: unknow
   if (target < 0) return;
   const tribe = w.tribes.find((t) => t.player === player);
   if (!tribe || !spellUnlocked(tribe, s)) return;
+  // Stage 10: only on ground the tribe has explored.
+  if (!explored(w, tribe.id, target)) return;
   const caller = callerOf(w, tribe);
   if (!caller || !isActive(caller)) return;
   caller.spell = s;
@@ -647,8 +651,16 @@ export function orderCast(w: World, player: number, spell: unknown, face: unknow
   caller.pathIdx = 0;
 }
 
+/**
+ * Stage 10: a spell's range (cells) cast from node `from` at node `to`: its
+ * range plus the high-ground bonus of the spot she casts from (rangeBonus).
+ */
+export function castRange(w: World, spell: number, from: number, to: number): number {
+  return (SPELL_RANGE[spell] ?? 0) + rangeBonus(groundHeight(w, from), groundHeight(w, to));
+}
+
 function inRange(w: World, kin: Kin): boolean {
-  return within(w.graph, kin.node, kin.spellNode, SPELL_RANGE[kin.spell]! * 10);
+  return within(w.graph, kin.node, kin.spellNode, castRange(w, kin.spell, kin.node, kin.spellNode) * 10);
 }
 
 /**

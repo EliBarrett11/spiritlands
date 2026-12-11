@@ -18,7 +18,7 @@
 import { bfs } from './graph';
 import { chord2 } from './topology';
 import { PATH_GOAL, nodeHeight } from './pathfind';
-import { FX_ONE, idiv } from './fixed';
+import { FX_ONE, idiv, isqrt } from './fixed';
 import {
   type Entity, type Kin, type Lodge, KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_CALLER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE,
   ROLE_SPEAR, ROLE_TRUTH, ROLE_WANDERER, ORDER_AMOVE, ORDER_ATTACK, ORDER_MOVE, kinOf, placeAtNode,
@@ -39,12 +39,13 @@ import {
   FIREBALL_SPLASH, FIREBALL_SPLASH_TENTHS, SABOTAGE_BURN_PERCENT, SABOTAGE_BURN_TICKS, SABOTAGE_TICKS, SHADE_REVEAL_TICKS,
   SHADE_SEEN_TENTHS, SHADE_SPOT_RANGE, SPEAR_DAMAGE as SPEAR_HIT, SPEAR_FLIGHT_TICKS, TARGET_BAND, TOWER_DROP_PERCENT,
   TOWER_EMBER_BONUS, TOWER_SIGHT, TOWER_SPEAR_DAMAGE, TOWER_SPEAR_RANGE, TOWER_SPEAR_RELEASE, TOWER_SPEAR_TICKS,
-  TREE_BURN_TICKS, UNITS, convertTicks, KIN_CLUB_DAMAGE, KIN_CLUB_HIT_TICK, KIN_CLUB_TICKS, KIN_FIGHT_BACK_TICKS,
+  TREE_BURN_TICKS, UNITS, convertTicks, RANGE_BONUS_MAX, FIREBALL_FLIGHT_MIN, FIREBALL_FLIGHT_MAX, SPEAR_FLIGHT_MIN, SPEAR_FLIGHT_MAX, KIN_CLUB_DAMAGE, KIN_CLUB_HIT_TICK, KIN_CLUB_TICKS, KIN_FIGHT_BACK_TICKS,
 } from './units';
 import { returnToDance } from './campfire';
 import { GUARD_CALLER_RANGE, followCaller, guardFrom, guardLeashed, holding, patrolWalk, standCells } from './orders';
 import { rejoinLine } from './trainline';
 import { JOB_GUARDCALLER, JOB_PATROL, JOB_TRAINLINE } from './kin';
+import { groundHeight, knowsLodge, rangeBonus, seesNode } from './fog';
 
 /** Melee reach, in tenths of a typical grid step (a neighbouring node, diagonals included). */
 export const MELEE_TENTHS = 16;
@@ -96,6 +97,8 @@ export interface Missile {
   node: number;
   /** Ticks until it lands. */
   timer: number;
+  /** Stage 10: ticks its whole flight takes (it follows the distance; the client draws the arc by it). */
+  flight: number;
 }
 
 /** A blow struck this tick, dealt once every unit has had its turn. */
@@ -126,20 +129,32 @@ export function canSee(tribe: number, e: Kin): boolean {
   return !(e.role === ROLE_SHADE && e.hidden && e.tribe !== tribe);
 }
 
-/** Whether `e` can be attacked by a unit of `tribe`. The Spirit Circle can't be damaged yet. */
-export function isEnemyOf(tribe: number, e: Entity | undefined): e is Kin | Lodge {
+/**
+ * Stage 10: whether a unit of `tribe` can see unit `e`: not a hidden enemy
+ * Shade (canSee), and (fog of war) standing on a node its tribe sees now.
+ */
+export function seen(w: World, tribe: number, e: Kin): boolean {
+  return canSee(tribe, e) && (e.tribe === tribe || seesNode(w, tribe, e.node));
+}
+
+/**
+ * Whether `e` can be attacked by a unit of `tribe`. The Spirit Circle can't
+ * be damaged yet. Stage 10: an enemy unit only if `tribe` sees it now (fog
+ * of war); a building only if `tribe` has seen it (it remembers it).
+ */
+export function isEnemyOf(tribe: number, e: Entity | undefined, w: World): e is Kin | Lodge {
   if (!e || e.dead) return false;
   if (e.kind === KIND_KIN) {
     return e.tribe >= 0 && e.tribe !== tribe && e.role !== ROLE_WANDERER && isActive(e) && e.state !== KIN_HOME
-      && e.state !== KIN_TOWER && canSee(tribe, e);
+      && e.state !== KIN_TOWER && seen(w, tribe, e);
   }
-  if (e.kind === KIND_LODGE) return e.tribe !== tribe && !e.wreck;
+  if (e.kind === KIND_LODGE) return e.tribe !== tribe && !e.wreck && knowsLodge(w, tribe, e);
   return false;
 }
 
 /** isEnemyOf for a unit (a plain boolean, so the unit keeps its type). */
-function enemyUnit(tribe: number, e: Kin): boolean {
-  return isEnemyOf(tribe, e);
+function enemyUnit(tribe: number, e: Kin, w: World): boolean {
+  return isEnemyOf(tribe, e, w);
 }
 
 /** Squared chord from a node to an entity (a building: its nearest footprint node). */
@@ -177,6 +192,18 @@ function atLodge(w: World, k: Kin, t: Kin | Lodge): boolean {
   return there && distTo(w, k.node, t) <= stepsChord2(w.graph, LODGE_STUCK_REACH);
 }
 
+/** Squared chords of `cells` plus each possible high-ground bonus (0 to RANGE_BONUS_MAX). */
+function bonusRanges(w: World, cells: number): number[] {
+  const out: number[] = [];
+  for (let b = 0; b <= RANGE_BONUS_MAX; b++) out.push(stepsChord2(w.graph, (cells + b) * 10));
+  return out;
+}
+
+/** Stage 10: a ranged attack's reach (cells) from node `from` at `t`: `cells` plus the high-ground bonus. */
+export function reachAt(w: World, from: number, cells: number, t: Kin | Lodge): number {
+  return cells + rangeBonus(groundHeight(w, from), groundHeight(w, t.node));
+}
+
 /** Squared chords of the range bands (TARGET_BAND cells each), per graph. */
 const bandCache = new WeakMap<object, number[]>();
 function bandOf(w: World, d: number): number {
@@ -207,7 +234,13 @@ function ownNear(w: World, tribe: number, self: Kin, u: number): boolean {
  * An Emberthrower (`safe`) passes over units with one of its own beside them.
  */
 export function nearestEnemy(w: World, kin: Kin, from: number, cells: number, buildings: boolean, safe = false): Kin | Lodge | null {
-  const r2 = stepsChord2(w.graph, cells * 10);
+  // Stage 10: a ranged unit (an Emberthrower, or anyone throwing from a
+  // tower) reaches further at targets below it (rangeBonus).
+  const ranged = kin.role === ROLE_EMBER || kin.state === KIN_TOWER;
+  const hFrom = ranged ? groundHeight(w, from) : 0;
+  const reach2 = ranged ? bonusRanges(w, cells) : null;
+  const r2 = stepsChord2(w.graph, (ranged ? cells + RANGE_BONUS_MAX : cells) * 10);
+  const fits = (d: number, node: number) => !reach2 || d <= reach2[rangeBonus(hFrom, groundHeight(w, node))]!;
   const strong = UNITS[kin.role]?.strong ?? [];
   let best: Kin | Lodge | null = null;
   let bestD = 0, bestBand = 0, bestWeak = 0;
@@ -221,8 +254,8 @@ export function nearestEnemy(w: World, kin: Kin, from: number, cells: number, bu
     const n3 = e.node * 3;
     const dx = fx - dir[n3]!, dy = fy - dir[n3 + 1]!, dz = fz - dir[n3 + 2]!;
     const d = dx * dx + dy * dy + dz * dz; // chord2(from, e.node)
-    if (d > r2) continue;
-    if (!enemyUnit(tribe, e)) continue;
+    if (d > r2 || !fits(d, e.node)) continue;
+    if (!enemyUnit(tribe, e, w)) continue;
     const band = bandOf(w, d);
     const weak = strong.includes(e.role) ? 0 : 1;
     if (best && (band > bestBand || (band === bestBand && (weak > bestWeak || (weak === bestWeak && d >= bestD))))) continue;
@@ -231,11 +264,11 @@ export function nearestEnemy(w: World, kin: Kin, from: number, cells: number, bu
   }
   if (best || !buildings) return best;
   for (const e of w.entities.list) {
-    if (e.kind !== KIND_LODGE || !isEnemyOf(kin.tribe, e)) continue;
+    if (e.kind !== KIND_LODGE || !isEnemyOf(kin.tribe, e, w)) continue;
     // A Shade leaves alone a building already burning from sabotage.
     if (kin.role === ROLE_SHADE && e.fire > 0) continue;
     const d = distTo(w, from, e);
-    if (d <= r2 && (!best || d < bestD)) { best = e; bestD = d; }
+    if (d <= r2 && fits(d, e.node) && (!best || d < bestD)) { best = e; bestD = d; }
   }
   return best;
 }
@@ -283,7 +316,7 @@ export function orderAttack(w: World, player: PlayerId, units: unknown, target: 
   if (typeof target !== 'number' || (target | 0) !== target) return;
   const units2 = fightersAndKin(w, player, units);
   if (units2.length === 0) return;
-  if (!isEnemyOf(units2[0]!.tribe, w.entities.byId.get(target))) return;
+  if (!isEnemyOf(units2[0]!.tribe, w.entities.byId.get(target), w)) return;
   for (const k of units2) {
     if (queued && busy(k)) {
       k.orders.push(ORDER_ATTACK, target);
@@ -377,7 +410,7 @@ export function nextQueued(w: World, k: Kin): boolean {
       startAttackMove(w, k, arg);
       return true;
     }
-    if (kind === ORDER_ATTACK && canFight(k) && isEnemyOf(k.tribe, w.entities.byId.get(arg))) {
+    if (kind === ORDER_ATTACK && canFight(k) && isEnemyOf(k.tribe, w.entities.byId.get(arg), w)) {
       startAttack(k, arg);
       return true;
     }
@@ -471,7 +504,7 @@ export function prepareCombat(w: World): void {
       if (chord2(topo, s.node, e.node) > range2) continue;
       if (e.role === ROLE_TRUTH && e.tribe >= 0 && e.hush === 0) { rival = true; break; }
       // Only someone she could win over sets her chanting (not an Emberthrower alone, say).
-      if (convertTicks(e.role) > 0 && e.ward === 0 && (e.tribe < 0 || canSee(s.tribe, e))) subject = true;
+      if (convertTicks(e.role) > 0 && e.ward === 0 && seen(w, s.tribe, e)) subject = true;
     }
     if (subject && !rival) s.chant = 1;
   }
@@ -614,10 +647,28 @@ export function convertUnit(w: World, k: Kin, tribe: number, by: number, chant: 
 // Missiles
 
 function launch(w: World, k: Kin, kind: number, t: Kin | Lodge): void {
-  const node = t.kind === KIND_LODGE ? nearestFootprint(w, k.node, t) : kind === MISSILE_FIREBALL ? leadNode(t) : t.node;
-  const flight = kind === MISSILE_FIREBALL ? FIREBALL_FLIGHT_TICKS : SPEAR_FLIGHT_TICKS;
-  w.missiles.push({ kind, tribe: k.tribe, by: k.id, target: t.id, from: k.node, node, timer: flight });
+  const aim = t.kind === KIND_LODGE ? nearestFootprint(w, k.node, t) : t.node;
+  // Stage 10: the flight follows the distance (a longer throw from high ground flies longer).
+  const flight = flightTicks(w, kind, k.node, aim);
+  const node = t.kind === KIND_LODGE ? aim : kind === MISSILE_FIREBALL ? leadNode(t, flight) : t.node;
+  w.missiles.push({ kind, tribe: k.tribe, by: k.id, target: t.id, from: k.node, node, timer: flight, flight });
   w.events.push({ type: 'throw', unit: k.id, kind, from: k.node, node, target: t.id, flight, tribe: k.tribe });
+}
+
+/**
+ * Stage 10: ticks a missile flies from `from` to `to`: in proportion to the
+ * distance, FIREBALL_FLIGHT_TICKS at the Emberthrower's flat range (a spear:
+ * SPEAR_FLIGHT_TICKS at the tower's), between the MIN and MAX flight times.
+ */
+export function flightTicks(w: World, kind: number, from: number, to: number): number {
+  const cell = isqrt(stepsChord2(w.graph, 10));
+  const tenths = cell > 0 ? idiv(isqrt(chord2(w.graph.topo, from, to)) * 10, cell) : 0;
+  if (kind === MISSILE_FIREBALL) {
+    const t = idiv(tenths * FIREBALL_FLIGHT_TICKS + EMBER_RANGE * 10 - 1, EMBER_RANGE * 10);
+    return Math.max(FIREBALL_FLIGHT_MIN, Math.min(FIREBALL_FLIGHT_MAX, t));
+  }
+  const t = idiv(tenths * SPEAR_FLIGHT_TICKS + TOWER_SPEAR_RANGE * 10 - 1, TOWER_SPEAR_RANGE * 10);
+  return Math.max(SPEAR_FLIGHT_MIN, Math.min(SPEAR_FLIGHT_MAX, t));
 }
 
 /**
@@ -625,10 +676,10 @@ function launch(w: World, k: Kin, kind: number, t: Kin | Lodge): void {
  * path: the thrower aims ahead along it, a node per grid step covered in the
  * flight. A target that stops or turns is missed.
  */
-function leadNode(t: Kin): number {
+function leadNode(t: Kin, flight: number): number {
   if (t.state !== KIN_MOVING || t.pathIdx >= t.path.length) return t.node;
   const pct = UNITS[t.role]?.speed ?? 100;
-  let lead = idiv(KIN_SPEED * pct * FIREBALL_FLIGHT_TICKS, 100) - (FX_ONE >> 1);
+  let lead = idiv(KIN_SPEED * pct * flight, 100) - (FX_ONE >> 1);
   let k = t.pathIdx;
   let node = t.node;
   while (lead > 0 && k < t.path.length) {
@@ -720,6 +771,11 @@ function leashRange(k: Kin): number {
   return k.role === ROLE_EMBER ? Math.min(r, EMBER_RANGE + EMBER_GUARD_EXTRA) : r + LEASH_EXTRA;
 }
 
+/** leashRange, plus (stage 10) an Emberthrower's high-ground bonus from its post at `t`. */
+function leashOf(w: World, k: Kin, t: Kin | Lodge): number {
+  return k.role === ROLE_EMBER ? reachAt(w, k.post, leashRange(k), t) : leashRange(k);
+}
+
 /** Ticks one melee strike of this unit takes (stage 9b: a Kin's club is slower; every warrior's is ATTACK_TICKS). */
 export function strikeTicks(k: Kin): number {
   return k.role === ROLE_KIN ? KIN_CLUB_TICKS : ATTACK_TICKS;
@@ -803,11 +859,11 @@ function currentTarget(w: World, k: Kin): Kin | Lodge | null {
   let t: Kin | Lodge | null = null;
   if (k.target >= 0) {
     const e = w.entities.byId.get(k.target);
-    if (isEnemyOf(k.tribe, e)) t = e;
+    if (isEnemyOf(k.tribe, e, w)) t = e;
     else k.target = -1;
   }
   // A fight picked up on guard is dropped once the enemy is led too far from the post.
-  if (t && k.job === JOB_NONE && k.post >= 0 && distTo(w, k.post, t) > stepsChord2(w.graph, leashRange(k) * 10)) {
+  if (t && k.job === JOB_NONE && k.post >= 0 && distTo(w, k.post, t) > stepsChord2(w.graph, leashOf(w, k, t) * 10)) {
     t = null;
     k.target = -1;
   }
@@ -834,7 +890,7 @@ function currentTarget(w: World, k: Kin): Kin | Lodge | null {
       const from = k.job === JOB_GUARDCALLER && !hold ? guardFrom(w, k) : k.node;
       t = nearestEnemy(w, k, from, range, k.job === JOB_AMOVE || k.job === JOB_PATROL, k.role === ROLE_EMBER);
       // On guard, nothing past the leash from the post (else a fight just dropped is picked straight up again).
-      if (t && k.job === JOB_NONE && k.post >= 0 && distTo(w, k.post, t) > stepsChord2(w.graph, leashRange(k) * 10)) t = null;
+      if (t && k.job === JOB_NONE && k.post >= 0 && distTo(w, k.post, t) > stepsChord2(w.graph, leashOf(w, k, t) * 10)) t = null;
       if (t) k.target = t.id;
     }
   }
@@ -888,7 +944,7 @@ function meleeFoe(w: World, k: Kin, tenths: number): Kin | null {
     // Cheap tests first, as in nearestEnemy.
     if (e.tribe === k.tribe || e.tribe < 0 || !isWarrior(e)) continue;
     const d = chord2(w.graph.topo, k.node, e.node);
-    if (d > r2 || !enemyUnit(k.tribe, e)) continue;
+    if (d > r2 || !enemyUnit(k.tribe, e, w)) continue;
     if (!best || d < bestD) { best = e; bestD = d; }
   }
   return best;
@@ -950,7 +1006,7 @@ function updateEmber(w: World, k: Kin, range: number): boolean {
     if (k.state === KIN_FIGHTING && k.atkTimer > EMBER_RELOAD_TICKS - EMBER_RELEASE_TICK) k.atkTimer = 0;
     return noFight(w, k);
   }
-  if (distTo(w, k.node, t) <= stepsChord2(w.graph, range * 10)) {
+  if (distTo(w, k.node, t) <= stepsChord2(w.graph, reachAt(w, k.node, range, t) * 10)) {
     throwAt(w, k, t);
     return true;
   }
@@ -1050,7 +1106,7 @@ function chantTick(w: World, k: Kin): void {
   const ok = (e: Entity | undefined): e is Kin =>
     !!e && e.kind === KIND_KIN && !e.dead && isActive(e) && e.state !== KIN_HOME && e.state !== KIN_TOWER
     && e.tribe !== k.tribe && convertTicks(e.role) > 0 && e.role !== ROLE_CALLER && e.ward === 0
-    && (e.tribe < 0 || canSee(k.tribe, e)) && chord2(w.graph.topo, k.node, e.node) <= range2;
+    && seen(w, k.tribe, e) && chord2(w.graph.topo, k.node, e.node) <= range2;
   let subject = ok(w.entities.byId.get(k.target)) ? (w.entities.byId.get(k.target) as Kin) : null;
   if (!subject) {
     // The nearest band first, then one she is strong against (Spearbearers, Kin), then the closest, the lowest id.
@@ -1193,7 +1249,10 @@ export function exitTower(w: World, k: Kin, fall: boolean): void {
     placeAtNode(w.graph, k, l.door);
     w.events.push({ type: 'towerOut', unit: k.id, lodge: l.id, node: l.door });
   }
-  if (fall) k.hp = Math.max(1, idiv(k.hp * TOWER_DROP_PERCENT, 100));
+  if (fall) {
+    k.hp = Math.max(1, idiv(k.hp * TOWER_DROP_PERCENT, 100));
+    k.hurtTick = w.tick;
+  }
 }
 
 /** One tick of the unit inside a tower: Emberthrowers throw further, Spearbearers throw spears. */
@@ -1229,9 +1288,9 @@ function updateGarrison(w: World, k: Kin): void {
 
 /** The tower unit's target: kept while in range, else the nearest enemy unit in range. */
 function towerTarget(w: World, k: Kin, range: number): Kin | null {
-  const r2 = stepsChord2(w.graph, range * 10);
   const cur = w.entities.byId.get(k.target);
-  if (cur && cur.kind === KIND_KIN && isEnemyOf(k.tribe, cur) && chord2(w.graph.topo, k.node, cur.node) <= r2) return cur;
+  if (cur && cur.kind === KIND_KIN && isEnemyOf(k.tribe, cur, w)
+    && chord2(w.graph.topo, k.node, cur.node) <= stepsChord2(w.graph, reachAt(w, k.node, range, cur) * 10)) return cur;
   const t = nearestEnemy(w, k, k.node, range, false);
   k.target = t && t.kind === KIND_KIN ? t.id : -1;
   return t && t.kind === KIND_KIN ? t : null;
@@ -1248,7 +1307,7 @@ function updateStaff(w: World, k: Kin): void {
   let bestD = 0;
   const reach = stepsChord2(w.graph, MELEE_TENTHS);
   for (const e of w.entities.list) {
-    if (e.kind !== KIND_KIN || e.target !== k.id || !isEnemyOf(k.tribe, e)) continue;
+    if (e.kind !== KIND_KIN || e.target !== k.id || !isEnemyOf(k.tribe, e, w)) continue;
     const d = chord2(w.graph.topo, k.node, e.node);
     if (d <= reach && (!foe || d < bestD)) { foe = e; bestD = d; }
   }
@@ -1395,7 +1454,7 @@ function updateKinFight(w: World, k: Kin): boolean {
   let t: Kin | Lodge | null = null;
   if (k.target >= 0) {
     const e = w.entities.byId.get(k.target);
-    if (isEnemyOf(k.tribe, e)) t = e;
+    if (isEnemyOf(k.tribe, e, w)) t = e;
     else k.target = -1;
   }
   if (!t && (k.job === JOB_AMOVE || k.job === JOB_PATROL)) {

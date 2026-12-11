@@ -27,8 +27,14 @@ export const EMBER_RANGE = 6;
 export const EMBER_RELOAD_TICKS = 25;
 /** Ticks into a throw when the fireball leaves the hand (the sheet's release frame, 0.85 s into 1.52 s). */
 export const EMBER_RELEASE_TICK = 9;
-/** Ticks a fireball is in the air (it lands where the target stood when it was thrown). */
+/**
+ * Ticks a fireball is in the air at EMBER_RANGE (it lands where the target
+ * stood when it was thrown). Stage 10: the flight follows the distance, in
+ * proportion, between FIREBALL_FLIGHT_MIN and FIREBALL_FLIGHT_MAX.
+ */
 export const FIREBALL_FLIGHT_TICKS = 8;
+export const FIREBALL_FLIGHT_MIN = 6;
+export const FIREBALL_FLIGHT_MAX = 16;
 /** Damage to the unit it lands on, and to everyone else within the splash. */
 export const FIREBALL_DAMAGE = 18;
 export const FIREBALL_SPLASH = 8;
@@ -110,6 +116,9 @@ export const TOWER_SPEAR_TICKS = 2 * S;
 /** Ticks into a spear throw when it leaves the hand, and its flight. */
 export const TOWER_SPEAR_RELEASE = 5;
 export const SPEAR_FLIGHT_TICKS = 4;
+/** Stage 10: a spear's flight follows the distance too (SPEAR_FLIGHT_TICKS at TOWER_SPEAR_RANGE). */
+export const SPEAR_FLIGHT_MIN = 3;
+export const SPEAR_FLIGHT_MAX = 8;
 /** When the tower falls, the unit inside drops out with this share of its health. */
 export const TOWER_DROP_PERCENT = 50;
 
@@ -153,3 +162,29 @@ export function convertTicks(role: number): number {
 }
 
 void CALLER;
+
+// --- Stage 10: sight (fog of war, fog.ts), healing (healing.ts), high ground
+/** How far (cells) each role sees, by ROLE_* (Wanderers have no tribe, so their sight is never used). */
+export const SIGHT: readonly number[] = [
+  6, // Kin
+  9, // Spiritcaller
+  0, // Wanderer
+  7, // Shieldbearer
+  7, // Emberthrower
+  7, // Truthsinger
+  7, // Shade
+];
+/** Every building sees this far (a site too), the Spirit Circle further, and a manned Lookout Tower furthest. */
+export const SIGHT_BUILDING = 5;
+export const SIGHT_CIRCLE = 8;
+export const SIGHT_TOWER = 10;
+/** A ranged attack gets +1 cell per 2 height steps above its target, up to this many. */
+export const RANGE_BONUS_MAX = 4;
+/** Units and buildings see +1 cell per 2 height steps above the ground round them, up to this many. */
+export const SIGHT_BONUS_MAX = 3;
+/** Every unit heals HEAL_PER_SECOND hp a second once it hasn't been hurt for HEAL_DELAY_TICKS (10 s)... */
+export const HEAL_DELAY_TICKS = 10 * S;
+export const HEAL_PER_SECOND = 1;
+/** ...and the Spiritcaller CALLER_HOME_HEAL a second instead within CALLER_HOME_RANGE cells of her own Spirit Circle. */
+export const CALLER_HOME_HEAL = 5;
+export const CALLER_HOME_RANGE = 6;

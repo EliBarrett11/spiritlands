@@ -13,6 +13,7 @@ import { MANA_CAP, callerOf } from '../../src/sim/spirit';
 import { DIFF_EASY, DIFF_HARD, DIFF_NORMAL } from '../../src/sim/difficulty';
 import { SPELLS, SPELL_BOLT, SPELL_MOUNTAIN, SPELL_SKY, SPELL_WARD } from '../../src/sim/spells';
 import { PHASE_ATTACK, RivalAI } from '../../src/ai/rival';
+import { updateFog } from '../../src/sim/fog';
 import { spellOrderErrors } from './aimatch';
 
 const N = 64;
@@ -61,6 +62,8 @@ function scene(difficulty: number, ticks: number, setup?: (s: MatchState, ais: R
   Object.assign(ais[1]!, { group: wave.map((u) => u.id), groupStart: 12, phase: PHASE_ATTACK, withCaller: true, goal: -1 });
   q.push({ type: 'AttackMove', units: wave.map((u) => u.id), ...grid(s, home0), tick: 0, player: 1 } as Command);
   setup?.(s, ais);
+  // Stage 10: what the units just put there see, before anyone looks.
+  updateFog(s, true);
   const errors: string[] = [];
   for (let t = 0; t < ticks; t++) {
     for (const tr of s.tribes) tr.mana = MANA_CAP;

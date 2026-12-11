@@ -2,6 +2,7 @@
 // machine (gathering, building, going home), walking along paths, and the
 // MoveUnits / GatherTree orders.
 
+import type { LodgeMemory } from './fog';
 import { type Fx, FX_ONE, idiv, isqrt } from './fixed';
 import { type Rng, rngInt, rngRange } from './rng';
 import { type Graph, MAX_NEIGHBOURS, aliasOnFace, bfs } from './graph';
@@ -280,6 +281,14 @@ export interface World {
   spellTouch: Map<number, { spell: number; tribe: number }>;
   /** Stage 9b: the Dock and Balloon Lodge may be placed (MatchOptions.comingSoon; off when missing). */
   comingSoon?: boolean;
+  /**
+   * Stage 10, fog of war (fog.ts): per tribe, per graph node, FOG_*; whether
+   * fog is on; and each tribe's last-seen enemy buildings. Missing: no fog
+   * (everything is visible to everyone).
+   */
+  fog?: Uint8Array[];
+  fogOn?: boolean;
+  memory?: LodgeMemory[][];
 }
 
 // --- small helpers
@@ -478,7 +487,7 @@ export function spawnKinAt(w: World, tribe: number, u: number, role = ROLE_KIN):
     target: -1, atkTimer: 0, post: -1, amove: -1, guard: 0, flee: 0, fleeJob: JOB_NONE, fleeRef: -1, hitBy: -1,
     hidden: 0, reveal: 0, trance: 0, chant: 0, hush: 0, backed: 0, speedCap: 0, orders: [],
     panic: 0, ward: 0, sink: 0, stun: 0, fightBack: 0,
-    patrol: [], patrolIdx: 0, stand: 0,
+    patrol: [], patrolIdx: 0, stand: 0, hurtTick: 0,
   });
   const j = (FX_ONE * 3) / 10;
   placeAtNode(w.graph, kin, u, rngRange(w.rng, -j, j), rngRange(w.rng, -j, j));

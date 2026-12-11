@@ -144,7 +144,8 @@ describe('rival tribe', () => {
 
 /** Three red Spearbearers against two blue ones on open ground, no Kin about. */
 function skirmish(): { s: MatchState; q: CommandQueue; red: Kin[]; blue: Kin[] } {
-  const s = createMatch(42, { rival: true, kinCount: 0, wanderers: 0 });
+  // (Stage 10: no fog of war; the field is out past the explored ground.)
+  const s = createMatch(42, { rival: true, kinCount: 0, wanderers: 0, fog: false });
   const q = new CommandQueue();
   const field = openAround(s, s.tribes[0]!.homeNode, 24, 24)[0]!;
   const spots = openAround(s, field, 0, 6);
@@ -231,7 +232,8 @@ describe('Spearbearer fights', () => {
 
 describe('raided buildings', () => {
   it('a lodge at 0 health burns, lets its Kin out to flee, and is removed', () => {
-    const s = createMatch(42, { rival: true });
+    // (Stage 10: no fog of war: the Spearbearers appear beside a hut their tribe has never seen.)
+    const s = createMatch(42, { rival: true, fog: false });
     const q = new CommandQueue();
     run(s, q, 600); // the rival's Kin settle into their hut
     const lodge = lodgesOf(s, 1, BT_HUT).find((l) => l.built && l.occupants > 0)!;
