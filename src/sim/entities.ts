@@ -187,6 +187,16 @@ export interface Kin extends EntityBase {
    * (an ordered Kin's fight has 0 too).
    */
   fightBack: number;
+  // --- stage 10 (orders.ts)
+  /** Patrol (JOB_PATROL): the loop's nodes, walked in turn for ever, and the index of the one it is heading for. */
+  patrol: number[];
+  patrolIdx: number;
+  /**
+   * Stand ground (1) or not (0): a stance that lasts across orders until
+   * turned off. The unit fights only what comes into its reach (melee reach,
+   * or its throwing range) and never chases; an explicit Attack is still obeyed.
+   */
+  stand: number;
 }
 
 export interface Building extends EntityBase {
@@ -213,11 +223,14 @@ export interface Lodge extends EntityBase {
   btype: number;
   /** Health: Spearbearers wear it down (stage 6); at 0 it burns and collapses. */
   hp: number;
-  /** Units waiting to be trained, the one in training included (paid for when queued). */
+  /**
+   * Stage 10: derived from the line (kept for readers): Kin in the line plus
+   * the one in training, if any. Updated every tick.
+   */
   queue: number;
-  /** Ticks left on the unit in training (0: none started). */
+  /** Ticks left on the unit in training (0: none inside). */
   trainTimer: number;
-  /** The Kin walking in to be trained, or -1. */
+  /** Stage 10: the id the Kin inside had (it is gone from the entities while in training), or -1. */
   trainee: number;
   /** The footprint's anchor grid point (offset 0, 0; on `face`). */
   gi: number;
@@ -226,9 +239,8 @@ export interface Lodge extends EntityBase {
   built: number;
   /** Construction step: LODGE_LEVEL, LODGE_HAUL or LODGE_BUILD. */
   phase: number;
-  /** Height the footprint is levelled to. */
+  /** Height the footprint is levelled to (builders jump on its points, stage 10). */
   levelTarget: number;
-  levelTimer: number;
   /** Wood brought to the site so far. */
   delivered: number;
   /** Building work done (see BUILD_WORK). */
@@ -254,6 +266,11 @@ export interface Lodge extends EntityBase {
   fireDmg: number;
   /** Stage 8: the unit inside a Lookout Tower, or -1. */
   garrison: number;
+  /**
+   * Stage 10: the training line at a unit lodge: Kin ids, front first (walking
+   * to their spot or standing on it; trainline.ts). The front one goes in.
+   */
+  line: number[];
 }
 
 export type Entity = Tree | Kin | Building | Lodge | WoodPile;

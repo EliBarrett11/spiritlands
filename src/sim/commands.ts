@@ -33,7 +33,10 @@ export type CommandPayload =
   | { type: 'Pray'; units: number[] }
   /** The player's Spiritcaller casts a spell ('spirit_bolt' or 'land_bridge') at a grid point. */
   | { type: 'CastSpell'; spell: string; face: number; i: number; j: number }
-  /** Queue `count` units at a finished unit lodge (stage 5e): each costs a Kin and wood. */
+  /**
+   * Stage 10: a shortcut that sends the `count` nearest free Kin of the
+   * lodge's tribe to queue in its training line (see QueueTrain).
+   */
   | { type: 'Train'; building: number; count: number }
   /**
    * Stage 6: the warriors among `units` attack an enemy unit or building
@@ -56,7 +59,19 @@ export type CommandPayload =
    * Stage 9b: the Kin (stage 9c: and Spearbearers and Emberthrowers) among `units` dance at the player's finished Campfire
    * (`campfire`, its entity id), each on its own spot, up to CAMPFIRE_SPOTS.
    */
-  | { type: 'Dance'; units: number[]; campfire: number };
+  | { type: 'Dance'; units: number[]; campfire: number }
+  /**
+   * Stage 10: the player's Kin among `units` walk to their own finished unit
+   * lodge `building` and queue in its training line (trainline.ts); each pays
+   * the unit's wood as it goes in.
+   */
+  | { type: 'QueueTrain'; units: number[]; building: number }
+  /** Stage 10: the warriors among `units` guard their Spiritcaller (orders.ts). */
+  | { type: 'GuardCaller'; units: number[] }
+  /** Stage 10: the warriors and Kin among `units` walk a loop of 2 to 8 points for ever, fighting what they meet. */
+  | { type: 'Patrol'; units: number[]; points: { face: number; i: number; j: number }[] }
+  /** Stage 10: the units take (`on`) or leave the stand-ground stance (orders.ts). */
+  | { type: 'StandGround'; units: number[]; on: boolean };
 
 export type Command = CommandPayload & {
   /** The tick on which this command is applied. */

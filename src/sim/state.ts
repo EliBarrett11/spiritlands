@@ -7,7 +7,7 @@ import { type Planet, generatePlanet, PLANET_N } from './planet';
 import { applySculpt } from './sculpt';
 import { type Graph, getGraph } from './graph';
 import { type EntityStore, createEntityStore, compactEntities, KIND_KIN, KIND_LODGE, KIND_TREE, KIND_WOODPILE } from './entities';
-import { orderPlace, orderTrain, updateLodges } from './lodges';
+import { orderPlace, orderQueueTrain, orderTrain, updateLodges } from './lodges';
 import { type Pathfinder, createPathfinder } from './pathfind';
 import {
   type SimEvent, type Tribe, KIN_START, onTerrainChanged, orderGather, orderMove, placeTribeAndTrees, updateKin,
@@ -26,6 +26,7 @@ import { footprintOf } from './lodges';
 import { type MatchResult, RESULT_NONE, STAT_KEYS, updateOutcome } from './outcome';
 import { DIFFICULTIES, DIFF_NORMAL } from './difficulty';
 import { orderDance, updateCampfires } from './campfire';
+import { orderGuardCaller, orderPatrol, orderStandGround } from './orders';
 
 /** Simulation ticks per second. The renderer interpolates between ticks. */
 export const TICK_RATE = 10;
@@ -185,6 +186,18 @@ function applyCommand(state: MatchState, cmd: Command): void {
     case 'Dance':
       orderDance(state, cmd.player, cmd.units, cmd.campfire);
       break;
+    case 'QueueTrain':
+      orderQueueTrain(state, cmd.player, cmd.units, cmd.building);
+      break;
+    case 'GuardCaller':
+      orderGuardCaller(state, cmd.player, cmd.units);
+      break;
+    case 'Patrol':
+      orderPatrol(state, cmd.player, cmd.units, cmd.points);
+      break;
+    case 'StandGround':
+      orderStandGround(state, cmd.player, cmd.units, cmd.on);
+      break;
   }
   state.commandsApplied++;
 }
@@ -269,12 +282,14 @@ export function checksumState(state: MatchState): number {
       h.u32(e.target).u32(e.atkTimer).u32(e.post).u32(e.amove).u32(e.guard).u32(e.flee).u32(e.fleeJob).u32(e.fleeRef).u32(e.hitBy);
       h.u32(e.hidden).u32(e.reveal).u32(e.trance).u32(e.chant).u32(e.hush).u32(e.backed).u32(e.speedCap).array(e.orders);
       h.u32(e.panic).u32(e.ward).u32(e.sink).u32(e.stun).u32(e.fightBack);
+      h.array(e.patrol).u32(e.patrolIdx).u32(e.stand);
     } else if (e.kind === KIND_LODGE) {
-      h.u32(e.tribe).u32(e.gi).u32(e.gj).u32(e.built).u32(e.phase).u32(e.levelTarget).u32(e.levelTimer);
+      h.u32(e.tribe).u32(e.gi).u32(e.gj).u32(e.built).u32(e.phase).u32(e.levelTarget);
       h.u32(e.delivered).u32(e.progress).u32(e.occupants).u32(e.breedTimer);
       h.u32(e.wreck).u32(e.door).u32(e.workers).u32(e.facing).array(e.ground);
       h.u32(e.btype).u32(e.hp).u32(e.queue).u32(e.trainTimer).u32(e.trainee);
       h.u32(e.fire).u32(e.fireDmg).u32(e.garrison);
+      h.array(e.line);
     } else if (e.kind === KIND_WOODPILE) {
       h.u32(e.tribe).u32(e.logs);
     } else {
