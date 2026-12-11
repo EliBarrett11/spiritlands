@@ -465,7 +465,7 @@ export class VehicleView {
     // On the water: a soft shadow, the tribe's mark, and the selection or hover ring.
     const ringR = cell * CANOE_CELLS * 0.5;
     ev.decals.add(surface, ringR * 0.7, DECAL_SHADOW, 0.55 * sink.opacity, up, heading, 2.2);
-    if (!wrecked) ev.decals.add(surface, cell * 0.55, DECAL_TRIBE + Math.max(0, v.tribe), ev.markerStrength * 0.8, up, heading, 2);
+    // (No tribe pad under a canoe: its hull band and bow cloths carry the tribe colour, and a pad reads as a halo on water.)
     if (selected) ev.decals.add(surface, ringR * 0.6, DECAL_SELECT, 1, up, heading, 1.9);
     else if (hover) ev.decals.add(surface, ringR * 0.6, DECAL_HOVER, 1, up, heading, 1.9);
 

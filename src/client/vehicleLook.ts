@@ -39,7 +39,7 @@ export function vehicleMaxHp(kind: number): number {
 // --- The canoe
 
 /** The canoe's length on the water (cells): the picture's width. */
-export const CANOE_CELLS = 2.5;
+export const CANOE_CELLS = 1.9;
 /**
  * The canoe picture's long axis rises to the right at about this angle on
  * screen (measured on boat.png: bow at lower left, stern at upper right; the

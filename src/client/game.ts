@@ -43,6 +43,7 @@ import { SpellTool } from './spellTool';
 import { SpellFx } from './spellFx';
 import { UnitFx } from './unitFx';
 import { VehicleClient } from './vehicleUi'; // stage 11b: canoes and balloons
+import { VEHICLE_SCENES, VehicleDebug } from './vehicleDebug'; // stage 11b
 import { KIN_ABOARD } from '../sim/kin'; // stage 11b
 import { ControlGroups, GroupTabs, SelectionPanel, groupCentre } from './armyControl';
 import { SpiritHud, UnitBarsOverlay } from './spiritHud';
@@ -461,6 +462,12 @@ export async function startGame(container: HTMLElement): Promise<void> {
   const scaleDebug = debugPage === 'scale' ? new ScaleDebug(document.body) : null;
   const animsDebug = debugPage === 'anims' ? new AnimsDebug(document.body) : null;
   const fxDebug = debugPage === 'fx' ? new FxDebug(document.body, buildingFx) : null;
+  // Stage 11b: fake canoes and balloons on the anims page (all) and the fx page (from its panel).
+  const vehicleDebug = animsDebug || fxDebug ? new VehicleDebug(vehicles.view) : null;
+  if (vehicleDebug && animsDebug) {
+    vehicleDebug.play(match!, VEHICLE_SCENES);
+    vehicleDebug.addPanel(document.body, () => ({ match, view: view! }), (d) => { controls!.lookAtDirection(d); controls!.targetDist = 24; });
+  }
   if (fxDebug) {
     const trees = match!.entities.list.filter((e) => e.kind === KIND_TREE)
       .map((e) => positionDir(match!.planet.n, e.face, e.x, e.y, new THREE.Vector3()));
@@ -1007,6 +1014,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
       ghost: build.ghost(), hoverLodge, selectedLodge: selection!.selectedLodge,
     });
     // Stage 11b: canoes and balloons, after the units (their sprites join the same batch).
+    vehicleDebug?.update(match, (now - startTime) / 1000);
     vehicles!.draw(match, view, camera, alpha, (now - startTime) / 1000, w, h, selection!.selectedVehicle, selection!.hoverVehicle);
     if (stagesDebug) stagesDebug.draw(view, entityView!, camera, (now - startTime) / 1000);
     if (scaleDebug) scaleDebug.draw(view, entityView!, camera, (now - startTime) / 1000, w, h);
@@ -1158,7 +1166,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
       get match() { return match; }, get view() { return view; }, get queue() { return queue; },
       get sunPhase() { return sunPhase; }, set sunPhase(v: number) { sunPhase = v; },
       camera, controls, sculpt, scene, renderer, PLANET_RADIUS, selection, entityView, issue, build,
-      spells, spellFx, unitFx, vehicles, dust, groups, saveGroup, recallGroup, focusCaller, composer, goHome, startMatch, toMenu, title, endScreen, alerts, raiseAlert,
+      spells, spellFx, unitFx, vehicles, vehicleDebug, dust, groups, saveGroup, recallGroup, focusCaller, composer, goHome, startMatch, toMenu, title, endScreen, alerts, raiseAlert,
       get rivalAI() { return rivalAI; },
       get speed() { return speed; }, set speed(v: number) { speed = v; },
       get quality() { return quality; }, setQuality: applyQuality,
@@ -1181,6 +1189,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
           simTick();
           spellFx!.update(TICK_MS / 1000, 0);
           unitFx!.update(TICK_MS / 1000, 0, (performance.now() - startTime) / 1000);
+          vehicles!.updateFx(TICK_MS / 1000, (performance.now() - startTime) / 1000); // stage 11b
           dust.update(TICK_MS / 1000);
         }
       },

@@ -18,6 +18,7 @@ import type { SpellFx } from '../spellFx';
 import type { UnitFx } from '../unitFx';
 import type { PlanetView } from '../planetMesh';
 import type { GlobeCamera } from '../globeCamera';
+import type { VehicleDebug, VehicleScene } from '../vehicleDebug'; // stage 11b
 
 /** What the panel needs from the game (window.spirit, the debug handle). */
 interface Spirit {
@@ -31,6 +32,7 @@ interface Spirit {
   quality: 'high' | 'low';
   setQuality(q: 'high' | 'low'): void;
   setSunsetAt(dir: THREE.Vector3, height?: number): void;
+  vehicleDebug?: VehicleDebug | null; // stage 11b
 }
 
 const spirit = (): Spirit | null => (window as unknown as { spirit?: Spirit }).spirit ?? null;
@@ -86,6 +88,13 @@ export class FxSpellPanel {
       ['conversion', () => this.event('converted')],
       ['chant conversion', () => this.event('chant')],
     ]);
+    // Stage 11b: canoes and balloons (fakes drawn beside the match; vehicleDebug.ts).
+    row('vehicles (stage 11b)', [
+      ['wake', () => this.vehicle('paddle')],
+      ['burner', () => this.vehicle('cruise')],
+      ['sinking', () => this.vehicle('sink')],
+      ['crash', () => this.vehicle('fall')],
+    ]);
     row('view', [
       ['day/night', () => this.toggleNight()],
       ['near', () => this.zoom(10)],
@@ -130,6 +139,16 @@ export class FxSpellPanel {
     if (!S || u < 0) return;
     S.controls.lookAtDirection(S.view.dirOf(this.loc(u)));
     if (dist) S.controls.targetDist = dist;
+  }
+
+  /** Stage 11b: plays one vehicle scene on a loop and looks at it. */
+  private vehicle(scene: VehicleScene): void {
+    const S = spirit();
+    const D = S?.vehicleDebug;
+    if (!S || !D) return;
+    D.play(S.match, [scene], true);
+    const d = D.focus(S.match, S.view, scene === 'paddle' || scene === 'sink' ? 'water' : 'land');
+    if (d) { S.controls.lookAtDirection(d); S.controls.targetDist = 22; }
   }
 
   private zoom(d: number): void {
