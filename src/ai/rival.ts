@@ -1278,6 +1278,8 @@ export class RivalAI {
     let best = -1, bestD = 0;
     for (const l of v.enemyLodges) {
       if (l.tribe !== enemy.id || m.locked[l.node]) continue;
+      // (Stage 10: only on ground she has seen; a building glimpsed at its edge may stand on unexplored ground.)
+      if (!explored(m, tribe, l.node)) continue;
       const d = chord2(topo, enemy.homeNode, l.node);
       if (d < clear2) continue;
       if (best < 0 || d < bestD) { best = l.node; bestD = d; }

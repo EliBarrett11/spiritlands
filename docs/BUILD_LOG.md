@@ -1699,3 +1699,89 @@ Every sheet has 8 drawn frames and was cleaned, scaled to its standing frame or 
 - The Emberthrower's dance sheet (`emberthrower_dance`, 8 frames, 4 × 2 on magenta). Adding it to `art/manifest.json` is all it needs.
 - v5 sets for the Truthsinger, the Shade and the Wanderer: idle, idle loop, walk, turn, action, hurt, die, ragdoll, land, pray (and dance for the Truthsinger and Shade).
 - A v5 Kin carry idle, back views for standing units, a v5 woodpile and stump, and building side views, as listed in stage 9b.
+
+## Stage 10: the classic match feel (2026-12-11)
+
+Prompt: [`prompts/stage-10-classic-match-feel.md`](prompts/stage-10-classic-match-feel.md)
+
+### Before and after (`screenshots/stage-10/`)
+
+| Before | After | Shows |
+| --- | --- | --- |
+| ![](screenshots/stage-10/before/start-high.png) | ![](screenshots/stage-10/after/start-high.png) | The start from high up: the 14-cell circle round home explored, the rest of the planet in the dark blue unexplored fog, the minimap fogged too, the rival's counts at 0 (nothing seen yet) |
+| ![](screenshots/stage-10/before/hut-building.png) | ![](screenshots/stage-10/after/levelling.png) | A site: before, the old timer levelling; after, the chalk plot with its dashed outline and the faint ghost of the lodge, Kin jumping on the high points |
+| ![](screenshots/stage-10/before/lodge-training.png) | ![](screenshots/stage-10/after/training-line.png) | Training: before, a click on Train; after, Kin queued round the War Lodge from its door, the lodge panel showing the line and the time left |
+| ![](screenshots/stage-10/before/campfire-dance.png) | ![](screenshots/stage-10/after/campfire-dance.png) | The Campfire: dancers now step round the ring together |
+
+New shots in `after/`:
+
+| File | Shows |
+| --- | --- |
+| `last-seen.png` | A rival War Lodge a scout saw and walked away from: drawn grey as last seen, on explored ground (dark and dull); unexplored ground beyond in the blue-black fog |
+| `walkway.png` | The build ghost turns red when placed inside a lodge's walkway; a click there says "Needs space to walk round" |
+| `guards.png` | The Spiritcaller selected; her guards hold a loose ring round her, each with a shield mark |
+| `reach-hill.png` | An Emberthrower on the highest ground near home, selected: the faint ring at its reach, grown by the high-ground bonus |
+
+All are from the game, staged with the console hooks.
+
+### What was built
+
+- **Fog of war (Part 1, sim by a helper agent, reviewed and merged).** `src/sim/fog.ts`: each tribe's map of every grid point (unexplored, explored, visible), updated every 5 ticks from sight discs, in the state and the checksum. Sight: Kin 6, warriors 7, Spiritcaller 9, buildings 5, Spirit Circle 8, manned tower 10. Enemy units (Wanderers too) in fog can't be seen, selected or targeted; enemy buildings are remembered as last seen; spells need explored ground; ranged attacks need a visible target. The rival scouts with one Kin, searches when it knows of nothing, and attacks only what it has seen. `?fog=off` and the title screen's "Reveal the map" (off by default) turn the fog off for both tribes.
+- **Fog in the client.** `src/client/fogView.ts`: a small fog texture (R explored, G visible) eased over time, so newly seen ground brightens in over 0.6 s and lost sight fades over 0.45 s. The terrain and water shaders darken unexplored ground to near black with a blue tint (mottled, its edges drifting) and dim and desaturate explored ground. Enemy units out of sight are hidden; trees and wood piles on unexplored ground are hidden, and greyed on explored ground; enemy buildings out of sight are drawn grey from the last look. The minimap is fogged the same way and pings "Discovered" where a rival building is first seen.
+- **Plots, jump levelling and walkways (Part 2, sim by a second helper agent).** A placed building is a plot: a chalk patch, stakes, a dashed outline and a faint ghost of the building until work starts; the patch fades over 3 s once it is finished. Up to 4 builders level it by jumping on the highest and lowest points (`kin_jump`), each landing moving its point one step, with dust, a thump and a ripple. Every building keeps a one-point walkway clear all round ("Needs space to walk round"); trees may stand in it.
+- **Training lines (Part 3).** Right-click a unit lodge with Kin selected: they queue round it from the door, up to 12, and the front Kin pays its wood on going in. A Kin waiting for wood shows a log; the line shuffles up. The lodge panel shows the line, the time left and when it will all be done; its button sends the nearest idle Kin (K). The rival trains the same way.
+- **Orders and keys (Part 4).** Guard Spiritcaller (X), Patrol (Z, then 2–8 points), Stand ground (S), as selection-panel buttons too. `,` flies to the next idle Kin; `.` selects the warriors on screen, `Shift+.` all of them. The hotkey list and the title help are updated. Dancers step round the Campfire ring together.
+- **Healing (Part 5).** 1 health a second after 10 s unhurt; the Spiritcaller heals 5 a second within 6 cells of her circle; the rival sends her home below 30% and back out above 80%.
+- **High ground (Part 6).** Ranged and spell reach +1 cell per 2 height steps above the target (up to +4); sight +1 per 2 steps above the ground round about (up to +3); integer maths only. Selecting a unit shows a faint ring at its reach.
+
+### Balance (Normal, seeds 1–20, fog on)
+
+Before is the stage 9c recording (`tools/balance/after-stage9c.jsonl`), after is this stage's (`tools/balance/after-stage10.jsonl`).
+
+| Seed | Before | After |
+| --- | --- | --- |
+| 1 | Heron 22:18 | Heron 25:59 |
+| 2 | Heron 28:39 | Heron 27:36 |
+| 3 | Heron 31:43 | Heron 49:45 |
+| 4 | Heron 35:13 | Heron 25:54 |
+| 5 | Bison 29:25 | Bison 23:47 |
+| 6 | Heron 33:23 | Bison 21:32 |
+| 7 | Heron 31:44 | Bison 45:01 |
+| 8 | Bison 42:19 | Bison 27:25 |
+| 9 | Bison 41:35 | Bison 28:13 |
+| 10 | Bison 37:18 | Heron 43:12 |
+| 11 | Bison 43:29 | Heron 43:49 |
+| 12 | Bison 45:46 | Bison 47:25 |
+| 13 | Bison 28:19 | Bison 29:48 |
+| 14 | Heron 47:20 | Heron 29:23 |
+| 15 | Bison 27:29 | Heron 36:12 |
+| 16 | Heron 48:57 | Heron 35:50 |
+| 17 | Heron 41:53 | Heron 28:15 |
+| 18 | Bison 45:02 | Heron 47:37 |
+| 19 | Heron 31:30 | Heron 26:07 |
+| 20 | Bison 44:03 | Bison 56:20 |
+| **Wins** | **Bison 10, Heron 10** | **Bison 8, Heron 12** |
+
+Every match ends inside 60 minutes (the longest is seed 20 at 56:20) and the average is 35 minutes (37 before). Each tribe wins 8–12, as asked, but Bison is right at the bottom of that range. Each helper agent's work alone gave 10–10 or 11–8 with one draw; together they tip toward Heron. I left it rather than tune blind: the winner flips on 8 of the 20 seeds, so the 8–12 split may be noise more than a lean.
+
+The quick seeds `npm test` plays are now **33, 34 and 43** (the old 21, 26 and 29 run 26–34 minutes now). They are among the cheapest of seeds 21–45 to play. 33 and 43 have the Spiritcaller bridging water, and 43 is a Bison win.
+
+### Tests and speed
+
+| Run | Files | Tests | Time |
+| --- | --- | --- | --- |
+| `npm test` | 40 | 417 | 1:11 |
+| `npm run test:full` | 50 | 438 | 3:35 |
+
+- **Fog speed** (`fog.test.ts`, 300 units walking): 0.13 ms a tick averaged (0.64 ms per fog update, one tick in five); the whole tick 3.1 ms. The limits are 1 ms and 6 ms.
+- **New tests:** `fog.test.ts` (11), `highground.test.ts` (6), `healing.test.ts` (4), `plots.test.ts` (8), `trainline.test.ts` (9), `orders10.test.ts` (9). Old tests that are about fighting rather than seeing run with `fog: false`. Training tests go through the line.
+- **Keeping `npm test` under 90 s.** After the merge it took 2:10.
+  - **Checksum (sim).** `checksumState` was 43% of a tick: it rehashed all 24,576 heights and scanned every ground point each tick. The heights hash is now cached. It is worked out again on any tick the heights change (every sim write reports to `lastChanged`) and every 64 ticks regardless. The ground scan reads four points at a time. The checksum costs 87 µs a tick instead of 190 µs, and matches run about 20% faster, in the game too.
+  - **Quick run.** The 10,000-tick replay in `combat.test.ts` plays 4,000 ticks in `npm test` and the full 10,000 in `test:full` and nightly. The quick seeds are cheaper. vitest now uses every core (it left one idle).
+
+### Problems
+
+- **The decal shader didn't compile.** The plot's shader code used `patch` as a variable name, a reserved word in GLSL ES 3.0. That one error stopped every ground decal: shadows, selection rings and the plot itself. It showed in the first screenshot run; renamed.
+- **The rival never cast Fire Mountain on Hard after the merge.** It aimed at a remembered building whose edge it had glimpsed but whose centre was still unexplored. The sim refuses spells on unexplored ground, so every try failed. It now aims only at remembered buildings on explored ground.
+- **The lodge panel sat under the minimap** (an older layout bug, not caught in earlier screenshots because no lodge was selected in them). It now sits above it, like the selection panel.
+- **Endgame stalls.** The second helper added three rules so a beaten tribe doesn't drag a match past the limit: no gathering below 4 Kin; two lodges with 1 Kin each pool them so they can breed; and the rival places no site with no Kin. DESIGN.md has them.

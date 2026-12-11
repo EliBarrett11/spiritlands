@@ -235,6 +235,7 @@ describe('fog of war', () => {
     }
     expect(units.filter((k) => !k.dead && k.kind === KIND_KIN).length).toBeGreaterThan(250);
     // Averaged over all ticks (the fog runs one tick in FOG_UPDATE_TICKS).
+    process.stderr.write(`fog: ${(fogMs / tickN).toFixed(3)} ms a tick averaged, ${(fogMs / fogN).toFixed(2)} ms an update; whole tick ${(tickMs / tickN).toFixed(2)} ms\n`);
     expect(fogMs / tickN).toBeLessThan(1);
     expect(fogMs / fogN).toBeLessThan(FOG_UPDATE_TICKS);
     expect(tickMs / tickN).toBeLessThan(6);

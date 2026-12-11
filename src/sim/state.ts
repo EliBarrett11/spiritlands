@@ -74,6 +74,15 @@ export interface MatchState {
   difficulty: number;
   /** Stage 9: ground left by spells, per graph node (GROUND_*; mire, lava, cooled rock). */
   terrain: Uint8Array;
+  /**
+   * Stage 10: the planet's heights hashed on their own (not state: a cache for
+   * checksumState, which rehashed all 24 576 of them every tick). Worked out
+   * again on any tick heights change (every sim write reports to
+   * lastChanged), every HEIGHTS_REHASH_TICKS ticks regardless, and whenever
+   * `heightsSumOf` isn't this match's heights array.
+   */
+  heightsSum: number;
+  heightsSumOf: Int32Array | null;
   /** Spells released this tick, joining `effects` after the unit update (empty between ticks). */
   newEffects: SpellEffect[];
   /** Points spells changed this tick (not state: for crediting the buildings they wreck). */
@@ -145,6 +154,8 @@ export function createMatch(seed: number, options: number | MatchOptions = {}): 
     result: { winner: RESULT_NONE, endTick: -1 },
     difficulty: DIFF_NORMAL,
     terrain: new Uint8Array(graph.topo.uniqueCount),
+    heightsSum: 0,
+    heightsSumOf: null,
     newEffects: [],
     spellTouch: new Map(),
     comingSoon: opts.comingSoon === true,
@@ -293,11 +304,19 @@ function terrainHooks(state: MatchState, from = 0): number {
   return state.lastChanged.length;
 }
 
+/** checksumState hashes every height afresh at least this often, whatever lastChanged says. */
+export const HEIGHTS_REHASH_TICKS = 64;
+
 /** A 32-bit checksum over all sim state (checksum.ts). */
 export function checksumState(state: MatchState): number {
   const h = new Fnv1a();
   h.u32(state.seed).u32(state.tick).u32(state.rng.state).u32(state.commandsApplied);
-  h.u32(state.planet.n).u32(state.planet.terrainSeed).array(state.planet.heights);
+  const heights = state.planet.heights;
+  if (state.heightsSumOf !== heights || state.lastChanged.length > 0 || state.tick % HEIGHTS_REHASH_TICKS === 0) {
+    state.heightsSum = new Fnv1a().array(heights).digest();
+    state.heightsSumOf = heights;
+  }
+  h.u32(state.planet.n).u32(state.planet.terrainSeed).u32(state.heightsSum);
   h.u32(state.entities.nextId).u32(state.entities.list.length);
   for (const e of state.entities.list) {
     h.u32(e.id).u32(e.kind).u32(e.face).u32(e.x).u32(e.y).u32(e.node);
@@ -340,7 +359,16 @@ export function checksumState(state: MatchState): number {
   }
   // Ground spells left: only the points that aren't plain (most are).
   const ground = state.terrain;
-  for (let u = 0; u < ground.length; u++) if (ground[u] !== 0) h.u32(u).u32(ground[u]!);
+  // (Read four points at a time, skipping the plain ones; the same values in the same order.)
+  const words = ground.byteOffset % 4 === 0 ? new Uint32Array(ground.buffer, ground.byteOffset, ground.length >> 2) : null;
+  const from = words ? words.length << 2 : 0;
+  if (words) {
+    for (let k = 0; k < words.length; k++) {
+      if (words[k] === 0) continue;
+      for (let u = k << 2; u < (k << 2) + 4; u++) if (ground[u] !== 0) h.u32(u).u32(ground[u]!);
+    }
+  }
+  for (let u = from; u < ground.length; u++) if (ground[u] !== 0) h.u32(u).u32(ground[u]!);
   h.u32(state.missiles.length);
   for (const m of state.missiles) h.u32(m.kind).u32(m.tribe).u32(m.by).u32(m.target).u32(m.from).u32(m.node).u32(m.timer).u32(m.flight);
   const pf = state.pathfinder;

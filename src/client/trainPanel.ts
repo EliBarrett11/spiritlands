@@ -22,7 +22,7 @@ export class TrainPanel {
   constructor(parent: HTMLElement, private issue: (cmd: CommandPayload) => void) {
     const style = document.createElement('style');
     style.textContent = `
-      .tp { position: fixed; right: 14px; bottom: 14px; width: 220px; padding: 9px 10px; display: none; z-index: 10;
+      .tp { position: fixed; right: 14px; bottom: 240px; width: 220px; padding: 9px 10px; display: none; z-index: 10;
         background: rgba(6, 10, 18, 0.8); border: 1px solid rgba(255, 200, 120, 0.35); border-radius: 10px; color: #ffe2b0;
         font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; user-select: none; }
       .tp .t { font-weight: bold; margin-bottom: 3px; }

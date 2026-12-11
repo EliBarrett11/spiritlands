@@ -360,9 +360,11 @@ describe('stage 6 determinism and speed', () => {
     return { sums, final: checksumState(s) };
   }
 
-  it('10 000 ticks with both tribes, training, a raid and burning replay identically', () => {
-    const a = scenario(10000);
-    const b = scenario(10000);
+  // (Stage 10: 4000 ticks, training and the raid, in `npm test`, the whole 10 000 in `npm run test:full` and nightly, to keep the quick run under 90 s.)
+  const REPLAY_TICKS = process.env.SPIRIT_FULL ? 10000 : 4000;
+  it(`${REPLAY_TICKS} ticks with both tribes, training, a raid and burning replay identically`, () => {
+    const a = scenario(REPLAY_TICKS);
+    const b = scenario(REPLAY_TICKS);
     expect(b.final).toBe(a.final);
     for (let k = 0; k < a.sums.length; k += 97) expect(b.sums[k]).toBe(a.sums[k]);
   }, 300000);

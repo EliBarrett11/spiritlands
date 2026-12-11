@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -16,5 +17,7 @@ export default defineConfig({
     // run a few times slower than alone (the deploy runner hit 5.8 s on a
     // 2000-tick replay). Speed itself is checked by the perf tests' own limits.
     testTimeout: 30_000,
+    // Stage 10: one worker per core (vitest leaves one idle by default); the sim tests are all CPU.
+    maxWorkers: availableParallelism(),
   },
 });

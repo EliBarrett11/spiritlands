@@ -16,14 +16,15 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SWEEP = Array.from({ length: 20 }, (_, k) => k + 1);
 /**
- * The quick seeds for `npm test`: short matches, two of them (22, 33) with
+ * The quick seeds for `npm test`: short matches, two of them (33, 43) with
  * the Spiritcaller bridging water (see BUILD_LOG stage 9). Re-picked at
  * stage 9b: seed 28 no longer bridges and 24/28 ran long once Kin fight back.
  * Re-picked at stage 10 (fog of war, healing, levelling by jumps, training
- * lines): 21/26/29 changed; 22, 33 and 34 are among the shortest of seeds
- * 21-45 and 22 and 33 still bridge.
+ * lines): 21/26/29 changed. 33, 34 and 43 are among the cheapest of seeds
+ * 21-45 to play (match length times time a tick), 33 and 43 bridge, and 43
+ * is a Bison win.
  */
-export const QUICK = [22, 33, 34];
+export const QUICK = [33, 34, 43];
 
 const only = process.argv[2] ? process.argv[2].split(',').map(Number) : null;
 // (QUICK_TRY=21,22,...: extra seeds to play while choosing new quick seeds; they go into latest.jsonl only.)

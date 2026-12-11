@@ -6,5 +6,5 @@ import base from './vite.config.ts';
 
 export default defineConfig({
   ...base,
-  test: { ...base.test, exclude: ['**/node_modules/**'] },
+  test: { ...base.test, exclude: ['**/node_modules/**'], env: { SPIRIT_FULL: '1' } },
 });

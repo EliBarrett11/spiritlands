@@ -1105,8 +1105,8 @@ export class EntityView {
       const fv = facingVector(e.face, e.facing, _cdir, _fv2);
       this.groundPos(view, _cdir, _pos);
       const [fw, fd] = fam.footprint;
-      this.decals.add(_pos, (fd * 0.5 + 0.25) * this.cell, DECAL_PLOT, plotAlpha * 0.9, this.groundNormal(view, _cdir, this.cell, _nrm),
-        _sv.crossVectors(_cdir, fv).normalize(), (fw + 0.5) / (fd + 0.5));
+      this.decals.add(_pos, (fd * 0.5 + 0.1) * this.cell, DECAL_PLOT, plotAlpha * 0.9, this.groundNormal(view, _cdir, this.cell, _nrm),
+        _sv.crossVectors(_cdir, fv).normalize(), (fw + 0.2) / (fd + 0.2));
     }
     // ... and until work starts, a faint ghost of the building to come.
     if (!e.built && !e.wreck && e.phase === LODGE_LEVEL && e.workers === 0) {
@@ -1535,7 +1535,7 @@ export class EntityView {
       this.decals.add(ground, this.cell * 0.36 * scale, DECAL_SELECT, 1);
       // Stage 10: a faint ring at how far it reaches (ranged units grow it on high ground).
       const reach = reachOf(match, e);
-      if (reach > 1) this.decals.add(ground, this.cell * reach, DECAL_RING, 0.3);
+      if (reach > 1) this.decals.add(ground, this.cell * reach, DECAL_RING, 0.45);
     }
     else if (hover) this.decals.add(ground, this.cell * 0.36 * scale, DECAL_HOVER, 1);
     else if (opts.hoverEnemy === e.id && isActive(e)) this.decals.add(ground, this.cell * 0.4 * scale, DECAL_ENEMY, 1);
