@@ -236,8 +236,8 @@ export class VehicleView {
     for (const v of this.vehicles(match)) {
       if (v.dead) continue;
       seen.add(v.id);
-      // Fog: another tribe's vehicle shows only in sight.
-      if (v.tribe !== this.ev.localTribe && this.ev.known(match, v.node) < FOG_SEEN) continue;
+      // Fog: another tribe's vehicle shows only in sight (a debug page's fakes always show).
+      if (v.tribe !== this.ev.localTribe && this.ev.known(match, v.node) < FOG_SEEN && !this.extras?.vehicles.includes(v)) continue;
       const dir = this.dirOf(match, v, alpha, new THREE.Vector3());
       if (v.kind === KIND_CANOE) this.drawCanoe(match, view, camera, v, dir, alpha, time, dt, w, h, opts);
       else balloons.push({ v, dir, dist: camera.position.distanceToSquared(dir.clone().multiplyScalar(PLANET_RADIUS)) });
