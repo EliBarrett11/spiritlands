@@ -38,14 +38,14 @@ import { chord2 } from './topology';
 import { type Graph, MAX_NEIGHBOURS } from './graph';
 import { nodeHeight } from './pathfind';
 import {
-  KIND_CIRCLE, KIND_KIN, KIND_LODGE, KIND_TREE, KIND_WOODPILE, ROLE_EMBER, ROLE_SHADE, ROLE_SPEAR, ROLE_TRUTH, type Entity, type Lodge,
+  KIND_BALLOON, KIND_CANOE, KIND_CIRCLE, KIND_KIN, KIND_LODGE, KIND_TREE, KIND_WOODPILE, ROLE_EMBER, ROLE_SHADE, ROLE_SPEAR, ROLE_TRUTH, type Entity, type Lodge, VEH_WRECKED,
 } from './entities';
-import { KIN_DEAD, KIN_DYING, KIN_HOME, KIN_TOWER, type World, stepsChord2 } from './kin';
+import { KIN_ABOARD, KIN_DEAD, KIN_DYING, KIN_HOME, KIN_TOWER, type World, stepsChord2 } from './kin';
 import { footprintAt, footprintOf } from './lodges';
 import { BT_TOWER } from './buildings';
 import { HEIGHT_STEP } from './spells';
 import {
-  CHANT_RANGE, EMBER_RANGE, RANGE_BONUS_MAX, SIGHT, SIGHT_BONUS_MAX, SIGHT_BUILDING, SIGHT_CIRCLE, SIGHT_TOWER,
+  CHANT_RANGE, EMBER_RANGE, RANGE_BONUS_MAX, SIGHT, SIGHT_BALLOON, SIGHT_BONUS_MAX, SIGHT_CANOE, SIGHT_BUILDING, SIGHT_CIRCLE, SIGHT_TOWER,
   TOWER_EMBER_BONUS, TOWER_SPEAR_RANGE,
 } from './units';
 import type { MatchState } from './state';
@@ -138,6 +138,8 @@ export function visibleTo(w: World, tribe: number, e: Entity): boolean {
     return (e.tribe === tribe && tribe >= 0) || explored(w, tribe, e.node);
   }
   if (e.kind === KIND_TREE) return explored(w, tribe, e.node);
+  // Stage 11b: a canoe or balloon like a unit (wrecks too, while they last).
+  if (e.kind === KIND_CANOE || e.kind === KIND_BALLOON) return (e.tribe === tribe && tribe >= 0) || seesNode(w, tribe, e.node);
   return true;
 }
 
@@ -247,7 +249,8 @@ export function heightAbove(w: World, u: number): number {
 export function sightOf(w: World, e: Entity): number {
   let base = 0;
   if (e.kind === KIND_KIN) {
-    if (e.tribe < 0 || e.dead || e.state === KIN_DYING || e.state === KIN_DEAD || e.state === KIN_HOME || e.state === KIN_TOWER) return 0;
+    if (e.tribe < 0 || e.dead || e.state === KIN_DYING || e.state === KIN_DEAD || e.state === KIN_HOME || e.state === KIN_TOWER
+      || e.state === KIN_ABOARD) return 0;
     base = SIGHT[e.role] ?? 0;
   } else if (e.kind === KIND_LODGE) {
     if (e.dead || e.wreck) return 0;
@@ -255,6 +258,11 @@ export function sightOf(w: World, e: Entity): number {
   } else if (e.kind === KIND_CIRCLE) {
     if (e.dead) return 0;
     base = SIGHT_CIRCLE;
+  } else if (e.kind === KIND_CANOE || e.kind === KIND_BALLOON) {
+    // Stage 11b: a canoe sees from the water, a balloon from the air (no high-ground bonus up there).
+    if (e.dead || e.state === VEH_WRECKED) return 0;
+    if (e.kind === KIND_BALLOON) return SIGHT_BALLOON;
+    base = SIGHT_CANOE;
   } else {
     return 0;
   }
@@ -395,7 +403,7 @@ export function initFog(m: MatchState, on: boolean): void {
 
 /** The tribe an entity's sight belongs to, or -1. */
 function ownerOf(e: Entity): number {
-  if (e.kind === KIND_KIN || e.kind === KIND_LODGE || e.kind === KIND_CIRCLE) return e.tribe;
+  if (e.kind === KIND_KIN || e.kind === KIND_LODGE || e.kind === KIND_CIRCLE || e.kind === KIND_CANOE || e.kind === KIND_BALLOON) return e.tribe;
   return -1;
 }
 
