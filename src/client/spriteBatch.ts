@@ -108,6 +108,8 @@ export interface SpriteExtra {
   pose?: { sx: number; sy: number; shear: number; rot: number };
   /** White hit flash 0..1. */
   flash?: number;
+  /** Stage 10: seen in the fog (remembered), 0..1: darkened and grey. Wins over flash. */
+  grey?: number;
   /** Opacity 0..1, dithered (sprites are alpha-tested). */
   opacity?: number;
   /** Share of the picture shown, from the bottom up (a lodge rising as it is built). */
@@ -357,7 +359,9 @@ const spriteFragment = /* glsl */ `
     vec3 lit = shade(rgb, normalize(vNormal * 0.8 + vFacing * 0.2), vUp);
     lit = mix(lit, vec3(1.0, 0.97, 0.85), vHighlight * 0.3) + vHighlight * 0.05;
     lit += vec3(2.4, 0.9, 0.25) * ember;
-    lit = mix(lit, vec3(1.6), vFx.x);
+    // Flash (positive) or, stage 10, remembered in the fog (negative): darkened and grey.
+    if (vFx.x >= 0.0) lit = mix(lit, vec3(1.6), vFx.x);
+    else lit = mix(lit, vec3(dot(lit, vec3(0.3, 0.55, 0.15))) * 0.5 + vec3(0.0, 0.004, 0.018), -vFx.x);
     lit = haze(lit, vWorld);
     if (vGhost > 0.5) {
       vec3 tint = vGhost < 1.5 ? vec3(0.35, 1.0, 0.45) : vec3(1.0, 0.3, 0.25);
@@ -464,6 +468,9 @@ export class SpriteBatch extends Batch {
    * keeping the frame's aspect ratio. The ground normal lights it like the
    * slope it stands on; `extra.grounded` leans it back (buildings).
    */
+  /** Stage 10: grey applied to every sprite added while set (things seen in the fog). */
+  grey = 0;
+
   add(
     pos: THREE.Vector3, frame: SpriteFrame, height: number, flip = false, highlight = 0, ghost = 0,
     ground?: THREE.Vector3, extra?: SpriteExtra,
@@ -483,7 +490,8 @@ export class SpriteBatch extends Batch {
     const po = this.attr('iPose'), fx = this.attr('iFx');
     const pose = extra?.pose;
     po[k * 4] = pose?.sx ?? 1; po[k * 4 + 1] = pose?.sy ?? 1; po[k * 4 + 2] = pose?.shear ?? 0; po[k * 4 + 3] = pose?.rot ?? 0;
-    fx[k * 4] = extra?.flash ?? 0; fx[k * 4 + 1] = extra?.opacity ?? 1; fx[k * 4 + 2] = extra?.reveal ?? 1; fx[k * 4 + 3] = extra?.char ?? 0;
+    const grey = extra?.grey ?? this.grey;
+    fx[k * 4] = grey > 0 ? -grey : extra?.flash ?? 0; fx[k * 4 + 1] = extra?.opacity ?? 1; fx[k * 4 + 2] = extra?.reveal ?? 1; fx[k * 4 + 3] = extra?.char ?? 0;
     const p = this.attr('iPos'), s = this.attr('iSize'), uv = this.attr('iUv'), m = this.attr('iMisc');
     const nm = this.attr('iNormal');
     if (ground) { nm[k * 3] = ground.x; nm[k * 3 + 1] = ground.y; nm[k * 3 + 2] = ground.z; }
@@ -502,8 +510,8 @@ export const DECAL_SHADOW = 0;
 export const DECAL_SELECT = 1;
 export const DECAL_HOVER = 2;
 export const DECAL_MARKER = 3;
-/** Unused since stage 5d (buildings no longer stand on a pad). */
-export const DECAL_FOOTPRINT = 4;
+/** Stage 10: a building plot, a chalky patch with a dashed outline (a rectangle; aspect stretches it along the axis). */
+export const DECAL_PLOT = 4;
 /** Contact shadow right at the base of a building or tree. */
 export const DECAL_CONTACT = 5;
 /** Unused since stage 5d (the circle stands on the terrain). */
@@ -662,8 +670,17 @@ const decalFragment = /* glsl */ `
       float rim = smoothstep(0.72, 0.82, r) * (1.0 - smoothstep(0.9, 1.0, r)) * 0.5;
       c = vec4(col * ${TRIBE_MARKER_GAIN.toFixed(2)}, max(fill, rim));
     } else if (kind > 3.5 && kind < 4.5) {
-      // (Building pads were removed in stage 5d: buildings stand on the terrain.)
-      discard;
+      // Stage 10: a building plot: scuffed chalky ground with a dashed chalk outline.
+      vec2 q = abs(vLocal);
+      float m = max(q.x, q.y);
+      if (m > 1.0) discard;
+      float n = vnoise(vLocal * 7.0 + vUp.xy * 40.0) * 0.6 + vnoise(vLocal * 19.0 + vUp.yz * 23.0) * 0.4;
+      float patch = (0.34 + 0.3 * n) * (1.0 - smoothstep(0.82, 0.97, m));
+      float line = smoothstep(0.86, 0.9, m) * (1.0 - smoothstep(0.95, 0.99, m));
+      float along = q.x > q.y ? vLocal.y : vLocal.x * vAspect;
+      float dash = step(0.35, fract(along * 3.0));
+      vec3 chalk = mix(vec3(0.72, 0.66, 0.55), vec3(0.88, 0.84, 0.74), n);
+      c = vec4(mix(chalk, vec3(0.98, 0.96, 0.9), line * dash), max(patch, line * dash * 0.95));
     } else if (kind > 6.5 && kind < 7.5) {
       // Door arrow: a chevron pointing along +x, with a short shaft.
       vec2 q = vLocal;

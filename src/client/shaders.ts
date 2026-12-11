@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { PLANET_RADIUS, HEIGHT_SCALE } from './planetMesh';
+import { fogUniforms, FOG_VERTEX, FOG_FRAGMENT } from './fogView';
 
 /** Shared lighting uniforms, updated once per frame. */
 export const lighting = {
@@ -134,6 +135,7 @@ export const COMMON = /* glsl */ `
 `;
 
 const terrainVertex = /* glsl */ `
+  ${FOG_VERTEX}
   attribute float ao;
   varying vec3 vPos;
   varying vec3 vNormal;
@@ -142,12 +144,14 @@ const terrainVertex = /* glsl */ `
     vPos = position;
     vNormal = normal;
     vAO = ao;
+    vFogUV = fogUV;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
 
 const terrainFragment = /* glsl */ `
   ${COMMON}
+  ${FOG_FRAGMENT}
   uniform sampler2D tSand;
   uniform sampler2D tGrass;
   uniform sampler2D tGrassDry;
@@ -324,6 +328,7 @@ const terrainFragment = /* glsl */ `
     }
 
     lit = haze(lit, vPos);
+    lit = applyFog(lit, vPos);
     gl_FragColor = vec4(lit, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -337,6 +342,7 @@ export function createTerrainMaterial(textures: Record<string, THREE.Texture>, q
   return new THREE.ShaderMaterial({
     uniforms: {
       ...lighting,
+      ...fogUniforms,
       tSand: { value: textures.tex_sand },
       tGrass: { value: textures.tex_grass },
       tGrassDry: { value: textures.tex_grass_dry },
@@ -416,6 +422,7 @@ export function createWaveNormalMap(size = 256): THREE.DataTexture {
 }
 
 const waterVertex = /* glsl */ `
+  ${FOG_VERTEX}
   attribute float depth;
   uniform float uTime;
   varying vec3 vPos;
@@ -430,12 +437,14 @@ const waterVertex = /* glsl */ `
   #endif
     vPos = p;
     vDepth = depth;
+    vFogUV = fogUV;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
   }
 `;
 
 const waterFragment = /* glsl */ `
   ${COMMON}
+  ${FOG_FRAGMENT}
   uniform sampler2D tWaves;
   varying vec3 vPos;
   varying float vDepth;
@@ -518,6 +527,7 @@ const waterFragment = /* glsl */ `
     // Feather the very edge so the coastline isn't a hard cut.
     alpha *= smoothstep(-0.3, 0.05, depth);
     lit = haze(lit, vPos);
+    lit = applyFog(lit, vPos);
     gl_FragColor = vec4(lit, alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -526,7 +536,7 @@ const waterFragment = /* glsl */ `
 
 export function createWaterMaterial(quality: Quality = 'high'): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { ...lighting, tWaves: { value: createWaveNormalMap() } },
+    uniforms: { ...lighting, ...fogUniforms, tWaves: { value: createWaveNormalMap() } },
     defines: quality === 'high' ? { HIGH: '' } : {},
     vertexShader: waterVertex,
     fragmentShader: waterFragment,

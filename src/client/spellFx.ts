@@ -174,6 +174,11 @@ export class SpellFx {
   readonly show: SpellShow;
   private orbs: Orb[] = [];
   private ground: GroundFx[] = [];
+
+  /** Stage 10: a quick ripple ring spreading over the ground (a levelling jump's thump). */
+  ripple(pos: THREE.Vector3, radius: number): void {
+    this.ground.push({ pos: pos.clone(), kind: DECAL_SHOCK, age: 0, life: 0.4, radius, grow: true });
+  }
   /** Camera shake strength (decays), and the rumble while a bridge rises. */
   shake = 0;
   private rumble = 0;

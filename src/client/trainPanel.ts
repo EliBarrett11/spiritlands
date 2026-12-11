@@ -1,12 +1,13 @@
 // The panel for a selected building of ours (stage 5e): its name and
-// health, and for a unit lodge the Train button (T; Shift trains up to 5),
-// the queue, and the progress of the unit in training. Training is a sim
+// health, and for a unit lodge its training line (stage 10), the progress
+// of the unit in training, and the Send a Kin button (K; Shift sends up to 5). Training is a sim
 // command like any other: Train (building id, count), stamped ahead.
 
 import type { MatchState } from '../sim/state';
 import type { CommandPayload } from '../sim/commands';
 import { KIND_KIN, KIND_LODGE, ROLE_EMBER, ROLE_SPEAR, type Lodge } from '../sim/entities';
 import { BT_TOWER, BUILDING_TYPES, TRAIN_QUEUE_MAX } from '../sim/buildings';
+import { LINE_MAX } from '../sim/lodges';
 import { TICK_RATE } from '../sim/state';
 import { BUILDING_INFO, UNIT_NAMES } from './buildTool';
 
@@ -87,15 +88,21 @@ export class TrainPanel {
     let pct = 0;
     if (t.trains >= 0 && e.built) {
       const unit = UNIT_NAMES[t.trains] ?? 'unit';
-      lines.push(`queue ${e.queue}/${TRAIN_QUEUE_MAX}`);
-      if (e.queue > 0) {
-        lines.push(e.trainTimer > 0 ? `${unit}: ${Math.ceil(e.trainTimer / TICK_RATE)} s left` : 'waiting for a free Kin');
+      // Stage 10: Kin line up round the door; the front one goes in and pays the wood then.
+      const line = e.line.length;
+      lines.push(`line ${line}/${LINE_MAX}${e.trainTimer > 0 ? ' (+1 inside)' : ''}`);
+      if (e.trainTimer > 0 || line > 0) {
+        const left = e.trainTimer + line * t.trainTicks;
+        lines.push(e.trainTimer > 0 ? `${unit}: ${Math.ceil(e.trainTimer / TICK_RATE)} s left` : wood < t.trainWood ? `waiting for ${t.trainWood} wood` : 'next one going in');
+        if (line > 0) lines.push(`all done in about ${Math.ceil(left / TICK_RATE)} s`);
         if (e.trainTimer > 0) pct = (1 - e.trainTimer / t.trainTicks) * 100;
+      } else {
+        lines.push('right-click it with Kin selected');
       }
       this.button.style.display = 'block';
-      this.button.textContent = `Train ${unit} (K)  1 Kin + ${t.trainWood} wood, ${t.trainTicks / TICK_RATE} s`;
-      this.button.title = 'Shift-click or Shift+T queues up to 5';
-      this.button.disabled = e.queue >= TRAIN_QUEUE_MAX || wood < t.trainWood;
+      this.button.textContent = `Send a Kin (K)  ${t.trainWood} wood, ${t.trainTicks / TICK_RATE} s`;
+      this.button.title = `The nearest idle Kin joins the line to become a ${unit} (Shift: up to ${TRAIN_QUEUE_MAX})`;
+      this.button.disabled = line >= LINE_MAX;
     } else if (e.btype === BT_TOWER && e.built) {
       // Stage 8: who is up the tower, and the way down.
       const g = e.garrison >= 0 ? match.entities.byId.get(e.garrison) : undefined;

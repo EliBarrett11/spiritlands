@@ -28,11 +28,11 @@ import { MIRE_SINK_TICKS } from '../sim/spells';
 import {
   KIN_BUILDING, KIN_CASTING, KIN_CHOPPING, KIN_DEAD, KIN_DYING, KIN_FIGHTING, KIN_HOME, KIN_IDLE, KIN_PRAYING, KIN_THROWN, JOB_NONE,
   KIN_MOVING, CHOP_STRIKE_TICKS, CHOP_TICKS, KIN_CHANTING, KIN_SABOTAGE, KIN_TOWER,
-  KIN_DANCING,
+  KIN_DANCING, KIN_LEVELLING, KIN_QUEUING, JOB_GUARDCALLER,
 } from '../sim/kin';
 import { EMBER_RELOAD_TICKS, EMBER_RELEASE_TICK, KIN_CLUB_TICKS, KIN_CLUB_HIT_TICK } from '../sim/units';
 import { BT_CAMPFIRE, BT_HUT, BUILDING_TYPES, FACING_DIRS, sideLo } from '../sim/buildings';
-import { BUILD_WORK, LODGE_BUILD, LODGE_HAUL, LODGE_LEVEL, WRECK_TICKS } from '../sim/lodges';
+import { BUILD_WORK, LEVEL_JUMP_TICKS, LODGE_BUILD, LODGE_HAUL, LODGE_LEVEL, WRECK_TICKS, waitingForWood } from '../sim/lodges';
 import { ATTACK_TICKS, HIT_TICK } from '../sim/combat';
 import { PILE_MAX } from '../sim/woodpiles';
 import { TREE_FULL } from '../sim/trees';
@@ -46,9 +46,11 @@ import {
 import { SPELLS } from '../sim/spells';
 import { HEIGHT_SCALE, PLANET_RADIUS, type PlanetView } from './planetMesh';
 import type { PackedAtlas, SpriteFrame } from './spriteAtlas';
+import { FOG_SEEN, type FogMatch, type FogView } from './fogView';
+import { reachOf } from '../sim/fog';
 import { cameraAngle, chooseView, facingVector, VIEW_FADE_S, VIEW_NAMES } from './buildingViews';
 import {
-  DECAL_ARROW, DECAL_CONTACT, DECAL_TRIBE, DECAL_ENEMY, DECAL_HOVER, DECAL_SELECT, DECAL_SHADOW, DecalBatch, GROUNDED_LEAN_DEG, SpriteBatch,
+  DECAL_ARROW, DECAL_PLOT, DECAL_RING, DECAL_CONTACT, DECAL_TRIBE, DECAL_ENEMY, DECAL_HOVER, DECAL_SELECT, DECAL_SHADOW, DecalBatch, GROUNDED_LEAN_DEG, SpriteBatch,
 } from './spriteBatch';
 
 const TREE_SPRITES = ['tree_orange', 'tree_spirit', 'tree_pine'];
@@ -515,6 +517,13 @@ export class EntityView {
   readonly anims: AnimLibrary;
   /** The tribe whose units get silhouettes when hidden. */
   localTribe = 0;
+  /** Stage 10: show the shield over guards (our Spiritcaller is selected), and where (set each frame). */
+  guardIcon = false;
+  readonly guardMarks: THREE.Vector3[] = [];
+  /** Stage 10: the fog view (null or off: everything shows). */
+  fog: FogView | null = null;
+  /** Stage 10: the last full look of each enemy lodge we saw, to draw it from memory in the fog. */
+  private lastSeenLodge = new Map<number, Lodge>();
   /** 0 zoomed out .. 1 zoomed in (set each frame), for the tribe markers' strength. */
   zoomT = 1;
   /** The tribe markers' strength at the current zoom. */
@@ -773,6 +782,7 @@ export class EntityView {
     this.glints.length = 0;
     this.emberGlows.length = 0;
     this.beats.length = 0;
+    this.guardMarks.length = 0;
     const kinH = (KIN_HEIGHT_MILLI / 1000) * cell;
     const dt = this.lastTime < 0 ? 0 : Math.min(0.25, Math.max(0, time - this.lastTime));
     this.lastTime = time;
@@ -783,6 +793,8 @@ export class EntityView {
         if (e.state === KIN_HOME || e.state === KIN_DEAD) continue; // inside a lodge, or waiting to respawn
         // Stage 8: an enemy Shade we can't see isn't drawn at all.
         if (e.hidden && e.tribe !== this.localTribe) continue;
+        // Stage 10: nor is any other tribe's unit (Wanderers too) out of our sight.
+        if (e.tribe !== this.localTribe && this.known(match, e.node) < FOG_SEEN) continue;
         if (e.state === KIN_TOWER) {
           // Up on the tower's platform.
           const t = match.entities.byId.get(e.lodge);
@@ -791,6 +803,10 @@ export class EntityView {
         this.smoothKin(e.id, _dir, dt);
         this.drawKin(match, view, e, camera, time, alpha, screenW, screenH, opts, kinH);
       } else if (e.kind === KIND_TREE) {
+        // Stage 10: trees on unexplored ground aren't drawn; on explored ground out of sight, greyed.
+        const k = this.known(match, e.node);
+        if (k === 0) continue;
+        sprites.grey = k < FOG_SEEN ? 1 : 0;
         this.groundPos(view, _dir, _pos);
         let frame: SpriteFrame;
         let height: number;
@@ -815,7 +831,11 @@ export class EntityView {
         // Stage 8: a tree set alight by a fireball burns down to a stump.
         if (e.burn > 0) this.fires.push({ pos: _pos.clone(), width: height * 0.5, t: 0.5 });
         if (e.growth === TREE_FULL) this.addScreen(e, _pos, height, frame.w / frame.h, camera, screenW, screenH);
+        sprites.grey = 0;
       } else if (e.kind === KIND_CIRCLE) {
+        const k = e.tribe === this.localTribe ? FOG_SEEN : this.known(match, e.node);
+        if (k === 0) continue;
+        sprites.grey = k < FOG_SEEN ? 1 : 0;
         const width = (CIRCLE_WIDTH_MILLI / 1000) * cell;
         // Stage 7: a defeated tribe's circle goes dark (charred, its fire out).
         const out = (match.tribes[e.tribe]?.defeated ?? -1) >= 0;
@@ -825,17 +845,62 @@ export class EntityView {
         // On screen too (not for picking): it can hide units behind it, for silhouettes.
         const cf = atlas.get(b.set).frames[0]!;
         this.addScreen(e, b.pos, b.height * 0.8, (cf.w / cf.h) / 0.8, camera, screenW, screenH);
+        sprites.grey = 0;
       } else if (e.kind === KIND_WOODPILE) {
+        const k = e.tribe === this.localTribe ? FOG_SEEN : this.known(match, e.node);
+        if (k === 0) continue;
+        sprites.grey = k < FOG_SEEN ? 1 : 0;
         this.drawWoodpile(view, e, _dir);
+        sprites.grey = 0;
       } else if (e.kind === KIND_LODGE) {
+        // Stage 10: another tribe's building out of sight is drawn as we last saw it (drawRemembered).
+        if (e.tribe !== this.localTribe && this.fog?.on) {
+          if (this.known(match, e.node) < FOG_SEEN) continue;
+          this.lastSeenLodge.set(e.id, { ...e });
+        }
         this.drawLodge(match, view, e, camera, screenW, screenH, opts.hoverLodge === e.id || opts.hoverEnemy === e.id, time, alpha,
           opts.selectedLodge === e.id, opts.hoverEnemy === e.id);
       }
     }
+    this.drawRemembered(match, view, camera, screenW, screenH, time, alpha, opts.hoverEnemy ?? -1);
     this.drawRuins(match, view, camera, time);
     this.drawCorpses(match, time);
     if (opts.ghost) this.drawGhost(match, view, opts.ghost, camera, time);
     if (SILHOUETTES) this.drawSilhouettes();
+  }
+
+  /** Stage 10: what the local tribe knows of a node: FOG_SEEN in sight, 1 explored, 0 not (FOG_SEEN with no fog). */
+  known(match: MatchState, node: number): number {
+    if (!this.fog?.on) return FOG_SEEN;
+    const f = (match as FogMatch).fog?.[this.localTribe];
+    return f ? f[node] ?? 0 : FOG_SEEN;
+  }
+
+  /**
+   * Stage 10: other tribes' buildings out of sight, as the local tribe last
+   * saw them (the sim's memory), greyed. A building burnt down unseen still
+   * stands here until we look again.
+   */
+  private drawRemembered(
+    match: MatchState, view: PlanetView, camera: THREE.PerspectiveCamera, w: number, h: number, time: number, alpha: number, hoverEnemy: number,
+  ): void {
+    if (!this.fog?.on) { this.lastSeenLodge.clear(); return; }
+    const mem = (match as FogMatch).memory?.[this.localTribe];
+    if (!mem) return;
+    for (const m of mem) {
+      if (m.gone && this.known(match, m.node) >= FOG_SEEN) continue;
+      const e = match.entities.byId.get(m.id);
+      if (e && !e.dead && this.known(match, e.node) >= FOG_SEEN) continue; // drawn as it is
+      const seen = this.lastSeenLodge.get(m.id) ?? (e && e.kind === KIND_LODGE ? e : undefined);
+      if (!seen) continue;
+      const ghost: Lodge = {
+        ...seen, btype: m.btype, face: m.face, gi: m.gi, gj: m.gj, facing: m.facing, built: m.built, phase: m.phase,
+        progress: m.progress, delivered: m.delivered, wreck: m.wreck, hp: m.hp, fire: 0, occupants: 0, queue: 0, workers: 0,
+      };
+      this.sprites.grey = 1;
+      this.drawLodge(match, view, ghost, camera, w, h, hoverEnemy === m.id, time, alpha, false, hoverEnemy === m.id);
+      this.sprites.grey = 0;
+    }
   }
 
   /**
@@ -1034,6 +1099,23 @@ export class EntityView {
         hurt: e.wreck ? 0 : 1 - e.hp / Math.max(1, BUILDING_TYPES[e.btype]!.hp) },
     });
     if (changed) this.puffs.push({ pos: b.pos.clone(), width: b.width });
+    // Stage 10: the plot, a chalky patch with a dashed outline, while it goes up; it fades once finished.
+    const plotAlpha = !e.built && !e.wreck ? 1 : stage === 'finished' && !e.wreck && age >= 0 && age < PLOT_FADE_S ? 1 - age / PLOT_FADE_S : 0;
+    if (plotAlpha > 0) {
+      const fv = facingVector(e.face, e.facing, _cdir, _fv2);
+      this.groundPos(view, _cdir, _pos);
+      const [fw, fd] = fam.footprint;
+      this.decals.add(_pos, (fd * 0.5 + 0.25) * this.cell, DECAL_PLOT, plotAlpha * 0.9, this.groundNormal(view, _cdir, this.cell, _nrm),
+        _sv.crossVectors(_cdir, fv).normalize(), (fw + 0.5) / (fd + 0.5));
+    }
+    // ... and until work starts, a faint ghost of the building to come.
+    if (!e.built && !e.wreck && e.phase === LODGE_LEVEL && e.workers === 0) {
+      const keep = b.pos.clone(); // (b.pos is shared scratch, reused by drawBuilding)
+      this.drawBuilding(view, -1000 - e.id, _cdir, fam.finished, fam.cells, e.face, e.facing, camera, time, {
+        tribe: e.tribe, opacity: 0.3, crossfade: false,
+      });
+      b.pos.copy(keep);
+    }
     if (code && !e.built && !e.wreck) {
       this.drawCodeSite(view, _cdir, e.face, e.facing, BUILDING_TYPES[e.btype]?.cost ?? 5, e.delivered, fam, b, stage === 'frame' ? look.reveal : 0);
     }
@@ -1325,6 +1407,10 @@ export class EntityView {
     } else if (e.state === KIN_PRAYING) {
       const tribe = match.tribes[e.tribe];
       if (tribe) faceToward(nodeDir(match, tribe.homeNode, _t1));
+    } else if (e.state === KIN_QUEUING) {
+      // Stage 10: in a training line, looking toward the lodge's door.
+      const l = match.entities.byId.get(e.site);
+      if (l && l.kind === KIND_LODGE) faceToward(nodeDir(match, l.door, _t1));
     } else if (e.state === KIN_FIGHTING) {
       const t = match.entities.byId.get(e.target);
       if (t) faceToward(positionDir(match.planet.n, t.face, t.x, t.y, _t1));
@@ -1403,6 +1489,12 @@ export class EntityView {
       pose.lift = 0;
     }
     base.addScaledVector(up, pose.lift * height);
+    // Stage 10: waiting in a line, a little shuffle on the spot and the odd weight shift.
+    if (e.state === KIN_QUEUING) {
+      const side = _rt.setFromMatrixColumn(camera.matrixWorld, 0);
+      base.addScaledVector(side, Math.sin(time * 0.9 + phase * 6.3) * Math.sin(time * 0.37 + phase * 2.1) * this.cell * 0.06);
+      pose.rot += 0.04 * Math.sin(time * 1.3 + phase * 5);
+    }
     // Stage 8: a unit in a tower stands on its platform.
     if (e.state === KIN_TOWER) base.addScaledVector(up, this.cell * TOWER_PLATFORM_CELLS);
     // Our own hidden Shades are drawn see-through, shimmering.
@@ -1439,7 +1531,12 @@ export class EntityView {
     if (tribe >= 0 && e.state !== KIN_THROWN) {
       this.decals.add(ground, this.cell * this.markerCells * scale, DECAL_TRIBE + tribe, this.markerStrength * pose.opacity, nrm);
     }
-    if (opts.selected.has(e.id)) this.decals.add(ground, this.cell * 0.36 * scale, DECAL_SELECT, 1);
+    if (opts.selected.has(e.id)) {
+      this.decals.add(ground, this.cell * 0.36 * scale, DECAL_SELECT, 1);
+      // Stage 10: a faint ring at how far it reaches (ranged units grow it on high ground).
+      const reach = reachOf(match, e);
+      if (reach > 1) this.decals.add(ground, this.cell * reach, DECAL_RING, 0.3);
+    }
     else if (hover) this.decals.add(ground, this.cell * 0.36 * scale, DECAL_HOVER, 1);
     else if (opts.hoverEnemy === e.id && isActive(e)) this.decals.add(ground, this.cell * 0.4 * scale, DECAL_ENEMY, 1);
     const s = e.state === KIN_DYING ? null : this.addScreen(e, base, kinH * scale, 0.55, camera, w, h);
@@ -1471,6 +1568,14 @@ export class EntityView {
       });
     }
     if (state === 'pray' && time - ps.since > 0.4) this.prayers.push(at(0, 0.8, new THREE.Vector3()));
+    // Stage 10: a Kin at the front of a line with no wood to pay: a log over its head.
+    if (e.state === KIN_QUEUING && waitingForWood(match, e)) {
+      const log = atlas.get('fx_log').frames[0]!;
+      at(0, 1.12 + 0.03 * Math.sin(time * 3), _lp);
+      this.sprites.add(_lp, log, height * 0.2, false, 0, 0, undefined, { pose: { sx: 1, sy: 1, shear: 0, rot: 0.15 * Math.sin(time * 2) } });
+    }
+    // Stage 10: guards of a selected Spiritcaller show a shield over their heads.
+    if (this.guardIcon && e.tribe === this.localTribe && e.job === JOB_GUARDCALLER) this.guardMarks.push(at(0, 1.1, new THREE.Vector3()));
 
     // A sheet frame marked as a hit, a release or a beat starting this frame:
     // the effects land with the drawing (stage 5e).
@@ -1610,6 +1715,10 @@ export class EntityView {
         const t = art.actionMode === 'strike' ? strikeTime(d, loopTime(d, time - shown)) : loopTime(d, time - shown);
         return at(art.action, t);
       }
+    }
+    // Stage 10: levelling a plot, jumping on a point (landing on the sim's tick).
+    if (e.state === KIN_LEVELLING && get(`${pre}_jump`)) {
+      return at(`${pre}_jump`, Math.min(0.999, Math.max(0, (LEVEL_JUMP_TICKS - e.timer + alpha) / LEVEL_JUMP_TICKS)));
     }
     if (e.state === KIN_CHANTING || e.state === KIN_SABOTAGE) {
       // Stage 8: the chant (its beats ring out) and the Shade's kneel, looped.
@@ -1902,6 +2011,8 @@ const _ls = new THREE.Vector3();
 const _lu = new THREE.Vector3();
 /** Stage 9b: share of the finished picture a v5 site shows from the bottom (its floor and the foot of its walls). */
 export const SITE_REVEAL = 0.1;
+/** Stage 10: seconds for a finished building's plot to fade. */
+const PLOT_FADE_S = 3;
 const _kg = new THREE.Vector3();
 const _ku = new THREE.Vector3();
 /** Units face the other way only when moving at least this sideways on screen (share of their motion). */

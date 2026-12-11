@@ -21,6 +21,7 @@ import { SculptTool, DustPuffs, INPUT_DELAY } from './sculptTool';
 import { createToolbar } from './toolbar';
 import { RivalHud, TribeHud } from './hud';
 import { Minimap } from './minimap';
+import { FOG_SEEN, FogView, type FogMatch } from './fogView';
 import { RivalAI, PHASE_ATTACK } from '../ai/rival';
 import { DIFF_NORMAL, difficultyIndex } from '../sim/difficulty';
 import { Alerts, EndScreen, MatchControls, PauseMenu, TitleScreen, matchOver, type MatchSettings } from './matchUi';
@@ -222,6 +223,12 @@ export async function startGame(container: HTMLElement): Promise<void> {
   const kinCount = kinFromUrl();
   // Stage 6: the Heron Clan (player 1, blue) on the far side, run by the AI. ?rival=off for sandbox play.
   let rivalOn = new URLSearchParams(location.search).get('rival') !== 'off';
+  /** Stage 10: fog of war, unless ?fog=off or the title's "Reveal the map". */
+  const fogUrlOff = new URLSearchParams(location.search).get('fog') === 'off';
+  let fogOn = !fogUrlOff;
+  let fog: FogView | null = null;
+  /** Enemy buildings already announced on the minimap ("Discovered"). */
+  const discovered = new Set<number>();
   let difficulty = difficultyFromUrl(DIFF_NORMAL);
   let rivalAI: RivalAI | null = null;
   /** Debug: ?autoplay=1 lets an AI play our tribe too (AI against AI, for testing and screenshots). */
@@ -235,7 +242,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
   /** Builds the world for a seed. With keepView, the camera and sun stay put (used by reset). */
   const newWorld = (s: number, keepView = false) => {
     seed = s;
-    match = createMatch(seed, { kinCount, rival: rivalOn, difficulty, comingSoon: new URLSearchParams(location.search).get('debug') === 'stages' });
+    const options = { kinCount, rival: rivalOn, difficulty, fog: fogOn, comingSoon: new URLSearchParams(location.search).get('debug') === 'stages' };
+    match = createMatch(seed, options);
     rivalAI = rivalOn ? new RivalAI(1, { difficulty }) : null;
     selfAI = autoplay ? new RivalAI(LOCAL_PLAYER, { difficulty, attacks: rivalOn }) : null;
     lastPhase = 0;
@@ -259,6 +267,11 @@ export async function startGame(container: HTMLElement): Promise<void> {
     }
     view = new PlanetView(match.planet, terrainMat, waterMat);
     scene.add(view.group);
+    fog?.texture.dispose();
+    fog = new FogView(match.planet.n);
+    discovered.clear();
+    fog.update(0, match, LOCAL_PLAYER, false);
+    if (entityView) entityView.fog = fog;
     if (sculpt) sculpt.view = view;
     if (controls) controls.probe = view;
     if (keepView) return;
@@ -308,6 +321,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   scene.add(dust.points);
 
   entityView = new EntityView(packed, match!.planet.n, anims);
+  entityView.fog = fog;
   scene.add(entityView.sprites.mesh, entityView.decals.mesh);
   const issue = (cmd: CommandPayload) => {
     // Stage 7: once the match is over, no more orders (the world keeps animating).
@@ -361,6 +375,48 @@ export async function startGame(container: HTMLElement): Promise<void> {
       selection!.selected.add(c.id);
     }
     controls!.flyTo(entityView!.dirOf(match, c, 1, new THREE.Vector3()));
+  };
+  /** Stage 10, comma: select the next idle Kin (round the tribe in turn) and fly to it. */
+  let idleCursor = -1;
+  const nextIdleKin = () => {
+    const idle = match.entities.list.filter((e): e is Kin => e.kind === KIND_KIN && e.role === ROLE_KIN && e.tribe === LOCAL_PLAYER &&
+      isActive(e) && e.state === KIN_IDLE && e.job === JOB_NONE);
+    if (idle.length === 0) { build.showNote('No idle Kin'); return; }
+    const k = idle.find((e) => e.id > idleCursor) ?? idle[0]!;
+    idleCursor = k.id;
+    selection!.selected.clear();
+    selection!.selected.add(k.id);
+    selection!.selectedLodge = -1;
+    controls!.flyTo(entityView!.dirOf(match, k, 1, new THREE.Vector3()));
+  };
+  /** Stage 10, full stop: select our warriors on screen (Shift: all of them). */
+  const selectWarriors = (all: boolean) => {
+    const warrior = (id: number) => {
+      const e = match.entities.byId.get(id);
+      return !!e && e.kind === KIND_KIN && e.tribe === LOCAL_PLAYER && e.role >= ROLE_SPEAR && isActive(e) && e.state !== KIN_HOME;
+    };
+    const ids = all
+      ? match.entities.list.filter((e) => warrior(e.id)).map((e) => e.id)
+      : entityView!.screen.filter((sp) => sp.kind === KIND_KIN && warrior(sp.id)).map((sp) => sp.id);
+    if (ids.length === 0) { build.showNote(all ? 'No warriors' : 'No warriors on screen'); return; }
+    selection!.selected.clear();
+    selection!.selectedLodge = -1;
+    for (const id of ids) selection!.selected.add(id);
+  };
+  /** Stage 10 orders: Patrol (Z), Stand ground (S), Guard the Spiritcaller (X). */
+  const armPatrol = () => {
+    const picking = !selection!.patrolPoints;
+    const ok = selection!.armPatrol();
+    if (picking && ok) build.showNote('Patrol: click two or more points, then Enter (Esc cancels)');
+    else if (picking) build.showNote('Select units to patrol');
+  };
+  const toggleStand = () => {
+    const on = selection!.toggleStand();
+    if (on !== null) build.showNote(on ? 'Stand ground: they hold their place' : 'Stand ground off');
+  };
+  const guardCaller = () => {
+    if (selection!.guardCaller()) build.showNote('Guarding the Spiritcaller');
+    else build.showNote('Select warriors to guard the Spiritcaller');
   };
   const pickSpell = (spell: number) => {
     build.set(null);
@@ -470,6 +526,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     endScreen!.hide();
     controls!.keySpin.set(0, 0);
     rivalOn = st.rival;
+    fogOn = !fogUrlOff && !st.reveal;
     difficulty = difficultyIndex(st.difficulty);
     if (difficulty < 0) difficulty = DIFF_NORMAL;
     if (st.quality !== quality) applyQuality(st.quality);
@@ -523,6 +580,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     document.body,
     (role) => selection!.keepKind(role),
     () => issue({ type: 'ExitTower', units: [...selection!.selected] }),
+    { patrol: () => armPatrol(), stand: () => toggleStand(), guard: () => guardCaller() },
   );
   const mouse = { x: 0, y: 0 };
   window.addEventListener('pointermove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
@@ -596,9 +654,15 @@ export async function startGame(container: HTMLElement): Promise<void> {
         selPanel.cycle(match, selection!.selected, e.shiftKey);
         break;
       case 'Enter':
-        // ... and Enter keeps just that kind, for orders to it alone.
-        if (selPanel.focus >= 0) selection!.keepKind(selPanel.focus);
+        // Stage 10: Enter sends a patrol being picked; otherwise it keeps just
+        // the highlighted kind, for orders to it alone.
+        if (selection!.patrolPoints) {
+          if (!selection!.finishPatrol()) build.showNote('A patrol needs two or more points');
+        } else if (selPanel.focus >= 0) selection!.keepKind(selPanel.focus);
         break;
+      case 'x': case 'X': guardCaller(); break;
+      case 'z': case 'Z': armPatrol(); break;
+      case 's': case 'S': toggleStand(); break;
       case 'b': case 'B':
         sculpt!.setTool(null);
         spells!.set(0);
@@ -609,12 +673,15 @@ export async function startGame(container: HTMLElement): Promise<void> {
       case 'u': case 'U': case 'i': case 'I': case 'o': case 'O': case 'p': case 'P':
         pickSpell(SPELL_BAR[SPELL_KEYS.indexOf(e.key.toUpperCase())]!);
         break;
+      case ',': nextIdleKin(); break;
+      case '.': case '>': selectWarriors(e.shiftKey); break;
       case 'h': case 'H': goHome(); break;
       case 'c': case 'C': focusCaller(); break;
       case 'f': case 'F': toggleSpeed(); break;
       case 'g': case 'G': applyQuality(quality === 'high' ? 'low' : 'high'); break;
       case 'Escape':
-        if (spells!.active) spells!.set(0);
+        if (selection!.patrolPoints) selection!.patrolPoints = null;
+        else if (spells!.active) spells!.set(0);
         else if (build.active) build.set(null);
         else if (sculpt!.tool) sculpt!.setTool(null);
         else if (selection!.attackMode) selection!.attackMode = false;
@@ -803,6 +870,13 @@ export async function startGame(container: HTMLElement): Promise<void> {
           const up = p.clone().normalize();
           dust.burst(p.addScaledVector(up, entityView!.cell * 0.3), up, 10, 2, 1.3);
         }
+      } else if (ev.type === 'levelJump') {
+        // Stage 10: a builder lands on a plot point: a thump of dust and a ripple across the ground.
+        const d = view.dirOf(locOfNode(match, ev.node)).clone();
+        const p = entityView!.groundPos(view, d, new THREE.Vector3());
+        const up = p.clone().normalize();
+        dust.burst(p, up, 7, 2, 0.9);
+        spellFx!.ripple(p, entityView!.cell * 0.9);
       } else if (ev.type === 'placeFailed') {
         if (ev.player === LOCAL_PLAYER) build.showNote("Can't build here");
       } else if (ev.type === 'trainStart' || ev.type === 'trained') {
@@ -879,6 +953,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     matchControls.update(speed);
 
     view.update(dt);
+    fog!.update(dt, match, LOCAL_PLAYER, false);
     controls!.update(dt);
     sculpt!.update(dt, controls!.dist);
     build.update(dt);
@@ -893,6 +968,9 @@ export async function startGame(container: HTMLElement): Promise<void> {
     const r = renderer.domElement.getBoundingClientRect();
     const hoverLodge = build.active || sculpt!.tool ? -1 : LodgeLabels.pick(entityView!.screen, mouse.x - r.left, mouse.y - r.top);
     entityView!.zoomT = controls!.zoomT;
+    // Stage 10: with our Spiritcaller selected, her guards show a shield.
+    const ourCaller = caller();
+    entityView!.guardIcon = !!ourCaller && selection!.selected.has(ourCaller.id);
     entityView!.update(match, view, camera, alpha, (now - startTime) / 1000, w, h, {
       selected: selection!.selected, hoverId: selection!.hoverId, targetTree: selection!.targetTree,
       hoverEnemy: selection!.hoverEnemy,
@@ -929,6 +1007,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     buildingFx.update(fxDt, (now - startTime) / 1000, entityView!, camera, (st, sp) => entityView!.sprites.setWind(st, sp));
     labels!.update(match, entityView!.screen, hoverLodge, mouse);
     selection!.selectedLodge = trainPanel.update(match, selection!.selectedLodge);
+    selPanel.patrolling = !!selection!.patrolPoints;
     selPanel.update(match, selection!.selected);
     groupTabs.update(groups, selection!.selected, !menuUp);
     selection!.update(dt, alpha);
@@ -936,7 +1015,11 @@ export async function startGame(container: HTMLElement): Promise<void> {
     entityView!.sprites.setCamera(camera);
     floats!.update(fxDt, camera, w, h);
     dust.update(fxDt);
-    unitBars.update(entityView!.bars, w, h, (now - startTime) / 1000);
+    const shields = entityView!.guardMarks.map((p) => {
+      const v = p.clone().project(camera);
+      return { x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h, z: v.z };
+    }).filter((p) => p.z < 1);
+    unitBars.update(entityView!.bars, w, h, (now - startTime) / 1000, shields);
     spiritHud.update(match);
     spellBar.update(match, spells!.spell);
 
@@ -990,13 +1073,16 @@ export async function startGame(container: HTMLElement): Promise<void> {
     }
     let spears = 0;
     const rival = { name: 'Heron Clan (rival)', kin: 0, spears: 0, lodges: 0, building: 0 };
+    // Stage 10: with fog, the rival's counts are only what we can see (buildings: what we remember).
+    const fogKnown = fog!.on ? (u: number) => entityView!.known(match, u) : undefined;
+    const seen = (u: number) => !fogKnown || fogKnown(u) >= FOG_SEEN;
     for (const e of match.entities.list) {
       if (e.kind === KIND_KIN && e.role === ROLE_SPEAR && isActive(e)) {
         if (e.tribe === 0) spears++;
-        else if (e.tribe === 1) rival.spears++;
-      } else if (e.kind === KIND_KIN && e.role === ROLE_KIN && e.tribe === 1) {
+        else if (e.tribe === 1 && seen(e.node)) rival.spears++;
+      } else if (e.kind === KIND_KIN && e.role === ROLE_KIN && e.tribe === 1 && seen(e.node)) {
         rival.kin++;
-      } else if (e.kind === KIND_LODGE && e.tribe === 1 && !e.wreck) {
+      } else if (e.kind === KIND_LODGE && e.tribe === 1 && !e.wreck && !fogKnown) {
         if (e.built) rival.lodges++;
         else rival.building++;
       }
@@ -1005,8 +1091,24 @@ export async function startGame(container: HTMLElement): Promise<void> {
       wood: match.tribes[0]?.wood ?? 0, kin: counts.total, housing: housingOf(match, 0),
       busy: counts.busy, idle: counts.idle, home: counts.home, praying: counts.praying, lodges, building, spears,
     });
+    const memory = fogKnown ? (match as FogMatch).memory?.[LOCAL_PLAYER] ?? [] : [];
+    const remembered: { tribe: number; node: number; dir: THREE.Vector3 }[] = [];
+    for (const m of memory) {
+      const e = match.entities.byId.get(m.id);
+      const tribe = e && e.kind === KIND_LODGE ? e.tribe : 1;
+      if (!m.gone && !m.wreck && tribe === 1) {
+        if (m.built) rival.lodges++;
+        else rival.building++;
+      }
+      // A "Discovered" ping the first time we see each enemy building.
+      if (!discovered.has(m.id)) {
+        discovered.add(m.id);
+        minimap.discovered(positionDir(match.planet.n, m.face, m.gi * 65536, m.gj * 65536, new THREE.Vector3()));
+      }
+      if (!m.gone) remembered.push({ tribe, node: m.node, dir: positionDir(match.planet.n, m.face, m.gi * 65536, m.gj * 65536, new THREE.Vector3()) });
+    }
     rivalHud.update(match.tribes.length > 1 ? rival : null);
-    minimap.update(dt, match, camera, LOCAL_PLAYER, landVersion);
+    minimap.update(dt, match, camera, LOCAL_PLAYER, landVersion, fogKnown, remembered);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

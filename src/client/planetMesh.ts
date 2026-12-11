@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import { FACES, planetIndex, type Planet } from '../sim/planet';
 import { getTopology, type Topology } from '../sim/topology';
+import { fogUV } from './fogView';
 
 export const PLANET_RADIUS = 100;
 /** World units per integer height step. */
@@ -286,6 +287,11 @@ export class PlanetView {
     norAttr.needsUpdate = true;
     aoAttr.needsUpdate = true;
     if (first) {
+      // Stage 10: where each vertex reads the fog texture (fixed).
+      const fuv = new Float32Array(w * h * 2);
+      let q = 0;
+      for (let fj = fj0; fj <= fj1; fj++) for (let fi = fi0; fi <= fi1; fi++) fogUV(this.n, p.face, fi / SUB, fj / SUB, fuv, q++);
+      geo.setAttribute('fogUV', new THREE.BufferAttribute(fuv, 2));
       const idx: number[] = [];
       for (let j = 0; j < h - 1; j++) {
         for (let i = 0; i < w - 1; i++) {
@@ -315,6 +321,7 @@ export class PlanetView {
     const pos = new Float32Array(count * 3);
     const nrm = new Float32Array(count * 3);
     const depth = new Float32Array(count);
+    const fuv = new Float32Array(count * 2);
     const d = new THREE.Vector3();
     for (let face = 0; face < 6; face++) {
       for (let fj = 0; fj < m; fj++) {
@@ -325,6 +332,7 @@ export class PlanetView {
           pos[idx * 3 + 1] = d.y * PLANET_RADIUS;
           pos[idx * 3 + 2] = d.z * PLANET_RADIUS;
           nrm[idx * 3] = d.x; nrm[idx * 3 + 1] = d.y; nrm[idx * 3 + 2] = d.z;
+          fogUV(this.n, face, fi / SUB, fj / SUB, fuv, idx);
         }
       }
     }
@@ -348,6 +356,7 @@ export class PlanetView {
     const depthAttr = new THREE.BufferAttribute(depth, 1);
     depthAttr.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('depth', depthAttr);
+    geometry.setAttribute('fogUV', new THREE.BufferAttribute(fuv, 2));
     geometry.setIndex(new THREE.BufferAttribute(index, 1));
     geometry.computeBoundingSphere();
     return { geometry, depth: depthAttr };

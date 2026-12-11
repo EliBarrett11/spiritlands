@@ -112,14 +112,21 @@ export class SelectionPanel {
   readonly el: HTMLDivElement;
   private rows: HTMLDivElement;
   private exit: HTMLButtonElement;
+  private patrolBtn!: HTMLButtonElement;
+  private standBtn!: HTMLButtonElement;
+  private guardBtn!: HTMLButtonElement;
   private sig = '';
   /** The highlighted kind (Tab moves it), or -1. */
   focus = -1;
+  /** Stage 10: patrol points are being picked (the button shows it). */
+  patrolling = false;
 
   constructor(
     parent: HTMLElement,
     private onPick: (role: number) => void,
     private onExit: () => void,
+    /** Stage 10: the order buttons. */
+    private orders?: { patrol: () => void; stand: () => void; guard: () => void },
   ) {
     const style = document.createElement('style');
     style.textContent = `
@@ -135,6 +142,9 @@ export class SelectionPanel {
       .sp .h { opacity: .6; font-size: 10px; margin-top: 4px; }
       .sp button { all: unset; cursor: pointer; display: block; margin-top: 6px; padding: 4px 8px; border-radius: 7px;
         border: 1px solid #8fe0d0; color: #bff3ea; text-align: center; }
+      .sp .o { display: flex; gap: 4px; }
+      .sp .o button { flex: 1; padding: 3px 2px; font-size: 11px; }
+      .sp .o button.on { background: rgba(143, 224, 208, 0.28); color: #fff; }
     `;
     document.head.appendChild(style);
     this.el = document.createElement('div');
@@ -147,7 +157,21 @@ export class SelectionPanel {
     this.exit = document.createElement('button');
     this.exit.textContent = 'Exit tower';
     this.exit.addEventListener('click', () => this.onExit());
-    this.el.append(this.rows, this.exit, hint);
+    // Stage 10: Patrol, Stand ground, Guard the Spiritcaller.
+    const row = document.createElement('div');
+    row.className = 'o';
+    const btn = (label: string, title: string, fn?: () => void) => {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.title = title;
+      b.addEventListener('click', () => fn?.());
+      row.appendChild(b);
+      return b;
+    };
+    this.patrolBtn = btn('Patrol', 'Patrol (Z): click two or more points, then Enter', () => this.orders?.patrol());
+    this.standBtn = btn('Stand', 'Stand ground (S): fight only what comes into reach, never chase', () => this.orders?.stand());
+    this.guardBtn = btn('Guard', 'Guard the Spiritcaller (X): warriors keep near her and fight what comes close', () => this.orders?.guard());
+    this.el.append(this.rows, row, this.exit, hint);
     parent.appendChild(this.el);
   }
 
@@ -169,11 +193,19 @@ export class SelectionPanel {
       return;
     }
     if (!sum.some((s) => s.role === this.focus)) this.focus = sum.length > 1 ? sum[0]!.role : -1;
-    let inTower = false;
+    let inTower = false, standing = 0, total = 0, warriors = 0;
     for (const id of ids) {
       const e = match.entities.byId.get(id);
       if (e && e.kind === KIND_KIN && (e as Kin).state === KIN_TOWER) inTower = true;
+      if (e && e.kind === KIND_KIN) {
+        total++;
+        if ((e as Kin).stand === 1) standing++;
+        if (e.role >= ROLE_SPEAR) warriors++;
+      }
     }
+    this.standBtn.classList.toggle('on', total > 0 && standing === total);
+    this.guardBtn.style.visibility = warriors > 0 ? 'visible' : 'hidden';
+    this.patrolBtn.classList.toggle('on', !!this.patrolling);
     this.el.style.display = 'block';
     this.exit.style.display = inTower ? 'block' : 'none';
     const sig = sum.map((s) => `${s.role}:${s.count}`).join(',') + `|${this.focus}`;

@@ -19,9 +19,10 @@
 import * as THREE from 'three';
 import type { MatchState } from '../sim/state';
 import type { CommandPayload, PlayerId } from '../sim/commands';
-import { KIND_CIRCLE, KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_EMBER, ROLE_SPEAR, ROLE_WANDERER, ORDER_ATTACK, ORDER_MOVE } from '../sim/entities';
+import { KIND_CIRCLE, KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_EMBER, ROLE_KIN, ROLE_SPEAR, ROLE_WANDERER, ORDER_ATTACK, ORDER_MOVE } from '../sim/entities';
 import { isWarrior } from '../sim/combat';
-import { BT_CAMPFIRE, BT_TOWER } from '../sim/buildings';
+import { BT_CAMPFIRE, BT_TOWER, BUILDING_TYPES } from '../sim/buildings';
+import { PATROL_MAX, PATROL_MIN } from '../sim/orders';
 import { KIN_MOVING } from '../sim/kin';
 import { canPray, isActive } from '../sim/spirit';
 import { canDance } from '../sim/campfire';
@@ -59,6 +60,8 @@ export class SelectionControl {
   hoverEnemy = -1;
   /** A pressed: the next right-click on the ground is an attack-move. */
   attackMode = false;
+  /** Stage 10: picking patrol points (null: not), and the ones picked so far. */
+  patrolPoints: { face: number; i: number; j: number; pos: THREE.Vector3 }[] | null = null;
   showPaths = false;
   readonly pathLines: THREE.LineSegments;
   private pathPos = new Float32Array(3 * 4096);
@@ -140,12 +143,16 @@ export class SelectionControl {
       this.left = null;
       this.box.style.display = 'none';
       if (start.boxing) this.boxSelect(start.x, start.y, x, y, e.shiftKey);
+      else if (this.patrolPoints) this.addPatrolPoint(x, y);
       else this.click(x, y, e.shiftKey, e.timeStamp);
     }
     if (e.button === 2 && this.right) {
       const moved = this.right.moved;
       this.right = null;
-      if (moved <= CLICK_SLOP && this.active()) this.order(x, y, e.shiftKey);
+      if (moved <= CLICK_SLOP && this.active()) {
+        if (this.patrolPoints) this.addPatrolPoint(x, y);
+        else this.order(x, y, e.shiftKey);
+      }
     }
   };
 
@@ -284,6 +291,17 @@ export class SelectionControl {
         return;
       }
     }
+    // Stage 10: one of our unit lodges: the Kin line up round its door to be trained.
+    if (!this.attackMode && !queued) {
+      const kin = units.filter((id) => { const e = match.entities.byId.get(id); return !!e && e.kind === KIND_KIN && e.role === ROLE_KIN; });
+      const lodge = kin.length > 0 ? this.ownUnitLodgeAt(x, y) : -1;
+      if (lodge >= 0) {
+        this.issue({ type: 'QueueTrain', units: kin, building: lodge });
+        const t = match.entities.byId.get(lodge);
+        if (t) this.markers.push({ pos: entities.worldPos(match, view, t, 1), age: 0, kind: DECAL_MARKER });
+        return;
+      }
+    }
     // Stage 9c: our Spirit Circle: Kin and warriors go and pray; our
     // Campfire: they go and dance round it.
     if (!this.attackMode && !queued) {
@@ -347,6 +365,21 @@ export class SelectionControl {
   }
 
   /** Stage 9c: our finished building of type `btype` under the cursor (the front-most), or -1. */
+  /** Stage 10: one of our finished unit lodges (one that trains a warrior) under a screen point, or -1. */
+  ownUnitLodgeAt(x: number, y: number): number {
+    const { match } = this.host();
+    let best: ScreenSprite | null = null;
+    for (const s of this.host().entities.screen) {
+      if (s.kind !== KIND_LODGE) continue;
+      if (Math.abs(x - s.x) > s.halfW * 0.8 || y < s.top || y > s.y + 4) continue;
+      const e = match.entities.byId.get(s.id);
+      if (!e || e.kind !== KIND_LODGE || !e.built || e.wreck || match.tribes[e.tribe]?.player !== this.player) continue;
+      if ((BUILDING_TYPES[e.btype]?.trains ?? -1) < 0) continue;
+      if (!best || s.depth < best.depth) best = s;
+    }
+    return best ? best.id : -1;
+  }
+
   ownBuildingAt(x: number, y: number, btype: number): number {
     const { match } = this.host();
     let best: ScreenSprite | null = null;
@@ -393,6 +426,57 @@ export class SelectionControl {
   }
 
   /** A: arm an attack-move (only with fighters selected). Returns whether it armed. */
+  /** Stage 10: Patrol (Z or the button): the next clicks pick 2 to 8 points; Enter or Z again starts it. */
+  armPatrol(): boolean {
+    if (this.patrolPoints) return this.finishPatrol();
+    if (this.units().length === 0) return false;
+    this.attackMode = false;
+    this.patrolPoints = [];
+    return true;
+  }
+
+  private addPatrolPoint(x: number, y: number): void {
+    const pts = this.patrolPoints;
+    const g = this.groundAt(x, y);
+    if (!pts || !g) return;
+    const { view } = this.host();
+    const d = g.point.clone().normalize();
+    const pos = d.multiplyScalar(PLANET_RADIUS + Math.max(0, view.heightAt(d)) * HEIGHT_SCALE);
+    // Clicking the first point again closes the loop.
+    if (pts.length >= PATROL_MIN && pos.distanceTo(pts[0]!.pos) < this.host().entities.cell * 1.5) { this.finishPatrol(); return; }
+    pts.push({ face: g.face, i: g.i, j: g.j, pos });
+    this.markers.push({ pos: pos.clone(), age: 0, kind: DECAL_MARKER });
+    if (pts.length >= PATROL_MAX) this.finishPatrol();
+  }
+
+  /** Sends the patrol if enough points were picked; either way leaves patrol picking. */
+  finishPatrol(): boolean {
+    const pts = this.patrolPoints;
+    this.patrolPoints = null;
+    const units = this.units();
+    if (!pts || pts.length < PATROL_MIN || units.length === 0) return false;
+    this.issue({ type: 'Patrol', units, points: pts.map(({ face, i, j }) => ({ face, i, j })) });
+    return true;
+  }
+
+  /** Stage 10: X: the selected warriors guard our Spiritcaller. */
+  guardCaller(): boolean {
+    const units = this.spears();
+    if (units.length === 0) return false;
+    this.issue({ type: 'GuardCaller', units });
+    return true;
+  }
+
+  /** Stage 10: S: the selected units take the stand-ground stance (or, if all already hold it, leave it). */
+  toggleStand(): boolean | null {
+    const units = this.units();
+    if (units.length === 0) return null;
+    const { match } = this.host();
+    const on = !units.every((id) => { const e = match.entities.byId.get(id); return !!e && e.kind === KIND_KIN && e.stand === 1; });
+    this.issue({ type: 'StandGround', units, on });
+    return on;
+  }
+
   armAttack(): boolean {
     this.attackMode = this.spears().length > 0;
     return this.attackMode;

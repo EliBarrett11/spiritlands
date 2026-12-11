@@ -99,7 +99,10 @@ export class DebugHud {
       `right-click: move / chop tree  L: show paths\n` +
       `1/2/3 raise/lower/flatten  Esc camera\n` +
       `B build lodge (shift-click: several, V turns it)\n` +
-      `K train  C Spiritcaller\n` +
+      `right-click a unit lodge with Kin: line up to train\n` +
+      `K train (sends the nearest idle Kin)  C Spiritcaller\n` +
+      `X guard the Spiritcaller  Z patrol  S stand ground\n` +
+      `, next idle Kin  . warriors on screen  Shift+. all warriors\n` +
       `spells Q W E R T Y U I O P (the bar, in tier order)\n` +
       `H home  M pause  F 1x/2x speed\n` +
       `right-click enemy: attack  A + right-click: attack-move\n` +

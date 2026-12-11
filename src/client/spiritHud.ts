@@ -166,7 +166,7 @@ export class UnitBarsOverlay {
     this.ctx = this.canvas.getContext('2d')!;
   }
 
-  update(bars: readonly UnitBar[], w: number, h: number, time: number): void {
+  update(bars: readonly UnitBar[], w: number, h: number, time: number, shields: readonly { x: number; y: number }[] = []): void {
     const dpr = Math.min(window.devicePixelRatio, 2);
     if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) {
       this.canvas.width = Math.round(w * dpr);
@@ -207,6 +207,24 @@ export class UnitBarsOverlay {
         c.stroke();
         c.shadowBlur = 0;
       }
+    }
+    // Stage 10: a small shield over each guard of the selected Spiritcaller.
+    for (const p of shields) {
+      const x = p.x, y = p.y - 6, r = 6;
+      c.beginPath();
+      c.moveTo(x - r, y - r * 0.8);
+      c.lineTo(x + r, y - r * 0.8);
+      c.lineTo(x + r, y);
+      c.quadraticCurveTo(x + r * 0.8, y + r * 0.9, x, y + r * 1.3);
+      c.quadraticCurveTo(x - r * 0.8, y + r * 0.9, x - r, y);
+      c.closePath();
+      c.fillStyle = 'rgba(143, 224, 208, 0.85)';
+      c.strokeStyle = 'rgba(10, 30, 30, 0.9)';
+      c.lineWidth = 1.5;
+      c.fill();
+      c.stroke();
+      c.fillStyle = 'rgba(255, 255, 255, 0.8)';
+      c.fillRect(x - 0.8, y - r * 0.5, 1.6, r * 1.3);
     }
   }
 }

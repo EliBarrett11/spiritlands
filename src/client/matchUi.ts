@@ -22,13 +22,15 @@ export interface MatchSettings {
   seed: string;
   rival: boolean;
   quality: Quality;
+  /** Stage 10: no fog of war (both tribes see the whole map). */
+  reveal: boolean;
 }
 
 const SETTINGS_KEY = 'spiritlands.settings';
 export const TRIBE_NAMES = ['Bison Clan', 'Heron Clan', 'Gold Clan', 'Violet Clan'];
 
 export function loadSettings(): MatchSettings {
-  const d: MatchSettings = { difficulty: 'normal', seed: '', rival: true, quality: 'high' };
+  const d: MatchSettings = { difficulty: 'normal', seed: '', rival: true, quality: 'high', reveal: false };
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw) {
@@ -37,6 +39,7 @@ export function loadSettings(): MatchSettings {
       if (typeof s.seed === 'string') d.seed = s.seed;
       if (typeof s.rival === 'boolean') d.rival = s.rival;
       if (s.quality === 'low' || s.quality === 'high') d.quality = s.quality;
+      if (typeof s.reveal === 'boolean') d.reveal = s.reveal;
     }
   } catch { /* storage blocked or bad JSON */ }
   return d;
@@ -139,6 +142,7 @@ export class TitleScreen {
     };
     row('Rival', segmented(['easy', 'normal', 'hard'] as const, ['Easy', 'Normal', 'Hard'], () => this.s.difficulty, (v) => { this.s.difficulty = v; saveSettings(this.s); }));
     row('Rival tribe', segmented(['on', 'off'] as const, ['On', 'Off (sandbox)'], () => (this.s.rival ? 'on' : 'off'), (v) => { this.s.rival = v === 'on'; saveSettings(this.s); }));
+    row('Reveal the map', segmented(['off', 'on'] as const, ['Off', 'On'], () => (this.s.reveal ? 'on' : 'off'), (v) => { this.s.reveal = v === 'on'; saveSettings(this.s); }));
     row('Graphics', segmented(['high', 'low'] as const, ['High', 'Low'], () => this.s.quality, (v) => { this.s.quality = v; saveSettings(this.s); }));
     const seed = el('input');
     seed.placeholder = 'random';
@@ -146,8 +150,8 @@ export class TitleScreen {
     seed.addEventListener('input', () => { this.s.seed = seed.value.replace(/[^0-9-]/g, ''); saveSettings(this.s); });
     row('World seed', seed);
     panel.appendChild(settings);
-    const keys = el('div', '', 'H home · C Spiritcaller · P pause · F speed');
-    keys.style.cssText = 'margin-top:12px;color:#a8977a;font-size:12px';
+    const keys = el('div', '', 'H home · C Spiritcaller · M pause · F speed · , idle Kin · . warriors · X guard · Z patrol · S stand ground');
+    keys.style.cssText = 'margin-top:12px;color:#a8977a;font-size:12px;max-width:360px;margin-left:auto;margin-right:auto';
     panel.appendChild(keys);
     this.el.appendChild(panel);
     this.el.style.display = 'none';

@@ -12,7 +12,7 @@ import type { CommandPayload } from '../sim/commands';
 import { type Lodge, KIND_LODGE } from '../sim/entities';
 import {
   BREED_MIN, BREED_TICKS, BUILD_WORK, LODGE_HAUL, LODGE_LEVEL, LODGE_TYPE, POPULATION_CAP,
-  SPOT_BLOCKED, SPOT_DOOR, SPOT_EDGE, SPOT_OK, SPOT_SEALS, SPOT_STEEP, SPOT_WATER, capacityOf, checkLodgeSpot, defaultFacing, housingOf, populationOf,
+  SPOT_BLOCKED, SPOT_DOOR, SPOT_EDGE, SPOT_OK, SPOT_SEALS, SPOT_WALKWAY, SPOT_STEEP, SPOT_WATER, capacityOf, checkLodgeSpot, defaultFacing, housingOf, populationOf,
 } from '../sim/lodges';
 import { TICK_RATE } from '../sim/state';
 import { HEIGHT_SCALE, PLANET_RADIUS, type GridLocation, type PlanetView } from './planetMesh';
@@ -51,6 +51,7 @@ const REASONS: Record<number, string> = {
   [SPOT_BLOCKED]: "Can't build here: something is in the way",
   [SPOT_DOOR]: "Can't build here: it would block a door or the prayer ring",
   [SPOT_SEALS]: "Can't build here: it would wall off the land behind it",
+  [SPOT_WALKWAY]: 'Needs space to walk round',
 };
 
 export class BuildTool {
