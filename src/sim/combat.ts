@@ -42,6 +42,9 @@ import {
   TREE_BURN_TICKS, UNITS, convertTicks, KIN_CLUB_DAMAGE, KIN_CLUB_HIT_TICK, KIN_CLUB_TICKS, KIN_FIGHT_BACK_TICKS,
 } from './units';
 import { returnToDance } from './campfire';
+import { GUARD_CALLER_RANGE, followCaller, guardFrom, guardLeashed, holding, patrolWalk, standCells } from './orders';
+import { rejoinLine } from './trainline';
+import { JOB_GUARDCALLER, JOB_PATROL, JOB_TRAINLINE } from './kin';
 
 /** Melee reach, in tenths of a typical grid step (a neighbouring node, diagonals included). */
 export const MELEE_TENTHS = 16;
@@ -590,6 +593,10 @@ export function convertUnit(w: World, k: Kin, tribe: number, by: number, chant: 
   k.fightBack = 0;
   k.backed = 0;
   k.hidden = 0;
+  // Stage 10: its stance and patrol are its old tribe's.
+  k.stand = 0;
+  k.patrol = [];
+  k.patrolIdx = 0;
   w.events.push({ type: 'converted', unit: k.id, tribe, node: k.node, from, role, by, chant });
   if (from >= 0 || chant) {
     // Won in a fight: it stands where it is for now.
@@ -698,7 +705,9 @@ function spearLands(w: World, m: Missile): void {
 
 /** Range (cells) within which this warrior picks fights right now: 0 while on a plain move or an Attack order. */
 function acquireRange(k: Kin): number {
-  if (k.job === JOB_AMOVE) return AUTO_RANGE;
+  if (k.job === JOB_AMOVE || k.job === JOB_PATROL) return AUTO_RANGE;
+  // Stage 10: guarding the Spiritcaller (counted from her; orders.ts).
+  if (k.job === JOB_GUARDCALLER) return GUARD_CALLER_RANGE;
   if (k.job !== JOB_NONE) return 0;
   const r = k.guard > 0 ? k.guard : AUTO_RANGE;
   // Emberthrowers on guard hold back: they pick fights only a little past their reach.
@@ -740,6 +749,15 @@ function stand(k: Kin): void {
 /** Walks toward a target (re-planning only when it has moved well away from the path's end). */
 function approach(w: World, k: Kin, t: Kin | Lodge): void {
   if (k.state === KIN_FIGHTING || k.state === KIN_CHANTING) k.state = KIN_IDLE;
+  // Stage 10: standing its ground, a unit never walks after a target: it lets it go.
+  if (holding(k)) {
+    if (k.target === t.id) k.target = -1;
+    if (k.state === KIN_MOVING && k.job !== JOB_AMOVE && k.job !== JOB_PATROL && k.job !== JOB_GUARDCALLER) {
+      k.state = KIN_IDLE;
+      stand(k);
+    }
+    return;
+  }
   const goal = t.node;
   // A building's centre is inside it, so the path ends at the nearest free
   // point outside, up to CHASE_LODGE_SLACK tenths away: only a moving unit
@@ -793,6 +811,11 @@ function currentTarget(w: World, k: Kin): Kin | Lodge | null {
     t = null;
     k.target = -1;
   }
+  // Stage 10: a Spiritcaller's guard drops a fight led too far from her.
+  if (t && k.job === JOB_GUARDCALLER && guardLeashed(w, k, t.node)) {
+    t = null;
+    k.target = -1;
+  }
   if (!t) {
     if (k.job === JOB_ATTACK) {
       // The target is gone: the next queued order, or stand where we are.
@@ -803,10 +826,13 @@ function currentTarget(w: World, k: Kin): Kin | Lodge | null {
         k.jobNode = k.node;
       }
     }
-    const range = acquireRange(k);
+    // (Stage 10: standing its ground, it looks only as far as its reach, from where it stands.)
+    const hold = holding(k);
+    const range = hold ? Math.min(acquireRange(k), standCells(k)) : acquireRange(k);
     if (range > 0) {
       if (k.job === JOB_NONE && k.post < 0) k.post = k.jobNode >= 0 ? k.jobNode : k.node;
-      t = nearestEnemy(w, k, k.node, range, k.job === JOB_AMOVE, k.role === ROLE_EMBER);
+      const from = k.job === JOB_GUARDCALLER && !hold ? guardFrom(w, k) : k.node;
+      t = nearestEnemy(w, k, from, range, k.job === JOB_AMOVE || k.job === JOB_PATROL, k.role === ROLE_EMBER);
       // On guard, nothing past the leash from the post (else a fight just dropped is picked straight up again).
       if (t && k.job === JOB_NONE && k.post >= 0 && distTo(w, k.post, t) > stepsChord2(w.graph, leashRange(k) * 10)) t = null;
       if (t) k.target = t.id;
@@ -818,6 +844,15 @@ function currentTarget(w: World, k: Kin): Kin | Lodge | null {
 /** Nothing to fight: walk on (attack-move), or back to the post. Returns whether it handled the unit. */
 function noFight(w: World, k: Kin): boolean {
   if (k.state === KIN_FIGHTING || k.state === KIN_CHANTING) k.state = KIN_IDLE;
+  // Stage 10: on round the patrol loop, or back to the ring round the Spiritcaller.
+  if (k.job === JOB_PATROL) {
+    patrolWalk(w, k);
+    return true;
+  }
+  if (k.job === JOB_GUARDCALLER) {
+    followCaller(w, k);
+    return true;
+  }
   if (k.job === JOB_AMOVE) {
     if (k.state !== KIN_MOVING) {
       k.state = KIN_MOVING;
@@ -880,7 +915,8 @@ function updateEmber(w: World, k: Kin, range: number): boolean {
   if (k.atkTimer > 0 && !(foe && k.state === KIN_FIGHTING && k.target === foe.id)) k.atkTimer--;
   if (!foe && k.backed && !meleeFoe(w, k, BACK_CLEAR * 10)) k.backed = 0;
   if (foe) {
-    if (!k.backed) {
+    // (Stage 10: standing its ground, it doesn't step back.)
+    if (!k.backed && !holding(k)) {
       // Steps back once, away from it, before it swats.
       const away = stepAway(w, k, foe);
       k.backed = 1;
@@ -1233,9 +1269,9 @@ function updateStaff(w: World, k: Kin): void {
  * fighting (endFlee). Kept as it is while it is already running or fighting.
  */
 function rememberJob(k: Kin): void {
-  if (k.job === JOB_FLEE || k.job === JOB_ATTACK || k.job === JOB_AMOVE) return;
+  if (k.job === JOB_FLEE || k.job === JOB_ATTACK || k.job === JOB_AMOVE || k.job === JOB_PATROL) return;
   k.fleeJob = k.job;
-  k.fleeRef = k.job === JOB_GATHER ? k.jobTree : k.job === JOB_BUILD || k.job === JOB_DANCE ? k.site
+  k.fleeRef = k.job === JOB_GATHER ? k.jobTree : k.job === JOB_BUILD || k.job === JOB_DANCE || k.job === JOB_TRAINLINE ? k.site
     : k.job === JOB_PRAY ? k.jobNode : -1;
 }
 
@@ -1281,6 +1317,8 @@ function endFlee(w: World, k: Kin): void {
     requestPath(w, k, ref, PATH_GOAL, 0);
   } else if (job === JOB_DANCE && returnToDance(w, k, ref, -1)) {
     // (Back to dance at its Campfire, if it still stands and has a free spot.)
+  } else if (job === JOB_TRAINLINE && rejoinLine(w, k, ref)) {
+    // (Stage 10: back into the training line it left, at the back.)
   } else {
     k.timer = 5;
   }
@@ -1317,7 +1355,7 @@ export function kinCantFlee(w: World, k: Kin, a: Kin): boolean {
 /** A Kin struck by unit `by`: it fights back (it can't flee) or runs. */
 function kinStruck(w: World, k: Kin, by: number): void {
   if (k.tribe < 0 || by < 0 || !isActive(k) || k.hp <= 0) return;
-  if (k.job === JOB_ATTACK || k.job === JOB_AMOVE || k.job === JOB_TRAIN || k.job === JOB_TOWER) return;
+  if (k.job === JOB_ATTACK || k.job === JOB_AMOVE || k.job === JOB_PATROL || k.job === JOB_TRAIN || k.job === JOB_TOWER) return;
   if (k.state === KIN_HOME || k.state === KIN_TOWER || k.state === KIN_WADING) return;
   if (k.panic > 0 || k.stun > 0 || k.sink > 0) return;
   const a = w.entities.byId.get(by);
@@ -1360,14 +1398,19 @@ function updateKinFight(w: World, k: Kin): boolean {
     if (isEnemyOf(k.tribe, e)) t = e;
     else k.target = -1;
   }
-  if (!t && k.job === JOB_AMOVE) {
-    t = nearestEnemy(w, k, k.node, AUTO_RANGE, true);
+  if (!t && (k.job === JOB_AMOVE || k.job === JOB_PATROL)) {
+    // (Stage 10: standing its ground, only what is already within reach.)
+    t = nearestEnemy(w, k, k.node, holding(k) ? standCells(k) : AUTO_RANGE, true);
     if (t) k.target = t.id;
   }
   if (!t) {
     if (k.state === KIN_FIGHTING) k.state = KIN_IDLE;
     if (k.job === JOB_ATTACK) {
       if (k.fightBack > 0 || !nextQueued(w, k)) endKinFight(w, k);
+      return true;
+    }
+    if (k.job === JOB_PATROL) {
+      patrolWalk(w, k);
       return true;
     }
     // Attack-move: on to the spot (re-planned if a chase took it elsewhere).
@@ -1445,8 +1488,8 @@ export function updateCombat(w: World, k: Kin, warriors: readonly Kin[]): boolea
     return false;
   }
   if (k.role !== ROLE_KIN || k.tribe < 0) return false;
-  // Stage 9b: ordered to fight, or fighting back.
-  if (k.job === JOB_ATTACK || k.job === JOB_AMOVE) return updateKinFight(w, k);
+  // Stage 9b: ordered to fight, or fighting back (stage 10: or on patrol).
+  if (k.job === JOB_ATTACK || k.job === JOB_AMOVE || k.job === JOB_PATROL) return updateKinFight(w, k);
   const near = warriors.length > 0 && threatened(w, k, warriors);
   if (k.job === JOB_FLEE) {
     if (near) k.flee = FLEE_TICKS;

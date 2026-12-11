@@ -16,11 +16,13 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SWEEP = Array.from({ length: 20 }, (_, k) => k + 1);
 /**
- * The quick seeds for `npm test`: short matches, two of them (21, 29) with
+ * The quick seeds for `npm test`: short matches, two of them (22, 37) with
  * the Spiritcaller bridging water (see BUILD_LOG stage 9). Re-picked at
  * stage 9b: seed 28 no longer bridges and 24/28 ran long once Kin fight back.
+ * Re-picked at stage 10 (levelling by jumps, training lines): 21/26/29 ran
+ * long; 22, 37 and 41 are among the shortest of seeds 21-45.
  */
-export const QUICK = [21, 26, 29];
+export const QUICK = [22, 37, 41];
 
 const only = process.argv[2] ? process.argv[2].split(',').map(Number) : null;
 // (QUICK_TRY=21,22,...: extra seeds to play while choosing new quick seeds; they go into latest.jsonl only.)

@@ -13,10 +13,12 @@ import {
   BT_EMBER, BT_HUT, BT_SHADE, BT_SPEAR, BT_TOWER, BT_TRUTH, BUILDING_TYPES, TICKS_PER_SECOND, TRAIN_QUEUE_MAX,
   buildingTypeOf, doorPoint, footprintGrid,
 } from '../../src/sim/buildings';
-import { LODGE_BUILD, LODGE_LEVEL, SPOT_OK, checkLodgeSpot, createLodge, footprintOf } from '../../src/sim/lodges';
+import {
+  LINE_MAX, LODGE_BUILD, LODGE_LEVEL, SPOT_OK, checkLodgeSpot, createLodge, footprintOf, waitingForWood,
+} from '../../src/sim/lodges';
 import { addWood, takeWoodNear } from '../../src/sim/woodpiles';
 import { MAX_HP } from '../../src/sim/spirit';
-import { type SimEvent } from '../../src/sim/kin';
+import { JOB_TRAINLINE, type SimEvent } from '../../src/sim/kin';
 
 const N = 64;
 const TYPES = [BT_HUT, BT_SPEAR, BT_EMBER, BT_TRUTH, BT_SHADE, BT_TOWER];
@@ -219,25 +221,39 @@ describe('training', () => {
     expect(doneAt - startAt).toBe(BUILDING_TYPES[BT_EMBER]!.trainTicks);
   }, 30000);
 
-  it('queues at most 5, only as many as the wood pays for, and trains them one after another', () => {
+  it('lines up the Kin sent, pays the wood as each goes in, waits for wood and trains them one after another', () => {
+    // (Stage 10: Train sends Kin to queue in the line; each pays as it goes in.)
     const { s, l, q } = lodgeWith(BT_SPEAR, 12);
     const events: SimEvent[] = [];
-    q.push({ type: 'Train', tick: s.tick, player: 0, building: l.id, count: 9 });
+    q.push({ type: 'Train', tick: s.tick, player: 0, building: l.id, count: 5 });
     runFor(s, q, 1, events);
-    expect(l.queue).toBe(4); // 12 wood pays for 4 at 3 each
-    expect(s.tribes[0]!.wood).toBe(0);
-    setWood(s, 30);
-    q.push({ type: 'Train', tick: s.tick, player: 0, building: l.id, count: 9 });
-    runFor(s, q, 1, events);
-    expect(l.queue).toBe(TRAIN_QUEUE_MAX);
-    expect(s.tribes[0]!.wood).toBe(27);
-    q.push({ type: 'Train', tick: s.tick, player: 0, building: l.id, count: 1 });
-    runFor(s, q, 1, events);
-    expect(events.filter((e) => e.type === 'trainFailed').length).toBe(1);
-    runFor(s, q, 5 * 150 + 1500, events);
+    expect(l.line.length).toBe(5);
+    expect(l.queue).toBe(5);
+    // Nothing is paid until one goes in.
+    expect(s.tribes[0]!.wood).toBe(12);
+    // Keep the wood to what is left of the 12 (no gathering into the piles).
+    let paid = 0;
+    runFor(s, q, 5 * 150 + 1500, events, () => {
+      for (const e of s.events) {
+        if (e.type !== 'trainStart') continue;
+        // Each pays as it goes in.
+        expect(s.tribes[0]!.wood).toBe(12 - paid - 3);
+        paid += 3;
+      }
+      if (s.tribes[0]!.wood > 12 - paid) setWood(s, 12 - paid);
+    });
+    // 12 wood pays for 4 at 3 each; the fifth waits at the front for wood.
+    expect(events.filter((e) => e.type === 'trained').length).toBe(4);
+    expect(paid).toBe(12);
+    expect(l.line.length).toBe(1);
+    const front = s.entities.byId.get(l.line[0]!) as Kin;
+    expect(waitingForWood(s, front)).toBe(true);
+    setWood(s, 3);
+    runFor(s, q, 300, events);
     expect(events.filter((e) => e.type === 'trained').length).toBe(5);
     expect(kinOf(s).filter((e) => e.role === ROLE_SPEAR).length).toBe(5);
     expect(l.queue).toBe(0);
+    expect(TRAIN_QUEUE_MAX).toBeLessThanOrEqual(LINE_MAX);
   }, 60000);
 
   it('ignores Train for huts, towers, sites, other players and bad input', () => {
@@ -264,21 +280,29 @@ describe('training', () => {
     for (const l of [hut, tower, site]) expect(l.queue).toBe(0);
   });
 
-  it('wrecking a lodge mid-training clears its queue and frees its trainee', () => {
+  it('wrecking a lodge mid-training clears its queue and breaks up its line', () => {
     const { s, l, q } = lodgeWith(BT_SHADE, 20);
     q.push({ type: 'Train', tick: s.tick, player: 0, building: l.id, count: 3 });
     const events: SimEvent[] = [];
-    runFor(s, q, 20, events);
-    const trainee = l.trainee;
-    expect(trainee).toBeGreaterThanOrEqual(0);
+    runFor(s, q, 1, events);
+    const lined = [...l.line];
+    expect(lined.length).toBe(3);
+    // Until the first is inside.
+    for (let t = 0; t < 600 && l.trainTimer === 0; t++) runFor(s, q, 1, events);
+    expect(l.trainTimer).toBeGreaterThan(0);
+    expect(l.trainee).toBe(lined[0]);
     // Raise the ground under it: it is wrecked.
     const loc = { face: l.face, i: l.gi, j: l.gj };
     for (let k = 0; k < 6; k++) q.push({ type: 'RaiseLand', tick: s.tick + k, player: 0, ...loc, radius: 2 });
     runFor(s, q, 400, events);
     expect(l.dead || l.wreck).toBeTruthy();
     expect(l.queue).toBe(0);
-    const t = s.entities.byId.get(trainee) as Kin | undefined;
-    if (t && !t.dead) expect(t.job).not.toBe(6);
+    expect(l.line).toEqual([]);
+    for (const id of lined.slice(1)) {
+      const t = s.entities.byId.get(id) as Kin | undefined;
+      if (t && !t.dead) expect(t.job).not.toBe(JOB_TRAINLINE);
+    }
+    expect(events.some((e) => e.type === 'trained')).toBe(false);
   }, 30000);
 });
 
@@ -291,7 +315,9 @@ function script(s: MatchState, seed: number, ticks: number, place = true): Comma
   // are guessed from the order they are made, as a player's client would
   // send them, and wrong guesses are ignored by the sim).
   // The spots are picked one after another on a scratch copy, so none overlap.
+  // (Stage 10: with the same wood piles, as the walkway rule moves the spots about.)
   const scratch = createMatch(s.seed);
+  addWood(scratch, scratch.tribes[0]!, s.tribes[0]!.wood - scratch.tribes[0]!.wood);
   let t = 3;
   for (const k of place ? TYPES : []) {
     const spot = spotFor(scratch, k, k & 3, 6, 20);
@@ -353,6 +379,13 @@ describe('building determinism', () => {
     // (No new sites here: builders aren't free Kin, and training needs one.)
     const cmds: Command[] = [...script(s1, 10, 4000, false)];
     for (const id of ids) cmds.push({ type: 'Train', tick: 2, player: 0, building: id, count: 3 });
+    // (Stage 10: the script's moves take Kin out of the lines, and Kin sent
+    // somewhere wait there rather than count as free, so some are sent to queue
+    // by name now and then.)
+    const all = kinOf(s1).filter((k) => k.role === ROLE_KIN).map((k) => k.id);
+    for (const tick of [1002, 2002]) {
+      ids.forEach((id, n) => cmds.push({ type: 'QueueTrain', tick, player: 0, building: id, units: all.filter((_, k) => k % ids.length === n) }));
+    }
     const q1 = new CommandQueue(), q2 = new CommandQueue();
     for (const c of cmds) { q1.push({ ...c }); q2.push({ ...c }); }
     let trained = 0;

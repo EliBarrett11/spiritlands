@@ -16,7 +16,9 @@
 //     the same way.
 //   - Train Spearbearers, one at a time per Spear Lodge, while it has more
 //     than TRAIN_MIN_POP Kin: up to MAX_SPEARS with attacks off; with attacks
-//     on, a home guard of HOME_GUARD plus the next wave.
+//     on, a home guard of HOME_GUARD plus the next wave. Stage 10: by sending
+//     its nearest free Kin to queue at the lodge (the Train shortcut) when the
+//     lodge has no one in its line or inside.
 //   - Up to PRAYERS Kin pray once it has PRAY_MIN_POP Kin.
 //   - Stage 9b: one Campfire once it has CAMPFIRE_HUTS finished huts (before
 //     anything else it wants then). Once the Campfire is built and the tribe
@@ -45,7 +47,10 @@
 //     the survivors rejoin the guard until the next wave.
 //   - The Spiritcaller goes with waves of CALLER_WAVE_MIN or more (if the
 //     difficulty allows any spell). Below CALLER_RETREAT_HP per cent health
-//     she goes home.
+//     she goes home. Stage 10: with a wave of CALLER_WAVE_MIN or more, up to
+//     ESCORT_SIZE of its Spearbearers (the oldest) are her escort instead
+//     (GuardCaller): they keep round her and fight what comes near her, until
+//     the wave is over.
 //
 //   Spells (stage 9; difficulty.ts lists which spells each level may cast)
 //   - Only spells the difficulty allows, the tribe has unlocked and the mana
@@ -85,7 +90,7 @@ import {
   JOB_ATTACK, JOB_DANCE, JOB_NONE, JOB_PRAY, JOB_TOWER, KIN_FIGHTING, KIN_HOME, KIN_IDLE, KIN_SABOTAGE, KIN_TOWER,
   stepsChord2,
 } from '../sim/kin';
-import { SPOT_OK, checkLodgeSpot, defaultFacing } from '../sim/lodges';
+import { SPOT_OK, checkLodgeSpot, defaultFacing, levelJumpsAt } from '../sim/lodges';
 import {
   MAX_HP, SECOND, SPELL_BOLT, SPELL_BRIDGE, SPELL_COST, SPELL_IDS, SPELL_RANGE, isActive,
 } from '../sim/spirit';
@@ -129,6 +134,8 @@ export const KIN_DEFEND_REACH = 14;
 export const GUARD_RADIUS = 12;
 /** Building spots are looked for this far from home (cells). */
 export const BUILD_RADIUS = 16;
+/** Stage 10: valid building spots it weighs (nearest first) before taking the one needing the fewest levelling jumps. */
+export const BUILD_CHOICES = 8;
 /** ...but not closer than this (keeps the circle and its prayer ring clear). */
 export const BUILD_MIN = 4;
 
@@ -152,6 +159,8 @@ export const ENGAGE_RANGE = 8;
 export const STUCK_THINKS = 3;
 /** The Spiritcaller goes with waves at least this big. */
 export const CALLER_WAVE_MIN = 8;
+/** Stage 10: Spearbearers of a big wave that escort her (GuardCaller). */
+export const ESCORT_SIZE = 1;
 /** She goes home below this share (per cent) of her health. */
 export const CALLER_RETREAT_HP = 30;
 /** A bolt is counted as hitting units this close to where it lands (tenths of a step; the blast is 2 steps). */
@@ -276,6 +285,8 @@ export class RivalAI {
   mountainWave = -1;
   /** Stage 9b: times it has sent its Kin to fight (the last defence; for the balance sweep). */
   kinDefences = 0;
+  /** Stage 10: the Spearbearers escorting the Spiritcaller on this wave (GuardCaller). */
+  escort: number[] = [];
 
   constructor(readonly player: PlayerId, opts: RivalOptions = {}) {
     this.diff = DIFFICULTIES[opts.difficulty ?? DIFF_NORMAL] ?? DIFFICULTIES[DIFF_NORMAL]!;
@@ -322,7 +333,9 @@ export class RivalAI {
     const site = lodges.some((l) => !l.built);
 
     // Build: one site at a time. Lost buildings are rebuilt by the same rules.
-    if (!site) {
+    // (Stage 10: and only with Kin left to build it; a tribe with none would
+    // otherwise put a fresh site down each time the last was wrecked.)
+    if (!site && kin.length > 0) {
       const want = this.nextBuilding(lodges, huts.length, builtHuts);
       if (want >= 0 && tribe.wood >= BUILDING_TYPES[want]!.cost) {
         const spot = this.buildSpot(m, tribe.homeNode, tribe.id, want);
@@ -334,7 +347,7 @@ export class RivalAI {
 
     // Train: one at a time per unit lodge, toward the army mix.
     this.react(m, tribe.id);
-    const groupSet = new Set([...this.group, ...this.raiders]);
+    const groupSet = new Set([...this.group, ...this.raiders, ...this.escort]);
     const atHome = army.filter((k) => !groupSet.has(k.id));
     const wantArmy = this.attacks ? (this.late(m) ? WAVE_MAX : HOME_GUARD + waveSize(this.diff, this.waves)) : MAX_SPEARS;
     const counts = [0, 0, 0, 0];
@@ -430,7 +443,7 @@ export class RivalAI {
     }
 
     // Warriors at home (not in the group, the raid or the tower) go and guard it.
-    const inWave = new Set([...this.group, ...this.raiders]);
+    const inWave = new Set([...this.group, ...this.raiders, ...this.escort]);
     const idle = home.filter((k) => !inWave.has(k.id) && k.guard !== GUARD_RADIUS && k.target < 0 && k.job !== JOB_TOWER)
       .map((k) => k.id);
     if (idle.length > 0) out.push({ type: 'Guard', units: idle, ...gridOf(m, tribe.homeNode), radius: GUARD_RADIUS });
@@ -538,6 +551,7 @@ export class RivalAI {
     const atHome = atHome0.filter((k) => !this.raiders.includes(k.id));
     const alive = this.members(m, tribe, this.group);
     this.group = alive.map((k) => k.id);
+    this.escort = this.members(m, tribe, this.escort).map((k) => k.id);
     if (this.phase !== PHASE_HOME && alive.length === 0) {
       this.endWave(m.tick);
       return;
@@ -576,6 +590,18 @@ export class RivalAI {
         this.gather = this.gatherPoint(m, home, this.goalNode(m, goal));
         const across = !this.reachable(m, home, this.goalNode(m, goal));
         this.withCaller = this.diff.spells.length > 0 && (this.groupStart >= CALLER_WAVE_MIN || across || late);
+        // Stage 10: her escort, the oldest Spearbearers of a big wave (CALLER_WAVE_MIN or more).
+        this.escort = [];
+        if (this.withCaller && this.group.length >= CALLER_WAVE_MIN) {
+          const spears = go.filter((k) => k.role === ROLE_SPEAR).sort((x, y) => x.id - y.id);
+          this.escort = spears.slice(0, Math.max(0, Math.min(ESCORT_SIZE, this.group.length - 1))).map((k) => k.id);
+          if (this.escort.length > 0) {
+            const esc = new Set(this.escort);
+            this.group = this.group.filter((id) => !esc.has(id));
+            this.groupStart = this.group.length;
+            out.push({ type: 'GuardCaller', units: this.escort });
+          }
+        }
         this.phase = PHASE_GATHER;
         this.phaseTick = m.tick;
         this.launchedAt = m.tick;
@@ -657,6 +683,7 @@ export class RivalAI {
     this.phase = PHASE_HOME;
     this.phaseTick = tick;
     this.group = [];
+    this.escort = [];
     this.groupStart = 0;
     this.withCaller = false;
     this.cut = false;
@@ -1266,12 +1293,13 @@ export class RivalAI {
     return best;
   }
 
-  /** The first valid spot for a building near home, rings outward, in node order. */
+  /** A valid spot for a building near home, rings outward, in node order (stage 10: the flattest of the first few). */
   private buildSpot(m: MatchState, home: number, tribe: number, btype: number):
     { face: number; i: number; j: number; facing: number } | null {
     const t = m.tribes[tribe]!;
     const minD = stepsChord2(m.graph, BUILD_MIN * 10);
     let found: { face: number; i: number; j: number; facing: number } | null = null;
+    let bestJumps = 0, seen = 0;
     const cands: number[] = [];
     bfs(m.graph, home, BUILD_RADIUS, (u) => {
       if (!land(m, u)) return false;
@@ -1285,8 +1313,13 @@ export class RivalAI {
       if (((i + j) & 1) !== 0) continue;
       const facing = defaultFacing(m, t, face, i, j);
       if (checkLodgeSpot(m, face, i, j, facing, btype) === SPOT_OK) {
-        found = { face, i, j, facing };
-        break;
+        // Stage 10: of the first BUILD_CHOICES valid spots, the one needing the fewest jumps to level.
+        const jumps = levelJumpsAt(m, face, i, j, btype, facing);
+        if (!found || jumps < bestJumps) {
+          found = { face, i, j, facing };
+          bestJumps = jumps;
+        }
+        if (++seen >= BUILD_CHOICES || bestJumps === 0) break;
       }
     }
     return found;

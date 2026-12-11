@@ -6,11 +6,26 @@
 // grid points on one cube face, turned to its facing, with one door point
 // outside the front. Construction goes level -> haul -> build. A finished hut
 // houses Kin and breeds new ones when at least 2 are inside; a finished unit
-// lodge trains its unit from a Kin and wood (stage 5e).
+// lodge trains its unit from a Kin and wood (stage 5e; stage 10: from a line
+// of Kin queuing at its door, trainline.ts).
+//
+// Stage 10, levelling by jumps: while a site is being levelled (LODGE_LEVEL)
+// its footprint is a plot of open ground (not blocked), and up to
+// MAX_BUILDERS builders walk onto it. Each goes to the footprint point
+// furthest from the target height that no other builder has claimed (ties:
+// the nearest to it, then the first in footprint order), jumps
+// (KIN_LEVELLING, LEVEL_JUMP_TICKS), and on landing moves that point one
+// height step toward the target ('levelJump' event). A flat spot needs no
+// jumps: the site starts at hauling. Once every point is level the footprint
+// becomes solid and hauling (or building) starts.
+//
+// Stage 10, walkways: a building's footprint keeps one clear grid point all
+// round it from every other building's footprint (the Campfire and the Spirit
+// Circle included), so units can walk between them (SPOT_WALKWAY).
 
 import { idiv } from './fixed';
 import {
-  BT_CAMPFIRE, BT_DOCK, BT_HUT, BUILDING_TYPES, CAMPFIRE_MAX, FACING_DIRS, TRAIN_QUEUE_MAX, buildingTypeOf, doorPoint,
+  BT_CAMPFIRE, BT_DOCK, BT_HUT, BUILDING_TYPES, CAMPFIRE_MAX, FACING_DIRS, buildingTypeOf, doorPoint,
   footprintGrid, isComingSoon,
 } from './buildings';
 import { campfireCount, stopDancers } from './campfire';
@@ -19,20 +34,21 @@ import { bfs } from './graph';
 import { chord2 } from './topology';
 import { nodeHeight } from './pathfind';
 import {
-  type Kin, type Lodge, KIND_KIN, ROLE_KIN, KIND_LODGE, KIND_TREE, KIND_WOODPILE,
-  addEntity, nodeCoords, removeEntity,
+  type Kin, type Lodge, KIND_CIRCLE, KIND_KIN, ROLE_KIN, KIND_LODGE, KIND_TREE, KIND_WOODPILE,
+  addEntity, kinOf, nodeCoords, removeEntity,
 } from './entities';
 import {
-  type Tribe, type World, KIN_HOME, KIN_TOWER, JOB_BUILD, JOB_GATHER, JOB_HOME, JOB_MOVE, JOB_NONE, JOB_TOWER, JOB_TRAIN, KIN_DEAD, KIN_DYING, KIN_MOVING,
-  KIN_THROWN, KIN_WADING, TASK_NONE,
-  assignBuilder, assignTrainee, exitLodge, goIdleUnit, releaseBuilder, requestPath, spawnKinAt, startAutoGather,
+  type Tribe, type World, KIN_HOME, KIN_LEVELLING, KIN_TOWER, JOB_BUILD, JOB_GATHER, JOB_HOME, JOB_NONE, JOB_TOWER, JOB_TRAIN, KIN_DEAD,
+  KIN_DYING, KIN_THROWN, KIN_WADING, TASK_LEVEL,
+  assignBuilder, exitLodge, goHome, goIdleUnit, releaseBuilder, requestPath, spawnKinAt, startAutoGather, wantedGatherers,
 } from './kin';
-import { PATH_GOAL } from './pathfind';
-import { isActive } from './spirit';
 import { burnLodge, exitTower, fleeNow } from './combat';
-import { hasWoodRoom, takeWoodNear } from './woodpiles';
+import { hasWoodRoom } from './woodpiles';
 import type { PlayerId } from './commands';
-import { evictUnits, free, inPrayerRing, pathCrosses, refreshBlocked, wouldSeal } from './solid';
+import { circleFootprint, evictUnits, free, inPrayerRing, pathCrosses, refreshBlocked, wouldSeal } from './solid';
+import { disbandLine, updateTraining } from './trainline';
+
+export { LINE_MAX, lineSpots, orderQueueTrain, orderTrain, waitingForWood } from './trainline';
 import { GROUND_PLAIN } from './spells';
 
 /** The hut's footprint half-width in grid steps: 1 means 3 x 3 points. */
@@ -47,8 +63,14 @@ export const WRECK_DELTA = 6;
 export const WRECK_TICKS = 40;
 /** Most builders on one site. */
 export const MAX_BUILDERS = 4;
-/** Ticks between levelling steps (each moves every footprint point 1 toward the target). */
-export const LEVEL_STEP_TICKS = 4;
+/**
+ * Stage 10: ticks one levelling jump takes, from leaving the ground to landing
+ * (when the point under it moves LEVEL_STEP toward the target). About the
+ * client's kin_jump sheet.
+ */
+export const LEVEL_JUMP_TICKS = 7;
+/** Height units one landing moves a footprint point toward the target (the old per-step levelling amount). */
+export const LEVEL_STEP = 1;
 /** Builder-ticks of work to finish a lodge (4 builders: 6 seconds). */
 export const BUILD_WORK = 240;
 /** Kin a finished hut houses. */
@@ -86,6 +108,12 @@ export const SPOT_SEALS = 6;
 export const SPOT_GROUND = 7;
 /** Stage 9b: a Dock must touch the shore, with its pier (the door point, one past its front) over water. */
 export const SPOT_SHORE = 8;
+/**
+ * Stage 10: no walkway: the footprint would come within one point of another
+ * building's footprint (or the Spirit Circle's). One clear point must be left
+ * all round (trees may stand on it).
+ */
+export const SPOT_WALKWAY = 9;
 
 function h(w: World, u: number): number {
   return nodeHeight(w.graph, w.heights, u);
@@ -151,9 +179,28 @@ export function checkLodgeSpot(w: World, face: number, i: number, j: number, fac
   for (const u of nodes) if (w.terrain[u] !== GROUND_PLAIN) return SPOT_GROUND;
   if (spotBlocked(w, nodes, blockedNodes(w))) return SPOT_BLOCKED;
   if (coversDoor(w, nodes)) return SPOT_DOOR;
+  if (!walkwayClear(w, face, i, j, f, btype)) return SPOT_WALKWAY;
   if (findDoor(w, nodes, face, i, j, f, btype) < 0) return SPOT_DOOR;
   if (wouldSeal(w, nodes)) return SPOT_SEALS;
   return SPOT_OK;
+}
+
+/**
+ * Stage 10: whether the ring of points just round a footprint (corners
+ * included) is clear of every other building's footprint: lodges of any
+ * tribe, sites, wrecks and the Spirit Circles.
+ */
+function walkwayClear(w: World, face: number, i: number, j: number, facing: number, btype: number): boolean {
+  const ring = new Set(footprintGrid(w.graph.topo, w.graph.n, face, i, j, btype, facing, 1) ?? []);
+  for (const e of w.entities.list) {
+    if (e.dead) continue;
+    if (e.kind === KIND_LODGE) {
+      for (const u of footprintOf(w, e)) if (ring.has(u)) return false;
+    } else if (e.kind === KIND_CIRCLE) {
+      for (const u of circleFootprint(w, e.node)) if (ring.has(u)) return false;
+    }
+  }
+  return true;
 }
 
 /**
@@ -257,6 +304,8 @@ export function createLodge(
   let sum = 0;
   for (const u of nodes) sum += h(w, u);
   const target = Math.max(1, idiv(sum, nodes.length));
+  // Stage 10: a flat spot needs no levelling: it starts at hauling.
+  const flat = nodes.every((u) => h(w, u) === target);
   const anchor = w.graph.topo.uniqueOf[(face * w.graph.n + j) * w.graph.n + i]!;
   const [x, y] = nodeCoords(w.graph, anchor, face);
   const type = BUILDING_TYPES[btype]!;
@@ -264,10 +313,11 @@ export function createLodge(
   const lodge = addEntity<Lodge>(w.entities, {
     kind: KIND_LODGE, face, x, y, node: anchor, dead: 0, tribe: tribe.id, gi: i, gj: j, btype, hp: type.hp,
     queue: 0, trainTimer: 0, trainee: -1,
-    built: built ? 1 : 0, phase: LODGE_LEVEL, levelTarget: target, levelTimer: 0,
+    built: built ? 1 : 0, phase: flat ? LODGE_HAUL : LODGE_LEVEL, levelTarget: target,
     delivered: built ? type.cost : 0, progress: built ? BUILD_WORK : 0,
     ground: nodes.map((u) => h(w, u)), occupants: 0, breedTimer: 0,
     wreck: 0, door: door >= 0 ? door : anchor, workers: 0, facing, fire: 0, fireDmg: 0, garrison: -1,
+    line: [],
   });
   if (built) {
     for (const u of nodes) setNodeHeight(w, u, target);
@@ -340,88 +390,10 @@ export function orderPlace(
 }
 
 /**
- * Train: queue `count` units at a finished unit lodge of the player's
- * (stage 5e). Each is paid for in wood when queued, as long as the tribe has
- * it and the queue has room; the Kin it needs is called when its turn comes.
- * Returns how many were queued.
- */
-export function orderTrain(w: World, player: PlayerId, building: unknown, count: unknown): number {
-  if (typeof building !== 'number' || (building | 0) !== building) return 0;
-  if (typeof count !== 'number' || (count | 0) !== count || count < 1) return 0;
-  const l = lodgeById(w, building);
-  if (!l || !l.built || l.wreck) return 0;
-  const tribe = w.tribes[l.tribe];
-  if (!tribe || tribe.player !== player) return 0;
-  const type = BUILDING_TYPES[l.btype]!;
-  if (type.trains < 0) return 0;
-  let queued = 0;
-  while (queued < count && l.queue < TRAIN_QUEUE_MAX && tribe.wood >= type.trainWood) {
-    const got = takeWoodNear(w, tribe.id, l.node, type.trainWood);
-    tribe.woodUsed += got;
-    l.queue++;
-    queued++;
-  }
-  w.events.push(queued > 0 ? { type: 'trainQueued', lodge: l.id, node: l.node } : { type: 'trainFailed', lodge: l.id, node: l.node });
-  return queued;
-}
-
-/** A Kin reached the door of the lodge it was called to: in it goes, and training starts. */
-export function traineeArrived(w: World, kin: Kin): boolean {
-  const l = lodgeById(w, kin.site);
-  if (!l || !l.built || l.wreck || l.trainee !== kin.id || l.queue <= 0) return false;
-  l.trainee = -1;
-  // Kin update before lodges, so the lodge counts this tick down too: one
-  // extra makes it exactly trainTicks from going in to coming out.
-  // The Hard rival trains faster (stage 7): trainPercent of the normal time.
-  const tribe = w.tribes[l.tribe];
-  l.trainTimer = idiv(BUILDING_TYPES[l.btype]!.trainTicks * (tribe ? tribe.trainPercent : 100), 100) + 1;
-  w.events.push({ type: 'trainStart', lodge: l.id, node: l.door });
-  removeEntity(w.entities, kin);
-  return true;
-}
-
-/** Training done: the new unit steps out of the door and walks a couple of steps clear. */
-function finishTraining(w: World, l: Lodge): void {
-  const type = BUILDING_TYPES[l.btype]!;
-  l.queue--;
-  l.trainTimer = 0;
-  const unit = spawnKinAt(w, l.tribe, l.door, type.trains);
-  const n = w.graph.n;
-  const [di, dj] = FACING_DIRS[l.facing]!;
-  const [doorI, doorJ] = doorPoint(l.gi, l.gj, l.btype, l.facing);
-  const oi = doorI + di * 2, oj = doorJ + dj * 2;
-  let out = -1;
-  if (oi >= 0 && oj >= 0 && oi < n && oj < n) out = w.graph.topo.uniqueOf[(l.face * n + oj) * n + oi]!;
-  if (out < 0 || !free(w, out)) out = l.door;
-  unit.job = JOB_MOVE;
-  unit.jobNode = out;
-  unit.task = TASK_NONE;
-  unit.state = KIN_MOVING;
-  requestPath(w, unit, out, PATH_GOAL, 0);
-  w.events.push({ type: 'trained', lodge: l.id, unit: unit.id, node: l.door });
-}
-
-/** A unit lodge's training: call a Kin for the next unit, run the timer, send the unit out. */
-function updateTraining(w: World, l: Lodge): void {
-  if (l.queue <= 0) return;
-  if (l.trainTimer > 0) {
-    if (--l.trainTimer <= 0) finishTraining(w, l);
-    return;
-  }
-  const t = l.trainee >= 0 ? w.entities.byId.get(l.trainee) : undefined;
-  if (t && t.kind === KIND_KIN && !t.dead && isActive(t) && t.job === JOB_TRAIN && t.site === l.id) return;
-  l.trainee = -1;
-  const kin = nearestFreeKin(w, l);
-  if (!kin) return;
-  l.trainee = kin.id;
-  assignTrainee(w, kin, l);
-}
-
-/**
  * A building has just appeared on `l`'s footprint: anyone standing on it
  * steps out (in id order) and anyone whose path crosses it finds a new one.
  */
-function makeRoom(w: World, l: Lodge): void {
+export function makeRoom(w: World, l: Lodge): void {
   const nodes = new Set(footprintOf(w, l));
   evictUnits(w, (k) => k.state !== KIN_HOME && k.state !== KIN_TOWER && k.state !== KIN_THROWN && k.state !== KIN_DYING);
   for (const e of w.entities.list) {
@@ -445,6 +417,8 @@ function removeLodge(w: World, l: Lodge): void {
     else if (e.site === l.id && e.job === JOB_HOME) e.site = -1;
     else if (e.site === l.id && e.job === JOB_TRAIN) goIdleUnit(w, e);
   }
+  // Stage 10: its training line breaks up.
+  disbandLine(w, l);
   if (l.btype === BT_CAMPFIRE) stopDancers(w, l);
   removeEntity(w.entities, l);
   refreshBlocked(w);
@@ -477,7 +451,8 @@ export function wreckLodge(w: World, e: Lodge, ticks: number, raid: boolean): vo
   }
   // Stage 9b: a Campfire's dancers stop.
   if (e.btype === BT_CAMPFIRE) stopDancers(w, e);
-  // Training stops (the wood paid for the queue is lost in the fire).
+  // Training stops (the unit in training is lost in the fire), and the line breaks up (stage 10).
+  disbandLine(w, e);
   e.queue = 0;
   e.trainTimer = 0;
   e.trainee = -1;
@@ -513,20 +488,62 @@ export function checkLodgeGround(w: World, changed: Uint8Array): void {
   }
 }
 
-/** One levelling step: every footprint point moves 1 toward the target. Returns true when level. */
-function levelStep(w: World, l: Lodge): boolean {
-  const nodes = footprintOf(w, l);
-  let done = true;
-  for (let k = 0; k < nodes.length; k++) {
-    const u = nodes[k]!;
-    const hu = h(w, u);
-    if (hu === l.levelTarget) continue;
-    const next = hu < l.levelTarget ? hu + 1 : hu - 1;
-    setNodeHeight(w, u, next);
-    l.ground[k] = next;
-    if (next !== l.levelTarget) done = false;
+/**
+ * Stage 10: the jumps a site at this spot would need to level (the sum over
+ * its footprint of the height steps to the target), or -1 off the map.
+ */
+export function levelJumpsAt(w: World, face: number, i: number, j: number, btype: number, facing: number): number {
+  const nodes = footprintAt(w, face, i, j, btype, facing);
+  if (!nodes) return -1;
+  let sum = 0;
+  for (const u of nodes) sum += h(w, u);
+  const target = Math.max(1, idiv(sum, nodes.length));
+  let jumps = 0;
+  for (const u of nodes) jumps += Math.abs(h(w, u) - target);
+  return idiv(jumps + LEVEL_STEP - 1, LEVEL_STEP);
+}
+
+/** Stage 10: whether every footprint point of a site is at its target height. */
+export function siteLevel(w: World, l: Lodge): boolean {
+  for (const u of footprintOf(w, l)) if (h(w, u) !== l.levelTarget) return false;
+  return true;
+}
+
+/**
+ * Stage 10: the footprint point a builder should jump on next, or -1 if none
+ * needs it that no other builder of the site has claimed (walking to it or
+ * jumping on it). The point furthest from the target height (highest or
+ * lowest), then the nearest to the builder, then the first in footprint order.
+ */
+export function levelPoint(w: World, l: Lodge, kin: Kin): number {
+  const claimed = new Set<number>();
+  for (const e of kinOf(w.entities)) {
+    if (e === kin || e.dead || e.job !== JOB_BUILD || e.site !== l.id || e.jobNode < 0) continue;
+    if (e.task === TASK_LEVEL || e.state === KIN_LEVELLING) claimed.add(e.jobNode);
   }
-  return done;
+  let best = -1, bestOff = 0, bestD = 0;
+  for (const u of footprintOf(w, l)) {
+    const off = Math.abs(h(w, u) - l.levelTarget);
+    if (off === 0 || claimed.has(u)) continue;
+    const d = chord2(w.graph.topo, kin.node, u);
+    if (best < 0 || off > bestOff || (off === bestOff && d < bestD)) { best = u; bestOff = off; bestD = d; }
+  }
+  return best;
+}
+
+/**
+ * Stage 10: a builder lands a levelling jump on footprint point `u`: it moves
+ * LEVEL_STEP toward the target (if it isn't there already).
+ */
+export function levelLanded(w: World, l: Lodge, kin: Kin, u: number): void {
+  const k = footprintOf(w, l).indexOf(u);
+  if (k < 0) return;
+  const hu = h(w, u);
+  if (hu === l.levelTarget) return;
+  const next = hu < l.levelTarget ? Math.min(l.levelTarget, hu + LEVEL_STEP) : Math.max(l.levelTarget, hu - LEVEL_STEP);
+  setNodeHeight(w, u, next);
+  l.ground[k] = next;
+  w.events.push({ type: 'levelJump', lodge: l.id, node: u, unit: kin.id });
 }
 
 function finishLodge(w: World, l: Lodge): void {
@@ -573,7 +590,9 @@ export function nearestFreeKin(w: World, site: Lodge): Kin | null {
     let free = false;
     if (e.state === KIN_HOME) {
       const home = lodgeById(w, e.lodge);
-      free = !!home && home.occupants > 1;
+      // (Stage 10: a lone Kin comes out too when all the tribe's Kin are inside,
+      // or a dwindled tribe resting one to a lodge would never work or breed again.)
+      free = !!home && (home.occupants > 1 || allInside(w, site.tribe));
     } else if (e.job === JOB_GATHER) free = !e.carrying;
     else if (e.job === JOB_HOME) free = true;
     else if (e.job === JOB_NONE) free = e.jobNode < 0 && !e.carrying;
@@ -587,6 +606,35 @@ export function nearestFreeKin(w: World, site: Lodge): Kin | null {
   return best;
 }
 
+/** Whether every Kin (role Kin) of the tribe is resting inside a lodge. */
+function allInside(w: World, tribe: number): boolean {
+  for (const e of w.entities.list) {
+    if (e.kind === KIND_KIN && !e.dead && e.tribe === tribe && e.role === ROLE_KIN && e.state !== KIN_HOME) return false;
+  }
+  return true;
+}
+
+/**
+ * Stage 10: Kin resting one to a lodge never breed. When none of the tribe's
+ * lodges has 2 inside but two have 1, the one in the later lodge (id order)
+ * walks over to the first.
+ */
+function pairUp(w: World, tribe: number): void {
+  let first: Lodge | null = null;
+  for (const e of w.entities.list) {
+    if (e.kind !== KIND_LODGE || e.tribe !== tribe || e.dead || e.wreck || e.occupants === 0) continue;
+    if (e.occupants > 1) return;
+    if (!first) { first = e; continue; }
+    for (const k of w.entities.list) {
+      if (k.kind === KIND_KIN && !k.dead && k.lodge === e.id) {
+        exitLodge(w, k, e, false);
+        goHome(w, k, first);
+        return;
+      }
+    }
+  }
+}
+
 /** Brings a resting Kin out to gather if the tribe is short of gatherers. One per tribe per tick. */
 function callGatherers(w: World): void {
   for (const tribe of w.tribes) {
@@ -596,7 +644,8 @@ function callGatherers(w: World): void {
       pop++;
       if (e.job === JOB_GATHER) gatherers++;
     }
-    const wanted = Math.max(2, idiv(pop * GATHER_PERCENT, 100));
+    pairUp(w, tribe.id);
+    const wanted = wantedGatherers(pop);
     if (gatherers >= wanted) continue;
     // The store is full: nobody is called out to gather (stage 6).
     if (!hasWoodRoom(w, tribe)) continue;
@@ -604,6 +653,10 @@ function callGatherers(w: World): void {
     let from: Lodge | null = null;
     for (const e of w.entities.list) {
       if (e.kind === KIND_LODGE && e.tribe === tribe.id && e.occupants > 1 && (!from || e.occupants > from.occupants)) from = e;
+    }
+    // (Stage 10: with every Kin inside, one to a lodge, the first lodge sends its one out.)
+    if (!from && pop > 0 && allInside(w, tribe.id)) {
+      for (const e of w.entities.list) if (e.kind === KIND_LODGE && e.tribe === tribe.id && e.occupants > 0) { from = e; break; }
     }
     if (!from) continue;
     for (const e of w.entities.list) {
@@ -638,9 +691,11 @@ export function updateLodges(w: World): void {
     }
     if (!e.built) {
       if (e.phase === LODGE_LEVEL) {
-        if (workers > 0 && ++e.levelTimer >= LEVEL_STEP_TICKS) {
-          e.levelTimer = 0;
-          if (levelStep(w, e)) e.phase = e.delivered >= costOf(e) ? LODGE_BUILD : LODGE_HAUL;
+        // Stage 10: the builders' jumps level it (kin.ts); once level its ground turns solid.
+        if (siteLevel(w, e)) {
+          e.phase = e.delivered >= costOf(e) ? LODGE_BUILD : LODGE_HAUL;
+          refreshBlocked(w);
+          makeRoom(w, e);
         }
       } else if (e.phase === LODGE_HAUL) {
         if (e.delivered >= costOf(e)) e.phase = LODGE_BUILD;

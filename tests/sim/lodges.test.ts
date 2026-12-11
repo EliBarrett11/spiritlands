@@ -4,14 +4,14 @@ import { CommandQueue, type Command } from '../../src/sim/commands';
 import { createRng, rngInt } from '../../src/sim/rng';
 import { nodeHeight } from '../../src/sim/pathfind';
 import { type Graph } from '../../src/sim/graph';
-import { KIND_KIN, KIND_LODGE, ROLE_KIN, type Kin, type Lodge } from '../../src/sim/entities';
+import { KIND_KIN, KIND_LODGE, ROLE_KIN, compactEntities, placeAtNode, removeEntity, type Kin, type Lodge } from '../../src/sim/entities';
 import {
   BREED_TICKS, BUILD_WORK, LODGE_BUILD, LODGE_CAPACITY, LODGE_COST, LODGE_HAUL, LODGE_LEVEL,
   POPULATION_CAP, SPOT_BLOCKED, SPOT_OK, SPOT_STEEP, SPOT_WATER, WRECK_TICKS, capacityOf, checkLodgeSpot,
   createLodge, footprintOf, housingOf,
 } from '../../src/sim/lodges';
 import { addWood, takeWoodNear } from '../../src/sim/woodpiles';
-import { JOB_BUILD, JOB_GATHER, KIN_DYING, KIN_HOME, type SimEvent } from '../../src/sim/kin';
+import { JOB_BUILD, JOB_GATHER, JOB_NONE, KIN_DYING, KIN_HOME, REST_POP, type SimEvent } from '../../src/sim/kin';
 import { damage } from '../../src/sim/spirit';
 
 const N = 64;
@@ -272,6 +272,41 @@ describe('living and breeding', () => {
     }
     // The first birth comes once 2 are inside for the full breeding time.
     expect(births[0]!.tick).toBeGreaterThanOrEqual(BREED_TICKS);
+  });
+
+  it('stage 10: a dwindled tribe rests: lone Kin in two lodges pair up and breed, nobody sent to gather', () => {
+    const s = createMatch(42);
+    const t = s.tribes[0]!;
+    const mine = kinOf(s).filter((k) => k.tribe === 0);
+    for (const k of mine.slice(2)) removeEntity(s.entities, k);
+    compactEntities(s.entities);
+    const huts = lodgesOf(s).filter((l) => l.tribe === 0 && l.built && capacityOf(l) > 0);
+    if (huts.length < 2) {
+      for (const spot of spotsNearHome(s, 4, 40)) {
+        if (checkLodgeSpot(s, spot.face, spot.i, spot.j) !== SPOT_OK) continue;
+        huts.push(createLodge(s, t, spot.face, spot.i, spot.j, true));
+        break;
+      }
+    }
+    const [a, b] = mine as [Kin, Kin];
+    [a, b].forEach((k, n) => {
+      const l = huts[n]!;
+      k.state = KIN_HOME;
+      k.job = JOB_NONE;
+      k.lodge = l.id;
+      l.occupants = 1;
+      placeAtNode(s.graph, k, l.node);
+    });
+    expect(2).toBeLessThan(REST_POP);
+    let born = -1, gathered = 0;
+    for (let tick = 0; tick < 3000 && born < 0; tick++) {
+      step(s, []);
+      if ([a, b].some((k) => k.job === JOB_GATHER)) gathered++;
+      if (s.events.some((e) => e.type === 'birth' && e.lodge === a.lodge)) born = s.tick;
+    }
+    expect(born).toBeGreaterThan(0);
+    expect(a.lodge).toBe(b.lodge);
+    expect(gathered).toBe(0);
   });
 
   it('never breeds past housing', () => {

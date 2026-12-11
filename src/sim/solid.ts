@@ -1,7 +1,8 @@
 // Solid buildings (stage 5d).
 //
-// Every lodge (finished, wrecked or still a site), the Spirit Circle and
-// later buildings mark their footprint nodes as blocked. The pathfinder
+// Every lodge (finished, wrecked or still a site, except a site still being
+// levelled, stage 10), the Spirit Circle and later buildings mark their
+// footprint nodes as blocked. The pathfinder
 // treats blocked nodes as walls. Each lodge has one door node just outside
 // its footprint; the circle has a ring of prayer spots instead. Units found
 // standing on a blocked node are moved to the nearest free one, in id order.
@@ -23,6 +24,8 @@ export const CIRCLE_SOLID_TENTHS = 16;
 export const PRAYER_INNER_TENTHS = 26;
 /** ...out to this many. Nothing may be built on it. */
 export const PRAYER_OUTER_TENTHS = 36;
+/** A site's levelling phase (lodges.LODGE_LEVEL; repeated here, as lodges.ts imports this file). */
+const PHASE_LEVEL = 0;
 /** How far (BFS steps) to look for a free node when pushing a unit out of a building. */
 export const EVICT_STEPS = 6;
 
@@ -67,6 +70,8 @@ export function refreshBlocked(w: World): void {
   w.blocked.fill(0);
   for (const e of w.entities.list) {
     if (e.dead) continue;
+    // (Stage 10: a site still being levelled is an open plot its builders walk and jump on.)
+    if (e.kind === KIND_LODGE && !e.built && e.phase === PHASE_LEVEL) continue;
     if (e.kind === KIND_LODGE) for (const u of footprintGrid(w.graph.topo, w.graph.n, e.face, e.gi, e.gj, e.btype, e.facing)!) w.blocked[u] = 1;
     else if (e.kind === KIND_CIRCLE) for (const u of circleFootprint(w, e.node)) w.blocked[u] = 1;
   }

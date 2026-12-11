@@ -19,9 +19,10 @@ import {
   takeFromPile,
 } from './woodpiles';
 import {
-  CIRCLE_FACING, LODGE_BUILD, LODGE_HAUL, LODGE_LEVEL, capacityOf, checkLodgeGround, costOf, createLodge, lodgeById,
-  startingLodgeSpot, traineeArrived,
+  CIRCLE_FACING, LEVEL_JUMP_TICKS, LODGE_BUILD, LODGE_HAUL, LODGE_LEVEL, capacityOf, checkLodgeGround, costOf, createLodge,
+  levelLanded, levelPoint, lodgeById, startingLodgeSpot,
 } from './lodges';
+import { lineArrived } from './trainline';
 import { footprintGrid } from './buildings';
 import { FOREST_FAIR_STEPS, TREE_FULL, evenForests, generateTrees, takeLog, goodTreeSpot, removeSunkTrees } from './trees';
 import {
@@ -97,6 +98,13 @@ export const KIN_CHANTING = 14;
 export const KIN_SABOTAGE = 15;
 /** Stage 9b: a Kin dancing round its tribe's Campfire (campfire.ts). */
 export const KIN_DANCING = 16;
+/**
+ * Stage 10: a builder jumping on a footprint point to level it (`timer` counts
+ * the jump down from LEVEL_JUMP_TICKS, `jobNode` is the point).
+ */
+export const KIN_LEVELLING = 17;
+/** Stage 10: standing in a unit lodge's training line on its spot (`jobNode`; `site` is the lodge). */
+export const KIN_QUEUING = 18;
 
 export const JOB_NONE = 0;
 export const JOB_MOVE = 1;
@@ -105,7 +113,7 @@ export const JOB_BUILD = 3;
 export const JOB_HOME = 4;
 /** Sent to pray at the Spirit Circle (stays until given another order). */
 export const JOB_PRAY = 5;
-/** Called to a unit lodge to be trained (walks to its door, goes in). */
+/** Before stage 10: called to a unit lodge's door to be trained. No unit gets it now (see JOB_TRAINLINE). */
 export const JOB_TRAIN = 6;
 /** Stage 6: attacking a given target (Attack). */
 export const JOB_ATTACK = 7;
@@ -117,6 +125,12 @@ export const JOB_FLEE = 9;
 export const JOB_TOWER = 10;
 /** Stage 9b: sent to dance at the Campfire (walks to its spot, dances until given another order). */
 export const JOB_DANCE = 11;
+/** Stage 10: in a unit lodge's training line (walking to its spot, or KIN_QUEUING on it; trainline.ts). */
+export const JOB_TRAINLINE = 12;
+/** Stage 10: guarding the tribe's Spiritcaller (orders.ts). */
+export const JOB_GUARDCALLER = 13;
+/** Stage 10: walking a patrol loop for ever, fighting what it meets (orders.ts). */
+export const JOB_PATROL = 14;
 
 /** Builder steps. */
 export const TASK_NONE = 0;
@@ -126,6 +140,8 @@ export const TASK_FETCH_TREE = 3;
 export const TASK_DELIVER = 4;
 /** Taking a log the site didn't need back to a pile. */
 export const TASK_RETURN = 5;
+/** Stage 10: walking to a footprint point to jump on it (levelling). */
+export const TASK_LEVEL = 6;
 
 /** What a Kin is carrying: nothing, a log fresh from a tree, or a log taken from a pile. */
 export const CARRY_NONE = 0;
@@ -218,7 +234,10 @@ export type SimEvent =
   | { type: 'uproot'; tree: number; node: number }
   // --- stage 9b
   /** A Kin that couldn't flee turns on the enemy that struck it (combat.ts). */
-  | { type: 'fightBack'; unit: number; target: number; node: number };
+  | { type: 'fightBack'; unit: number; target: number; node: number }
+  // --- stage 10
+  /** A builder landed a levelling jump on footprint point `node` of site `lodge`, moving it one step toward level. */
+  | { type: 'levelJump'; lodge: number; node: number; unit: number };
 
 export interface World {
   /** The tick being played (used to take turns between tribes where one must go first). */
@@ -459,6 +478,7 @@ export function spawnKinAt(w: World, tribe: number, u: number, role = ROLE_KIN):
     target: -1, atkTimer: 0, post: -1, amove: -1, guard: 0, flee: 0, fleeJob: JOB_NONE, fleeRef: -1, hitBy: -1,
     hidden: 0, reveal: 0, trance: 0, chant: 0, hush: 0, backed: 0, speedCap: 0, orders: [],
     panic: 0, ward: 0, sink: 0, stun: 0, fightBack: 0,
+    patrol: [], patrolIdx: 0, stand: 0,
   });
   const j = (FX_ONE * 3) / 10;
   placeAtNode(w.graph, kin, u, rngRange(w.rng, -j, j), rngRange(w.rng, -j, j));
@@ -831,11 +851,11 @@ export function resume(w: World, kin: Kin): void {
     goHome(w, kin, lodgeById(w, kin.site));
     return;
   }
-  if (kin.job === JOB_TRAIN) {
-    const l = lodgeById(w, kin.site);
-    if (l) {
+  if (kin.job === JOB_TRAINLINE) {
+    // Stage 10: back to its spot in the line (the lodge's update moves it on if the line changed).
+    if (lodgeById(w, kin.site) && kin.jobNode >= 0) {
       kin.state = KIN_MOVING;
-      requestPath(w, kin, l.door, PATH_GOAL, 0);
+      requestPath(w, kin, kin.jobNode, PATH_GOAL, 0);
     } else goIdle(w, kin);
     return;
   }
@@ -880,8 +900,14 @@ interface TribeNeeds {
   incoming: Map<number, number>;
 }
 
-function wantedGatherers(pop: number): number {
-  return Math.max(2, idiv(pop * GATHER_SHARE, 100));
+/**
+ * Stage 10: a tribe down to fewer Kin than this sends none out to gather: they
+ * all rest in its lodges (pairing up) and breed back first.
+ */
+export const REST_POP = 4;
+
+export function wantedGatherers(pop: number): number {
+  return pop < REST_POP ? 0 : Math.max(2, idiv(pop * GATHER_SHARE, 100));
 }
 
 /** Share of the tribe (per cent) wanted gathering wood. Mirrors lodges.GATHER_PERCENT. */
@@ -909,7 +935,7 @@ function lodgeWithRoom(w: World, kin: Kin, needs: TribeNeeds): Lodge | null {
   return best;
 }
 
-function goHome(w: World, kin: Kin, lodge: Lodge | null): void {
+export function goHome(w: World, kin: Kin, lodge: Lodge | null): void {
   if (!lodge || capacityOf(lodge) === 0) {
     goIdle(w, kin);
     return;
@@ -990,9 +1016,8 @@ function arriveMoving(w: World, kin: Kin): void {
     builderArrive(w, kin);
     return;
   }
-  if (kin.job === JOB_TRAIN) {
-    const l = lodgeById(w, kin.site);
-    if (!(l && nearNode(w, kin, l.door) && traineeArrived(w, kin))) goIdle(w, kin);
+  if (kin.job === JOB_TRAINLINE) {
+    if (!lineArrived(w, kin)) goIdle(w, kin);
     return;
   }
   if (kin.job === JOB_HOME) {
@@ -1127,6 +1152,8 @@ export function updateKin(w: World): void {
       case KIN_CARRYING: if (walk(w, e)) arriveCarrying(w, e); break;
       case KIN_WADING: if (walk(w, e)) arriveWading(w, e); break;
       case KIN_DANCING: updateDancing(w, e); break;
+      case KIN_LEVELLING: updateLevelling(w, e); break;
+      case KIN_QUEUING: if (e.job !== JOB_TRAINLINE || !lodgeById(w, e.site)) goIdle(w, e); break;
     }
   }
   resolveCombat(w);
@@ -1375,21 +1402,6 @@ export function assignBuilder(w: World, kin: Kin, site: Lodge): void {
   builderNext(w, kin);
 }
 
-/** Calls a Kin to a unit lodge's door to be trained (stage 5e). */
-export function assignTrainee(w: World, kin: Kin, lodge: Lodge): void {
-  if (kin.state === KIN_HOME) {
-    const home = lodgeById(w, kin.lodge);
-    if (home) exitLodge(w, kin, home, false);
-  }
-  kin.job = JOB_TRAIN;
-  kin.site = lodge.id;
-  kin.jobTree = -1;
-  kin.jobNode = -1;
-  kin.task = TASK_NONE;
-  kin.state = KIN_MOVING;
-  requestPath(w, kin, lodge.door, PATH_GOAL, 0);
-}
-
 /** A builder's site is finished or gone: back to what it was doing before. */
 export function releaseBuilder(w: World, kin: Kin): void {
   const prevTree = treeById(w, kin.prevTree);
@@ -1454,7 +1466,22 @@ export function builderNext(w: World, kin: Kin): void {
       return;
     }
   }
-  // Level, build, or wait for wood at the site.
+  // Stage 10: levelling: walk onto the footprint point that most needs it, and jump on it.
+  if (site.phase === LODGE_LEVEL) {
+    const p = levelPoint(w, site, kin);
+    if (p >= 0) {
+      kin.task = TASK_LEVEL;
+      kin.jobNode = p;
+      if (kin.node === p) startJump(w, kin, p);
+      else {
+        kin.state = KIN_MOVING;
+        requestPath(w, kin, p, PATH_GOAL, 0);
+      }
+      return;
+    }
+  }
+  kin.jobNode = -1;
+  // Build, or wait for wood (or for a point to level) at the site.
   kin.task = TASK_TO_SITE;
   if (nearSite(w, kin, site)) {
     kin.state = KIN_BUILDING;
@@ -1528,6 +1555,20 @@ function builderArrive(w: World, kin: Kin): void {
       if (dropCarried(w, kin)) kin.task = TASK_NONE;
       builderNext(w, kin);
       return;
+    case TASK_LEVEL:
+      // Stage 10: on (or right by) the point: jump. Short of it (the way was
+      // blocked): wait a moment at the site and look again.
+      if (site.phase === LODGE_LEVEL && kin.jobNode >= 0 && within(w.graph, kin.node, kin.jobNode, 15)) {
+        startJump(w, kin, kin.jobNode);
+      } else {
+        kin.task = TASK_TO_SITE;
+        kin.jobNode = -1;
+        kin.state = KIN_BUILDING;
+        kin.timer = 10;
+        kin.path = [];
+        kin.pathIdx = 0;
+      }
+      return;
     case TASK_FETCH_TREE: {
       const t = treeById(w, kin.jobTree);
       if (usable(t) && nearNode(w, kin, t.node)) {
@@ -1563,8 +1604,13 @@ function updateBuilding(w: World, kin: Kin): void {
     releaseBuilder(w, kin);
     return;
   }
-  if (site.phase === LODGE_LEVEL || site.phase === LODGE_BUILD) {
+  if (site.phase === LODGE_BUILD) {
     site.workers++;
+    return;
+  }
+  if (site.phase === LODGE_LEVEL) {
+    // Stage 10: waiting for a point to jump on (all claimed); look again now and then.
+    if (--kin.timer <= 0) builderNext(w, kin);
     return;
   }
   // Hauling: check now and then whether more wood needs fetching.
@@ -1572,4 +1618,30 @@ function updateBuilding(w: World, kin: Kin): void {
     kin.timer = 10;
     if (site.delivered + woodInTransit(w, site, kin) < costOf(site)) builderNext(w, kin);
   }
+}
+
+/** Stage 10: a builder jumps on footprint point `u` (it hops onto it if beside it). */
+function startJump(w: World, kin: Kin, u: number): void {
+  kin.state = KIN_LEVELLING;
+  kin.task = TASK_LEVEL;
+  kin.jobNode = u;
+  kin.timer = LEVEL_JUMP_TICKS;
+  kin.path = [];
+  kin.pathIdx = 0;
+  placeAtNode(w.graph, kin, u);
+  kin.atNode = u;
+}
+
+/** Stage 10: one tick of a levelling jump; on landing the point moves a step toward level, then the next. */
+function updateLevelling(w: World, kin: Kin): void {
+  const site = lodgeById(w, kin.site);
+  if (!site || site.built || site.wreck || kin.job !== JOB_BUILD) {
+    releaseBuilder(w, kin);
+    return;
+  }
+  if (--kin.timer > 0) return;
+  if (site.phase === LODGE_LEVEL && kin.jobNode >= 0) levelLanded(w, site, kin, kin.jobNode);
+  kin.jobNode = -1;
+  kin.task = TASK_NONE;
+  builderNext(w, kin);
 }

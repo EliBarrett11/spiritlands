@@ -8,7 +8,7 @@ import { CommandQueue } from '../../src/sim/commands';
 import { nodeHeight } from '../../src/sim/pathfind';
 import { KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_KIN, placeAtNode, removeEntity, type Kin, type Lodge } from '../../src/sim/entities';
 import {
-  SPOT_DOOR, SPOT_OK, SPOT_SEALS, checkLodgeSpot, createLodge, footprintOf,
+  SPOT_DOOR, SPOT_OK, SPOT_SEALS, SPOT_WALKWAY, checkLodgeSpot, createLodge, footprintOf,
 } from '../../src/sim/lodges';
 import { KIN_DYING, KIN_HOME, KIN_THROWN, type SimEvent } from '../../src/sim/kin';
 import { circleFootprint } from '../../src/sim/solid';
@@ -160,7 +160,9 @@ describe('solid buildings', () => {
     expect(door).toBe(nodeAt(s, at.face, at.i + 2, at.j));
     expect(n).toBeGreaterThan(at.i + 4);
     // Centred two along from the door: its footprint covers it.
-    expect(checkLodgeSpot(s, at.face, at.i + 3, at.j + 3)).toBe(SPOT_OK);
+    // (Stage 10: one point clear all round, so the nearest free spot diagonally is 4 along.)
+    expect(checkLodgeSpot(s, at.face, at.i + 4, at.j + 4)).toBe(SPOT_OK);
+    expect(checkLodgeSpot(s, at.face, at.i + 3, at.j + 3)).toBe(SPOT_WALKWAY);
     expect(checkLodgeSpot(s, at.face, at.i + 3, at.j)).not.toBe(SPOT_OK);
     expect(checkLodgeSpot(s, at.face, at.i + 3, at.j - 1)).not.toBe(SPOT_OK);
     // A spot whose footprint only overlaps the door (not the lodge) says so.
