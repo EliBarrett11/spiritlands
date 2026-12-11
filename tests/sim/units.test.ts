@@ -59,7 +59,8 @@ describe('pairings (fixed small fights, exact and repeatable)', () => {
     expect(r.winner).toBe(0);
     expect(fight([ROLE_SPEAR, ROLE_SPEAR, ROLE_SPEAR], [ROLE_EMBER, ROLE_EMBER, ROLE_EMBER], 5).text).toBe(r.text);
     // (Stage 10: the two untouched survivors heal 8 hp in the 10 s after the last blow at them.)
-    expect(r.text).toMatchInlineSnapshot(`"213:0:34,0:128,0:128|dead,dead,dead"`);
+    // (Stage 11: the three no longer charge into one spot; they spread round their targets.)
+    expect(r.text).toMatchInlineSnapshot(`"235:0:38,0:100,0:152|dead,dead,dead"`);
   });
 
   it('2 Truthsingers against 4 Spearbearers win them over', () => {
@@ -74,7 +75,8 @@ describe('pairings (fixed small fights, exact and repeatable)', () => {
     const b = fight([ROLE_SPEAR], [ROLE_SHADE], 3);
     expect([a.winner, b.winner]).toEqual([0, 0]);
     // (Stage 10: fireballs thrown up close fly 6 ticks, not 8, so fewer miss the walking Truthsinger.)
-    expect(`${a.text} ${b.text}`).toMatchInlineSnapshot(`"301:0:58|dead 106:0:100|dead"`);
+    // (Stage 11: unit spacing, 304 ticks, was 301.)
+    expect(`${a.text} ${b.text}`).toMatchInlineSnapshot(`"304:0:58|dead 106:0:100|dead"`);
   });
 
   it('a Shade beats an Emberthrower and a Truthsinger', () => {
@@ -315,7 +317,9 @@ describe('stage 7 loose end: Land Bridge friendly fire', () => {
     const k = put(L, owner, ROLE_KIN, 29, 34);
     k.timer = 1_000_000;
     order(L, 0, { type: 'CastSpell', spell: 'land_bridge', face, i: 33, j: 32 });
-    run(L, 120);
+    // (Stage 11: 90 ticks, not 120: soon after, the idle Kin's next whim (to wander,
+    // or to go home, which only one tribe has) comes from the shared random stream.)
+    run(L, 90);
     return { hut, k, text: `${hut.wreck > 0 ? 'wrecked' : 'standing'} ${k.state}@${k.node} ${k.hp}` };
   }
 

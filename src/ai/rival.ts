@@ -327,6 +327,8 @@ export class RivalAI {
   mix: number[] = [];
   /** Targets the group couldn't get to (cleared each wave), and each member's last spot and target. */
   unreachable = new Set<number>();
+  /** Stage 11: enemy Spirit Circles it has had in sight while it knew of nothing else (findGoal). */
+  circlesSeen = new Set<number>();
   private last = new Map<number, { node: number; target: number; still: number; hp: number }>();
   /** Spells the AI has ordered, with what it counted at the target (for tests and the debug HUD). */
   spellOrders: SpellOrder[] = [];
@@ -1005,6 +1007,11 @@ export class RivalAI {
     for (const e of m.entities.list) {
       if (e.kind !== KIND_CIRCLE || e.dead || e.tribe === tribe || this.unreachable.has(e.id)) continue;
       if (m.tribes[e.tribe]?.defeated !== -1 || !explored(m, tribe, e.node)) continue;
+      // Stage 11: a circle its units have had in sight, with nothing else of the enemy's
+      // known, is done with: the wave searches the unexplored land for what is left
+      // (a building out in the fog could keep a beaten tribe alive past the hour).
+      if (seesNode(m, tribe, e.node)) this.circlesSeen.add(e.id);
+      if (this.circlesSeen.has(e.id)) continue;
       const d = chord2(topo, home, e.node);
       if (best < 0 || d < bestD) { best = e.id; bestD = d; }
     }
