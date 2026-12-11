@@ -67,7 +67,7 @@ function run(seed: number, cmds: Command[], ticks: number, reverseArrival = fals
   const state = createMatch(seed);
   const queue = new CommandQueue();
   const list = reverseArrival ? [...cmds].reverse() : cmds;
-  for (const c of list) queue.push({ ...c, units: 'units' in c ? [...c.units] : undefined } as Command);
+  for (const c of list) queue.push({ ...c, units: 'units' in c && c.units ? [...c.units] : undefined } as Command);
   const sums: number[] = [];
   const events: SimEvent[] = [];
   for (let t = 0; t < ticks; t++) {

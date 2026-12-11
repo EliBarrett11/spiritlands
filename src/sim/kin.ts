@@ -106,6 +106,10 @@ export const KIN_DANCING = 16;
 export const KIN_LEVELLING = 17;
 /** Stage 10: standing in a unit lodge's training line on its spot (`jobNode`; `site` is the lodge). */
 export const KIN_QUEUING = 18;
+/** Stage 11b: aboard a canoe or balloon (`vehicle` is its id); positioned with it, can't act or be targeted. */
+export const KIN_ABOARD = 19;
+/** Stage 11b: a Wanderer drinking at the water's edge (`timer` counts down; `jobNode` is the water node it faces). */
+export const KIN_DRINKING = 20;
 
 export const JOB_NONE = 0;
 export const JOB_MOVE = 1;
@@ -487,7 +491,7 @@ export function spawnKinAt(w: World, tribe: number, u: number, role = ROLE_KIN):
     target: -1, atkTimer: 0, post: -1, amove: -1, guard: 0, flee: 0, fleeJob: JOB_NONE, fleeRef: -1, hitBy: -1,
     hidden: 0, reveal: 0, trance: 0, chant: 0, hush: 0, backed: 0, speedCap: 0, orders: [],
     panic: 0, ward: 0, sink: 0, stun: 0, fightBack: 0,
-    patrol: [], patrolIdx: 0, stand: 0, hurtTick: 0,
+    patrol: [], patrolIdx: 0, stand: 0, hurtTick: 0, vehicle: -1,
   });
   const j = (FX_ONE * 3) / 10;
   placeAtNode(w.graph, kin, u, rngRange(w.rng, -j, j), rngRange(w.rng, -j, j));

@@ -40,6 +40,10 @@ export const KIND_KIN = 2;
 export const KIND_CIRCLE = 3;
 export const KIND_WOODPILE = 4;
 export const KIND_LODGE = 5;
+/** Stage 11b: a canoe, built at a Dock; moves only on water (vehicles.ts). */
+export const KIND_CANOE = 6;
+/** Stage 11b: a balloon, built at a Balloon Lodge; flies straight over anything (vehicles.ts). */
+export const KIND_BALLOON = 7;
 
 export interface EntityBase {
   id: number;
@@ -199,6 +203,8 @@ export interface Kin extends EntityBase {
   stand: number;
   /** Tick this unit was last hurt (healing waits HEAL_DELAY_TICKS after it; healing.ts). */
   hurtTick: number;
+  /** Stage 11b: the canoe or balloon this unit is aboard (KIN_ABOARD), or -1. */
+  vehicle: number;
 }
 
 export interface Building extends EntityBase {
@@ -275,7 +281,46 @@ export interface Lodge extends EntityBase {
   line: number[];
 }
 
-export type Entity = Tree | Kin | Building | Lodge | WoodPile;
+/** Stage 11b vehicle states (Vehicle.state). */
+/** Waiting: at its Dock's pier or tethered by its Balloon Lodge, or stopped somewhere. */
+export const VEH_IDLE = 0;
+/** Sailing or flying toward `path`/its target. */
+export const VEH_MOVING = 1;
+/** Unloading: a canoe sailing to the shore to put passengers off, a balloon lowering (`timer` counts down). */
+export const VEH_UNLOADING = 2;
+/** Destroyed: a canoe sinking or a balloon falling (`timer` counts down, then it is removed). */
+export const VEH_WRECKED = 3;
+
+/** Most passengers a canoe holds. */
+export const CANOE_SEATS = 6;
+/** Most passengers a balloon holds. */
+export const BALLOON_SEATS = 4;
+
+/**
+ * Stage 11b: a canoe (KIND_CANOE) or a balloon (KIND_BALLOON). The contract
+ * the client draws from; the rules are in vehicles.ts.
+ */
+export interface Vehicle extends EntityBase {
+  kind: typeof KIND_CANOE | typeof KIND_BALLOON;
+  tribe: number;
+  hp: number;
+  /** Kin ids aboard, in boarding order (seat order). Aboard Kin are in KIN_ABOARD with `vehicle` set. */
+  passengers: number[];
+  /** VEH_IDLE, VEH_MOVING, VEH_UNLOADING or VEH_WRECKED. */
+  state: number;
+  /** Ticks left in the current state where it counts down (lowering, sinking, falling), else 0. */
+  timer: number;
+  /** The Dock or Balloon Lodge that built it (it waits there when new), or -1 if gone. */
+  home: number;
+  /** A canoe's water path (node ids), heading for path[pathIdx]; a balloon's single goal node in path[0]. */
+  path: number[];
+  pathIdx: number;
+  /** Where it is heading as a unit step on the face grid, x and y in 16.16 (0, 0 when still); the client turns the picture to it. */
+  dirX: Fx;
+  dirY: Fx;
+}
+
+export type Entity = Tree | Kin | Building | Lodge | WoodPile | Vehicle;
 
 export interface EntityStore {
   nextId: number;

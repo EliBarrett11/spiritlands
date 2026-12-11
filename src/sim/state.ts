@@ -6,7 +6,7 @@ import { type Rng, createRng, rngNextU32 } from './rng';
 import { type Planet, generatePlanet, PLANET_N } from './planet';
 import { applySculpt } from './sculpt';
 import { type Graph, getGraph } from './graph';
-import { type EntityStore, createEntityStore, compactEntities, KIND_KIN, KIND_LODGE, KIND_TREE, KIND_WOODPILE } from './entities';
+import { type EntityStore, createEntityStore, compactEntities, KIND_KIN, KIND_LODGE, KIND_TREE, KIND_WOODPILE, KIND_CANOE, KIND_BALLOON, type Vehicle, type Building } from './entities';
 import { orderPlace, orderQueueTrain, orderTrain, updateLodges } from './lodges';
 import { type Pathfinder, createPathfinder } from './pathfind';
 import {
@@ -345,8 +345,14 @@ export function checksumState(state: MatchState): number {
       h.array(e.line);
     } else if (e.kind === KIND_WOODPILE) {
       h.u32(e.tribe).u32(e.logs);
+    } else if (e.kind === KIND_CANOE || e.kind === KIND_BALLOON) {
+      // Stage 11b vehicles.
+      const v = e as Vehicle;
+      h.u32(v.tribe).u32(v.hp).array(v.passengers).u32(v.state).u32(v.timer).u32(v.home);
+      h.array(v.path).u32(v.pathIdx).u32(v.dirX).u32(v.dirY);
     } else {
-      h.u32(e.tribe).u32(e.facing);
+      const c = e as Building;
+      h.u32(c.tribe).u32(c.facing);
     }
   }
   for (const t of state.tribes) {

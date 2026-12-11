@@ -71,7 +71,19 @@ export type CommandPayload =
   /** Stage 10: the warriors and Kin among `units` walk a loop of 2 to 8 points for ever, fighting what they meet. */
   | { type: 'Patrol'; units: number[]; points: { face: number; i: number; j: number }[] }
   /** Stage 10: the units take (`on`) or leave the stand-ground stance (orders.ts). */
-  | { type: 'StandGround'; units: number[]; on: boolean };
+  | { type: 'StandGround'; units: number[]; on: boolean }
+  /** Stage 11b: units walk to `vehicle` (own canoe or balloon) and climb in, while there are seats. */
+  | { type: 'Board'; units: number[]; vehicle: number }
+  /** Stage 11b: a canoe sails to a water or shore point, a balloon flies to any point (needs a passenger aboard). */
+  | { type: 'MoveVehicle'; vehicle: number; face: number; i: number; j: number }
+  /**
+   * Stage 11b: put passengers off: a canoe sails to the nearest shore (to the
+   * given point if any), a balloon lowers where it is. `units` picks some of
+   * them (a portrait click); empty or absent means everyone.
+   */
+  | { type: 'Unload'; vehicle: number; units?: number[]; face?: number; i?: number; j?: number }
+  /** Stage 11b: queue a canoe at a finished Dock or a balloon at a finished Balloon Lodge (wood paid on starting). */
+  | { type: 'BuildVehicle'; building: number };
 
 export type Command = CommandPayload & {
   /** The tick on which this command is applied. */
