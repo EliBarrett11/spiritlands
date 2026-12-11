@@ -387,8 +387,9 @@ describe('stage 6 determinism and speed', () => {
     }
   }, 120000);
 
-  it('2 x 150 Kin and 20 Spearbearers average under 6 ms a tick', () => {
+  it('2 x 150 Kin and 20 Spearbearers average under 6 ms a tick, fog of war on', () => {
     const s = createMatch(42, { rival: true, kinCount: 150 });
+    expect(s.fogOn).toBe(true);
     const q = new CommandQueue();
     const ai = new RivalAI(1);
     for (let k = 0; k < 10; k++) {
@@ -407,6 +408,7 @@ describe('stage 6 determinism and speed', () => {
     for (let t = 0; t < TICKS; t++) tick();
     const ms = (performance.now() - t0) / TICKS;
     expect(unitsOf(s, 0).length + unitsOf(s, 1).length).toBeGreaterThan(250);
+    process.stderr.write(`300-unit match, fog on: ${ms.toFixed(2)} ms/tick\n`);
     expect(ms).toBeLessThan(6);
   }, 120000);
 
