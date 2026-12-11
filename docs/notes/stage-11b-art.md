@@ -97,10 +97,12 @@ has 10). The figures are the pipeline's own measurements.
   that lands on the key by chance, and the shader leaves tribe -1 untouched.
 - Checked on `?debug=sprites&tribe=0` (red) and `&tribe=1` (blue), and in the
   lineup scene: robes, sashes and hoods take the tribe colour; skin, book,
-  leather and fur don't. Shots: `sprites-tribe0.png`, `sprites-tribe1.png`,
-  `units-red-blue.png`.
+  leather and fur don't. Shots: `debug-sprites-tribe0-red-top-tribe1-blue-bottom.png`
+  (the walk loops and stills), `debug-sprites-*-tribe0/1.png` and
+  `units-red-blue.png`. On that page the raw and cleaned frames are shown
+  before marking, so only the loop and the stills change colour.
 - The War Lodge marks its banners, roof bands and shields; it was checked red
-  and blue (`war-lodge-blue.png`).
+  and blue (`war-lodge-turn68-blue.png`, `war-lodge-turn246-blue.png`).
 
 ## How each animation is wired
 
@@ -131,8 +133,13 @@ helpers in `src/client/anims.ts` and the effects in `src/client/unitFx.ts`
 - **Wanderer drink** (`KIN_DRINKING = 20`): `drinkFrame` plays in, loop and
   out over 4 s from the sim's timer, facing the water node. A ripple and splash
   on the water when the hands go in (frame 4), drips from the hands on 5–6.
-  Tested by forcing the state by hand (the scene sets `state`, `timer` and
-  `jobNode`).
+  Matches the sim as merged from main (8638425): `KIN_DRINKING` with
+  `JOB_DRINK`, `jobNode` = the water node, `timer` counting down from
+  `DRINK_TICKS` 40. A conversion, throw or panic ends the state, so the sheet
+  simply stops. The screenshots force the state by hand at a lake shore.
+- Screenshot scenes step a paused game with `advance`; `advance` now steps
+  the building fire as well (a small, marked edit in `game.ts`), or a burning
+  building shows no flames in a paused shot.
 - `?debug=anims` has rows for the Truthsinger, Shade and Wanderer (v5), and
   `emberthrower_dance` in the Emberthrower row; sabotage and drink play through
   the same frame helpers, with their effects.
@@ -167,3 +174,10 @@ helpers in `src/client/anims.ts` and the effects in `src/client/unitFx.ts`
 - A Shade reveal (stepping out of hiding).
 - The War Lodge's own site, frame and charred pictures, to replace the
   code-drawn stages.
+
+## Checks
+
+After merging main (the sim, 8638425): `npx tsc --noEmit -p .` is clean;
+`npm test` passes, 49 files and 507 tests, in 108 s. That is over the 90 s
+target, but the machine was shared and a dev server was running. `npm run build`
+is clean, and `npm run art` builds 114 of 114 items with no warnings.
