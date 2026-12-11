@@ -138,7 +138,7 @@ export const TRIBE_MARKER_CELLS_FAR = 0.6;
 export const FOOT_DEPTH_BIAS_CELLS = 0.15;
 export const BUILDING_DEPTH_BIAS_CELLS = 0.3;
 /** Stage 11: the Spirit Circle's picture, for its ground split (it has no family). */
-const CIRCLE_SPLIT_FAMILY: BuildingFamily = { finished: 'spirit_circle', cells: 3, footprint: [3, 3], frontCells: 0.4, round: true };
+export const CIRCLE_SPLIT_FAMILY: BuildingFamily = { finished: 'spirit_circle', cells: 3, footprint: [3, 3], frontCells: 0.4, round: true };
 
 /**
  * Stage 11: the ground split of every building picture (see buildDepthMap):
@@ -185,6 +185,11 @@ export function defaultSplit(w: number, h: number, anchorX: number, anchorY: num
 
 /** Stage 11: an earthy foundation under every finished building; false turns them off. */
 export const FOUNDATIONS = true;
+/** Stage 11: the ground mark a finished building sits on (null with foundations off). */
+export function foundationKind(fam: BuildingFamily, on = FOUNDATIONS): number | null {
+  if (!on) return null;
+  return fam.ground === 'ash' ? DECAL_ASH_RING : fam.ground === 'mud' ? DECAL_MUD_BANK : fam.round ? DECAL_FOUNDATION_ROUND : DECAL_FOUNDATION;
+}
 /** Stage 11: how far past the footprint a foundation may reach (cells); the walkway ring is 1 cell. */
 export const FOUNDATION_MARGIN_CELLS = 0.85;
 
@@ -1231,7 +1236,7 @@ export class EntityView {
     if (plotAlpha > 0) this.drawPlot(view, _cdir, e.face, e.facing, fam, camera, fam.round ? DECAL_PLOT_ROUND : DECAL_PLOT, plotAlpha * 0.9, 0.1);
     // Stage 11: once finished, the building sits on an earthy foundation (it comes in as the plot fades).
     if (FOUNDATIONS && (stage === 'finished' || stage === 'charred')) {
-      const kind = fam.ground === 'ash' ? DECAL_ASH_RING : fam.ground === 'mud' ? DECAL_MUD_BANK : fam.round ? DECAL_FOUNDATION_ROUND : DECAL_FOUNDATION;
+      const kind = foundationKind(fam)!;
       this.drawPlot(view, _cdir, e.face, e.facing, fam, camera, kind, 1 - (e.built && !e.wreck ? plotAlpha : 0), 0.2);
     }
     // ... and until work starts, a faint ghost of the building to come.
