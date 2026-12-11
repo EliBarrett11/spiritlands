@@ -861,11 +861,12 @@
             }
           ],
           "ground": {
-            "cx": 0.503,
-            "cy": 0.203,
-            "rx": 0.513,
-            "ry": 0.241
-          }
+            "cx": 0.5,
+            "cy": 0.23,
+            "rx": 0.52,
+            "ry": 0.27
+          },
+          "groundNote": "Stage 11b: the yard floor (cobbles and packed earth) is the ground layer, up to where the main hall's footing meets it (half the picture's height); the hall and the wings' roofs above stand on that line."
         }
       }
     },

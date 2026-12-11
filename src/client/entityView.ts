@@ -308,8 +308,8 @@ export function lodgeStage(l: Lodge, alpha = 0): 'site' | 'frame' | 'finished' |
 }
 /** How far a fire has burnt (lodgeLook's char) when the hut gives way to the charred picture. */
 const CHARRED_AT = 0.85;
-/** The horseshoe Spear Lodge. */
-export const SPEAR_FAMILY: BuildingFamily = { finished: 'spear_lodge', cells: 3.9, footprint: [4, 2], frontCells: 0.8 };
+/** The War Lodge (stage 11b: the v5 compound round an open training yard; its front fence sits on the footprint's front edge). */
+export const SPEAR_FAMILY: BuildingFamily = { finished: 'spear_lodge', cells: 3.9, footprint: [4, 2], frontCells: 0.95 };
 /** The Ember Lodge: fire pit and vents on the roof. */
 export const EMBER_FAMILY: BuildingFamily = { finished: 'ember_lodge', cells: 2.8, footprint: [3, 3], frontCells: 1.15 };
 /** The round Truth Lodge with its medallion. */

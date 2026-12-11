@@ -1160,6 +1160,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
           simTick();
           spellFx!.update(TICK_MS / 1000, 0);
           unitFx!.update(TICK_MS / 1000, 0, (performance.now() - startTime) / 1000);
+          // Stage 11b (art): building fire and smoke step too, so a burning building shows in a paused shot.
+          buildingFx.update(TICK_MS / 1000, (performance.now() - startTime) / 1000, entityView!, camera, (st, sp) => entityView!.sprites.setWind(st, sp));
           dust.update(TICK_MS / 1000);
         }
       },

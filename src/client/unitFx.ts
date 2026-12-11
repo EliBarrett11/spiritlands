@@ -314,8 +314,8 @@ export class UnitFx {
         const chest = p.clone().addScaledVector(up, cell * 0.55);
         // A warm glow round the singer and golden motes rising on the song.
         fx.groundGlow(p, chantR * 0.45, SWIRL, 0.35 + 0.25 * (1 - ph));
-        fx.light(chest, SWIRL, 0.7 + 0.5 * (1 - ph), cell * 2.2);
-        fx.hold(chest, SWIRL, cell * 0.25, dt, 0.6 + 0.6 * (1 - ph));
+        fx.light(chest, SWIRL, 0.5 + 0.35 * (1 - ph), cell * 2.2);
+        // (Stage 11b: the bright glow at the chest is gone: the light comes off the book's pages now, art11b.)
         for (let k = fx.count(`chant${e.id}`, 10, dt); k > 0; k--) {
           tangents(up, _t1, _t2);
           const a2 = Math.random() * Math.PI * 2, r = cell * (0.2 + Math.random() * 0.5);
@@ -359,8 +359,9 @@ export class UnitFx {
     // The pages glow softly as she reads; faint glyphs lift off them and drift to the one she reads to.
     for (const c of entities.chants) {
       const up = _up.copy(c.pos).normalize();
-      fx.hold(c.pos, PAGE, cell * 0.09, dt, 1.1, 2);
-      fx.light(c.pos, PAGE, 0.35, cell * 1.2);
+      const beat = 0.75 + 0.25 * Math.sin(fx.time * 5 + c.id);
+      fx.hold(c.pos, PAGE, cell * 0.08, dt, 0.8 * beat, 2);
+      fx.light(c.pos, PAGE, 0.4 * beat, cell * 1.2);
       const me = match.entities.byId.get(c.id);
       const t = me && me.kind === KIND_KIN ? match.entities.byId.get(me.target) : undefined;
       for (let k = fx.count(`gl${c.id}`, 3.5, dt); k > 0; k--) {
@@ -371,7 +372,7 @@ export class UnitFx {
         } else {
           _v.copy(up).multiplyScalar(cell * 0.35);
         }
-        fx.emitGlow({ pos: c.pos, vel: _v, life, size: cell * 0.05, size1: cell * 0.035, color: PAGE, ramp: RAMP.GOLD, tile: TILE.RUNE, spin: 1.5, turb: cell * 0.08, minPx: 1.5, bright: 0.55 });
+        fx.emitGlow({ pos: c.pos, vel: _v, life, size: cell * 0.075, size1: cell * 0.05, color: PAGE, ramp: RAMP.GOLD, tile: TILE.RUNE, spin: 1.5, turb: cell * 0.08, minPx: 3, bright: 0.85 });
       }
     }
     // The Shade's code spark at its hands, flaring in the last second before the fire takes.

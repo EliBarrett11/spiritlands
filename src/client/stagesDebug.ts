@@ -40,6 +40,8 @@ const ID_BASE = -1000;
 export class StagesDebug {
   /** `&row=N` (1 = Lodge): draw only that row, for a close look. */
   readonly only: number | null;
+  /** Stage 11b: `&tribe=N`, the tribe colour the buildings are drawn in (to check the key in both). */
+  readonly tribe: number;
   private caption: HTMLDivElement;
   /** Centre of the layout, and its across/down axes on the ground. */
   private centre = new THREE.Vector3();
@@ -49,6 +51,7 @@ export class StagesDebug {
   constructor(parent: HTMLElement) {
     const row = Number(new URLSearchParams(location.search).get('row'));
     this.only = row >= 1 && row <= ROWS.length + 1 ? row - 1 : null;
+    this.tribe = Math.max(0, Math.min(1, Number(new URLSearchParams(location.search).get('tribe')) || 0));
     this.caption = document.createElement('div');
     Object.assign(this.caption.style, {
       position: 'fixed', top: '8px', left: '50%', transform: 'translateX(-50%)', padding: '6px 12px',
@@ -143,7 +146,7 @@ export class StagesDebug {
           }
         }
         const b = entities.drawBuilding(view, id, spot, pic ?? row.fam.finished, row.fam.cells, 0, 0, camera, time, {
-          tribe: 0, shadow: st.art === 'site' ? 0 : 0.5, char: caved ? st.char : st.char < 1 ? st.char : 0,
+          tribe: this.tribe, shadow: st.art === 'site' ? 0 : 0.5, char: caved ? st.char : st.char < 1 ? st.char : 0,
           stand: caved ? 0.6 : undefined, crossfade: c === n && !caved && reveal === undefined, reveal,
         });
         if (code && (st.art === 'site' || st.art === 'frame')) {
