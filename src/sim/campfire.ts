@@ -35,7 +35,7 @@ import { type Kin, type Lodge, KIND_KIN, KIND_LODGE, ROLE_EMBER, ROLE_KIN, ROLE_
 import { chord2 } from './topology';
 import type { PlayerId } from './commands';
 import {
-  type World, JOB_DANCE, KIN_DANCING, KIN_IDLE, KIN_MOVING, TASK_NONE, goIdleUnit, ownUnits, requestPath, stepsChord2,
+  type World, JOB_DANCE, JOB_NONE, KIN_DANCING, KIN_DEAD, KIN_DYING, KIN_IDLE, KIN_THROWN, KIN_MOVING, TASK_NONE, goIdleUnit, ownUnits, requestPath, stepsChord2,
   walkUnit, within,
 } from './kin';
 import { PATH_GOAL } from './pathfind';
@@ -275,7 +275,13 @@ export function updateDancing(w: World, k: Kin): void {
 /** Dancers of a Campfire that is wrecked or torn down stop and go idle. */
 export function stopDancers(w: World, l: Lodge): void {
   for (const e of kinOf(w.entities)) {
-    if (!e.dead && e.job === JOB_DANCE && e.site === l.id) goIdleUnit(w, e);
+    if (e.dead || e.job !== JOB_DANCE || e.site !== l.id) continue;
+    // (Stage 11b fix: a dancer dying or thrown keeps that; it isn't stood up again.)
+    if (e.state === KIN_DYING || e.state === KIN_DEAD || e.state === KIN_THROWN || e.hp <= 0) {
+      e.job = JOB_NONE;
+      continue;
+    }
+    goIdleUnit(w, e);
   }
 }
 

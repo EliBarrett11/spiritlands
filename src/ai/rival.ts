@@ -742,7 +742,7 @@ export class RivalAI {
         const goal = this.pickGoal(m, tribe, home, true);
         if (goal === -1) return;
         // Stage 11b: across water (or a long way round), by canoe once there is a Dock.
-        if (this.seaWave(m, tribe, home, goal, atHome, need, spare, waited, out)) return;
+        if (this.seaWave(m, tribe, home, goal, atHome, need, spare, late, waited, out)) return;
         // The newest go; the oldest stay as the guard.
         const go = late ? atHome : atHome.slice().sort((x, y) => y.id - x.id).slice(0, Math.min(need, spare));
         this.group = go.map((k) => k.id).sort((x, y) => x - y);
@@ -1769,22 +1769,27 @@ export class RivalAI {
 
   /**
    * Whether the target it would go for (the nearest known enemy building or
-   * unit, else the place a wave would look for one) is best gone for by
-   * water: it can't be walked to, or the walk is more than SEA_DETOUR times
-   * the straight line. Worked out again when the target changes, and once a
-   * minute (a Land Bridge may have joined the land).
+   * unit, else the place a wave would look for one: the farthest land it
+   * hasn't seen) is best gone for by water: it can't be walked to, or the
+   * walk is more than SEA_DETOUR times the straight line. Worked out once a
+   * minute (a Land Bridge may have joined the land), or when a wave is due.
    */
   private seaCheck(m: MatchState, tribe: number, home: number): void {
     if (this.diff.boats <= 0 || !this.attacks) {
       this.sea = false;
       return;
     }
+    if (this.seaAt >= 0 && m.tick - this.seaAt < 60 * SECOND) return;
     const goal = this.findGoal(m, tribe, home);
-    const node = goal >= 0 ? this.goalNode(m, goal) : m.fogOn && this.searchNode >= 0 ? this.searchNode : -1;
-    if (node === this.seaNode && this.seaAt >= 0 && m.tick - this.seaAt < 60 * SECOND) return;
+    // (Nothing found yet: where a wave would go looking, the farthest land it hasn't seen.)
+    const node = goal >= 0 ? this.goalNode(m, goal)
+      : !m.fogOn ? -1
+      : this.searchNode >= 0 && !explored(m, tribe, this.searchNode) ? this.searchNode
+      : this.farthestUnexplored(m, tribe, home, []);
+    this.seaAt = -1;
+    this.sea = this.seaRoute(m, home, node);
     this.seaNode = node;
     this.seaAt = m.tick;
-    this.sea = this.seaRoute(m, home, node);
   }
 
   /** Whether `goal` can't be walked to from `from`, or only the long way round (SEA_DETOUR). */
@@ -1807,7 +1812,10 @@ export class RivalAI {
   private boatyard(m: MatchState, lodges: readonly Lodge[]): number {
     if (!this.attacks || this.diff.boats <= 0) return -1;
     const has = (bt: number) => lodges.some((l) => l.btype === bt);
+    // (Not before the first wave has gone, the old way: the economy first, and
+    // the Spiritcaller's Land Bridge often joins the land for good.)
     if (this.sea && !has(BT_DOCK) && lodges.some((l) => l.btype === BT_SPEAR && l.built)
+      && this.waves > 0
       && (this.noDockAt < 0 || m.tick - this.noDockAt >= DOCK_RETRY)) return BT_DOCK;
     if (this.diff.boats >= 2 && this.waves >= BALLOON_AFTER_WAVES && !has(BT_BALLOON)) return BT_BALLOON;
     return -1;
@@ -1878,7 +1886,7 @@ export class RivalAI {
   private buildBoats(m: MatchState, tribe: number, lodges: readonly Lodge[], wood: number, out: CommandPayload[]): number {
     if (!this.attacks || this.diff.boats <= 0) return wood;
     if (this.sea) {
-      const want = Math.min(CANOE_MAX, Math.ceil(waveSize(this.diff, this.waves) / (CANOE_SEATS - 1)));
+      const want = this.canoesFor(waveSize(this.diff, this.waves));
       let have = vehicleCount(m, tribe, KIND_CANOE);
       for (const l of lodges) {
         if (l.btype !== BT_DOCK || !l.built || l.queue > 0 || have >= want || wood < CANOE_WOOD) continue;
@@ -1914,31 +1922,36 @@ export class RivalAI {
   }
 
   /**
-   * A wave due for a target across water (or the long way round), once the
-   * tribe has a Dock: it waits for canoes (enough for the wave, or any once
-   * it has waited WAVE_WAIT), then boards them in loads of CANOE_SEATS.
-   * Without a Dock yet it waits for the one it is building. Returns false to
-   * send the wave the old way (no spot for a Dock, waited WAVE_WAIT for the
-   * Dock or a canoe, or late in the match).
+   * A wave due for a target across water (or the long way round) goes by
+   * canoe when there are enough canoes waiting at the Dock (canoesFor: a
+   * rower each besides the wave), in loads of up to CANOE_SEATS. Returns
+   * false to send the wave the old way (on foot, the Spiritcaller bridging):
+   * no Dock or not enough canoes yet, or too few to spare.
    */
   private seaWave(
-    m: MatchState, tribe: number, home: number, goal: number, atHome: Kin[], need: number, spare: number, waited: boolean,
-    out: CommandPayload[],
+    m: MatchState, tribe: number, home: number, goal: number, atHome: Kin[], need: number, spare: number, late: boolean,
+    waited: boolean, out: CommandPayload[],
   ): boolean {
     if (this.diff.boats <= 0) return false;
     const goalNode = this.goalNode(m, goal);
     if (goalNode < 0 || !this.seaRoute(m, home, goalNode)) return false;
-    let dock = false;
-    for (const e of m.entities.list) if (e.kind === KIND_LODGE && !e.dead && e.tribe === tribe && e.btype === BT_DOCK && e.built && !e.wreck) dock = true;
-    const late = this.late(m);
-    // No Dock yet: it waits for the one it is building (for up to WAVE_WAIT), unless there is no spot for one.
-    if (!dock) return !late && !waited && this.sea && (this.noDockAt < 0 || m.tick - this.noDockAt >= DOCK_RETRY);
+    // (So the Dock and canoes are wanted now, if they aren't yet.)
+    this.sea = true;
+    this.seaNode = goalNode;
+    this.seaAt = m.tick;
     const canoes = this.homeCanoes(m, tribe);
-    if (canoes.length === 0) return !late && !waited;
-    const wanted = Math.min(CANOE_MAX, Math.ceil(need / (CANOE_SEATS - 1)));
-    if (canoes.length < wanted && !waited && !late) return true;
-    const count = Math.min(late ? atHome.length : Math.min(need, spare), canoes.length * CANOE_SEATS);
-    if (count <= 0) return true;
+    // Enough canoes for the wave and a rower each (late: everyone, in what there is).
+    const boats = late ? Math.min(canoes.length, Math.ceil(atHome.length / CANOE_SEATS)) : this.canoesFor(need);
+    if (boats <= 0) return false;
+    if (canoes.length < boats) {
+      // The canoes are on their way (a Dock building them, or about to): it waits for them, up to WAVE_WAIT.
+      let dock = false;
+      for (const e of m.entities.list) if (e.kind === KIND_LODGE && !e.dead && !e.wreck && e.tribe === tribe && e.btype === BT_DOCK) dock = true;
+      return dock && !late && !waited && vehicleCount(m, tribe, KIND_CANOE) + (this.sea ? 1 : 0) > canoes.length;
+    }
+    const count = late ? Math.min(atHome.length, boats * CANOE_SEATS) : Math.min(need + boats, spare, boats * CANOE_SEATS);
+    // (Too few to spare for the fighters and the rowers: the old way.)
+    if (!late && (count - boats) * 2 < need) return false;
     const go = atHome.slice().sort((x, y) => y.id - x.id).slice(0, count);
     this.group = go.map((k) => k.id).sort((x, y) => x - y);
     this.unreachable.clear();
@@ -1950,9 +1963,11 @@ export class RivalAI {
     this.escort = [];
     this.bySea = true;
     this.boats = [];
-    for (let k = 0, c = 0; k < this.group.length && c < canoes.length; k += CANOE_SEATS, c++) {
+    // Loads as even as can be, CANOE_SEATS at most.
+    const per = Math.ceil(this.group.length / boats);
+    for (let k = 0, c = 0; k < this.group.length && c < boats; k += per, c++) {
       const v = canoes[c]!;
-      out.push({ type: 'Board', units: this.group.slice(k, k + CANOE_SEATS), vehicle: v.id });
+      out.push({ type: 'Board', units: this.group.slice(k, k + per), vehicle: v.id });
       this.boats.push(v.id);
     }
     this.phase = PHASE_EMBARK;
@@ -1962,6 +1977,11 @@ export class RivalAI {
     this.tier3 = 0;
     this.canoeWaves++;
     return true;
+  }
+
+  /** Canoes a wave of `fighters` needs: CANOE_SEATS a load, one of them the rower who sails it home. */
+  canoesFor(fighters: number): number {
+    return Math.min(CANOE_MAX, Math.ceil(fighters / (CANOE_SEATS - 1)));
   }
 
   /**

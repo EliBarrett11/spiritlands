@@ -27,8 +27,13 @@ const SWEEP = Array.from({ length: 20 }, (_, k) => k + 1);
  * 34 minutes. 37 and 41 are the cheapest of seeds 21-45 to play now (22-23
  * minutes), and 43 still has both Spiritcallers bridging water and is a Bison
  * win.
+ * Re-picked at stage 11b (canoes, balloons, Wanderers drinking): the drinking
+ * draws on the match RNG, so every match plays out differently from tick ~1
+ * on; 37/41/43 now run 36-50 minutes. 34 and 42 are the shortest of seeds
+ * 21-45 (17 and 28 minutes), 42 a Bison win, and 24 (31 minutes) starts with
+ * the homes on different landmasses and has the Heron Spiritcaller bridging.
  */
-export const QUICK = [37, 41, 43];
+export const QUICK = [24, 34, 42];
 
 const only = process.argv[2] ? process.argv[2].split(',').map(Number) : null;
 // (QUICK_TRY=21,22,...: extra seeds to play while choosing new quick seeds; they go into latest.jsonl only.)

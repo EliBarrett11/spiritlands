@@ -63,6 +63,8 @@ it('sweep', () => {
       seed, winner: m.result.winner, end: m.result.winner === RESULT_NONE ? -1 : m.result.endTick, ms: +ms.toFixed(2),
       casts, chants, stats: m.tribes.map((t) => t.stats),
       campfires, maxDancers, fightBacks, clubKills, kinDefences: ais.map((ai) => ai.kinDefences),
+      // Stage 11b: waves sent by canoe and balloon raids landed, per side.
+      canoeWaves: ais.map((ai) => ai.canoeWaves), balloonRaids: ais.map((ai) => ai.balloonRaids),
     };
     appendFileSync(out, JSON.stringify(row) + '\n');
   }
