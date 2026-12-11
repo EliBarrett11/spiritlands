@@ -205,6 +205,11 @@ export interface Kin extends EntityBase {
   hurtTick: number;
   /** Stage 11b: the canoe or balloon this unit is aboard (KIN_ABOARD), or -1. */
   vehicle: number;
+  /**
+   * Stage 11b: ticks left before a unit thrown into deep water (no land within
+   * one step) drowns; 0 when not in deep water (vehicles.ts, the water rule).
+   */
+  drown: number;
 }
 
 export interface Building extends EntityBase {
@@ -318,6 +323,23 @@ export interface Vehicle extends EntityBase {
   /** Where it is heading as a unit step on the face grid, x and y in 16.16 (0, 0 when still); the client turns the picture to it. */
   dirX: Fx;
   dirY: Fx;
+  // --- added by the sim (stage 11b), all in the checksum
+  /** The node it is going to (a canoe's path goal, a balloon's path[0]), or -1. */
+  goal: number;
+  /** A canoe: 1 while its water path search is queued or running (shares the land paths' per-tick budget). */
+  pathPending: number;
+  /** A canoe: the node it sits exactly on, or -1 between nodes (as Kin.atNode, for crossing face edges). */
+  atNode: number;
+  /** While unloading: the passengers to put off (Unload's `units`); empty means everyone. */
+  drop: number[];
+  /**
+   * A balloon's height above the ground, 0 (resting on the ground) to
+   * BALLOON_ALT_FULL (100, flying: about 6 Kin heights up). Rises 5 a tick
+   * while it flies off, falls with `timer` while lowering or falling. Canoes: 0.
+   */
+  alt: number;
+  /** Tribe that last damaged it (-1: none), for the kill credit of its passengers. */
+  hitBy: number;
 }
 
 export type Entity = Tree | Kin | Building | Lodge | WoodPile | Vehicle;
@@ -354,6 +376,26 @@ export function kinOf(store: EntityStore): readonly Kin[] {
   }
   c.upTo = list.length;
   return c.kin;
+}
+
+/**
+ * Stage 11b: the canoes and balloons in the list (wrecked ones too), in the
+ * same order, cached like kinOf (vehicles are few: searches over them are cheap).
+ */
+const vehicleCache = new WeakMap<EntityStore, { compactions: number; upTo: number; list: Vehicle[] }>();
+export function vehiclesOf(store: EntityStore): readonly Vehicle[] {
+  let c = vehicleCache.get(store);
+  if (!c || c.compactions !== store.compactions || c.upTo > store.list.length) {
+    c = { compactions: store.compactions, upTo: 0, list: [] };
+    vehicleCache.set(store, c);
+  }
+  const list = store.list;
+  for (let i = c.upTo; i < list.length; i++) {
+    const e = list[i]!;
+    if (e.kind === KIND_CANOE || e.kind === KIND_BALLOON) c.list.push(e);
+  }
+  c.upTo = list.length;
+  return c.list;
 }
 
 /** Adds an entity (its id is assigned here) and returns it. */

@@ -54,8 +54,9 @@ describe('the new buildings', () => {
     expect(row(BT_BALLOON)).toEqual(['balloon_lodge', 4, 2, 10, 350, -1, 0]);
     expect(BUILDING_TYPES[BT_TOWER]!.name).toBe('tower'); // the old order is kept
     for (const k of [BT_CAMPFIRE, BT_DOCK, BT_BALLOON]) expect(buildingTypeOf(BUILDING_TYPES[k]!.name)).toBe(k);
-    expect(COMING_SOON).toEqual([BT_DOCK, BT_BALLOON]);
-    expect([BT_HUT, BT_CAMPFIRE, BT_DOCK, BT_BALLOON].map(isComingSoon)).toEqual([false, false, true, true]);
+    // Stage 11b: the Dock and Balloon Lodge work now; nothing is coming soon.
+    expect(COMING_SOON).toEqual([]);
+    expect([BT_HUT, BT_CAMPFIRE, BT_DOCK, BT_BALLOON].map(isComingSoon)).toEqual([false, false, false, false]);
     expect([CAMPFIRE_MAX, CAMPFIRE_SPOTS, CAMPFIRE_MANA_PER_DANCER, CAMPFIRE_HEAL_RANGE, CAMPFIRE_HEAL_PER_SECOND, CAMPFIRE_HEAL_TICKS])
       .toEqual([1, 8, 20, 3, 2, 10]);
     expect(createMatch(1).comingSoon).toBe(false);
@@ -271,7 +272,7 @@ describe('the Dock and the Balloon Lodge (coming soon)', () => {
     expect(SPOT_SHORE).toBe(8);
   });
 
-  it('can\'t be placed in a normal match, and can with comingSoon (the Balloon Lodge too)', () => {
+  it('can be placed in any match since stage 11b, comingSoon or not (the Balloon Lodge too)', () => {
     for (const soon of [false, true]) {
       const L = lakeLab();
       L.s.comingSoon = soon;
@@ -280,11 +281,11 @@ describe('the Dock and the Balloon Lodge (coming soon)', () => {
       order(L, 0, { type: 'PlaceBuilding', building: 'balloon_lodge', face: L.face, i: 20, j: 20, facing: 0 });
       run(L, 3);
       const placed = L.s.entities.list.filter((e): e is Lodge => e.kind === KIND_LODGE && e.tribe === 0 && (e.btype === BT_DOCK || e.btype === BT_BALLOON));
-      expect(placed.map((l) => l.btype).sort()).toEqual(soon ? [BT_DOCK, BT_BALLOON].sort() : []);
-      expect(events(L, 'placeFailed').length).toBe(soon ? 0 : 2);
-      expect(buildingAllowed(L.s, 0, BT_DOCK)).toBe(soon);
-      expect(buildingAllowed(L.s, 0, BT_BALLOON)).toBe(soon);
-      if (soon) {
+      expect(placed.map((l) => l.btype).sort()).toEqual([BT_DOCK, BT_BALLOON].sort());
+      expect(events(L, 'placeFailed').length).toBe(0);
+      expect(buildingAllowed(L.s, 0, BT_DOCK)).toBe(true);
+      expect(buildingAllowed(L.s, 0, BT_BALLOON)).toBe(true);
+      {
         // The Dock's door (where builders bring wood) is on land, not out on the pier.
         const dock = placed.find((l) => l.btype === BT_DOCK)!;
         expect(L.s.heights[L.s.graph.g0[dock.door]!]!).toBeGreaterThan(0);

@@ -25,7 +25,7 @@
 
 import { idiv } from './fixed';
 import {
-  BT_CAMPFIRE, BT_DOCK, BT_HUT, BUILDING_TYPES, CAMPFIRE_MAX, FACING_DIRS, buildingTypeOf, doorPoint,
+  BT_BALLOON, BT_CAMPFIRE, BT_DOCK, BT_HUT, BUILDING_TYPES, CAMPFIRE_MAX, FACING_DIRS, buildingTypeOf, doorPoint,
   footprintGrid, isComingSoon,
 } from './buildings';
 import { campfireCount, stopDancers } from './campfire';
@@ -39,7 +39,7 @@ import {
 } from './entities';
 import {
   type Tribe, type World, KIN_HOME, KIN_LEVELLING, KIN_TOWER, JOB_BUILD, JOB_GATHER, JOB_HOME, JOB_NONE, JOB_TOWER, JOB_TRAIN, KIN_DEAD,
-  KIN_DYING, KIN_THROWN, KIN_WADING, TASK_LEVEL,
+  KIN_ABOARD, KIN_DYING, KIN_THROWN, KIN_WADING, TASK_LEVEL,
   assignBuilder, exitLodge, goHome, goIdleUnit, releaseBuilder, requestPath, spawnKinAt, startAutoGather, wantedGatherers,
 } from './kin';
 import { burnLodge, exitTower, fleeNow } from './combat';
@@ -47,6 +47,7 @@ import { hasWoodRoom } from './woodpiles';
 import type { PlayerId } from './commands';
 import { circleFootprint, evictUnits, free, inPrayerRing, pathCrosses, refreshBlocked, wouldSeal } from './solid';
 import { disbandLine, updateTraining } from './trainline';
+import { updateVehicleYard } from './vehicles';
 
 export { LINE_MAX, lineSpots, orderQueueTrain, orderTrain, waitingForWood } from './trainline';
 import { GROUND_PLAIN } from './spells';
@@ -395,7 +396,7 @@ export function orderPlace(
  */
 export function makeRoom(w: World, l: Lodge): void {
   const nodes = new Set(footprintOf(w, l));
-  evictUnits(w, (k) => k.state !== KIN_HOME && k.state !== KIN_TOWER && k.state !== KIN_THROWN && k.state !== KIN_DYING);
+  evictUnits(w, (k) => k.state !== KIN_HOME && k.state !== KIN_TOWER && k.state !== KIN_THROWN && k.state !== KIN_DYING && k.state !== KIN_ABOARD);
   for (const e of w.entities.list) {
     if (e.kind !== KIND_KIN || e.dead || e.goalNode < 0) continue;
     if (e.pathPending || pathCrosses(e.path, e.pathIdx, nodes)) requestPath(w, e, e.goalNode, e.goalMode, e.stopShort);
@@ -586,7 +587,7 @@ export function nearestFreeKin(w: World, site: Lodge): Kin | null {
   let bestD = 0;
   for (const e of w.entities.list) {
     if (e.kind !== KIND_KIN || e.dead || e.tribe !== site.tribe || e.state === KIN_WADING || e.role !== ROLE_KIN) continue;
-    if (e.state === KIN_THROWN || e.state === KIN_DYING) continue;
+    if (e.state === KIN_THROWN || e.state === KIN_DYING || e.state === KIN_ABOARD) continue;
     let free = false;
     if (e.state === KIN_HOME) {
       const home = lodgeById(w, e.lodge);
@@ -706,6 +707,11 @@ export function updateLodges(w: World): void {
           finishLodge(w, e);
         }
       }
+      continue;
+    }
+    // Stage 11b: a Dock builds canoes, a Balloon Lodge balloons (vehicles.ts).
+    if (e.btype === BT_DOCK || e.btype === BT_BALLOON) {
+      updateVehicleYard(w, e);
       continue;
     }
     if (BUILDING_TYPES[e.btype]!.trains >= 0) {

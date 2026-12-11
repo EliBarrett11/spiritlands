@@ -57,7 +57,7 @@ import { GROUND_LAVA, GROUND_MIRE } from './spells';
 import { BODY_RADIUS_MILLI, UNITS } from './units';
 import {
   type World, JOB_AMOVE, JOB_BUILD, JOB_FLEE, JOB_GATHER, JOB_GUARDCALLER, JOB_HOME, JOB_MOVE, JOB_NONE, JOB_PATROL,
-  KIN_BUILDING, KIN_CHOPPING, KIN_DANCING, KIN_DEAD, KIN_DYING, KIN_HOME, KIN_LEVELLING, KIN_SPEED,
+  KIN_ABOARD, KIN_BUILDING, KIN_CHOPPING, KIN_DANCING, KIN_DEAD, KIN_DYING, KIN_HOME, KIN_LEVELLING, KIN_SPEED,
   KIN_PRAYING, KIN_QUEUING, KIN_THROWN, KIN_TOWER, KIN_WADING,
 } from './kin';
 
@@ -82,7 +82,7 @@ export function bodyRadius(k: Kin): Fx {
 /** Whether a unit has a body on the ground (not inside a lodge or tower, flying, dying or dead). */
 export function hasBody(k: Kin): boolean {
   const s = k.state;
-  return !k.dead && s !== KIN_HOME && s !== KIN_TOWER && s !== KIN_THROWN && s !== KIN_DYING && s !== KIN_DEAD;
+  return !k.dead && s !== KIN_HOME && s !== KIN_TOWER && s !== KIN_THROWN && s !== KIN_DYING && s !== KIN_DEAD && s !== KIN_ABOARD;
 }
 
 /** Whether a unit is walking a path. */

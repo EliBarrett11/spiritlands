@@ -30,6 +30,7 @@ import { orderGuardCaller, orderPatrol, orderStandGround } from './orders';
 import { type FogSource, type LodgeMemory, checksumFog, initFog, updateFog } from './fog';
 import { updateHealing } from './healing';
 import { separateUnits } from './spacing';
+import { orderBoard, orderBuildVehicle, orderMoveVehicle, orderUnload, updateVehicles } from './vehicles';
 
 /** Simulation ticks per second. The renderer interpolates between ticks. */
 export const TICK_RATE = 10;
@@ -239,6 +240,19 @@ function applyCommand(state: MatchState, cmd: Command): void {
     case 'StandGround':
       orderStandGround(state, cmd.player, cmd.units, cmd.on);
       break;
+    // Stage 11b: canoes and balloons (vehicles.ts).
+    case 'Board':
+      orderBoard(state, cmd.player, cmd.units, cmd.vehicle);
+      break;
+    case 'MoveVehicle':
+      orderMoveVehicle(state, cmd.player, cmd.vehicle, cmd.face, cmd.i, cmd.j);
+      break;
+    case 'Unload':
+      orderUnload(state, cmd.player, cmd.vehicle, cmd.units, cmd.face, cmd.i, cmd.j);
+      break;
+    case 'BuildVehicle':
+      orderBuildVehicle(state, cmd.player, cmd.building);
+      break;
   }
   state.commandsApplied++;
 }
@@ -261,6 +275,8 @@ export function step(state: MatchState, commandsForThisTick: readonly Command[])
   const levelStart = terrainHooks(state);
   updateTrees(state.entities);
   updateKin(state);
+  // Stage 11b: canoes sail, balloons fly, wrecks sink and fall; passengers move with them.
+  updateVehicles(state);
   // Stage 11: units on the ground never stand inside each other (spacing.ts).
   separateUnits(state);
   updateLodges(state);
@@ -336,6 +352,7 @@ export function checksumState(state: MatchState): number {
       h.u32(e.hidden).u32(e.reveal).u32(e.trance).u32(e.chant).u32(e.hush).u32(e.backed).u32(e.speedCap).array(e.orders);
       h.u32(e.panic).u32(e.ward).u32(e.sink).u32(e.stun).u32(e.fightBack);
       h.array(e.patrol).u32(e.patrolIdx).u32(e.stand).u32(e.hurtTick);
+      h.u32(e.vehicle).u32(e.drown);
     } else if (e.kind === KIND_LODGE) {
       h.u32(e.tribe).u32(e.gi).u32(e.gj).u32(e.built).u32(e.phase).u32(e.levelTarget);
       h.u32(e.delivered).u32(e.progress).u32(e.occupants).u32(e.breedTimer);
@@ -350,6 +367,7 @@ export function checksumState(state: MatchState): number {
       const v = e as Vehicle;
       h.u32(v.tribe).u32(v.hp).array(v.passengers).u32(v.state).u32(v.timer).u32(v.home);
       h.array(v.path).u32(v.pathIdx).u32(v.dirX).u32(v.dirY);
+      h.u32(v.goal).u32(v.pathPending).u32(v.atNode).array(v.drop).u32(v.alt).u32(v.hitBy);
     } else {
       const c = e as Building;
       h.u32(c.tribe).u32(c.facing);
