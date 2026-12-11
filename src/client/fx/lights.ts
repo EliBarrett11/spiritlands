@@ -14,8 +14,8 @@ import * as THREE from 'three';
 export const MAX_FX_LIGHTS = 8;
 /** Real lights per quality: the rest become glow decals. */
 export const FX_LIGHTS_BY_QUALITY = { high: 8, low: 4 } as const;
-/** How much stronger lights and glows are at full night than by day. */
-export const FX_NIGHT_BOOST = 2.2;
+/** How much stronger lights and glows are at full night than by day (1: the same; stage 11 merge: 2.2 lit the whole village, so the night no longer read as night). */
+export const FX_NIGHT_BOOST = 1.0;
 
 /** The uniforms, shared by every lit material (spread into `lighting` in shaders.ts). */
 export const FX_LIGHT_UNIFORMS = {

@@ -1,6 +1,7 @@
 // The planet view: fixed-tick simulation loop plus rendering at display rate.
 
 import * as THREE from 'three';
+import { setFxNightBoost, FX_NIGHT_BOOST } from './fx/lights';
 import { createMatch, step, checksumState, TICK_MS, DAY_TICKS, type MatchState } from '../sim/state';
 import { CommandQueue, type Command, type CommandPayload } from '../sim/commands';
 import { formatChecksum } from '../sim/checksum';
@@ -777,8 +778,10 @@ export async function startGame(container: HTMLElement): Promise<void> {
   // Stage 11: the settings panel changes the quality too.
   settings.subscribe((st) => { if (st.quality !== quality) applyQuality(st.quality); });
   // Stage 11: the remembered Night brightness slider (settings panel) drives the night ambient and moon.
-  setNightBrightness(settings.nightBrightness);
-  settings.subscribe((st, changed) => { if (changed.includes('nightBrightness')) setNightBrightness(st.nightBrightness); });
+  // Darker nights get slightly stronger fire and doorway light (1x at the default).
+  const applyNight = (v: number) => { setNightBrightness(v); setFxNightBoost(FX_NIGHT_BOOST * (1.2 - 0.4 * v)); };
+  applyNight(settings.nightBrightness);
+  settings.subscribe((st, changed) => { if (changed.includes('nightBrightness')) applyNight(st.nightBrightness); });
 
   // Keep 60 fps on weaker GPUs: if frames are slow for a while, render at a
   // lower pixel ratio (down to 1); step back up when there is headroom.

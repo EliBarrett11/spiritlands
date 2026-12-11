@@ -94,7 +94,7 @@ smoke, sparks, light, heat), campfires and Ember Lodge fire pits, lit hut
 doorways at night, water splashes.
 
 **Night**: lights and glows are stronger at night: `uFxNight`
-(`FX_NIGHT_BOOST` = 2.2, `setFxNightBoost()` to tune it) multiplies every
+(`FX_NIGHT_BOOST`, 2.2 here but lowered to 1.0 at the merge because it lit the whole village; `setFxNightBoost()`, driven by the Night brightness setting) multiplies every
 point light and glow decal by `mix(uFxNight, 1, daylight)`, the same daylight
 term the terrain and sprite shaders use; glowing particles get a third of it.
 
