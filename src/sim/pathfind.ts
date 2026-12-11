@@ -25,6 +25,8 @@ export const SLOPE_COST = 1;
 export const PATH_GOAL = 0;
 /** Find the nearest land, wading through water (used when the ground sinks). */
 export const PATH_TO_LAND = 1;
+/** Stage 11b: a canoe's path: water nodes only (height at or below sea level), no slope cost. */
+export const PATH_WATER = 2;
 
 export interface PathRequest {
   start: number;
@@ -148,7 +150,7 @@ function beginSearch(pf: Pathfinder, graph: Graph, req: PathRequest): void {
   pf.heapF.length = 0;
   pf.heapH.length = 0;
   pf.heapN.length = 0;
-  const h = req.mode === PATH_GOAL ? heuristic(graph, req.start, req.goal) : 0;
+  const h = req.mode !== PATH_TO_LAND ? heuristic(graph, req.start, req.goal) : 0;
   pf.stamp[req.start] = pf.gen;
   pf.g[req.start] = 0;
   pf.parent[req.start] = -1;
@@ -174,6 +176,7 @@ function continueSearch(
   ground: Uint8Array | null,
 ): number[] | null {
   const toLand = pf.mode === PATH_TO_LAND;
+  const water = pf.mode === PATH_WATER;
   // Stage 9: paths go round mire and lava, unless the walk starts in it (then any way out).
   const avoid = ground && ground[pf.start] !== GROUND_MIRE && ground[pf.start] !== GROUND_LAVA ? ground : null;
   while (budget.left > 0) {
@@ -210,7 +213,9 @@ function continueSearch(
       const diag = graph.nbrDiag[base + s] === 1;
       let cost = diag ? COST_DIAGONAL : COST_STRAIGHT;
       const hv = nodeHeight(graph, heights, v);
-      if (!toLand) {
+      if (water) {
+        if (hv > 0) continue; // water only
+      } else if (!toLand) {
         if (hv <= 0) continue; // land only
         const dh = hv > hu ? hv - hu : hu - hv;
         if (dh > (diag ? (MAX_CLIMB * 14) / 10 : MAX_CLIMB)) continue;

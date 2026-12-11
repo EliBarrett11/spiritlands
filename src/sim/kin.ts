@@ -11,7 +11,7 @@ import {
   type Pathfinder, MAX_CLIMB, PATH_GOAL, PATH_TO_LAND, enqueuePath, nodeHeight, restartActive, runPathfinder,
 } from './pathfind';
 import {
-  type Building, type EntityStore, type Kin, type Lodge, type Tree, KIND_CIRCLE, KIND_KIN, KIND_LODGE, KIND_TREE,
+  type Building, type EntityStore, type Kin, type Lodge, type Tree, KIND_CANOE, KIND_CIRCLE, KIND_KIN, KIND_LODGE, KIND_TREE,
   ROLE_CALLER, ROLE_EMBER, ROLE_KIN, ROLE_TRUTH, ROLE_WANDERER, ORDER_MOVE,
   addEntity, nearestNode, nodeCoords, nodeFace, placeAtNode,
 } from './entities';
@@ -28,7 +28,7 @@ import { footprintGrid } from './buildings';
 import { FOREST_FAIR_STEPS, TREE_FULL, evenForests, generateTrees, takeLog, goodTreeSpot, removeSunkTrees } from './trees';
 import {
   MANA_START, MAX_HP, casterArrived, foldPosition, isActive, isWorker, spawnCaller, startPraying, unfoldNode,
-  updateBody, updateCaster, updateConversion, updateWandererIdle,
+  updateBody, updateCaster, updateConversion, updateWandererIdle, drinkArrived, updateDrinking,
 } from './spirit';
 import type { PlayerId } from './commands';
 import { evictUnits, nearestFree, refreshBlocked } from './solid';
@@ -39,6 +39,7 @@ import type { Missile, PendingConvert, PendingHit } from './combat';
 import { type SpellEffect, addQueuedEffects, updatePanic, updateSink } from './spellbook';
 import { SPELL_COUNT } from './spells';
 import { danceArrived, updateDancing } from './campfire';
+import { boardArrived, canoePathFound, canoePathRequest, updateDrowning } from './vehicles';
 
 /** Kin in a new tribe. */
 export const KIN_START = 10;
@@ -136,6 +137,10 @@ export const JOB_TRAINLINE = 12;
 export const JOB_GUARDCALLER = 13;
 /** Stage 10: walking a patrol loop for ever, fighting what it meets (orders.ts). */
 export const JOB_PATROL = 14;
+/** Stage 11b: walking to a canoe or balloon (`site` is its id, `jobNode` the shore point) to climb in (vehicles.ts). */
+export const JOB_BOARD = 15;
+/** Stage 11b: a Wanderer walking to the water's edge to drink (`site` is the water node; `post` keeps its group home). */
+export const JOB_DRINK = 16;
 
 /** Builder steps. */
 export const TASK_NONE = 0;
@@ -506,7 +511,7 @@ export function spawnKinAt(w: World, tribe: number, u: number, role = ROLE_KIN):
     target: -1, atkTimer: 0, post: -1, amove: -1, guard: 0, flee: 0, fleeJob: JOB_NONE, fleeRef: -1, hitBy: -1,
     hidden: 0, reveal: 0, trance: 0, chant: 0, hush: 0, backed: 0, speedCap: 0, orders: [],
     panic: 0, ward: 0, sink: 0, stun: 0, fightBack: 0,
-    patrol: [], patrolIdx: 0, stand: 0, hurtTick: 0, vehicle: -1,
+    patrol: [], patrolIdx: 0, stand: 0, hurtTick: 0, vehicle: -1, drown: 0,
   });
   const j = (FX_ONE * 3) / 10;
   placeAtNode(w.graph, kin, u, rngRange(w.rng, -j, j), rngRange(w.rng, -j, j));
@@ -642,12 +647,18 @@ export function runPaths(w: World): void {
     w.pathfinder, w.graph, w.heights,
     (unit) => {
       const k = w.entities.byId.get(unit);
-      if (!k || k.kind !== KIND_KIN || k.dead || !k.pathPending) return null;
+      // Stage 11b: canoes search the water the same way, in the same queue and budget.
+      if (k && k.kind === KIND_CANOE) return canoePathRequest(k);
+      if (!k || k.kind !== KIND_KIN || k.dead || !k.pathPending || k.state === KIN_ABOARD) return null;
       return { start: k.node, goal: k.goalNode, mode: k.goalMode };
     },
     (unit, path) => {
       const k = w.entities.byId.get(unit);
-      if (!k || k.kind !== KIND_KIN) return;
+      if (k && k.kind === KIND_CANOE) {
+        canoePathFound(w, k, path);
+        return;
+      }
+      if (!k || k.kind !== KIND_KIN || k.state === KIN_ABOARD) return;
       if (k.stopShort && path.length >= 2 && path[path.length - 1] === k.goalNode) path.pop();
       k.pathPending = 0;
       k.path = path;
@@ -732,7 +743,12 @@ function walk(w: World, kin: Kin): boolean {
       remaining = 0;
     }
   }
-  kin.node = nearestNode(graph, kin.face, kin.x, kin.y);
+  const v = nearestNode(graph, kin.face, kin.x, kin.y);
+  // Stage 11b fix: a walker pushed aside (spacing.ts) and then cutting the
+  // corner of a building keeps its grid point rather than taking one inside
+  // the building, where it would be put out and sent back the way it came,
+  // over and over (a carrier could never reach a site's door that way).
+  if (v === kin.node || !w.blocked[v] || w.blocked[kin.node]) kin.node = v;
   // Waiting for a (new) path is never an arrival.
   return !kin.pathPending && kin.pathIdx >= kin.path.length;
 }
@@ -847,6 +863,11 @@ function nextTreeOrIdle(w: World, kin: Kin): void {
 
 function nearNode(w: World, kin: Kin, u: number): boolean {
   return within(w.graph, kin.node, u, 22);
+}
+
+/** Stage 11b: starts a unit wading to the nearest land (vehicles.ts's water rule, climbing out). */
+export function startWadeUnit(w: World, kin: Kin): void {
+  startWade(w, kin);
 }
 
 function startWade(w: World, kin: Kin): void {
@@ -1027,6 +1048,12 @@ function updateIdle(w: World, kin: Kin, needs: TribeNeeds): void {
 function arriveMoving(w: World, kin: Kin): void {
   if (kin.role === ROLE_CALLER && casterArrived(w, kin)) return;
   kin.speedCap = 0;
+  // Stage 11b: at the shore by a canoe (or under a balloon): climb in; at the water's edge: drink.
+  if (kin.job === JOB_BOARD) {
+    if (!boardArrived(w, kin)) goIdle(w, kin);
+    return;
+  }
+  if (kin.job === JOB_DRINK && drinkArrived(w, kin)) return;
   if (kin.job === JOB_TOWER) {
     if (!towerArrived(w, kin)) goIdle(w, kin);
     return;
@@ -1134,7 +1161,8 @@ function arriveWading(w: World, kin: Kin): void {
 export function updateKin(w: World): void {
   // Nobody stands inside a building: anyone found on a blocked node (placed
   // there, landing from a throw) steps out to the nearest free node.
-  for (const e of evictUnits(w, (k) => k.state !== KIN_HOME && k.state !== KIN_TOWER && k.state !== KIN_THROWN && k.state !== KIN_DYING)) {
+  for (const e of evictUnits(w, (k) => k.state !== KIN_HOME && k.state !== KIN_TOWER && k.state !== KIN_THROWN && k.state !== KIN_DYING
+    && k.state !== KIN_ABOARD)) {
     if (e.goalNode >= 0 && (e.pathPending || e.pathIdx < e.path.length)) requestPath(w, e, e.goalNode, e.goalMode, e.stopShort);
   }
   const needs: TribeNeeds[] = w.tribes.map(() => ({ pop: 0, gatherers: 0, incoming: new Map() }));
@@ -1153,8 +1181,11 @@ export function updateKin(w: World): void {
   w.hits = [];
   const tick = w.tick;
   for (const e of w.entities.list) {
-    if (e.kind !== KIND_KIN || e.dead || e.state === KIN_HOME) continue;
+    // (Stage 11b: units aboard a canoe or balloon do nothing; vehicles.ts moves them with it.)
+    if (e.kind !== KIND_KIN || e.dead || e.state === KIN_HOME || e.state === KIN_ABOARD) continue;
     if (updateBody(w, e)) continue;
+    // Stage 11b: in deep water, a unit drowns (or climbs out if land comes within a step).
+    if (e.drown > 0) { updateDrowning(w, e); continue; }
     // Stage 9: knocked down, sinking or panicking, a unit does nothing else.
     if (e.stun > 0) { e.stun--; continue; }
     if (e.sink > 0) { updateSink(w, e); continue; }
@@ -1182,6 +1213,7 @@ export function updateKin(w: World): void {
       case KIN_DANCING: updateDancing(w, e); break;
       case KIN_LEVELLING: updateLevelling(w, e); break;
       case KIN_QUEUING: if (e.job !== JOB_TRAINLINE || !lodgeById(w, e.site)) goIdle(w, e); break;
+      case KIN_DRINKING: updateDrinking(w, e); break;
     }
   }
   resolveCombat(w);

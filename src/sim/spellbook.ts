@@ -48,6 +48,9 @@ import {
 // (A cycle with spirit.ts, as with combat.ts: only functions are shared, used at run time.)
 import { FRIENDLY_FIRE, applyDamage, isActive, offsetTo, throwUnit } from './spirit';
 import { foldPosition } from './spirit';
+import { type Vehicle, KIND_CANOE, vehiclesOf } from './entities';
+import { damageVehicle, wreckVehicle, wrecked } from './vehicles';
+import { KIN_ABOARD } from './kin';
 
 /** A spell under way. Part of the sim state (the checksum covers every field). */
 export interface SpellEffect {
@@ -119,6 +122,27 @@ export function nodesWithin(w: World, centre: number, cells: number): number[] {
     return true;
   });
   return out;
+}
+
+/**
+ * Stage 11b: the canoes and balloons (not wrecked) within `r2` of `node`, own
+ * tribe's included while FRIENDLY_FIRE is on; `canoesOnly` leaves out balloons.
+ */
+function vehiclesNear(w: World, tribe: number, node: number, r2: number, canoesOnly = false): Vehicle[] {
+  const out: Vehicle[] = [];
+  for (const v of vehiclesOf(w.entities)) {
+    if (wrecked(v) || (canoesOnly && v.kind !== KIND_CANOE)) continue;
+    if (!FRIENDLY_FIRE && tribe >= 0 && v.tribe === tribe) continue;
+    if (chord2(w.graph.topo, node, v.node) <= r2) out.push(v);
+  }
+  return out;
+}
+
+/** Stage 11b: a spell wrecks a canoe or balloon outright (credited to the caster's tribe). */
+function wreckBy(w: World, v: Vehicle, fx: SpellEffect): void {
+  if (fx.tribe >= 0 && fx.tribe !== v.tribe) v.hitBy = fx.tribe;
+  w.events.push({ type: 'vehicleHit', vehicle: v.id, damage: v.hp, by: fx.caster, node: v.node });
+  wreckVehicle(w, v);
 }
 
 /** Whether a unit can be caught by a spell: up and about in the open, and not the caster. */
@@ -281,7 +305,8 @@ export function boltImpact(w: World, node: number, tribe = -1, fx: SpellEffect |
   const TMAX = BOLT_THROW_MAX * FX_ONE, TMIN = BOLT_THROW_MIN * FX_ONE;
   const src: SpellEffect = fx ?? { spell: SPELL_BOLT, tribe, caster: -1, node, timer: 0, nodes: [], order: [], data: [] };
   for (const e of w.entities.list) {
-    if (e.kind !== KIND_KIN || e.dead || e.state === KIN_HOME || e.state === KIN_TOWER || e.state === KIN_DYING || e.state === KIN_DEAD) continue;
+    if (e.kind !== KIND_KIN || e.dead || e.state === KIN_HOME || e.state === KIN_TOWER || e.state === KIN_DYING || e.state === KIN_DEAD
+      || e.state === KIN_ABOARD) continue;
     if (!FRIENDLY_FIRE && tribe >= 0 && e.tribe === tribe) continue;
     if (e.id === src.caster) continue;
     if (chord2(w.graph.topo, e.node, node) > stepsChord2(w.graph, 35)) continue; // quick reject
@@ -296,6 +321,12 @@ export function boltImpact(w: World, node: number, tribe = -1, fx: SpellEffect |
     const ty = d > 0 ? idiv(dy * dist, d) : 0;
     spellHurt(w, src, e, dmg);
     if (e.state !== KIN_DYING) throwUnit(e, tx, ty);
+  }
+  // Stage 11b: canoes and balloons in the blast take the blow (they aren't thrown).
+  for (const v of vehiclesNear(w, tribe, node, stepsChord2(w.graph, BOLT_RADIUS * 10))) {
+    const d = isqrt(chord2(w.graph.topo, node, v.node));
+    const r = isqrt(stepsChord2(w.graph, BOLT_RADIUS * 10));
+    damageVehicle(w, v, BOLT_DAMAGE - idiv((BOLT_DAMAGE >> 1) * Math.min(d, r), Math.max(1, r)), src.caster, src.tribe);
   }
 }
 
@@ -501,6 +532,16 @@ function skyStrike(w: World, fx: SpellEffect): void {
     if (d <= direct2 && (!struck || d < bestD)) { struck = e; bestD = d; }
   }
   for (const e of near) spellHurt(w, fx, e, e === struck ? SKY_DAMAGE : SKY_SPLASH, e === struck);
+  // Stage 11b: a canoe or balloon right there takes the full blow (when no unit was struck), the rest in the splash the splash.
+  let hitV: Vehicle | null = null;
+  const vs = vehiclesNear(w, fx.tribe, fx.node, splash2);
+  if (!struck) {
+    for (const v of vs) {
+      const d = chord2(topo, fx.node, v.node);
+      if (d <= direct2 && (!hitV || d < bestD)) { hitV = v; bestD = d; }
+    }
+  }
+  for (const v of vs) damageVehicle(w, v, v === hitV ? SKY_DAMAGE : SKY_SPLASH, fx.caster, fx.tribe);
   // A building there catches fire; trees there burn to stumps.
   const area = new Set<number>();
   for (const u of nodesWithin(w, fx.node, 1)) if (chord2(topo, fx.node, u) <= splash2) area.add(u);
@@ -516,7 +557,7 @@ function skyStrike(w: World, fx: SpellEffect): void {
 function wardNow(w: World, fx: SpellEffect): void {
   const r2 = r2Of(w, WARD_RADIUS);
   for (const e of kinOf(w.entities)) {
-    if (e.dead || e.tribe !== fx.tribe || e.state === KIN_DYING || e.state === KIN_DEAD || e.state === KIN_HOME) continue;
+    if (e.dead || e.tribe !== fx.tribe || e.state === KIN_DYING || e.state === KIN_DEAD || e.state === KIN_HOME || e.state === KIN_ABOARD) continue;
     if (chord2(w.graph.topo, fx.node, e.node) > r2) continue;
     e.ward = WARD_TICKS;
     w.events.push({ type: 'warded', unit: e.id, node: e.node });
@@ -587,6 +628,8 @@ function whirlTick(w: World, fx: SpellEffect): boolean {
     }
   }
   for (const l of lodgesOn(w, touched)) spellWreck(w, fx, l, true);
+  // Stage 11b: and so are canoes and balloons it touches.
+  for (const v of vehiclesNear(w, -1, pos, reach2)) wreckBy(w, v, fx);
   return t + 1 >= WHIRL_TICKS;
 }
 
@@ -682,6 +725,8 @@ function shakeTick(w: World, fx: SpellEffect): boolean {
     }
     // Buildings in the area fall; everyone in it is knocked down.
     for (const l of lodgesOn(w, maskOf(w, area))) spellWreck(w, fx, l, true);
+    // Stage 11b: canoes in it are swamped (a balloon rides it out).
+    for (const v of vehiclesNear(w, -1, fx.node, r2Of(w, SHAKE_RADIUS), true)) wreckBy(w, v, fx);
     for (const e of unitsNear(w, fx, fx.node, r2Of(w, SHAKE_RADIUS))) {
       if (e.state === KIN_THROWN) continue;
       e.stun = SHAKE_KNOCK_TICKS;
