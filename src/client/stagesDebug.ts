@@ -31,6 +31,9 @@ const ROWS: { name: string; fam: BuildingFamily; btype: number }[] = FAMILIES.ma
 /** The v4 row: each old building blinks through these pictures. */
 const V4_STAGES = ['site', 'frame', 'finished', 'charred'] as const;
 const BLINK_S = 1.1;
+/** Stage 11: Kin walking round each finished building, and how fast (radians a second). */
+const WALKERS = 3;
+const WALK_RAD_S = 0.35;
 /** Ids for the debug pictures (no sim entity uses negative ids). */
 const ID_BASE = -1000;
 
@@ -127,6 +130,18 @@ export class StagesDebug {
         const caved = st.art === 'charred' && !pic;
         const reveal = code && st.art === 'site' ? SITE_REVEAL : code && st.art === 'frame' ? st.rise : undefined;
         const spot = at(c).clone();
+        // Stage 11: the finished building on its foundation, with Kin walking round it to check
+        // that the picture hides them behind it and shows them through its gaps.
+        if (st.name === 'finished' && c < n) {
+          entities.drawFoundation(view, spot, row.fam, camera);
+          const R = (Math.max(...row.fam.footprint) / 2 + 0.55) * cell / PLANET_RADIUS;
+          for (let k = 0; k < WALKERS; k++) {
+            const a = time * WALK_RAD_S + (k / WALKERS) * Math.PI * 2;
+            const w = d.copy(spot).addScaledVector(this.across, Math.cos(a) * R).addScaledVector(this.down, Math.sin(a) * R * 0.8).normalize();
+            // Moving along +a: leftward on screen when sin(a) > 0 (the near side runs right to left).
+            entities.drawSheet(view, w.clone(), 'kin_walk', (time * 1.4 + k * 0.3) % 1, k % 2, Math.sin(a) < 0);
+          }
+        }
         const b = entities.drawBuilding(view, id, spot, pic ?? row.fam.finished, row.fam.cells, 0, 0, camera, time, {
           tribe: 0, shadow: st.art === 'site' ? 0 : 0.5, char: caved ? st.char : st.char < 1 ? st.char : 0,
           stand: caved ? 0.6 : undefined, crossfade: c === n && !caved && reveal === undefined, reveal,

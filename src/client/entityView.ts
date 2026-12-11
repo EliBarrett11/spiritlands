@@ -1237,7 +1237,7 @@ export class EntityView {
     // Stage 11: once finished, the building sits on an earthy foundation (it comes in as the plot fades).
     if (FOUNDATIONS && (stage === 'finished' || stage === 'charred')) {
       const kind = foundationKind(fam)!;
-      this.drawPlot(view, _cdir, e.face, e.facing, fam, camera, kind, 1 - (e.built && !e.wreck ? plotAlpha : 0), 0.2);
+      this.drawPlot(view, _cdir, e.face, e.facing, fam, camera, kind, 1 - (e.built && !e.wreck ? plotAlpha : 0), 0.2, true);
     }
     // ... and until work starts, a faint ghost of the building to come.
     if (!e.built && !e.wreck && e.phase === LODGE_LEVEL && e.workers === 0) {
@@ -1393,7 +1393,7 @@ export class EntityView {
    */
   private drawPlot(
     view: PlanetView, centre: THREE.Vector3, face: number, facing: number, fam: BuildingFamily, camera: THREE.Camera,
-    kind: number, alpha: number, grow: number,
+    kind: number, alpha: number, grow: number, hug = false,
   ): void {
     if (alpha <= 0.002) return;
     const up = _pu.copy(centre).normalize();
@@ -1401,11 +1401,23 @@ export class EntityView {
     _psv.crossVectors(up, _pfv).normalize();
     _pcr.setFromMatrixColumn(camera.matrixWorld, 0);
     const [fw, fd] = fam.footprint;
-    const { hx, hy } = alignedPlot(up, _psv, _pfv, _pcr, fw, fd, !!fam.round, _pax);
+    let { hx, hy } = alignedPlot(up, _psv, _pfv, _pcr, fw, fd, !!fam.round, _pax);
+    if (hug) {
+      // A foundation hugs the picture: no wider than the building is drawn, and as deep for its shape.
+      const half = fam.cells / 2;
+      hx = Math.min(hx, half);
+      hy = Math.min(hy, fam.round ? half : half * Math.min(1, fd / fw) + 0.25);
+    }
     const cap = Math.max(fw, fd) / 2 + FOUNDATION_MARGIN_CELLS;
     const gx = Math.min(cap, hx + grow), gy = Math.min(cap, hy + grow);
     this.groundPos(view, centre, _pp);
     this.decals.add(_pp, gy * this.cell, kind, alpha, this.groundNormal(view, centre, this.cell * Math.min(gx, gy), _pn), _pax, gx / gy);
+  }
+
+  /** Stage 11: a finished building's foundation at `centre`, for the debug pages. */
+  drawFoundation(view: PlanetView, centre: THREE.Vector3, fam: BuildingFamily, camera: THREE.Camera): void {
+    const kind = foundationKind(fam);
+    if (kind !== null) this.drawPlot(view, centre, 0, 0, fam, camera, kind, 1, 0.2, true);
   }
 
   /** The build ghost: a see-through small lodge, and an arrow on the ground for its door. */

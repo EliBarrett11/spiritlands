@@ -334,7 +334,10 @@ const spriteFragment = /* glsl */ `
     float den = dot(P - C, up);
     float t = abs(den) > 1e-4 ? dot(vBase - C, up) / den : 1.0;
     vec3 G = C + (P - C) * clamp(t, 0.0, 4.0);
-    G += normalize(C - G) * uBuildBias;
+    // Pulled toward the camera, more the further behind the base it lies: on
+    // sloping ground the flat plane runs under the hill behind, which would
+    // otherwise cut into the picture; a unit behind the building stays behind.
+    G += normalize(C - G) * (uBuildBias + 0.5 * length(G - vBase));
     vec4 cl = uProj * viewMatrix * vec4(G, 1.0);
     return cl.z / cl.w * 0.5 + 0.5;
   }
