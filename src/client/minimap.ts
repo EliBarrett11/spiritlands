@@ -8,6 +8,10 @@ import { TRIBE_MARKER_GAIN, TRIBE_RGB } from './spriteBatch';
 import type { MatchState } from '../sim/state';
 import { KIND_CIRCLE, KIND_KIN, KIND_LODGE, ROLE_WANDERER } from '../sim/entities';
 import { positionDir } from './entityView';
+// Stage 11b: canoes and balloons get their own marks; Kin aboard are drawn as the vehicle.
+import { KIN_ABOARD } from '../sim/kin';
+import { isVehicleKind } from './vehicleLook';
+import { drawVehicleMark } from './vehicleUi';
 import { currentLayout, dock } from './ui/layout';
 import { pressKey, setTip, uiButton, type GlyphName } from './ui/kit';
 
@@ -207,12 +211,13 @@ export class Minimap {
     const n = match.planet.n;
     const d = new THREE.Vector3();
     // Buildings first (squares), then units (dots) on top.
-    for (const pass of [0, 1]) {
+    for (const pass of [0, 1, 2]) { // stage 11b: pass 2 = vehicles
       for (const e of match.entities.list) {
         if (e.dead) continue;
         let tribe = -1;
         if (pass === 0 && (e.kind === KIND_LODGE || e.kind === KIND_CIRCLE)) tribe = e.tribe;
-        else if (pass === 1 && e.kind === KIND_KIN && e.role !== ROLE_WANDERER) tribe = e.tribe;
+        else if (pass === 1 && e.kind === KIND_KIN && e.role !== ROLE_WANDERER && e.state !== KIN_ABOARD) tribe = e.tribe;
+        else if (pass === 2 && isVehicleKind(e.kind)) tribe = (e as { tribe: number }).tribe;
         if (tribe < 0) continue;
         // Stage 10: other tribes only where we can see (buildings out of sight: from memory, below).
         if (known && tribe !== localTribe && known(e.node) < 2) continue;
@@ -220,7 +225,9 @@ export class Minimap {
         const [x, y, z] = project(d);
         if (z <= 0.02) continue;
         ctx.fillStyle = TRIBE_CSS[tribe] ?? '#fff';
-        if (pass === 0) {
+        if (pass === 2) {
+          drawVehicleMark(ctx, x, y, e.kind, TRIBE_CSS[tribe] ?? '#fff', tribe === localTribe);
+        } else if (pass === 0) {
           const s = e.kind === KIND_CIRCLE ? 6 : 4.2;
           ctx.strokeStyle = tribe === localTribe ? '#ffe9c0' : '#dfe8ff';
           ctx.lineWidth = 1;

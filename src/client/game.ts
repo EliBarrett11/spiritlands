@@ -42,6 +42,8 @@ import { SPELLS, SPELL_BAR, SPELL_KEYS } from '../sim/spells';
 import { SpellTool } from './spellTool';
 import { SpellFx } from './spellFx';
 import { UnitFx } from './unitFx';
+import { VehicleClient } from './vehicleUi'; // stage 11b: canoes and balloons
+import { KIN_ABOARD } from '../sim/kin'; // stage 11b
 import { ControlGroups, GroupTabs, SelectionPanel, groupCentre } from './armyControl';
 import { SpiritHud, UnitBarsOverlay } from './spiritHud';
 import { SpellBar } from './spellBar';
@@ -181,7 +183,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   const atlas = await loadAtlas();
   const textures = await loadTerrainTextures(atlas, renderer.capabilities.getMaxAnisotropy());
   const terrainMat = createTerrainMaterial(textures, quality);
-  const packed = await packAtlas(atlas, packIds(atlas?.animations));
+  const packed = await packAtlas(atlas, [...packIds(atlas?.animations), 'boat', 'balloon']) // stage 11b: + the vehicles;
   const anims = await loadAnimData(atlas);
   packed.texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
   const waterMat = createWaterMaterial(quality);
@@ -259,6 +261,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
     entityView?.reset();
     spellFx?.clear();
     unitFx?.clear();
+    vehicles?.reset(); // stage 11b
+    if (selection) selection.selectedVehicle = -1;
     spells?.set(0);
     selection?.selected.clear();
     floats?.clear();
@@ -297,6 +301,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   let selection: SelectionControl | undefined;
   let spellFx: SpellFx | undefined;
   let unitFx: UnitFx | undefined;
+  let vehicles: VehicleClient | undefined; // stage 11b
   let spells: SpellTool | undefined;
   let floats: FloatingText | undefined;
   let labels: LodgeLabels | undefined;
@@ -355,6 +360,13 @@ export async function startGame(container: HTMLElement): Promise<void> {
   scene.add(spellFx.show.group);
   composer.insertPass(spellFx.fx.stage.pass, 1); // stage 11 fx: heat haze and shockwaves (High)
   unitFx = new UnitFx(() => ({ match, view, entities: entityView! }), spellFx, dust, floats);
+  // Stage 11b: canoes and balloons (vehicleUi.ts glues vehicleView, vehicleFx and the passenger panel).
+  vehicles = new VehicleClient({
+    atlas: packed, anims, entities: entityView, fx: spellFx.fx, issue,
+    note: (t) => build.showNote(t), localTribe: LOCAL_PLAYER,
+  });
+  scene.add(vehicles.view.air.mesh);
+  selection.note = (t) => build.showNote(t);
   const buildingFx = new BuildingFx(dust, spellFx.glow);
   scene.add(spellFx.glow.points);
   const closeOthers = (keep: 'sculpt' | 'build' | 'spell') => {
@@ -677,6 +689,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
       // Stage 9: the spell bar's keys, Q to P in tier order (Shift+R still resets the world).
       case 'q': case 'Q': case 'w': case 'W': case 'e': case 'E': case 't': case 'T': case 'y': case 'Y':
       case 'u': case 'U': case 'i': case 'I': case 'o': case 'O': case 'p': case 'P':
+        if ((e.key === 'u' || e.key === 'U') && vehicles!.unloadKey()) break; // stage 11b: U unloads a selected vehicle
         pickSpell(SPELL_BAR[SPELL_KEYS.indexOf(e.key.toUpperCase())]!);
         break;
       case ',': nextIdleKin(); break;
@@ -691,7 +704,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
         else if (build.active) build.set(null);
         else if (sculpt!.tool) sculpt!.setTool(null);
         else if (selection!.attackMode) selection!.attackMode = false;
-        else { selection!.selected.clear(); selection!.selectedLodge = -1; }
+        else { selection!.selected.clear(); selection!.selectedLodge = -1; selection!.selectedVehicle = -1; }
         break;
       case 'a': case 'A':
         // ?debug=anims: the selected units play their action (again to stop).
@@ -830,12 +843,15 @@ export async function startGame(container: HTMLElement): Promise<void> {
     }
     const applied = queue.take(match.tick);
     entityView!.snapshot(match);
+    vehicles!.snapshot(match); // stage 11b
     const t0 = performance.now();
     checksum = step(match, applied);
     tickMs += (performance.now() - t0 - tickMs) * 0.2;
     for (const ev of match.events) {
       spellFx!.onEvent(ev);
       unitFx!.onEvent(ev);
+      const va = vehicles!.onEvent(ev, match, view); // stage 11b: sinking / falling / nowhere to land
+      if (va) raiseAlert(va.text, va.at);
       if (ev.type === 'tierUp' && ev.tribe === LOCAL_PLAYER) {
         // Stage 9: "Sky Spear awakened", for each spell of the new tier.
         const c = match.entities.byId.get(match.tribes[LOCAL_PLAYER]!.caller);
@@ -975,7 +991,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     // Kin that went inside a lodge can't be ordered from the map: drop them from the selection.
     for (const id of selection!.selected) {
       const k = match.entities.byId.get(id);
-      if (!k || (k.kind === KIND_KIN && (k.state === KIN_HOME || !isActive(k) || k.tribe !== LOCAL_PLAYER))) {
+      if (!k || (k.kind === KIND_KIN && (k.state === KIN_HOME || k.state === KIN_ABOARD /* stage 11b */ || !isActive(k) || k.tribe !== LOCAL_PLAYER))) {
         selection!.selected.delete(id);
       }
     }
@@ -990,6 +1006,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
       hoverEnemy: selection!.hoverEnemy,
       ghost: build.ghost(), hoverLodge, selectedLodge: selection!.selectedLodge,
     });
+    // Stage 11b: canoes and balloons, after the units (their sprites join the same batch).
+    vehicles!.draw(match, view, camera, alpha, (now - startTime) / 1000, w, h, selection!.selectedVehicle, selection!.hoverVehicle);
     if (stagesDebug) stagesDebug.draw(view, entityView!, camera, (now - startTime) / 1000);
     if (scaleDebug) scaleDebug.draw(view, entityView!, camera, (now - startTime) / 1000, w, h);
     if (animsDebug) animsDebug.draw(view, entityView!, camera, (now - startTime) / 1000, w, h);
@@ -1005,6 +1023,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     spells!.update(alpha);
     spellFx!.update(fxDt, alpha);
     unitFx!.update(fxDt, alpha, (now - startTime) / 1000);
+    vehicles!.updateFx(fxDt, (now - startTime) / 1000); // stage 11b: wakes, burners, wrecks
     // Chopping: wood chips and a small thunk flash where the axe bites.
     for (const hit of entityView!.chopHits) {
       dust.burst(hit, hit, 6, 2, 0.9);
@@ -1023,9 +1042,11 @@ export async function startGame(container: HTMLElement): Promise<void> {
     selection!.selectedLodge = trainPanel.update(match, selection!.selectedLodge);
     selPanel.patrolling = !!selection!.patrolPoints;
     selPanel.update(match, selection!.selected);
+    selection!.selectedVehicle = vehicles!.panel.update(match, selection!.selectedVehicle, (id) => vehicles!.view.entity(match, id)); // stage 11b
     groupTabs.update(groups, selection!.selected, !menuUp);
     selection!.update(dt, alpha);
     entityView!.finish();
+    vehicles!.finish(camera); // stage 11b
     entityView!.sprites.setCamera(camera);
     entityView!.silhouettes.setCamera(camera);
     floats!.update(fxDt, camera, w, h);
@@ -1137,7 +1158,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
       get match() { return match; }, get view() { return view; }, get queue() { return queue; },
       get sunPhase() { return sunPhase; }, set sunPhase(v: number) { sunPhase = v; },
       camera, controls, sculpt, scene, renderer, PLANET_RADIUS, selection, entityView, issue, build,
-      spells, spellFx, unitFx, dust, groups, saveGroup, recallGroup, focusCaller, composer, goHome, startMatch, toMenu, title, endScreen, alerts, raiseAlert,
+      spells, spellFx, unitFx, vehicles, dust, groups, saveGroup, recallGroup, focusCaller, composer, goHome, startMatch, toMenu, title, endScreen, alerts, raiseAlert,
       get rivalAI() { return rivalAI; },
       get speed() { return speed; }, set speed(v: number) { speed = v; },
       get quality() { return quality; }, setQuality: applyQuality,

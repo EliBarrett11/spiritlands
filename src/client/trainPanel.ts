@@ -5,7 +5,7 @@
 
 import type { MatchState } from '../sim/state';
 import type { CommandPayload } from '../sim/commands';
-import { KIND_KIN, KIND_LODGE, ROLE_EMBER, ROLE_SPEAR, type Lodge } from '../sim/entities';
+import { KIND_CANOE, KIND_KIN, KIND_LODGE, ROLE_EMBER, ROLE_SPEAR, type Lodge } from '../sim/entities';
 import { BT_TOWER, BUILDING_TYPES, TRAIN_QUEUE_MAX } from '../sim/buildings';
 import { LINE_MAX } from '../sim/lodges';
 import { TICK_RATE } from '../sim/state';
@@ -14,6 +14,7 @@ import { ASSET_BASE } from './assets';
 import { glyph, h, keycap, type TipContent, uiButton } from './ui/kit';
 import { ensureTheme } from './ui/theme';
 import { selectionSlots } from './ui/selectionDock';
+import { vehicleCard } from './vehicleUi'; // stage 11b: Build Canoe / Build Balloon
 
 export class TrainPanel {
   private root: HTMLDivElement;
@@ -29,6 +30,8 @@ export class TrainPanel {
   private picFor = '';
   private btnKey = '';
   private tip: TipContent = { name: '' };
+  /** Stage 11b: the panel shows a Dock or Balloon Lodge's Build card. */
+  private vehicles = false;
 
   constructor(_parent: HTMLElement, private issue: (cmd: CommandPayload) => void) {
     ensureTheme();
@@ -63,12 +66,15 @@ export class TrainPanel {
 
   /** Whether the panel shows a unit lodge (so T trains). */
   get canTrain(): boolean {
+    if (this.vehicles) return true; // stage 11b
     return !!this.lodge && !!this.lodge.built && (BUILDING_TYPES[this.lodge.btype]?.trains ?? -1) >= 0;
   }
 
   /** Queues `count` units at the selected lodge. */
   train(count: number): void {
     if (!this.canTrain || !this.lodge) return;
+    // Stage 11b: a Dock or Balloon Lodge builds one vehicle (BuildVehicle; no count).
+    if (this.vehicles) { if (!this.button.disabled) this.issue({ type: 'BuildVehicle', building: this.lodge.id }); return; }
     this.issue({ type: 'Train', building: this.lodge.id, count });
   }
 
@@ -97,7 +103,17 @@ export class TrainPanel {
     const wood = match.tribes[e.tribe]?.wood ?? 0;
     const lines: string[] = [];
     let pct = 0;
-    if (t.trains >= 0 && e.built) {
+    // Stage 11b: a finished Dock or Balloon Lodge builds canoes or balloons.
+    const vc = vehicleCard(match, e);
+    this.vehicles = !!vc;
+    if (vc) {
+      lines.push(...vc.lines);
+      pct = vc.pct;
+      this.button.style.display = '';
+      this.setButton(vc.kind === KIND_CANOE ? 'canoe' : 'balloon', vc.label, 'K');
+      this.tip = vc.tip;
+      this.button.disabled = vc.disabled;
+    } else if (t.trains >= 0 && e.built) {
       const unit = UNIT_NAMES[t.trains] ?? 'unit';
       // Stage 10: Kin line up round the door; the front one goes in and pays the wood then.
       const line = e.line.length;
@@ -135,11 +151,11 @@ export class TrainPanel {
     }
     this.info.textContent = lines.join('\n');
     this.bar.style.width = `${Math.max(0, Math.min(100, pct)).toFixed(0)}%`;
-    (this.bar.parentElement as HTMLElement).style.display = t.trains >= 0 && e.built ? '' : 'none';
+    (this.bar.parentElement as HTMLElement).style.display = (t.trains >= 0 && e.built) || vc ? '' : 'none';
     return id;
   }
 
-  private setButton(icon: 'train' | 'exit', label: string, key: string): void {
+  private setButton(icon: 'train' | 'exit' | 'canoe' | 'balloon', label: string, key: string): void {
     const sig = icon + label + key;
     if (sig === this.btnKey) return;
     this.btnKey = sig;

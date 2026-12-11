@@ -29,6 +29,10 @@ import { canDance } from '../sim/campfire';
 import { PLANET_RADIUS, HEIGHT_SCALE, type PlanetView } from './planetMesh';
 import { type EntityView, type ScreenSprite, positionDir } from './entityView';
 import { DECAL_ENEMY, DECAL_MARKER } from './spriteBatch';
+// Stage 11b: canoes and balloons (board, sail, fly, unload; vehicleLook.ts has the rules).
+import { KIND_BALLOON, KIND_CANOE, VEH_WRECKED, type Vehicle } from '../sim/entities';
+import { type VehicleAction, cursorOf, isVehicleKind, rightClickAction } from './vehicleLook';
+import { VEHICLE_CURSORS, groundKind, nodeAt } from './vehicleUi';
 
 /** The sword cursor over an enemy (stage 6). */
 const SWORD_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
@@ -60,6 +64,11 @@ export class SelectionControl {
   hoverEnemy = -1;
   /** A pressed: the next right-click on the ground is an attack-move. */
   attackMode = false;
+  /** Stage 11b: our selected canoe or balloon (its id), or -1, and the vehicle under the cursor. */
+  selectedVehicle = -1;
+  hoverVehicle = -1;
+  /** Stage 11b: a short note for the player (game.ts sets it). */
+  note: (text: string) => void = () => {};
   /** Stage 10: picking patrol points (null: not), and the ones picked so far. */
   patrolPoints: { face: number; i: number; j: number; pos: THREE.Vector3 }[] | null = null;
   showPaths = false;
@@ -184,6 +193,15 @@ export class SelectionControl {
       this.selectKindOnScreen(role, shift);
       return;
     }
+    // Stage 11b: one of our canoes or balloons (a balloon is picked in the air, where it is drawn).
+    const veh = own < 0 ? this.vehicleAt(x, y, true) : -1;
+    if (veh >= 0) {
+      this.selected.clear();
+      this.selectedLodge = -1;
+      this.selectedVehicle = veh;
+      return;
+    }
+    this.selectedVehicle = -1;
     if (own < 0) {
       if (!shift) this.selected.clear();
       // A building of ours under the cursor (its picking box is the lower part of the picture).
@@ -262,6 +280,7 @@ export class SelectionControl {
 
   private order(x: number, y: number, queued = false): void {
     const units = this.units();
+    if (this.vehicleOrder(x, y, units)) return; // stage 11b
     if (units.length === 0) return;
     const { match, view, entities } = this.host();
     const spears = this.spears();
@@ -349,6 +368,14 @@ export class SelectionControl {
       if (!best || s.depth < best.depth) best = s;
     }
     if (best) return best.id;
+    // Stage 11b: an enemy canoe or balloon (fought like a building).
+    for (const s of this.host().entities.screen) {
+      if (!isVehicleKind(s.kind) || Math.abs(x - s.x) > s.halfW || y < s.top || y > s.y + 6) continue;
+      const v = match.entities.byId.get(s.id) as Vehicle | undefined;
+      if (!v || v.tribe === own || v.state === VEH_WRECKED) continue;
+      if (!best || s.depth < best.depth) best = s;
+    }
+    if (best) return best.id;
     for (const s of this.host().entities.screen) {
       if (s.kind !== KIND_LODGE) continue;
       if (Math.abs(x - s.x) > s.halfW * 0.8 || y < s.top || y > s.y + 4) continue;
@@ -423,6 +450,83 @@ export class SelectionControl {
       const e = match.entities.byId.get(id);
       return !!e && e.kind === KIND_KIN && isWarrior(e);
     });
+  }
+
+  // --- stage 11b: canoes and balloons
+
+  /** Our (`own`) or any canoe or balloon drawn under a screen point (the front-most), or -1. */
+  vehicleAt(x: number, y: number, own: boolean): number {
+    const { match } = this.host();
+    let best: ScreenSprite | null = null;
+    for (const s of this.host().entities.screen) {
+      if (!isVehicleKind(s.kind)) continue;
+      if (Math.abs(x - s.x) > s.halfW + 3 || y < s.top - 3 || y > s.y + 6) continue;
+      const v = match.entities.byId.get(s.id) as Vehicle | undefined;
+      if (!v || v.state === VEH_WRECKED || (own && match.tribes[v.tribe]?.player !== this.player)) continue;
+      if (!best || s.depth < best.depth) best = s;
+    }
+    return best ? best.id : -1;
+  }
+
+  /** What a right-click here would do with a vehicle (rightClickAction), and the ground point under it. */
+  private vehicleAction(x: number, y: number, units: number): { act: VehicleAction; g: ReturnType<SelectionControl['groundAt']>; sel: Vehicle | null } {
+    const { match, entities } = this.host();
+    const get = (id: number) => {
+      const v = id >= 0 ? match.entities.byId.get(id) as Vehicle | undefined : undefined;
+      return v && isVehicleKind(v.kind) && !v.dead ? v : null;
+    };
+    const sel = get(this.selectedVehicle);
+    const over = get(this.vehicleAt(x, y, true));
+    const g = this.groundAt(x, y);
+    const ground = g ? groundKind(match, nodeAt(match, g.face, g.i, g.j)) : null;
+    // A balloon's own spot: the ground right under it lowers it (as clicking the balloon does).
+    let onSelf = false;
+    if (sel && sel.kind === KIND_BALLOON && g) {
+      const d = positionDir(match.planet.n, sel.face, sel.x, sel.y, new THREE.Vector3());
+      onSelf = d.angleTo(g.point.clone().normalize()) * PLANET_RADIUS < entities.cell * 0.9;
+    }
+    const seats = (v: Vehicle) => (v.kind === KIND_CANOE ? 6 : 4) - v.passengers.length;
+    const act = rightClickAction({
+      units,
+      vehicle: sel ? { kind: sel.kind, passengers: sel.passengers.length, state: sel.state } : null,
+      over: over ? { id: over.id, kind: over.kind, free: seats(over), state: over.state, selected: over.id === sel?.id } : null,
+      ground, onSelf,
+    });
+    return { act, g, sel };
+  }
+
+  /** A right-click with a vehicle selected, or on our vehicle with units selected. Returns whether it was a vehicle order. */
+  private vehicleOrder(x: number, y: number, units: number[]): boolean {
+    const { match, view, entities } = this.host();
+    const { act, g, sel } = this.vehicleAction(x, y, units.length);
+    const mark = (pos: THREE.Vector3 | null) => { if (pos) this.markers.push({ pos, age: 0, kind: DECAL_MARKER }); };
+    const groundMark = () => {
+      if (!g) return null;
+      const d = g.point.clone().normalize();
+      return d.multiplyScalar(PLANET_RADIUS + Math.max(0, view.heightAt(d)) * HEIGHT_SCALE);
+    };
+    switch (act.kind) {
+      case 'board': {
+        this.issue({ type: 'Board', units, vehicle: act.vehicle });
+        const v = match.entities.byId.get(act.vehicle);
+        mark(v ? entities.worldPos(match, view, v, 1) : null);
+        return true;
+      }
+      case 'sail': case 'fly':
+        if (!sel || !g) return !!sel;
+        this.issue({ type: 'MoveVehicle', vehicle: sel.id, face: g.face, i: g.i, j: g.j });
+        if (sel.passengers.length === 0) this.note(`The ${sel.kind === KIND_CANOE ? 'canoe' : 'balloon'} needs someone aboard to move`);
+        mark(groundMark());
+        return true;
+      case 'unload':
+        if (!sel) return false;
+        if (sel.passengers.length === 0) { this.note('No one aboard'); return true; }
+        this.issue(sel.kind === KIND_CANOE && g ? { type: 'Unload', vehicle: sel.id, face: g.face, i: g.i, j: g.j } : { type: 'Unload', vehicle: sel.id });
+        mark(groundMark());
+        return true;
+      default:
+        return !!sel;
+    }
   }
 
   /** A: arm an attack-move (only with fighters selected). Returns whether it armed. */
@@ -502,9 +606,20 @@ export class SelectionControl {
         }
       }
     }
+    // Stage 11b: a selected vehicle stays selected only on its own; the board, sail, fly and unload cursors.
+    if (this.selected.size > 0 || this.selectedLodge >= 0) this.selectedVehicle = -1;
+    this.hoverVehicle = -1;
+    let vehicleCursor: string | null = null;
+    if (this.active() && this.pointerInside && !this.left?.boxing) {
+      this.hoverVehicle = this.vehicleAt(this.pointer.x, this.pointer.y, true);
+      if (this.selectedVehicle >= 0 || (this.hoverVehicle >= 0 && this.selected.size > 0)) {
+        const c = cursorOf(this.vehicleAction(this.pointer.x, this.pointer.y, this.units().length).act);
+        if (c) vehicleCursor = VEHICLE_CURSORS[c];
+      }
+    }
     const fight = this.attackMode || (this.hoverEnemy >= 0 && this.spears().length > 0);
     this.dom.style.cursor = this.active()
-      ? (fight ? SWORD_CURSOR : this.targetTree >= 0 ? 'pointer' : '')
+      ? (vehicleCursor ?? (fight ? SWORD_CURSOR : this.targetTree >= 0 ? 'pointer' : ''))
       : this.dom.style.cursor;
 
     for (const m of this.markers) m.age += dt;

@@ -30,6 +30,7 @@ import {
   KIN_BUILDING, KIN_CASTING, KIN_CHOPPING, KIN_DEAD, KIN_DYING, KIN_FIGHTING, KIN_HOME, KIN_IDLE, KIN_PRAYING, KIN_THROWN, JOB_NONE,
   KIN_MOVING, CHOP_STRIKE_TICKS, CHOP_TICKS, KIN_CHANTING, KIN_SABOTAGE, KIN_TOWER,
   KIN_DANCING, KIN_LEVELLING, KIN_QUEUING, JOB_GUARDCALLER,
+  KIN_ABOARD, // stage 11b
 } from '../sim/kin';
 import { EMBER_RELOAD_TICKS, EMBER_RELEASE_TICK, KIN_CLUB_TICKS, KIN_CLUB_HIT_TICK } from '../sim/units';
 import { BT_CAMPFIRE, BT_HUT, BUILDING_TYPES, FACING_DIRS, sideLo } from '../sim/buildings';
@@ -936,6 +937,7 @@ export class EntityView {
       this.dirOf(match, e, alpha, _dir);
       if (e.kind === KIND_KIN) {
         if (e.state === KIN_HOME || e.state === KIN_DEAD) continue; // inside a lodge, or waiting to respawn
+        if (e.state === KIN_ABOARD) continue; // stage 11b: aboard a canoe or balloon (vehicleView.ts draws it there)
         // Stage 8: an enemy Shade we can't see isn't drawn at all.
         if (e.hidden && e.tribe !== this.localTribe) continue;
         // Stage 10: nor is any other tribe's unit (Wanderers too) out of our sight.
