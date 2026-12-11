@@ -145,7 +145,7 @@ export class VehicleFx {
       // Sagging and burning: flames on the envelope early on, a trail of dark smoke all the way down.
       if (d.t < 0.7) fx.flames(d.envelope, up, fx.count(`fl${d.id}`, 14 * (1 - d.t), dt), cell * 0.22, 0.5, cell * 0.35, 1, 4, 1);
       fx.smoke(d.envelope, up, fx.count(`sm${d.id}`, SMOKE_RATE, dt), cell * 0.38, 2.4, true, 0.4, cell * 0.25);
-      if (d.burn > 0.02) fx.light(d.burner, FIRE_LIGHT, 1.6 * d.burn, cell * 3);
+      if (d.burn > 0.02) fx.light(d.burner, FIRE_LIGHT, 0.9 * d.burn, cell * 2);
       if (d.ended) {
         // The crash.
         if (d.overWater) this.spray(d.ground, up, fx.n(18, 8), cell * 0.4);
@@ -166,7 +166,8 @@ export class VehicleFx {
     const b = d.burn * flicker;
     fx.hold(d.burner, BURNER, cell * (0.16 + 0.14 * b), dt, 0.9 + 1.4 * b, fx.level.minPx);
     fx.flames(d.burner, up, fx.count(`bn${d.id}`, 5 + 14 * d.burn, dt), cell * (0.05 + 0.05 * d.burn), 0.3, cell * 0.03, 1.3, 2, 1.2);
-    fx.light(d.burner, FIRE_LIGHT, 0.5 + 1.3 * b, cell * (2.4 + 1.2 * d.burn));
+    // Stage 11b (merge): a small warm pool round the basket; a big strong one washed the whole envelope out at night.
+    fx.light(d.burner, FIRE_LIGHT, 0.25 + 0.55 * b, cell * (1.2 + 0.6 * d.burn));
     // Lowered to the ground: a puff of dust as the basket touches down.
     if (d.t > 0.9 && !this.touched.has(d.id)) {
       this.touched.add(d.id);
