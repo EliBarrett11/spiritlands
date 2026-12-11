@@ -10,6 +10,10 @@ import { BT_TOWER, BUILDING_TYPES, TRAIN_QUEUE_MAX } from '../sim/buildings';
 import { LINE_MAX } from '../sim/lodges';
 import { TICK_RATE } from '../sim/state';
 import { BUILDING_INFO, UNIT_NAMES } from './buildTool';
+import { ASSET_BASE } from './assets';
+import { glyph, h, keycap, type TipContent, uiButton } from './ui/kit';
+import { ensureTheme } from './ui/theme';
+import { selectionSlots } from './ui/selectionDock';
 
 export class TrainPanel {
   private root: HTMLDivElement;
@@ -18,35 +22,33 @@ export class TrainPanel {
   private button: HTMLButtonElement;
   private bar: HTMLElement;
   private lodge: Lodge | null = null;
+  private pic: HTMLDivElement;
+  private hp: HTMLDivElement;
+  private hpFill: HTMLDivElement;
+  private hpText: HTMLDivElement;
+  private picFor = '';
+  private btnKey = '';
+  private tip: TipContent = { name: '' };
 
-  constructor(parent: HTMLElement, private issue: (cmd: CommandPayload) => void) {
-    const style = document.createElement('style');
-    style.textContent = `
-      .tp { position: fixed; right: 14px; bottom: 240px; width: 220px; padding: 9px 10px; display: none; z-index: 10;
-        background: rgba(6, 10, 18, 0.8); border: 1px solid rgba(255, 200, 120, 0.35); border-radius: 10px; color: #ffe2b0;
-        font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; user-select: none; }
-      .tp .t { font-weight: bold; margin-bottom: 3px; }
-      .tp .i { white-space: pre; opacity: .85; }
-      .tp button { all: unset; cursor: pointer; display: block; margin-top: 7px; padding: 5px 8px; border-radius: 7px;
-        border: 1px solid #8fe0d0; color: #bff3ea; text-align: center; }
-      .tp button:hover { background: rgba(143, 224, 208, 0.12); }
-      .tp button:disabled { opacity: .4; cursor: default; }
-      .tp .bar { height: 6px; margin-top: 6px; background: rgba(0,0,0,0.6); border: 1px solid rgba(143,224,208,0.5); border-radius: 3px; }
-      .tp .bar i { display: block; height: 100%; background: #8fe0d0; }
-    `;
-    document.head.appendChild(style);
+  constructor(_parent: HTMLElement, private issue: (cmd: CommandPayload) => void) {
+    ensureTheme();
     this.root = document.createElement('div');
     this.root.className = 'tp';
-    this.root.addEventListener('pointerdown', (e) => e.stopPropagation());
-    this.title = document.createElement('div');
-    this.title.className = 't';
-    this.info = document.createElement('div');
-    this.info.className = 'i';
-    const barBox = document.createElement('div');
-    barBox.className = 'bar';
-    this.bar = document.createElement('i');
+    const head = h('div', 'ctx-h');
+    this.pic = h('div', 'tp-pic');
+    this.title = h('div', 'ctx-t t');
+    this.hp = h('div', 'ui-bar hp');
+    this.hpFill = h('div', 'fill');
+    this.hpText = h('div', 'bar-t');
+    this.hp.append(this.hpFill, this.hpText);
+    const col = h('div', 'tp-col');
+    col.append(this.title, this.hp);
+    head.append(this.pic, col);
+    this.info = h('div', 'i');
+    const barBox = h('div', 'ui-bar train bar');
+    this.bar = h('div', 'fill');
     barBox.appendChild(this.bar);
-    this.button = document.createElement('button');
+    this.button = uiButton({ cls: 'tp-btn', tip: () => this.tip });
     this.button.addEventListener('click', (e) => {
       // Stage 8: a manned Lookout Tower's button brings its unit down.
       if (this.lodge && this.lodge.btype === BT_TOWER && this.lodge.garrison >= 0) {
@@ -55,8 +57,8 @@ export class TrainPanel {
       }
       this.train(e.shiftKey ? TRAIN_QUEUE_MAX : 1);
     });
-    this.root.append(this.title, this.info, barBox, this.button);
-    parent.appendChild(this.root);
+    this.root.append(head, this.info, barBox, this.button);
+    selectionSlots().ctx.prepend(this.root);
   }
 
   /** Whether the panel shows a unit lodge (so T trains). */
@@ -75,16 +77,25 @@ export class TrainPanel {
     const e = id >= 0 ? match.entities.byId.get(id) : undefined;
     if (!e || e.kind !== KIND_LODGE || e.dead || e.wreck) {
       this.lodge = null;
-      this.root.style.display = 'none';
+      this.root.classList.remove('on');
       return -1;
     }
     this.lodge = e;
     const t = BUILDING_TYPES[e.btype] ?? BUILDING_TYPES[0]!;
     const name = BUILDING_INFO[e.btype]?.label ?? 'Lodge';
-    this.root.style.display = 'block';
-    this.title.textContent = e.built ? name : `${name} (building)`;
+    this.root.classList.add('on');
+    const title = e.built ? name : `${name} (going up)`;
+    if (this.title.textContent !== title) this.title.textContent = title;
+    if (this.picFor !== t.name) {
+      this.picFor = t.name;
+      this.pic.innerHTML = `<img src="${ASSET_BASE}sprites/${t.name}_front.png" alt="">`;
+    }
+    const hpText = `${e.hp} / ${t.hp}`;
+    if (this.hpText.textContent !== hpText) this.hpText.textContent = hpText;
+    this.hpFill.style.width = `${((100 * e.hp) / t.hp).toFixed(1)}%`;
+    this.hp.classList.toggle('low', e.hp < t.hp * 0.35);
     const wood = match.tribes[e.tribe]?.wood ?? 0;
-    const lines = [`health ${e.hp}/${t.hp}`];
+    const lines: string[] = [];
     let pct = 0;
     if (t.trains >= 0 && e.built) {
       const unit = UNIT_NAMES[t.trains] ?? 'unit';
@@ -99,18 +110,22 @@ export class TrainPanel {
       } else {
         lines.push('right-click it with Kin selected');
       }
-      this.button.style.display = 'block';
-      this.button.textContent = `Send a Kin (K)  ${t.trainWood} wood, ${t.trainTicks / TICK_RATE} s`;
-      this.button.title = `The nearest idle Kin joins the line to become a ${unit} (Shift: up to ${TRAIN_QUEUE_MAX})`;
+      this.button.style.display = '';
+      this.setButton('train', `Send a Kin <small>${t.trainWood} wood · ${t.trainTicks / TICK_RATE} s</small>`, 'K');
+      this.tip = {
+        name: `Train a ${unit}`, key: 'K', cost: `1 Kin + ${t.trainWood} wood · ${t.trainTicks / TICK_RATE} s`,
+        desc: `The nearest idle Kin joins the line to become a ${unit}. Shift: up to ${TRAIN_QUEUE_MAX}.`,
+        warn: wood < t.trainWood ? `Not enough wood (${wood})` : line >= LINE_MAX ? 'The line is full' : undefined,
+      };
       this.button.disabled = line >= LINE_MAX;
     } else if (e.btype === BT_TOWER && e.built) {
       // Stage 8: who is up the tower, and the way down.
       const g = e.garrison >= 0 ? match.entities.byId.get(e.garrison) : undefined;
       const who = g && g.kind === KIND_KIN ? UNIT_NAMES[g.role] ?? 'unit' : '';
       lines.push(who ? `up the tower: ${who}` : `empty: right-click it with a ${UNIT_NAMES[ROLE_SPEAR]} or ${UNIT_NAMES[ROLE_EMBER]} selected`);
-      this.button.style.display = who ? 'block' : 'none';
-      this.button.textContent = 'Exit tower';
-      this.button.title = 'Bring the unit down';
+      this.button.style.display = who ? '' : 'none';
+      this.setButton('exit', 'Exit tower', '');
+      this.tip = { name: 'Exit tower', desc: 'Bring the unit down.' };
       this.button.disabled = false;
     } else {
       this.button.style.display = 'none';
@@ -120,7 +135,14 @@ export class TrainPanel {
     }
     this.info.textContent = lines.join('\n');
     this.bar.style.width = `${Math.max(0, Math.min(100, pct)).toFixed(0)}%`;
-    (this.bar.parentElement as HTMLElement).style.display = t.trains >= 0 && e.built ? 'block' : 'none';
+    (this.bar.parentElement as HTMLElement).style.display = t.trains >= 0 && e.built ? '' : 'none';
     return id;
+  }
+
+  private setButton(icon: 'train' | 'exit', label: string, key: string): void {
+    const sig = icon + label + key;
+    if (sig === this.btnKey) return;
+    this.btnKey = sig;
+    this.button.innerHTML = `${glyph(icon)}<span class="lb">${label}</span>${key ? keycap(key, 'corner') : ''}`;
   }
 }

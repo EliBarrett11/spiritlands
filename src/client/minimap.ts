@@ -8,8 +8,32 @@ import { TRIBE_MARKER_GAIN, TRIBE_RGB } from './spriteBatch';
 import type { MatchState } from '../sim/state';
 import { KIND_CIRCLE, KIND_KIN, KIND_LODGE, ROLE_WANDERER } from '../sim/entities';
 import { positionDir } from './entityView';
+import { currentLayout, dock } from './ui/layout';
+import { pressKey, setTip, uiButton, type GlyphName } from './ui/kit';
 
-const SIZE = 168;
+/** The carved ring round the minimap: dark wood, a bone inlay, gold studs and tick marks. */
+const MINIMAP_RING = `<svg class="mm-ring" viewBox="0 0 244 244" aria-hidden="true">
+  <defs>
+    <radialGradient id="mmw" cx="50%" cy="42%" r="60%"><stop offset=".72" stop-color="#3b281a"/><stop offset=".9" stop-color="#24170e"/><stop offset="1" stop-color="#140c07"/></radialGradient>
+    <linearGradient id="mmb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3e8cf"/><stop offset="1" stop-color="#9c8562"/></linearGradient>
+    <radialGradient id="mmg" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#fff0c0"/><stop offset=".5" stop-color="#f2c46b"/><stop offset="1" stop-color="#8a5f22"/></radialGradient>
+  </defs>
+  <circle cx="122" cy="122" r="118" fill="url(#mmw)" stroke="#0b0604" stroke-width="3"/>
+  <circle cx="122" cy="122" r="111" fill="none" stroke="#120a05" stroke-width="2" opacity=".8"/>
+  ${Array.from({ length: 48 }, (_, k) => {
+    const a = (k / 48) * Math.PI * 2, r1 = k % 4 === 0 ? 100 : 103, r2 = 108;
+    return `<line x1="${(122 + Math.cos(a) * r1).toFixed(1)}" y1="${(122 + Math.sin(a) * r1).toFixed(1)}" x2="${(122 + Math.cos(a) * r2).toFixed(1)}" y2="${(122 + Math.sin(a) * r2).toFixed(1)}" stroke="#cbb994" stroke-width="${k % 4 === 0 ? 1.6 : 0.8}" opacity=".55"/>`;
+  }).join('')}
+  <circle cx="122" cy="122" r="96" fill="#05070c" stroke="url(#mmb)" stroke-width="3.2"/>
+  <circle cx="122" cy="122" r="92.4" fill="none" stroke="#5ff0e0" stroke-width="1" opacity=".55"/>
+  ${[0, 90, 180, 270].map((d) => {
+    const a = (d * Math.PI) / 180, x = 122 + Math.cos(a) * 104, y = 122 + Math.sin(a) * 104;
+    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="url(#mmg)" stroke="#2a1a0e" stroke-width="1.2"/>`;
+  }).join('')}
+</svg>`;
+
+/** Stage 11: a little bigger, inside the round carved frame (ui/theme.css: .mm-frame). */
+const SIZE = 180;
 /** Redraw this often (seconds): dots move slowly at this scale. */
 /** How long an alert ping lasts on the minimap. */
 const PING_S = 5;
@@ -49,16 +73,26 @@ export class Minimap {
 
   constructor(parent: HTMLElement, private onPick: (dir: THREE.Vector3) => void) {
     this.el = document.createElement('canvas');
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    // Drawn at the HUD's largest scale too, so it stays sharp when the HUD grows.
+    const dpr = Math.min(3, (window.devicePixelRatio || 1) * Math.max(1, currentLayout().scale));
     this.el.width = SIZE * dpr;
     this.el.height = SIZE * dpr;
-    Object.assign(this.el.style, {
-      position: 'fixed', right: '10px', bottom: '10px', width: `${SIZE}px`, height: `${SIZE}px`,
-      borderRadius: '50%', cursor: 'pointer', zIndex: '10',
-      boxShadow: '0 0 0 2px rgba(255, 190, 110, 0.45), 0 4px 14px rgba(0, 0, 0, 0.5)',
-    } satisfies Partial<CSSStyleDeclaration>);
-    this.el.title = 'Minimap: click to look there';
-    parent.appendChild(this.el);
+    this.el.className = 'mm-canvas';
+    Object.assign(this.el.style, { width: `${SIZE}px`, height: `${SIZE}px` } satisfies Partial<CSSStyleDeclaration>);
+    void parent;
+    const frame = document.createElement('div');
+    frame.className = 'mm-frame';
+    frame.innerHTML = MINIMAP_RING;
+    frame.appendChild(this.el);
+    setTip(this.el, { name: 'Minimap', desc: 'Your planet, turned the way you look. Click to look there. Gold rings: enemy buildings found; red: attacks.' });
+    const btn = (icon: GlyphName, key: string, name: string, desc: string, cls: string) => {
+      const b = uiButton({ icon, key, cls: `mm-btn ${cls}`, tip: { name, key, desc }, onClick: () => pressKey(key) });
+      frame.appendChild(b);
+    };
+    btn('home', 'H', 'Home', 'Look at your village.', 'b1');
+    btn('idle', ',', 'Next idle Kin', 'Select the next Kin with nothing to do and look there.', 'b2');
+    btn('paths', 'L', 'Show paths', 'Show where the selected units are walking.', 'b3');
+    dock('minimap').appendChild(frame);
     this.ctx = this.el.getContext('2d')!;
     this.ctx.scale(dpr, dpr);
     this.el.addEventListener('pointerdown', (e) => {

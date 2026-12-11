@@ -1,4 +1,17 @@
-// Small corner overlay: FPS, tick, checksum, seed, tool and mesh rebuild time.
+// The debug readout (FPS, tick, checksum, seed, tool and mesh rebuild time),
+// the tribe's numbers and the rival's plaque.
+//
+// Stage 11: the debug readout folds into a small fps chip in the top-left
+// corner (click it or press F3 for the full panel); the tribe's numbers go to
+// the top bar and, with nothing selected, to the village summary in the
+// bottom-left panel; the rival's numbers to a plaque in the top-right corner.
+
+import { settings, type Quality } from './settings';
+import { dock } from './ui/layout';
+import { glyph, h, keycap, pressKey, setTip, uiButton } from './ui/kit';
+import { ensureTheme } from './ui/theme';
+import { topBar } from './ui/topBar';
+import { selectionSlots } from './ui/selectionDock';
 
 export interface HudInfo {
   tick: number;
@@ -19,8 +32,36 @@ export interface HudInfo {
   wanderers: number;
 }
 
+/** Every key, for the debug panel and the settings' Controls list. */
+export const KEY_HELP: readonly [string, string][] = [
+  ['Click / drag', 'Select Kin and units'],
+  ['Double-click', 'All of that kind on screen'],
+  ['Right-click', 'Move, chop a tree, attack, train'],
+  ['A + right-click', 'Attack-move'],
+  ['Q W E R T Y U I O P', 'Spells, in tier order'],
+  ['B', 'Build (1-9 pick, V turns, Shift-click places several)'],
+  ['1 2 3 · Esc', 'Raise, lower, flatten · camera'],
+  ['[ ]', 'Brush size'],
+  ['Ctrl+1-9 · 1-9', 'Save a group · select it (twice: look there)'],
+  ['Tab · Enter', 'Next kind in the selection · keep only those'],
+  ['K · Shift+K', 'Send a Kin to train (up to 5)'],
+  ['J', 'Pray: selected or idle Kin'],
+  ['X · Z · S', 'Guard the Spiritcaller · patrol · stand ground'],
+  [', · . · Shift+.', 'Next idle Kin · warriors on screen · all warriors'],
+  ['H · C', 'Home · the Spiritcaller'],
+  ['M · F', 'Pause menu · 1x / 2x speed'],
+  ['L · D · G', 'Show paths · damage numbers · graphics quality'],
+  ['Middle-drag, Space+drag, arrows', 'Spin the planet'],
+  ['Right-drag · wheel', 'Turn · zoom'],
+  ['F3', 'Debug readout'],
+  ['Shift+R · N', 'Reset the land · new world'],
+];
+
 export class DebugHud {
+  /** The fps chip (its text starts with "fps"). */
   readonly el: HTMLDivElement;
+  private chip: HTMLSpanElement;
+  private panel: HTMLDivElement;
   private text: HTMLDivElement;
   private shakeBtn: HTMLButtonElement;
   private qualityBtn: HTMLButtonElement;
@@ -29,46 +70,52 @@ export class DebugHud {
   private frames = 0;
   private acc = 0;
   private fps = 0;
-  shake = true;
+  private open = false;
 
-  constructor(parent: HTMLElement) {
-    this.el = document.createElement('div');
-    Object.assign(this.el.style, {
-      position: 'fixed', top: '8px', left: '8px', padding: '8px 10px',
-      background: 'rgba(4, 8, 16, 0.62)', border: '1px solid rgba(120, 220, 210, 0.25)',
-      borderRadius: '6px', font: '12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-      color: '#cfeeea', userSelect: 'none', zIndex: '10',
-    } satisfies Partial<CSSStyleDeclaration>);
-    this.text = document.createElement('div');
-    this.text.style.whiteSpace = 'pre';
-    this.text.style.pointerEvents = 'none';
-    this.shakeBtn = document.createElement('button');
-    Object.assign(this.shakeBtn.style, {
-      marginTop: '6px', font: 'inherit', color: 'inherit', background: 'rgba(255,255,255,0.08)',
-      border: '1px solid rgba(120, 220, 210, 0.3)', borderRadius: '4px', padding: '1px 6px', cursor: 'pointer',
-    } satisfies Partial<CSSStyleDeclaration>);
-    this.shakeBtn.addEventListener('click', () => {
-      this.shake = !this.shake;
-      this.syncShake();
-    });
-    this.shakeBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+  /** Camera rumble (the settings' Camera shake). */
+  get shake(): boolean { return settings.cameraShake; }
+  set shake(v: boolean) { settings.cameraShake = v; }
+
+  constructor(_parent: HTMLElement) {
+    ensureTheme();
+    this.el = h('div', 'ui-debug');
+    this.chip = h('span', 'dbg-chip', 'fps –');
+    this.el.appendChild(this.chip);
+    this.el.insertAdjacentHTML('beforeend', keycap('F3', 'dbg-k'));
+    setTip(this.el, { name: 'Debug readout', key: 'F3', desc: 'Frame rate, tick, checksum, seed and the sim timings.' });
+    this.el.addEventListener('click', () => this.toggle());
+    this.panel = h('div', 'dbg-panel ui-frame');
+    this.text = h('div', 'dbg-text');
+    const row = h('div', 'dbg-row');
+    this.shakeBtn = uiButton({ cls: 'small', onClick: () => { this.shake = !this.shake; this.syncShake(); } });
+    this.qualityBtn = uiButton({ cls: 'small', key: 'G', onClick: () => this.onQuality?.() });
+    row.append(this.shakeBtn, this.qualityBtn);
+    this.panel.append(this.text, row);
+    this.panel.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.panel.addEventListener('wheel', (e) => e.stopPropagation());
+    const d = dock('debug');
+    d.append(this.el, this.panel);
     this.syncShake();
-    this.qualityBtn = this.shakeBtn.cloneNode() as HTMLButtonElement;
-    this.qualityBtn.style.marginLeft = '6px';
-    this.qualityBtn.title = 'Graphics quality (G). Low is faster on slower machines.';
-    this.qualityBtn.addEventListener('click', () => this.onQuality?.());
-    this.qualityBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
-    this.el.append(this.text, this.shakeBtn, this.qualityBtn);
-    parent.appendChild(this.el);
+    settings.subscribe((_, changed) => { if (changed.includes('cameraShake')) this.syncShake(); });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'F3') { e.preventDefault(); this.toggle(); }
+    });
+  }
+
+  private toggle(): void {
+    this.open = !this.open;
+    this.panel.classList.toggle('on', this.open);
+    this.el.classList.toggle('on', this.open);
   }
 
   /** Shows the current graphics quality on its button. */
-  setQuality(q: 'high' | 'low'): void {
-    this.qualityBtn.textContent = `graphics: ${q === 'high' ? 'High' : 'Low'} (G)`;
+  setQuality(q: Quality): void {
+    this.qualityBtn.querySelector('.lb')?.remove();
+    this.qualityBtn.insertAdjacentHTML('afterbegin', `<span class="lb">Graphics: ${q === 'high' ? 'High' : 'Low'}</span>`);
   }
 
   private syncShake(): void {
-    this.shakeBtn.textContent = `camera shake: ${this.shake ? 'on' : 'off'}`;
+    this.shakeBtn.innerHTML = `<span class="lb">Camera shake: ${this.shake ? 'on' : 'off'}</span>`;
   }
 
   update(dt: number, info: HudInfo): void {
@@ -78,7 +125,11 @@ export class DebugHud {
       this.fps = this.frames / this.acc;
       this.frames = 0;
       this.acc = 0;
+      const t = `fps ${this.fps.toFixed(0)}`;
+      if (this.chip.textContent !== t) this.chip.textContent = t;
+      this.el.classList.toggle('slow', this.fps < 40);
     }
+    if (!this.open) return;
     this.text.textContent =
       `fps      ${this.fps.toFixed(0)}\n` +
       `tick     ${info.tick}\n` +
@@ -93,23 +144,8 @@ export class DebugHud {
       `paths    ${info.pathNodes} nodes (${info.pathQueue} waiting)\n` +
       `selected ${info.selected}${info.showPaths ? '  (paths shown)' : ''}\n` +
       `speed    x${info.speed}\n` +
-      `wanderers ${info.wanderers} left\n` +
-      `\n` +
-      `click/drag: select Kin  dbl-click: all on screen\n` +
-      `right-click: move / chop tree  L: show paths\n` +
-      `1/2/3 raise/lower/flatten  Esc camera\n` +
-      `B build lodge (shift-click: several, V turns it)\n` +
-      `right-click a unit lodge with Kin: line up to train\n` +
-      `K train (sends the nearest idle Kin)  C Spiritcaller\n` +
-      `X guard the Spiritcaller  Z patrol  S stand ground\n` +
-      `, next idle Kin  . warriors on screen  Shift+. all warriors\n` +
-      `spells Q W E R T Y U I O P (the bar, in tier order)\n` +
-      `H home  M pause  F 1x/2x speed\n` +
-      `right-click enemy: attack  A + right-click: attack-move\n` +
-      `[ ] brush size  Shift+R reset  N new seed\n` +
-      `G graphics quality (High / Low)\n` +
-      `spin: middle-drag, Space+drag or arrow keys\n` +
-      `right-drag: turn  wheel: zoom`;
+      `wanderers ${info.wanderers} left\n\n` +
+      KEY_HELP.map(([k, v]) => `${k.padEnd(18)} ${v}`).join('\n');
   }
 }
 
@@ -135,55 +171,72 @@ export interface RivalInfo {
   building: number;
 }
 
-/** Top-right tribe panel: Kin and housing, wood, and lodges. */
+/** The tribe's numbers: the top bar, and the village summary when nothing is selected. */
 export class TribeHud {
-  private el: HTMLDivElement;
+  private sum: HTMLDivElement;
+  private rows: HTMLDivElement;
+  private last = '';
 
-  constructor(parent: HTMLElement) {
-    this.el = document.createElement('div');
-    Object.assign(this.el.style, {
-      position: 'fixed', top: '8px', right: '8px', padding: '8px 12px',
-      background: 'rgba(20, 12, 6, 0.66)', border: '1px solid rgba(255, 190, 110, 0.35)',
-      borderRadius: '6px', font: 'bold 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-      color: '#ffe2b0', userSelect: 'none', pointerEvents: 'none', zIndex: '10', whiteSpace: 'pre',
-    } satisfies Partial<CSSStyleDeclaration>);
-    parent.appendChild(this.el);
+  constructor(_parent: HTMLElement) {
+    ensureTheme();
+    topBar();
+    this.sum = h('div', 'vsum');
+    this.sum.innerHTML = `<div class="ctx-h"><span class="ctx-t">Bison Clan</span><span class="ctx-s">your village</span></div>`;
+    this.rows = h('div', 'vsum-rows');
+    const quick = h('div', 'ctx-orders');
+    quick.append(
+      uiButton({ icon: 'idle', label: 'Idle Kin', key: ',', tip: { name: 'Next idle Kin', key: ',', desc: 'Select the next Kin with nothing to do and look there.' }, onClick: () => pressKey(',') }),
+      uiButton({ icon: 'warriors', label: 'Warriors', key: '.', tip: { name: 'Warriors on screen', key: '.', desc: 'Select your warriors on screen (Shift+. for all of them).' }, onClick: (e) => pressKey(e.shiftKey ? '>' : '.', { shiftKey: e.shiftKey }) }),
+      uiButton({ icon: 'home', label: 'Home', key: 'H', tip: { name: 'Home', key: 'H', desc: 'Look at your village.' }, onClick: () => pressKey('h') }),
+    );
+    this.sum.append(this.rows, quick);
+    selectionSlots().ctx.appendChild(this.sum);
   }
 
   update(t: TribeInfo): void {
-    const text =
-      `Kin     ${t.kin} / housing ${t.housing}\n` +
-      `        ${t.busy} busy, ${t.idle} idle, ${t.home} home\n` +
-      (t.praying ? `        ${t.praying} praying\n` : '') +
-      `Wood    ${t.wood}\n` +
-      `Lodges  ${t.lodges}${t.building ? `  (+${t.building} building)` : ''}\n` +
-      `Shields ${t.spears}`;
-    if (this.el.textContent !== text) this.el.textContent = text;
+    topBar().setTribe(t);
+    const row = (icon: Parameters<typeof glyph>[0], label: string, value: string, cls = '') =>
+      `<div class="vs-r ${cls}">${glyph(icon)}<span class="vs-l">${label}</span><span class="vs-v">${value}</span></div>`;
+    const html =
+      row('pop', 'Kin', `${t.kin} <small>/ ${t.housing} housing</small>`, t.kin >= t.housing ? 'warn' : '') +
+      row('wood', 'At work', `${t.busy} <small>busy</small> · ${t.idle} <small>idle</small>`) +
+      row('home', 'At home', `${t.home}${t.praying ? ` <small>· ${t.praying} praying</small>` : ''}`) +
+      row('lodge', 'Buildings', `${t.lodges}${t.building ? ` <small>+${t.building} going up</small>` : ''}`);
+    if (html !== this.last) {
+      this.rows.innerHTML = html;
+      this.last = html;
+    }
   }
 }
 
-/** A small panel under the tribe panel (stage 6): the rival's population and lodges, to watch them grow. */
+/** The rival's plaque (stage 6; top right): what we know of their population and buildings. */
 export class RivalHud {
   readonly el: HTMLDivElement;
+  private body: HTMLDivElement;
+  private last = '';
 
-  constructor(parent: HTMLElement) {
-    this.el = document.createElement('div');
-    Object.assign(this.el.style, {
-      position: 'fixed', top: '150px', right: '8px', padding: '6px 12px',
-      background: 'rgba(6, 12, 24, 0.66)', border: '1px solid rgba(110, 160, 255, 0.45)',
-      borderRadius: '6px', font: 'bold 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-      color: '#cfe0ff', userSelect: 'none', pointerEvents: 'none', zIndex: '10', whiteSpace: 'pre',
-    } satisfies Partial<CSSStyleDeclaration>);
-    parent.appendChild(this.el);
+  constructor(_parent: HTMLElement) {
+    ensureTheme();
+    this.el = h('div', 'ui-rival ui-frame');
+    this.el.innerHTML = `<div class="rv-h"><span class="rv-dot"></span><span class="rv-n"></span></div>`;
+    this.body = h('div', 'rv-b');
+    this.el.appendChild(this.body);
+    setTip(this.el, { name: 'The rival tribe', desc: 'What your people have seen of them. With fog of war on, only what is in sight (buildings: what you remember).' });
+    dock('rival').appendChild(this.el);
   }
 
   update(r: RivalInfo | null): void {
-    this.el.style.display = r ? 'block' : 'none';
+    this.el.style.display = r ? '' : 'none';
     if (!r) return;
-    const text =
-      `${r.name}\n` +
-      `Kin     ${r.kin}   Shields ${r.spears}\n` +
-      `Lodges  ${r.lodges}${r.building ? `  (+${r.building})` : ''}`;
-    if (this.el.textContent !== text) this.el.textContent = text;
+    const name = r.name.replace(/\s*\(rival\)\s*/, '');
+    const html =
+      `<span class="rv-s">${glyph('pop')}<b>${r.kin}</b></span>` +
+      `<span class="rv-s">${glyph('shield')}<b>${r.spears}</b></span>` +
+      `<span class="rv-s">${glyph('lodge')}<b>${r.lodges}</b>${r.building ? `<small>+${r.building}</small>` : ''}</span>`;
+    const key = name + html;
+    if (key === this.last) return;
+    this.last = key;
+    this.el.querySelector('.rv-n')!.textContent = name;
+    this.body.innerHTML = html;
   }
 }

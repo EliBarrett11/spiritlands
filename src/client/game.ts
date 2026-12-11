@@ -49,6 +49,9 @@ import { ScaleDebug } from './scaleDebug';
 import { AnimsDebug } from './animsDebug';
 import { FxDebug } from './fxDebug';
 import { loadAnimData } from './anims';
+// Stage 11 (interface): the client settings store, and the title screen's camera.
+import { settings } from './settings';
+import { titleCamera } from './ui/titleCam';
 
 /** Seed from ?seed=123, otherwise a random one (client side only). */
 export function seedFromUrl(): number {
@@ -93,17 +96,11 @@ function difficultyFromUrl(fallback: number): number {
   return d >= 0 ? d : fallback;
 }
 
-const QUALITY_KEY = 'spiritlands.quality';
-
-/** Graphics quality: ?quality=low|high, else the last choice, else High. */
+/** Graphics quality: ?quality=low|high, else the last choice (the settings store), else High. */
 function qualityFromUrl(): Quality {
   const raw = new URLSearchParams(location.search).get('quality');
   if (raw === 'low' || raw === 'high') return raw;
-  try {
-    const saved = localStorage.getItem(QUALITY_KEY);
-    if (saved === 'low' || saved === 'high') return saved;
-  } catch { /* storage blocked */ }
-  return 'high';
+  return settings.quality;
 }
 
 /** Tone mapping exposure (filmic ACES). */
@@ -708,6 +705,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
         build.showNote(`Damage numbers ${damageNumbers ? 'on' : 'off'}`);
         break;
       case 'k': case 'K': trainPanel.train(e.shiftKey ? TRAIN_QUEUE_MAX : 1); break;
+      case 'j': case 'J': pray(); break; // stage 11: Pray has a key
       case 'm': case 'M': togglePause(); break;
       case 'l': case 'L': selection!.showPaths = !selection!.showPaths; break;
       case 'v': case 'V': if (build.active) build.rotate(); break;
@@ -756,7 +754,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   /** Graphics quality: High adds bombing, bump, cloud layer and shadows, swell, bloom and full resolution. */
   const applyQuality = (q: Quality) => {
     quality = q;
-    try { localStorage.setItem(QUALITY_KEY, q); } catch { /* storage blocked */ }
+    settings.quality = q; // stage 11: remembered by the settings store
     setMaterialQuality(terrainMat, q);
     setMaterialQuality(waterMat, q);
     clouds.visible = q === 'high';
@@ -772,6 +770,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
   };
   hud.onQuality = () => applyQuality(quality === 'high' ? 'low' : 'high');
   applyQuality(quality);
+  // Stage 11: the settings panel changes the quality too.
+  settings.subscribe((st) => { if (st.quality !== quality) applyQuality(st.quality); });
 
   // Keep 60 fps on weaker GPUs: if frames are slow for a while, render at a
   // lower pixel ratio (down to 1); step back up when there is headroom.
@@ -945,7 +945,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     // Effects run on real time; while paused, `advance` steps them with the sim.
     const fxDt = paused || pauseMenu.visible ? 0 : dt;
     const nowS = (now - startTime) / 1000;
-    if (title.visible) controls!.keySpin.set(0.06, 0);
+    titleCamera(controls!, dt, title.visible); // stage 11: the slow cinematic flight behind the title
     // The end: the defeated caller fades, the circle goes dark, then the end screen.
     if (matchOver(match) && endShownFor !== match) {
       endShownFor = match;
@@ -957,7 +957,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     matchControls.update(speed);
 
     view.update(dt);
-    fog!.update(dt, match, LOCAL_PLAYER, false);
+    fog!.update(dt, match, LOCAL_PLAYER, title.visible); // stage 11: the title's planet is shown whole
     controls!.update(dt);
     sculpt!.update(dt, controls!.dist);
     build.update(dt);
