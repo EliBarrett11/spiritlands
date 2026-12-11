@@ -228,6 +228,21 @@ export type SimEvent =
   | { type: 'towerIn' | 'towerOut'; unit: number; lodge: number; node: number }
   /** An Emberthrower steps back from an enemy at its side. */
   | { type: 'stepBack'; unit: number; node: number }
+  // --- stage 11b: vehicles and drinking
+  /** A canoe or balloon is finished (`kind` KIND_CANOE or KIND_BALLOON), or its build was queued, started or refused (no wood, at the limit). */
+  | { type: 'vehicleQueued' | 'vehicleStart' | 'vehicleBuilt' | 'vehicleFailed'; vehicle: number; lodge: number; kind: number; tribe: number; node: number }
+  /** A unit climbs into or steps off a vehicle. */
+  | { type: 'boarded' | 'unloaded'; unit: number; vehicle: number; node: number }
+  /** A vehicle is hit (as buildingHit). */
+  | { type: 'vehicleHit'; vehicle: number; damage: number; by: number; node: number }
+  /** A canoe starts sinking or a balloon starts falling (at 0 hp), and later is gone. */
+  | { type: 'vehicleWrecked' | 'vehicleGone'; vehicle: number; kind: number; tribe: number; node: number }
+  /** A balloon can't unload: no free land under it. */
+  | { type: 'nowhereToLand'; vehicle: number; tribe: number; node: number }
+  /** A unit falls into deep water, climbs out of it, or drowns. */
+  | { type: 'inWater' | 'climbedOut' | 'drowned'; unit: number; node: number }
+  /** A Wanderer starts drinking at `node` (facing the water node `water`). */
+  | { type: 'drinkStart'; unit: number; node: number; water: number }
   // --- stage 9: spells
   /** A tribe unlocked a spell tier. */
   | { type: 'tierUp'; tribe: number; tier: number }
