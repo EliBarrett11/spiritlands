@@ -1,0 +1,354 @@
+{
+ "id": "truthsinger_attack",
+ "version": 2,
+ "mode": "strike",
+ "frameW": 105,
+ "frameH": 133,
+ "anchor": [
+  44.6,
+  130.44
+ ],
+ "frames": [
+  {
+   "index": 0,
+   "raw": 1,
+   "start": 0,
+   "dur": 0.123
+  },
+  {
+   "index": 1,
+   "raw": 2,
+   "start": 0.123,
+   "dur": 0.111
+  },
+  {
+   "index": 2,
+   "raw": 3,
+   "start": 0.235,
+   "dur": 0.074
+  },
+  {
+   "index": 3,
+   "raw": 4,
+   "start": 0.309,
+   "dur": 0.111
+  },
+  {
+   "index": 4,
+   "raw": 5,
+   "start": 0.42,
+   "dur": 0.148
+  },
+  {
+   "index": 5,
+   "raw": 6,
+   "start": 0.568,
+   "dur": 0.086,
+   "hit": true
+  },
+  {
+   "index": 6,
+   "raw": 7,
+   "start": 0.654,
+   "dur": 0.148
+  },
+  {
+   "index": 7,
+   "raw": 8,
+   "start": 0.802,
+   "dur": 0.198
+  }
+ ],
+ "report": {
+  "id": "truthsinger_attack",
+  "sheet": "1774x887",
+  "steps": [
+   "scale 0.305 out px per raw px: frame 1 (standing, 419 px tall) matches the idle image's 128 px",
+   "sizes: every frame within 15% of the median figure size",
+   "facing: every frame faces the same way",
+   "duplicates: not checked (every drawn frame is a distinct beat of this action)",
+   "order set by hand: 1 2 3 4 5 6 7 8 (drawn order kept: the jab and the cross read only in order); the closest-outline order would be 1 2 3 6 7 5 4 8",
+   "steps: the largest pose change (frame 5 to 6) is 1.14x the median step, under the 1.7x that calls for an in-between",
+   "punch: a jab on 3, then the blow lands on drawn frame 6 (the cross, arm straight out), on the sim hit tick",
+   "mirrored: the leading fist swaps sides"
+  ],
+  "frames": [
+   {
+    "frame": 1,
+    "bbox": [
+     0,
+     0,
+     250,
+     419
+    ],
+    "height": 419,
+    "bodyHeight": 416,
+    "area": 56519,
+    "com": [
+     127,
+     216
+    ],
+    "feet": [
+     23,
+     227
+    ],
+    "contacts": 1,
+    "tip": [
+     248,
+     404
+    ],
+    "lum": 106,
+    "at": [
+     92,
+     13
+    ],
+    "kept": true,
+    "position": 1,
+    "notes": []
+   },
+   {
+    "frame": 2,
+    "bbox": [
+     0,
+     0,
+     255,
+     411
+    ],
+    "height": 411,
+    "bodyHeight": 407,
+    "area": 58620,
+    "com": [
+     126,
+     213
+    ],
+    "feet": [
+     24,
+     233
+    ],
+    "contacts": 1,
+    "tip": [
+     252,
+     397
+    ],
+    "lum": 107,
+    "at": [
+     533,
+     21
+    ],
+    "kept": true,
+    "position": 2,
+    "notes": []
+   },
+   {
+    "frame": 3,
+    "bbox": [
+     0,
+     0,
+     325,
+     413
+    ],
+    "height": 413,
+    "bodyHeight": 409,
+    "area": 56780,
+    "com": [
+     150,
+     209
+    ],
+    "feet": [
+     24,
+     249
+    ],
+    "contacts": 1,
+    "tip": [
+     270,
+     398
+    ],
+    "lum": 105,
+    "at": [
+     963,
+     19
+    ],
+    "kept": true,
+    "position": 3,
+    "notes": []
+   },
+   {
+    "frame": 4,
+    "bbox": [
+     0,
+     0,
+     255,
+     419
+    ],
+    "height": 419,
+    "bodyHeight": 415,
+    "area": 57381,
+    "com": [
+     128,
+     216
+    ],
+    "feet": [
+     24,
+     232
+    ],
+    "contacts": 1,
+    "tip": [
+     252,
+     405
+    ],
+    "lum": 108,
+    "at": [
+     1419,
+     13
+    ],
+    "kept": true,
+    "position": 4,
+    "notes": []
+   },
+   {
+    "frame": 5,
+    "bbox": [
+     0,
+     0,
+     272,
+     409
+    ],
+    "height": 409,
+    "bodyHeight": 404,
+    "area": 58898,
+    "com": [
+     135,
+     213
+    ],
+    "feet": [
+     23,
+     249
+    ],
+    "contacts": 1,
+    "tip": [
+     270,
+     395
+    ],
+    "lum": 105,
+    "at": [
+     78,
+     466
+    ],
+    "kept": true,
+    "position": 5,
+    "notes": []
+   },
+   {
+    "frame": 6,
+    "bbox": [
+     0,
+     0,
+     299,
+     412
+    ],
+    "height": 412,
+    "bodyHeight": 408,
+    "area": 57418,
+    "com": [
+     130,
+     210
+    ],
+    "feet": [
+     24,
+     255
+    ],
+    "contacts": 1,
+    "tip": [
+     276,
+     399
+    ],
+    "lum": 106,
+    "at": [
+     513,
+     463
+    ],
+    "kept": true,
+    "position": 6,
+    "notes": []
+   },
+   {
+    "frame": 7,
+    "bbox": [
+     0,
+     0,
+     265,
+     416
+    ],
+    "height": 416,
+    "bodyHeight": 411,
+    "area": 56497,
+    "com": [
+     117,
+     215
+    ],
+    "feet": [
+     23,
+     233
+    ],
+    "contacts": 1,
+    "tip": [
+     261,
+     404
+    ],
+    "lum": 108,
+    "at": [
+     972,
+     459
+    ],
+    "kept": true,
+    "position": 7,
+    "notes": []
+   },
+   {
+    "frame": 8,
+    "bbox": [
+     0,
+     0,
+     254,
+     420
+    ],
+    "height": 420,
+    "bodyHeight": 416,
+    "area": 56550,
+    "com": [
+     129,
+     216
+    ],
+    "feet": [
+     23,
+     231
+    ],
+    "contacts": 1,
+    "tip": [
+     251,
+     406
+    ],
+    "lum": 108,
+    "at": [
+     1420,
+     455
+    ],
+    "kept": true,
+    "position": 8,
+    "notes": []
+   }
+  ],
+  "order": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8
+  ],
+  "inBetweens": 0,
+  "tribePixels": 6034
+ }
+}

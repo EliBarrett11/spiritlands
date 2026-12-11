@@ -274,3 +274,90 @@ export function rawSlot(d: AnimData, raw: number): number {
   const k = d.frames.findIndex((f) => f.raw === raw);
   return k >= 0 ? k : 0;
 }
+
+// ---------------------------------------------------------------------------
+// Stage 11b: the Shade's sabotage, the Wanderer's drink, and the turn and
+// hit for units with no turn or hurt sheet (the Wanderer). Pure choices,
+// tested in tests/client/anims11b.test.ts.
+
+/** A section frame: its strip index and the drawn frame it shows. */
+export interface SectionPick { index: number; raw: number }
+
+/** The frame of a section `seconds` in, with its drawn frame; loops wrap, the others hold their last frame. */
+export function sectionPick(d: AnimData, name: string, seconds: number, loop: boolean): SectionPick {
+  const s = d.sections?.[name];
+  if (!s || s.frames.length === 0) return { index: d.frames[0]?.index ?? 0, raw: d.frames[0]?.raw ?? 1 };
+  const total = s.durations.reduce((a, v) => a + v, 0);
+  let t = loop && total > 0 ? seconds - Math.floor(seconds / total) * total : Math.max(0, seconds);
+  for (let k = 0; k < s.frames.length; k++) {
+    if (t < s.durations[k]!) return { index: s.frames[k]!, raw: s.raw[k]! };
+    t -= s.durations[k]!;
+  }
+  return { index: s.frames[s.frames.length - 1]!, raw: s.raw[s.raw.length - 1]! };
+}
+
+/**
+ * The Shade's sabotage, `seconds` into it: it kneels down (the in section)
+ * and works at the wall (the loop) for the whole sabotage. It stays
+ * crouched afterwards (its idle loop is crouched), so there is no getting up.
+ */
+export function sabotageFrame(d: AnimData, seconds: number): SectionPick {
+  const inLen = sectionLength(d, 'in');
+  return seconds < inLen ? sectionPick(d, 'in', seconds, false) : sectionPick(d, 'loop', seconds - inLen, true);
+}
+
+/** Drawn frames of shade_sabotage on which a spark flickers at the hands (the last frames of its work loop). */
+export const SABOTAGE_SPARK_FRAMES: readonly number[] = [7, 8];
+/** The last seconds of a sabotage, when the spark at the hands grows before the building takes light. */
+export const SABOTAGE_FLARE_S = 1;
+
+/** Seconds a Wanderer drinks (KIN_DRINKING's `timer` counts down this many ticks: 4 s). */
+export const DRINK_S = 4;
+/** Drawn frames of wanderer_drink: the scoop at the water (a ripple) and the lift to the mouth (drips). */
+export const DRINK_SCOOP_FRAME = 4;
+export const DRINK_DRIP_FRAMES: readonly number[] = [5, 6];
+
+/**
+ * The Wanderer's drink, `seconds` into it, `total` seconds long: crouching
+ * to the water (in), scooping and drinking (loop), and standing up (out)
+ * in the last moments, so it is upright when it wanders off.
+ */
+export function drinkFrame(d: AnimData, seconds: number, total = DRINK_S): SectionPick {
+  const inLen = sectionLength(d, 'in');
+  const outLen = sectionLength(d, 'out');
+  const left = total - seconds;
+  if (left < outLen) return sectionPick(d, 'out', outLen - Math.max(0, left), false);
+  if (seconds < inLen) return sectionPick(d, 'in', seconds, false);
+  return sectionPick(d, 'loop', seconds - inLen, true);
+}
+
+/** Seconds of the squash a unit with no turn sheet makes as it flips round (a turn of over 90 degrees). */
+export const TURN_SQUASH_S = 0.22;
+/** How thin it gets at the middle of the flip (share of its width). */
+export const TURN_SQUASH = 0.45;
+
+/** The width and height scale `seconds` into a flip with no turn sheet (null once done). */
+export function turnSquash(seconds: number): { sx: number; sy: number } | null {
+  if (seconds < 0 || seconds >= TURN_SQUASH_S) return null;
+  const k = Math.sin((Math.PI * seconds) / TURN_SQUASH_S);
+  return { sx: 1 - TURN_SQUASH * k, sy: 1 + 0.06 * k };
+}
+
+/** Seconds of the knock-back tilt a unit with no hurt sheet plays on a hit. */
+export const KNOCK_S = 0.38;
+/** How far it tips back (radians) at the most. */
+export const KNOCK_TILT = 0.32;
+
+/**
+ * The knock-back `seconds` after a hit, for a unit with no hurt sheet: it
+ * tips back fast, then rights itself (null once done). `rot` is in facing
+ * terms (negative: away from the way it faces); `lift` a share of its height.
+ */
+export function knockBack(seconds: number): { rot: number; lift: number } | null {
+  if (seconds < 0 || seconds >= KNOCK_S) return null;
+  const t = seconds / KNOCK_S;
+  // A sharp tip (the first fifth), then an eased return.
+  const k = t < 0.2 ? t / 0.2 : 1 - (t - 0.2) / 0.8;
+  const e = k * k * (3 - 2 * k);
+  return { rot: -KNOCK_TILT * e, lift: 0.03 * Math.sin(Math.PI * Math.min(1, t * 2.5)) };
+}

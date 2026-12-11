@@ -30,7 +30,8 @@ describe('v5 art manifest', () => {
   });
   it('keeps the red key on every tribe-coloured v4 picture', () => {
     for (const it of items) if (it.tribeColour && it.dir !== 'v5') expect(it.tribeKey, it.id).toBe('red');
-    for (const id of ['kin_carry_idle', 'wanderer_idle', 'truthsinger_idle', 'lodge_s', 'tower_v4']) expect(byId.get(id)?.dir, id).not.toBe('v5');
+    // (Stage 11b: the Wanderer and Truthsinger stills are v5 now.)
+    for (const id of ['kin_carry_idle', 'lodge_s', 'tower_v4']) expect(byId.get(id)?.dir, id).not.toBe('v5');
   });
   it('puts every v5 building in the atlas, 320 px wide, with tribe pixels', () => {
     for (const id of V5_BUILDINGS) {

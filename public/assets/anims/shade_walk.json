@@ -1,12 +1,12 @@
 {
- "id": "shade_prowl",
+ "id": "shade_walk",
  "version": 2,
  "mode": "distance",
- "frameW": 105,
- "frameH": 132,
+ "frameW": 107,
+ "frameH": 135,
  "anchor": [
-  57.51,
-  130.21
+  53.17,
+  132.46
  ],
  "frames": [
   {
@@ -35,7 +35,7 @@
    "raw": 4,
    "start": 0.375,
    "dur": 0.125,
-   "plant": true
+   "plant": false
   },
   {
    "index": 4,
@@ -49,39 +49,36 @@
    "raw": 6,
    "start": 0.625,
    "dur": 0.125,
-   "plant": true
+   "plant": false
   },
   {
    "index": 6,
    "raw": 7,
    "start": 0.75,
    "dur": 0.125,
-   "plant": true
+   "plant": false
   },
   {
    "index": 7,
    "raw": 8,
    "start": 0.875,
    "dur": 0.125,
-   "plant": true
+   "plant": false
   }
  ],
- "cycleBodyHeights": 1.08,
+ "cycleBodyHeights": 1.38,
  "report": {
-  "id": "shade_prowl",
+  "id": "shade_walk",
   "sheet": "1774x887",
   "steps": [
-   "cell lines erased: 3 rows, 5 columns",
-   "dropped 6 small shapes away from the figures (frame numbers, stray marks): 2/0/1/0/2/0/1/0 per frame",
-   "scale 0.298 out px per raw px: median figure area matches the idle image's 5807 px",
-   "frame 5 is 4% lighter than the rest: colours matched",
+   "scale 0.318 out px per raw px: the same as shade_hurt (drawn at the same size, and this sheet has no standing frame to measure)",
    "sizes: every frame within 15% of the median figure size",
    "facing: every frame faces the same way",
    "duplicates: none",
-   "kept the drawn order: the best reordering (1 4 3 2 5 6 7 8) would only cut the total pose change by 2%",
-   "steps: the largest pose change (frame 4 to 5) is 1.48x the median step, under the 1.7x that calls for an in-between",
-   "distance driven: one loop = 1.08 body heights of ground (2 steps of the widest leg span); foot plants on drawn frames 1, 2, 3, 4, 5, 6, 7, 8",
-   "mirrored: the bundle swaps arms; the wolf pelt reads the same"
+   "kept the drawn order: the closest-outline order (1 2 6 7 3 4 8 5) hops between the two strides 4 times, which would swap the legs every frame",
+   "steps: the largest pose change (frame 8 to 1) is 1.33x the median step, under the 1.7x that calls for an in-between",
+   "distance driven: one loop = 1.38 body heights of ground (2 steps of the widest leg span); foot plants on drawn frames 1, 2, 3, 5",
+   "mirrored: the pouch swaps sides"
   ],
   "frames": [
    {
@@ -89,25 +86,25 @@
     "bbox": [
      0,
      0,
-     278,
-     420
+     284,
+     387
     ],
-    "height": 420,
-    "bodyHeight": 403,
-    "area": 64508,
+    "height": 387,
+    "bodyHeight": 380,
+    "area": 50023,
     "com": [
-     142,
-     197
+     153,
+     183
     ],
     "feet": [
-     85
+     244
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 94,
+    "lum": 85,
     "at": [
-     72,
-     18
+     64,
+     33
     ],
     "kept": true,
     "position": 1,
@@ -118,25 +115,25 @@
     "bbox": [
      0,
      0,
-     270,
-     413
+     293,
+     374
     ],
-    "height": 413,
-    "bodyHeight": 404,
-    "area": 64439,
+    "height": 374,
+    "bodyHeight": 366,
+    "area": 52964,
     "com": [
-     125,
-     196
+     155,
+     178
     ],
     "feet": [
-     74
+     147
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 92,
+    "lum": 84,
     "at": [
-     529,
-     25
+     500,
+     41
     ],
     "kept": true,
     "position": 2,
@@ -147,25 +144,25 @@
     "bbox": [
      0,
      0,
-     323,
-     413
+     269,
+     399
     ],
-    "height": 413,
-    "bodyHeight": 399,
-    "area": 65410,
+    "height": 399,
+    "bodyHeight": 391,
+    "area": 51015,
     "com": [
-     172,
-     197
+     136,
+     174
     ],
     "feet": [
-     117
+     47
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 92,
+    "lum": 82,
     "at": [
-     930,
-     25
+     954,
+     18
     ],
     "kept": true,
     "position": 3,
@@ -176,25 +173,25 @@
     "bbox": [
      0,
      0,
-     339,
-     430
+     315,
+     336
     ],
-    "height": 430,
-    "bodyHeight": 410,
-    "area": 70800,
+    "height": 336,
+    "bodyHeight": 326,
+    "area": 50192,
     "com": [
-     185,
-     204
+     158,
+     160
     ],
     "feet": [
-     111
+     32
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 94,
+    "lum": 83,
     "at": [
-     1376,
-     8
+     1383,
+     11
     ],
     "kept": true,
     "position": 4,
@@ -205,25 +202,25 @@
     "bbox": [
      0,
      0,
-     314,
-     360
+     285,
+     388
     ],
-    "height": 360,
-    "bodyHeight": 345,
-    "area": 63847,
+    "height": 388,
+    "bodyHeight": 380,
+    "area": 48011,
     "com": [
-     170,
-     160
+     147,
+     172
     ],
     "feet": [
-     77
+     207
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 98,
+    "lum": 83,
     "at": [
-     32,
-     519
+     63,
+     474
     ],
     "kept": true,
     "position": 5,
@@ -234,25 +231,25 @@
     "bbox": [
      0,
      0,
-     288,
-     391
+     292,
+     386
     ],
-    "height": 391,
-    "bodyHeight": 376,
-    "area": 65587,
+    "height": 386,
+    "bodyHeight": 378,
+    "area": 49243,
     "com": [
-     143,
-     183
+     156,
+     176
     ],
     "feet": [
-     82
+     115
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 93,
+    "lum": 83,
     "at": [
-     515,
-     488
+     500,
+     468
     ],
     "kept": true,
     "position": 6,
@@ -263,25 +260,25 @@
     "bbox": [
      0,
      0,
-     279,
-     399
+     288,
+     389
     ],
-    "height": 399,
-    "bodyHeight": 381,
-    "area": 64839,
+    "height": 389,
+    "bodyHeight": 380,
+    "area": 48493,
     "com": [
-     142,
-     188
+     148,
+     171
     ],
     "feet": [
-     90
+     65
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 95,
+    "lum": 84,
     "at": [
-     958,
-     480
+     940,
+     462
     ],
     "kept": true,
     "position": 7,
@@ -292,25 +289,25 @@
     "bbox": [
      0,
      0,
-     287,
-     402
+     318,
+     353
     ],
-    "height": 402,
-    "bodyHeight": 384,
-    "area": 65436,
+    "height": 353,
+    "bodyHeight": 344,
+    "area": 49583,
     "com": [
-     146,
-     188
+     156,
+     162
     ],
     "feet": [
-     95
+     27
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 93,
+    "lum": 83,
     "at": [
-     1397,
-     477
+     1382,
+     459
     ],
     "kept": true,
     "position": 8,
@@ -328,6 +325,6 @@
    8
   ],
   "inBetweens": 0,
-  "tribePixels": 4694
+  "tribePixels": 9504
  }
 }

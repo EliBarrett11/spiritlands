@@ -49,21 +49,21 @@ describe('stage 5c art', () => {
     const v4 = new Set([...V4_TEXTURES, ...V4_SPRITES, ...V4_VIEWS]);
     // Stage 9b: the Kin and Spiritcaller stills and the circle come from art/raw/v5/ now.
     // Stage 9c: and the Shieldbearer and Emberthrower stills.
-    const v5 = new Set(['kin_idle', 'spiritcaller_idle', 'spirit_circle', 'spearbearer_idle', 'emberthrower_idle']);
+    // Stage 11b: and the Wanderer's.
+    const v5 = new Set(['kin_idle', 'spiritcaller_idle', 'spirit_circle', 'spearbearer_idle', 'emberthrower_idle', 'wanderer_idle']);
     for (const item of manifest.items) {
       if (v4.has(item.id)) expect(item.dir, item.id).toBe(v5.has(item.id) ? 'v5' : 'v4');
     }
   });
 
-  it('has only the stage 5d, 5e, 9b and 9c animation sheets, each with its data file', () => {
+  it('has only the stage 5d, 5e, 9b, 9c and 11b animation sheets, each with its data file', () => {
     // Stage 5c removed the old sheets; stage 5d brought in the cleaned v4
     // ones; stage 5e added idles, deaths and the new units' actions.
     expect(Object.keys(atlas.animations ?? {}).sort()).toEqual([
       'emberthrower_idle_loop', 'emberthrower_throw', 'kin_build', 'kin_carry_walk', 'kin_chop', 'kin_die',
-      'kin_idle_loop', 'kin_pray', 'kin_walk', 'shade_kneel', 'shade_prowl', 'spearbearer_attack',
+      'kin_idle_loop', 'kin_pray', 'kin_walk', 'spearbearer_attack',
       'spearbearer_die', 'spearbearer_idle_loop', 'spiritcaller_cast', 'spiritcaller_die',
-      'spiritcaller_idle_loop', 'spiritcaller_walk', 'truthsinger_chant', 'truthsinger_die',
-      'truthsinger_idle_loop', 'wanderer_walk', 'emberthrower_die',
+      'spiritcaller_idle_loop', 'spiritcaller_walk', 'emberthrower_die',
       // Stage 9b: the v5 sets.
       'kin_attack', 'kin_hurt', 'kin_jump', 'kin_ragdoll', 'kin_land', 'kin_dance', 'kin_turn',
       'spiritcaller_turn', 'spiritcaller_pray', 'spiritcaller_attack', 'spiritcaller_hurt', 'spiritcaller_ragdoll',
@@ -72,6 +72,14 @@ describe('stage 5c art', () => {
       'spearbearer_walk', 'spearbearer_turn', 'spearbearer_hurt', 'spearbearer_ragdoll', 'spearbearer_land',
       'spearbearer_pray', 'spearbearer_dance', 'emberthrower_walk', 'emberthrower_turn', 'emberthrower_hurt',
       'emberthrower_ragdoll', 'emberthrower_land', 'emberthrower_pray',
+      // Stage 11b: the v5 Truthsinger, Shade and Wanderer (shade_prowl and shade_kneel are gone:
+      // shade_walk and shade_sabotage replace them), and the Emberthrower's dance.
+      'truthsinger_idle_loop', 'truthsinger_walk', 'truthsinger_turn', 'truthsinger_attack', 'truthsinger_chant',
+      'truthsinger_hurt', 'truthsinger_die', 'truthsinger_ragdoll', 'truthsinger_land', 'truthsinger_pray', 'truthsinger_dance',
+      'shade_idle_loop', 'shade_walk', 'shade_turn', 'shade_attack', 'shade_sabotage', 'shade_hurt', 'shade_die',
+      'shade_ragdoll', 'shade_land', 'shade_pray', 'shade_dance',
+      'wanderer_idle_loop', 'wanderer_walk', 'wanderer_drink', 'wanderer_ragdoll', 'wanderer_land', 'wanderer_die',
+      'emberthrower_dance',
     ].sort());
     for (const a of Object.values(atlas.animations ?? {}) as { file: string; data: string }[]) {
       expect(existsSync(join(root, 'public/assets', a.file)), a.file).toBe(true);

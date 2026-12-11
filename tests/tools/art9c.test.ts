@@ -21,7 +21,8 @@ const byId = new Map(items.map((i) => [i.id, i]));
 
 const SHEETS = {
   spearbearer: ['idle_loop', 'walk', 'turn', 'attack', 'hurt', 'die', 'ragdoll', 'land', 'pray', 'dance'],
-  emberthrower: ['idle_loop', 'walk', 'turn', 'throw', 'hurt', 'die', 'ragdoll', 'land', 'pray'],
+  // (Stage 11b: and the dance.)
+  emberthrower: ['idle_loop', 'walk', 'turn', 'throw', 'hurt', 'die', 'ragdoll', 'land', 'pray', 'dance'],
 };
 const SHEET_IDS = Object.entries(SHEETS).flatMap(([pre, s]) => s.map((n) => `${pre}_${n}`));
 const STILLS = ['spearbearer_idle', 'emberthrower_idle'];
@@ -68,16 +69,15 @@ describe('v5 warrior art', () => {
   it('marks the hit on the strike frame and the release on the throw', () => {
     const load = (id: string) => JSON.parse(readFileSync(join(assets, atlas.animations[id].data), 'utf8')) as
       { frames: { index: number; hit?: boolean; release?: boolean }[] };
-    expect(load('spearbearer_attack').frames.filter((f) => f.hit).map((f) => f.index)).toEqual([4]);
+    // Stage 11b: the new strike's blade lands on its sixth drawn frame.
+    expect(load('spearbearer_attack').frames.filter((f) => f.hit).map((f) => f.index)).toEqual([5]);
     expect(load('emberthrower_throw').frames.filter((f) => f.release).map((f) => f.index)).toEqual([4]);
   });
 
-  it('loads every new sheet in the game, with a slot for the Emberthrower dance', () => {
+  it('loads every new sheet in the game (stage 11b: the Emberthrower dance came, so it is no longer optional)', () => {
     for (const id of [...STILLS, ...SHEET_IDS]) expect(SPRITE_IDS as readonly string[], id).toContain(id);
-    expect(OPTIONAL_SHEETS as readonly string[]).toContain('emberthrower_dance');
-    // Packed only once the art has it.
-    expect(packIds({})).not.toContain('emberthrower_dance');
-    expect(packIds({ emberthrower_dance: {} })).toContain('emberthrower_dance');
+    expect(OPTIONAL_SHEETS as readonly string[]).not.toContain('emberthrower_dance');
+    expect(packIds({})).toContain('emberthrower_dance');
   });
 
   it('draws the Shieldbearer a touch taller than a Kin', () => {

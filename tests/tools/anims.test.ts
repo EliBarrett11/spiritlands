@@ -24,8 +24,10 @@ describe('animation data', () => {
   it('has a sheet for every animated piece', () => {
     // 7 from stage 5d, 16 more from stage 5e (idles, deaths, actions), 15
     // more from stage 9b (the v5 Kin and Spiritcaller sets), 13 more from
-    // stage 9c (the v5 warriors' sets, replacing their 6 v4 sheets in place).
-    expect(ids.length).toBe(51);
+    // stage 9c (the v5 warriors' sets, replacing their 6 v4 sheets in place),
+    // 23 more from stage 11b (the v5 Truthsinger, Shade and Wanderer sets and
+    // the Emberthrower dance, less the retired shade_prowl and shade_kneel).
+    expect(ids.length).toBe(74);
   });
 
   for (const id of ids) {

@@ -29,9 +29,9 @@ import { MIRE_SINK_TICKS } from '../sim/spells';
 import {
   KIN_BUILDING, KIN_CASTING, KIN_CHOPPING, KIN_DEAD, KIN_DYING, KIN_FIGHTING, KIN_HOME, KIN_IDLE, KIN_PRAYING, KIN_THROWN, JOB_NONE,
   KIN_MOVING, CHOP_STRIKE_TICKS, CHOP_TICKS, KIN_CHANTING, KIN_SABOTAGE, KIN_TOWER,
-  KIN_DANCING, KIN_LEVELLING, KIN_QUEUING, JOB_GUARDCALLER,
+  KIN_DANCING, KIN_LEVELLING, KIN_QUEUING, JOB_GUARDCALLER, KIN_DRINKING,
 } from '../sim/kin';
-import { EMBER_RELOAD_TICKS, EMBER_RELEASE_TICK, KIN_CLUB_TICKS, KIN_CLUB_HIT_TICK } from '../sim/units';
+import { EMBER_RELOAD_TICKS, EMBER_RELEASE_TICK, KIN_CLUB_TICKS, KIN_CLUB_HIT_TICK, SABOTAGE_TICKS } from '../sim/units';
 import { BT_CAMPFIRE, BT_HUT, BUILDING_TYPES, FACING_DIRS, sideLo } from '../sim/buildings';
 import { BUILD_WORK, LEVEL_JUMP_TICKS, LODGE_BUILD, LODGE_HAUL, LODGE_LEVEL, WRECK_TICKS, waitingForWood } from '../sim/lodges';
 import { ATTACK_TICKS, HIT_TICK } from '../sim/combat';
@@ -43,6 +43,7 @@ import {
   ANIM_BLEND_S, type AnimData, type AnimLibrary, deathTime, frameSlot, idleTime, loopTime, onceTime, periodOf, prayFrame,
   sectionLength, strikeTime, walkTime,
   CALLER_PRAY_AFTER_S, backFrame, castSheet, hurtTime, jumpTime, landTime, ragdollTime, rawSlot, turnStep,
+  DRINK_S, DRINK_DRIP_FRAMES, DRINK_SCOOP_FRAME, SABOTAGE_FLARE_S, SABOTAGE_SPARK_FRAMES, drinkFrame, knockBack, sabotageFrame, turnSquash,
 } from './anims';
 import { SPELLS } from '../sim/spells';
 import { HEIGHT_SCALE, PLANET_RADIUS, type PlanetView } from './planetMesh';
@@ -75,7 +76,7 @@ export const SPRITE_IDS = [
   // Stage 5e: idles, deaths, the build swing, and the new units' actions.
   'kin_idle_loop', 'spiritcaller_idle_loop', 'spearbearer_idle_loop', 'emberthrower_idle_loop', 'truthsinger_idle_loop',
   'kin_die', 'spiritcaller_die', 'spearbearer_die', 'emberthrower_die', 'truthsinger_die',
-  'kin_build', 'spearbearer_attack', 'emberthrower_throw', 'truthsinger_chant', 'shade_prowl', 'shade_kneel',
+  'kin_build', 'spearbearer_attack', 'emberthrower_throw', 'truthsinger_chant',
   // Stage 9b: the v5 sheets.
   'kin_attack', 'kin_hurt', 'kin_jump', 'kin_ragdoll', 'kin_land', 'kin_dance', 'kin_turn',
   'spiritcaller_attack', 'spiritcaller_hurt', 'spiritcaller_ragdoll', 'spiritcaller_land', 'spiritcaller_dance', 'spiritcaller_turn',
@@ -84,14 +85,21 @@ export const SPRITE_IDS = [
   'spearbearer_walk', 'spearbearer_turn', 'spearbearer_hurt', 'spearbearer_ragdoll', 'spearbearer_land', 'spearbearer_pray',
   'spearbearer_dance',
   'emberthrower_walk', 'emberthrower_turn', 'emberthrower_hurt', 'emberthrower_ragdoll', 'emberthrower_land', 'emberthrower_pray',
+  // Stage 11b: the v5 Truthsinger, Shade and Wanderer (their v4 art is retired), and the Emberthrower's dance.
+  'truthsinger_walk', 'truthsinger_turn', 'truthsinger_attack', 'truthsinger_hurt', 'truthsinger_ragdoll', 'truthsinger_land',
+  'truthsinger_pray', 'truthsinger_dance',
+  'shade_idle_loop', 'shade_walk', 'shade_turn', 'shade_attack', 'shade_sabotage', 'shade_hurt', 'shade_die', 'shade_ragdoll',
+  'shade_land', 'shade_pray', 'shade_dance',
+  'wanderer_idle_loop', 'wanderer_drink', 'wanderer_ragdoll', 'wanderer_land', 'wanderer_die',
+  'emberthrower_dance',
 ] as const;
 
 /**
  * Sheets the game uses when the art has them, and does without until then
- * (packed only if the atlas lists them). Stage 9c: the Emberthrower's dance;
- * until it comes, it dances on its idle loop (DANCE_STAND_IN).
+ * (packed only if the atlas lists them). Stage 9c listed the Emberthrower's
+ * dance here; stage 11b's art brought it, so none is waiting now.
  */
-export const OPTIONAL_SHEETS = ['emberthrower_dance'] as const;
+export const OPTIONAL_SHEETS: readonly string[] = [];
 
 /** The ids to pack: every picture, and the optional sheets the atlas has. */
 export function packIds(animations: Record<string, unknown> | undefined): string[] {
@@ -106,11 +114,11 @@ export function packIds(animations: Record<string, unknown> | undefined): string
 export const ROLE_ART: Record<number, { still: string; prefix: string; walk?: string; action: string; actionMode: 'loop' | 'strike' }> = {
   [ROLE_KIN]: { still: 'kin_idle', prefix: 'kin', walk: 'kin_walk', action: 'kin_build', actionMode: 'strike' },
   [ROLE_CALLER]: { still: 'spiritcaller_idle', prefix: 'spiritcaller', walk: 'spiritcaller_walk', action: 'spiritcaller_cast', actionMode: 'loop' },
-  [ROLE_WANDERER]: { still: 'wanderer_idle', prefix: 'wanderer', walk: 'wanderer_walk', action: 'wanderer_walk', actionMode: 'loop' },
+  [ROLE_WANDERER]: { still: 'wanderer_idle', prefix: 'wanderer', walk: 'wanderer_walk', action: 'wanderer_drink', actionMode: 'loop' },
   [ROLE_SPEAR]: { still: 'spearbearer_idle', prefix: 'spearbearer', walk: 'spearbearer_walk', action: 'spearbearer_attack', actionMode: 'strike' },
   [ROLE_EMBER]: { still: 'emberthrower_idle', prefix: 'emberthrower', walk: 'emberthrower_walk', action: 'emberthrower_throw', actionMode: 'loop' },
-  [ROLE_TRUTH]: { still: 'truthsinger_idle', prefix: 'truthsinger', action: 'truthsinger_chant', actionMode: 'loop' },
-  [ROLE_SHADE]: { still: 'shade_idle', prefix: 'shade', walk: 'shade_prowl', action: 'shade_kneel', actionMode: 'loop' },
+  [ROLE_TRUTH]: { still: 'truthsinger_idle', prefix: 'truthsinger', walk: 'truthsinger_walk', action: 'truthsinger_chant', actionMode: 'loop' },
+  [ROLE_SHADE]: { still: 'shade_idle', prefix: 'shade', walk: 'shade_walk', action: 'shade_sabotage', actionMode: 'loop' },
 };
 /** Idle loops run between these speeds, one per unit (client only). */
 const IDLE_SPEED_MIN = 0.85;
@@ -470,12 +478,6 @@ export interface UnitBar {
 /** Stage 8: a health bar shows this long after the last hit (and while selected), then fades over BAR_FADE_S. */
 export const BAR_HOLD_S = 3;
 export const BAR_FADE_S = 1;
-/**
- * Stage 9c: a unit without a dance sheet dances on its idle loop, sped up,
- * with a bounce (share of its height) on each beat and a sway (radians)
- * over two. Adding its `<prefix>_dance` sheet to the manifest replaces this.
- */
-export const DANCE_STAND_IN = { speed: 1.6, beatS: 0.5, bounce: 0.05, sway: 0.08 };
 
 /** Whether a unit is dancing: round a Campfire, or standing at its tribe's Victory. */
 function dancing(match: MatchState, e: Kin, state: string): boolean {
@@ -495,8 +497,17 @@ export const EMBER_THROW_ANIM_TICKS = 18;
  * forward), and its two hands at rest (the idle flicker).
  */
 export const SHEET_POINTS = {
-  strike: { spearbearer_attack: [0.5, 0.22] } as Record<string, [number, number]>,
-  shieldRim: [0.3, 0.62] as [number, number],
+  // Stage 11b: the new Spearbearer thrust (the blade's tip on the hit frame), the
+  // Truthsinger's punch (the fist) and the Shade's strike (the fist), measured on the v5 strips.
+  strike: { spearbearer_attack: [0.5, 0.58], truthsinger_attack: [0.41, 0.68], shade_attack: [0.51, 0.7] } as Record<string, [number, number]>,
+  shieldRim: [0.27, 0.66] as [number, number],
+  /** Stage 11b: the open book in the Truthsinger's hands as she reads (truthsinger_chant). */
+  chantBook: [0.3, 0.6] as [number, number],
+  /** Stage 11b: the Shade's hands at the wall on the last frames of its work loop (shade_sabotage). */
+  sabotageHands: [0.1, 0.13] as [number, number],
+  /** Stage 11b: the Wanderer's cupped hands in the water (wanderer_drink frame 4) and at its mouth (frames 5-6). */
+  drinkScoop: [0.5, 0.06] as [number, number],
+  drinkMouth: [0.42, 0.42] as [number, number],
   emberRelease: [0.42, 0.78] as [number, number],
   emberGather: [null, [-0.31, 0.72, 0.35], [-0.35, 0.83, 0.7], [0.27, 0.62, 1]] as ([number, number, number] | null)[],
   emberHands: [[0.4, 0.72], [-0.05, 0.65]] as [number, number][],
@@ -627,6 +638,13 @@ export class EntityView {
   readonly beats: THREE.Vector3[] = [];
   /** Stage 11 fx: both hands of every Emberthrower drawn this frame (fx/emberHands.ts; unitFx.ts sets them alight). */
   readonly emberHands: EmberHandsDrawn[] = [];
+  /** Stage 11b: Truthsingers reading aloud this frame: the book, and the unit (unitFx finds whom she reads to). */
+  readonly chants: { id: number; pos: THREE.Vector3 }[] = [];
+  /** Stage 11b: sparks at a sabotaging Shade's hands this frame (strength 0..1, growing over the last second). */
+  readonly sabotageSparks: { id: number; pos: THREE.Vector3; strength: number }[] = [];
+  /** Stage 11b: a Wanderer's hands dipping into the water this frame (a ripple), and dripping on the way up. */
+  readonly scoops: THREE.Vector3[] = [];
+  readonly drips: { id: number; pos: THREE.Vector3 }[] = [];
   /** Units that play their action whatever they are doing (?debug=anims: the A key), and since when. */
   readonly actionDebug = new Map<number, number>();
   /** Animation data by sheet id (empty: people are animated in code from single pictures). */
@@ -702,6 +720,11 @@ export class EntityView {
   /** Last view of each building (for hysteresis), and its picture with any cross-fade. */
   private lastView = new Map<number, number>();
   private pictures = new Map<number, { cur: Picture; prev: Picture | null; t0: number }>();
+  /** Stage 11b: the sabotage frame drawn this frame, and the seconds left of it (for the spark at the hands). */
+  private sabotageRaw = new Map<number, { raw: number; left: number }>();
+  /** Stage 11b: the drink frame drawn this frame, and last frame (a scoop starts on the change). */
+  private drinkRaw = new Map<number, number>();
+  private drinkLast = new Map<number, number>();
 
   constructor(private atlas: PackedAtlas, n: number, anims: AnimLibrary = new Map()) {
     this.anims = anims;
@@ -927,6 +950,10 @@ export class EntityView {
     this.emberGlows.length = 0;
     this.beats.length = 0;
     this.emberHands.length = 0;
+    this.chants.length = 0;
+    this.sabotageSparks.length = 0;
+    this.scoops.length = 0;
+    this.drips.length = 0;
     this.guardMarks.length = 0;
     const kinH = (KIN_HEIGHT_MILLI / 1000) * cell;
     const dt = this.lastTime < 0 ? 0 : Math.min(0.25, Math.max(0, time - this.lastTime));
@@ -1247,7 +1274,8 @@ export class EntityView {
       tribe: e.tribe, highlight: selected ? 0.45 : hover ? 0.3 : 0, shadow: stage === 'site' ? 0 : 0.55, char, settle, reveal,
       stand: codeFire ? look.stand : stage === 'charred' ? Math.max(0.8, look.stand) : undefined,
       fx: { btype: e.btype, stage, lit: !!e.built && !e.wreck && (e.occupants > 0 || e.queue > 0 || e.btype !== BT_HUT), burn: e.wreck ? look.char : 0,
-        hurt: e.wreck ? 0 : 1 - e.hp / Math.max(1, BUILDING_TYPES[e.btype]!.hp) },
+        // Stage 11b: set alight (a Shade's sabotage, a fireball): the building fire burns while it does.
+        hurt: e.wreck ? 0 : Math.max(e.fire > 0 ? 0.7 : 0, 1 - e.hp / Math.max(1, BUILDING_TYPES[e.btype]!.hp)) },
     });
     if (changed) this.puffs.push({ pos: b.pos.clone(), width: b.width });
     // Stage 10: the plot, a chalky patch with a dashed outline, while it goes up; it fades once finished.
@@ -1603,6 +1631,13 @@ export class EntityView {
     } else if (e.state === KIN_FIGHTING) {
       const t = match.entities.byId.get(e.target);
       if (t) faceToward(positionDir(match.planet.n, t.face, t.x, t.y, _t1));
+    } else if (e.state === KIN_DRINKING && e.jobNode >= 0) {
+      // Stage 11b: a Wanderer drinking faces the water it scoops from.
+      faceToward(nodeDir(match, e.jobNode, _t1));
+    } else if ((e.state === KIN_CHANTING || e.state === KIN_SABOTAGE) && e.target >= 0) {
+      // Stage 11b: reading to the one being won over; kneeling at the wall it sabotages.
+      const t = match.entities.byId.get(e.target);
+      if (t) faceToward(t.kind === KIND_LODGE ? nodeDir(match, t.node, _t1) : positionDir(match.planet.n, t.face, t.x, t.y, _t1));
     }
     // Stage 9b: a change of side (more than a quarter turn) plays the turn
     // sheet, through the back when heading away from the camera.
@@ -1650,13 +1685,22 @@ export class EntityView {
       pose.sx = 1; pose.sy = 1; pose.shear = 0; pose.rot = 0; pose.lift = 0;
       // A death sheet holds its last frame; the fade comes after (drawCorpses).
       if (state === 'dying') pose.opacity = 1;
-      // Stage 9c: the stand-in dance, a bounce on the beat and a sway.
-      if (sheet.id.endsWith('_idle_loop') && dancing(match, e, state)) {
-        const beat = (time / DANCE_STAND_IN.beatS + phase) % 1;
-        pose.lift = DANCE_STAND_IN.bounce * Math.abs(Math.sin(Math.PI * beat));
-        pose.rot = DANCE_STAND_IN.sway * Math.sin(Math.PI * ((time / DANCE_STAND_IN.beatS + phase) % 2));
-        pose.sy = 1 - 0.03 * (1 - Math.abs(Math.sin(Math.PI * beat)));
-      }
+      // (Stage 11b: the Emberthrower's dance sheet came, so the 9c stand-in sway is gone.)
+      // Being won over (a Wanderer): a gentle sway on the idle loop, growing as the ring fills.
+      if (state === 'convert') pose.rot = (0.05 + 0.05 * progress) * Math.sin((time + phase * 17) * 2.4);
+    }
+    // Stage 11b: units with no turn or hurt sheet (the Wanderer). A turn of
+    // over 90 degrees flips the picture through a short squash, and a hit
+    // tips it back and rights it.
+    const art0 = ROLE_ART[e.role] ?? ROLE_ART[ROLE_KIN]!;
+    if (!this.anims.has(`${art0.prefix}_turn`)) {
+      const tn = this.turns.get(e.id);
+      const sq = tn ? turnSquash(time - tn.t0) : null;
+      if (sq) { pose.sx *= sq.sx; pose.sy *= sq.sy; }
+    }
+    if (!this.anims.has(`${art0.prefix}_hurt`) && state !== 'dying' && state !== 'thrown') {
+      const kb = knockBack(time - (this.hitTime.get(e.id) ?? -99));
+      if (kb) { pose.rot += kb.rot; pose.lift += kb.lift; }
     }
     const scale = ROLE_SCALE[e.role] ?? 1;
     const height = frame.h * this.kinPxScale * scale;
@@ -1815,6 +1859,26 @@ export class EntityView {
         ground: ground.clone(),
       });
     }
+    // Stage 11b: the book's pages as she reads; the spark at the Shade's hands
+    // on the last frames of its work (brightest in the last second, before
+    // the building takes light); the Wanderer's scoop at the water and the
+    // drips from its hands on the way up.
+    if (sheet?.id === 'truthsinger_chant') this.chants.push({ id: e.id, pos: at(SHEET_POINTS.chantBook[0], SHEET_POINTS.chantBook[1], new THREE.Vector3()) });
+    const sab = sheet?.id === 'shade_sabotage' ? this.sabotageRaw.get(e.id) : undefined;
+    if (sab && SABOTAGE_SPARK_FRAMES.includes(sab.raw)) {
+      const strength = sab.left < SABOTAGE_FLARE_S ? 0.6 + 0.4 * (1 - sab.left / SABOTAGE_FLARE_S) : 0.35;
+      this.sabotageSparks.push({ id: e.id, pos: at(SHEET_POINTS.sabotageHands[0], SHEET_POINTS.sabotageHands[1], new THREE.Vector3()), strength });
+    }
+    if (sheet?.id === 'wanderer_drink') {
+      const raw = this.drinkRaw.get(e.id) ?? 0;
+      if (raw === DRINK_SCOOP_FRAME && this.drinkLast.get(e.id) !== raw) this.scoops.push(at(SHEET_POINTS.drinkScoop[0], SHEET_POINTS.drinkScoop[1], new THREE.Vector3()));
+      if (DRINK_DRIP_FRAMES.includes(raw)) this.drips.push({ id: e.id, pos: at(SHEET_POINTS.drinkMouth[0], SHEET_POINTS.drinkMouth[1] - 0.04, new THREE.Vector3()) });
+      this.drinkLast.set(e.id, raw);
+    } else {
+      this.drinkLast.delete(e.id);
+    }
+    this.sabotageRaw.delete(e.id);
+    this.drinkRaw.delete(e.id);
     // The Spiritcaller's staff crystal glows softly all the time (the sheets
     // are drawn without it), brighter while she casts.
     if (e.role === ROLE_CALLER && state !== 'dying' && state !== 'cast') {
@@ -1919,11 +1983,33 @@ export class EntityView {
     if (e.state === KIN_LEVELLING && get(`${pre}_jump`)) {
       return at(`${pre}_jump`, Math.min(0.999, Math.max(0, (LEVEL_JUMP_TICKS - e.timer + alpha) / LEVEL_JUMP_TICKS)));
     }
-    if (e.state === KIN_CHANTING || e.state === KIN_SABOTAGE) {
-      // Stage 8: the chant (its beats ring out) and the Shade's kneel, looped.
-      const id = e.state === KIN_CHANTING ? 'truthsinger_chant' : 'shade_kneel';
-      const d = get(id);
-      if (d) return at(id, loopTime(d, time - since));
+    if (e.state === KIN_CHANTING) {
+      // Stage 8: the chant, its beats ringing out. Stage 11b: reading aloud
+      // from the book while it entrances or converts (unitFx adds the glow
+      // off the pages and the glyphs drifting to the one being won over).
+      const d = get('truthsinger_chant');
+      if (d) return at('truthsinger_chant', loopTime(d, time - since));
+    }
+    if (e.state === KIN_SABOTAGE) {
+      // Stage 11b: kneeling and working at the wall for the whole sabotage, on the sim's timer.
+      const d = get('shade_sabotage');
+      if (d) {
+        const secs = (SABOTAGE_TICKS - e.timer + alpha) / 10;
+        const f = sabotageFrame(d, secs);
+        this.sabotageRaw.set(e.id, { raw: f.raw, left: Math.max(0, (e.timer - alpha) / 10) });
+        return { id: 'shade_sabotage', index: f.index, slot: -1 };
+      }
+    }
+    if (e.state === KIN_DRINKING) {
+      // Stage 11b: a Wanderer crouches at the water, scoops and drinks, and gets up as its 4 s end.
+      const d = get('wanderer_drink');
+      if (d) {
+        const total = DRINK_S;
+        const secs = Math.min(total, Math.max(0, total - (e.timer - alpha) / 10));
+        const f = drinkFrame(d, secs, total);
+        this.drinkRaw.set(e.id, f.raw);
+        return { id: 'wanderer_drink', index: f.index, slot: -1 };
+      }
     }
     if (e.state === KIN_FIGHTING && e.role === ROLE_EMBER) {
       // Stage 8: the throw, its release frame on the sim's release tick; the
@@ -1962,10 +2048,6 @@ export class EntityView {
       const id = `${pre}_dance`;
       const d = get(id);
       if (d) return at(id, loopTime(d, time + phase * periodOf(d)));
-      // Stage 9c: no dance sheet yet (the Emberthrower): it sways on its
-      // idle loop, and draw() adds a small bounce (DANCE_STAND_IN).
-      const idle = get(`${pre}_idle_loop`);
-      if (idle) return at(`${pre}_idle_loop`, loopTime(idle, time * DANCE_STAND_IN.speed + phase * periodOf(idle)));
     }
     // Stage 9b: turning round (more than a quarter turn).
     const turn = this.turns.get(e.id);
@@ -2054,8 +2136,9 @@ export class EntityView {
         if (r) return r;
       }
     }
-    if (state === 'idle' && !e.carrying) {
+    if ((state === 'idle' || state === 'convert') && !e.carrying) {
       // Idle loops: each unit at its own point of the loop and its own speed.
+      // (Stage 11b: a Wanderer being won over stands on its idle loop too, swaying.)
       // (A unit that last walked away from the camera shows its back instead, above.)
       const id = `${art.prefix}_idle_loop`;
       const d = get(id);

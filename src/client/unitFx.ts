@@ -15,6 +15,11 @@
 //   burst and a spiral when one converts; a swirl over the entranced.
 // - Hits: a quick flash of light; Shades: a puff when revealed, a violet
 //   glow while one sabotages a building.
+// - Stage 11b (art): a soft glow off the Truthsinger's pages as she reads
+//   and faint glyphs drifting from the book to the one she reads to; a small
+//   code spark at the Shade's hands on the last frames of its sabotage; a
+//   ripple where a Wanderer scoops water and drips from its hands; embers
+//   rising off a dancing Emberthrower's hands.
 
 import * as THREE from 'three';
 import type { MatchState } from '../sim/state';
@@ -32,6 +37,7 @@ import { TRIBE_RGB, DECAL_CHANT, DECAL_SABOTAGE } from './spriteBatch';
 import { tangents, FIRE_LIGHT } from './fx/engine';
 import { throwHandFire } from './fx/emberHands';
 import { RAMP, TILE } from './fx/textures';
+import { G_SHOCK } from './fx/groundFx';
 import { RIBBON_FLAME, RIBBON_SMOKE, type Ribbon } from './fx/ribbons';
 
 /** A scorch mark lasts this long (seconds), fading all the way. */
@@ -53,6 +59,12 @@ const HIT = new THREE.Color(1.0, 0.85, 0.6);
 const BLADE = new THREE.Color(0.7, 0.8, 0.95);
 const BLADE_EDGE = new THREE.Color(1.0, 0.98, 0.9);
 const STEAM = new THREE.Color(1, 1, 1);
+/** Stage 11b: the book's pages (a pale warm gold) and the glyphs off them. */
+const PAGE = new THREE.Color(1.0, 0.92, 0.7);
+/** Stage 11b: the Shade's code spark (a hot white-violet). */
+const CODE = new THREE.Color(0.85, 0.7, 1.0);
+/** Stage 11b: water. */
+const WATER = new THREE.Color(0.72, 0.86, 1.0);
 /** Turns the blade makes in its flight. */
 const BLADE_TURNS = 3;
 const ZERO = new THREE.Vector3();
@@ -227,6 +239,7 @@ export class UnitFx {
     const live = dt > 0;
 
     this.hands(dt, cell);
+    this.art11b(dt, cell, match, view, entities);
 
     // Missiles in the air: an arc from the thrower's hand to where the target stood.
     const seen = new Set<Missile>();
@@ -337,6 +350,60 @@ export class UnitFx {
       }
     }
     fx.addCost(performance.now() - t0);
+  }
+
+  /** Stage 11b: the effects tied to the new sheets' frames (entityView.ts sets the points each frame). */
+  private art11b(dt: number, cell: number, match: MatchState, view: PlanetView, entities: EntityView): void {
+    const fx = this.spell.fx;
+    if (dt <= 0) return;
+    // The pages glow softly as she reads; faint glyphs lift off them and drift to the one she reads to.
+    for (const c of entities.chants) {
+      const up = _up.copy(c.pos).normalize();
+      fx.hold(c.pos, PAGE, cell * 0.09, dt, 1.1, 2);
+      fx.light(c.pos, PAGE, 0.35, cell * 1.2);
+      const me = match.entities.byId.get(c.id);
+      const t = me && me.kind === KIND_KIN ? match.entities.byId.get(me.target) : undefined;
+      for (let k = fx.count(`gl${c.id}`, 3.5, dt); k > 0; k--) {
+        const life = 1.3 + Math.random() * 0.5;
+        if (t && !t.dead) {
+          _q.copy(entities.worldPos(match, view, t, 1)).addScaledVector(up, cell * 0.5);
+          _v.subVectors(_q, c.pos).divideScalar(life);
+        } else {
+          _v.copy(up).multiplyScalar(cell * 0.35);
+        }
+        fx.emitGlow({ pos: c.pos, vel: _v, life, size: cell * 0.05, size1: cell * 0.035, color: PAGE, ramp: RAMP.GOLD, tile: TILE.RUNE, spin: 1.5, turb: cell * 0.08, minPx: 1.5, bright: 0.55 });
+      }
+    }
+    // The Shade's code spark at its hands, flaring in the last second before the fire takes.
+    for (const s of entities.sabotageSparks) {
+      const up = _up.copy(s.pos).normalize();
+      fx.hold(s.pos, CODE, cell * (0.05 + 0.07 * s.strength), dt, 1.2 + s.strength, 2);
+      fx.light(s.pos, VIOLET, 0.4 + 0.8 * s.strength, cell * 1.3);
+      for (let k = fx.count(`cs${s.id}`, 10 + 30 * s.strength, dt); k > 0; k--) {
+        fx.sparks(s.pos, up, 1, cell * (0.5 + 0.8 * s.strength), CODE, RAMP.VIOLET, cell * 0.022, 0.3);
+      }
+    }
+    // A ripple where the Wanderer's hands go into the water, and drips falling from them.
+    for (const p of entities.scoops) {
+      const up = _up.copy(p).normalize();
+      fx.mark(p, G_SHOCK, cell * 0.05, cell * 0.45, 0.9, WATER, 0.6, 0.9, 0.7, 0, up);
+      fx.mark(p, G_SHOCK, cell * 0.03, cell * 0.3, 0.8, WATER, 0.5, 0.8, 0.5, 0.25, up);
+      fx.splash(p, up, fx.n(4, 2), cell * 0.06);
+    }
+    for (const { id, pos: p } of entities.drips) {
+      for (let k = fx.count(`dr${id}`, 7, dt); k > 0; k--) {
+        _v.copy(p).normalize().multiplyScalar(-cell * 0.2);
+        fx.emitAlpha({ pos: p, vel: _v, life: 0.45, size: cell * 0.022, size1: cell * 0.015, color: WATER, ramp: RAMP.SPLASH, tile: TILE.SPARK, grav: cell * 4, stretch: 8, add: 0.3 });
+      }
+    }
+    // Dancing Emberthrowers: small embers lifting off both hands with the steps.
+    for (const u of entities.emberHands) {
+      if (u.sheet !== 'emberthrower_dance') continue;
+      const up = _up.copy(u.ground).normalize();
+      for (let h = 0; h < 2; h++) {
+        for (let k = fx.count(`de${u.id}.${h}`, 9 * u.opacity, dt); k > 0; k--) fx.embers(u.hands[h]!, up, 1, cell * 0.9, 1.6, cell * 0.026);
+      }
+    }
   }
 
   /** Both hands of every Emberthrower in fire; the throw gathers it into one hand. */

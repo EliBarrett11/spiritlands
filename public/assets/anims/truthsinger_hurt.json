@@ -1,0 +1,330 @@
+{
+ "id": "truthsinger_hurt",
+ "version": 2,
+ "mode": "once",
+ "frameW": 100,
+ "frameH": 132,
+ "anchor": [
+  39.2,
+  130.14
+ ],
+ "frames": [
+  {
+   "index": 0,
+   "raw": 1,
+   "start": 0,
+   "dur": 0.054
+  },
+  {
+   "index": 1,
+   "raw": 2,
+   "start": 0.054,
+   "dur": 0.162
+  },
+  {
+   "index": 2,
+   "raw": 3,
+   "start": 0.217,
+   "dur": 0.181
+  },
+  {
+   "index": 3,
+   "raw": 4,
+   "start": 0.397,
+   "dur": 0.144
+  },
+  {
+   "index": 4,
+   "raw": 5,
+   "start": 0.542,
+   "dur": 0.126
+  },
+  {
+   "index": 5,
+   "raw": 6,
+   "start": 0.668,
+   "dur": 0.152
+  },
+  {
+   "index": 6,
+   "raw": 7,
+   "start": 0.819,
+   "dur": 0.09
+  },
+  {
+   "index": 7,
+   "raw": 8,
+   "start": 0.91,
+   "dur": 0.09
+  }
+ ],
+ "report": {
+  "id": "truthsinger_hurt",
+  "sheet": "1774x887",
+  "steps": [
+   "dropped 5 shapes apart from the figures: 0/0/0/1/1/1/1/1 per frame (the book flying off (frame 4) and lying on the ground (5-8) is dropped: it would pop back into his hands as the hit blends out, and the book on the ground would count as a planted foot)",
+   "scale 0.306 out px per raw px: frame 1 (standing, 418 px tall) matches the idle image's 128 px",
+   "frame 8 is 4% lighter than the rest: colours matched",
+   "sizes: every frame within 15% of the median figure size",
+   "facing: every frame faces the same way",
+   "duplicates: not checked (every drawn frame is a distinct beat of this action)",
+   "steps: the largest pose change (frame 6 to 7) is 1.82x the median step",
+   "mirrored: recoils the other way; fine"
+  ],
+  "frames": [
+   {
+    "frame": 1,
+    "bbox": [
+     0,
+     0,
+     182,
+     418
+    ],
+    "height": 418,
+    "bodyHeight": 413,
+    "area": 45577,
+    "com": [
+     82,
+     210
+    ],
+    "feet": [
+     44,
+     131
+    ],
+    "contacts": 2,
+    "tip": null,
+    "lum": 107,
+    "at": [
+     137,
+     13
+    ],
+    "kept": true,
+    "position": 1,
+    "notes": []
+   },
+   {
+    "frame": 2,
+    "bbox": [
+     0,
+     0,
+     199,
+     418
+    ],
+    "height": 418,
+    "bodyHeight": 409,
+    "area": 48388,
+    "com": [
+     100,
+     205
+    ],
+    "feet": [
+     73,
+     165
+    ],
+    "contacts": 2,
+    "tip": null,
+    "lum": 105,
+    "at": [
+     538,
+     13
+    ],
+    "kept": true,
+    "position": 2,
+    "notes": []
+   },
+   {
+    "frame": 3,
+    "bbox": [
+     0,
+     0,
+     299,
+     412
+    ],
+    "height": 412,
+    "bodyHeight": 394,
+    "area": 52766,
+    "com": [
+     141,
+     194
+    ],
+    "feet": [
+     121
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 103,
+    "at": [
+     921,
+     18
+    ],
+    "kept": true,
+    "position": 3,
+    "notes": []
+   },
+   {
+    "frame": 4,
+    "bbox": [
+     0,
+     0,
+     246,
+     406
+    ],
+    "height": 406,
+    "bodyHeight": 392,
+    "area": 50680,
+    "com": [
+     134,
+     188
+    ],
+    "feet": [
+     114,
+     223
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 105,
+    "at": [
+     1350,
+     23
+    ],
+    "kept": true,
+    "position": 4,
+    "notes": []
+   },
+   {
+    "frame": 5,
+    "bbox": [
+     0,
+     0,
+     242,
+     399
+    ],
+    "height": 399,
+    "bodyHeight": 387,
+    "area": 48294,
+    "com": [
+     109,
+     195
+    ],
+    "feet": [
+     69,
+     170
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 104,
+    "at": [
+     72,
+     461
+    ],
+    "kept": true,
+    "position": 5,
+    "notes": []
+   },
+   {
+    "frame": 6,
+    "bbox": [
+     0,
+     0,
+     239,
+     398
+    ],
+    "height": 398,
+    "bodyHeight": 390,
+    "area": 50386,
+    "com": [
+     102,
+     198
+    ],
+    "feet": [
+     47,
+     174
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 105,
+    "at": [
+     505,
+     464
+    ],
+    "kept": true,
+    "position": 6,
+    "notes": [
+     "big step to frame 7 (1.82x the usual): a warped in-between would smear (64% of its shape in only one frame), so this step is slowed instead"
+    ]
+   },
+   {
+    "frame": 7,
+    "bbox": [
+     0,
+     0,
+     209,
+     406
+    ],
+    "height": 406,
+    "bodyHeight": 401,
+    "area": 47516,
+    "com": [
+     93,
+     203
+    ],
+    "feet": [
+     43,
+     154
+    ],
+    "contacts": 2,
+    "tip": null,
+    "lum": 109,
+    "at": [
+     947,
+     457
+    ],
+    "kept": true,
+    "position": 7,
+    "notes": []
+   },
+   {
+    "frame": 8,
+    "bbox": [
+     0,
+     0,
+     183,
+     406
+    ],
+    "height": 406,
+    "bodyHeight": 402,
+    "area": 45122,
+    "com": [
+     88,
+     203
+    ],
+    "feet": [
+     45,
+     141
+    ],
+    "contacts": 2,
+    "tip": null,
+    "lum": 110,
+    "at": [
+     1392,
+     457
+    ],
+    "kept": true,
+    "position": 8,
+    "notes": []
+   }
+  ],
+  "order": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8
+  ],
+  "inBetweens": 0,
+  "tribePixels": 4974
+ }
+}

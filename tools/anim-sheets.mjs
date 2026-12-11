@@ -24,7 +24,7 @@ import { join } from 'node:path';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import {
-  makeImage, crop, blit, contentBounds, keyMagenta, removeSpecks, hardenAlpha, savePng, toSharp, markTribeColour, tribeOptions,
+  makeImage, crop, blit, contentBounds, keyMagenta, removeSpecks, hardenAlpha, savePng, toSharp, markTribeColour, tribeOptions, clearStrayKey,
 } from './process-art.mjs';
 
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -173,6 +173,17 @@ export function components(img) {
   return { label, comps };
 }
 
+/** Whether any pixel of shape `c` lies within `r` pixels (a square) of a pixel of shape `main` (labels from components). */
+function closeTo(label, w, main, c, r) {
+  for (let y = c.y0; y <= c.y1; y++) for (let x = c.x0; x <= c.x1; x++) {
+    if (label[y * w + x] !== c.id) continue;
+    for (let yy = Math.max(main.y0, y - r); yy <= Math.min(main.y1, y + r); yy++) {
+      for (let xx = Math.max(main.x0, x - r); xx <= Math.min(main.x1, x + r); xx++) if (label[yy * w + xx] === main.id) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Cuts a keyed sheet into figures. Each connected shape goes to the cell
  * holding its centre; in each cell the largest shape is the figure, and other
@@ -180,7 +191,7 @@ export function components(img) {
  * or axe blur). Far-off small shapes (painted frame numbers, stray marks) are
  * dropped and counted.
  */
-export function extractFigures(img, cols, rows, count) {
+export function extractFigures(img, cols, rows, count, opts = {}) {
   const { w, h, data } = img;
   const { label, comps } = components(img);
   const cw = w / cols, ch = h / rows;
@@ -201,7 +212,10 @@ export function extractFigures(img, cols, rows, count) {
     let dropped = 0, droppedArea = 0;
     for (const c of list.slice(1)) {
       const near = c.x1 >= main.x0 - m && c.x0 <= main.x1 + m && c.y1 >= main.y0 - m && c.y0 <= main.y1 + m;
-      if (c.area >= main.area * 0.04 || (near && c.area >= 3)) keep.add(c.id);
+      // Stage 11b: `dropApart` keeps only shapes within a few pixels of the
+      // figure itself (a book or pouch fallen away from the body would hop
+      // about between frames and pull the anchor off the feet).
+      if (opts.dropApart ? closeTo(label, w, main, c, Math.max(2, Math.round(mh * 0.02))) : c.area >= main.area * 0.04 || (near && c.area >= 3)) keep.add(c.id);
       else { dropped++; droppedArea += c.area; }
     }
     let x0 = w, y0 = h, x1 = -1, y1 = -1;
@@ -499,9 +513,9 @@ export async function processSheet(item, raw, ref, out) {
   const lines = eraseCellLines(sheet, item.lines === 'white');
   if (lines.rows.length || lines.cols.length) say(`cell lines erased: ${lines.rows.length} rows, ${lines.cols.length} columns`);
   keyMagenta(sheet);
-  const figs = extractFigures(sheet, cols, rows, count);
+  const figs = extractFigures(sheet, cols, rows, count, { dropApart: item.dropApart });
   const dropped = figs.reduce((s, f) => s + f.dropped, 0);
-  if (dropped) say(`dropped ${dropped} small shapes away from the figures (frame numbers, stray marks): ${figs.map((f) => f.dropped).join('/')} per frame`);
+  if (dropped) say(`dropped ${dropped} ${item.dropApart ? 'shapes apart from the figures' : 'small shapes away from the figures (frame numbers, stray marks)'}: ${figs.map((f) => f.dropped).join('/')} per frame${item.dropApartNote ? ` (${item.dropApartNote})` : ''}`);
 
   // 2. Measure.
   const toolSide = item.tool ? 1 : 0;
@@ -659,7 +673,9 @@ export async function processSheet(item, raw, ref, out) {
     const interleaves = item.play?.mode === 'distance' && hops > 2;
     if (interleaves && gain > 0) {
       say(`kept the drawn order: the closest-outline order (${loop.order.map((v) => v + 1).join(' ')}) hops between the two strides ${hops} times, which would swap the legs every frame`);
-    } else if (gain > (item.reorderGain ?? 0.12) && !item.order) {
+    } else if (item.order) {
+      say(`order set by hand: ${item.order.join(' ')}${item.orderNote ? ` (${item.orderNote})` : ''}; the closest-outline order would be ${loop.order.map((v) => v + 1).join(' ')}`);
+    } else if (gain > (item.reorderGain ?? 0.12)) {
       order = loop.order;
       say(`reordered to ${order.map((v) => v + 1).join(' ')}: total pose change ${round2(loop.cost)} against ${round2(loop.rawCost)} in the drawn order`);
     } else {
@@ -805,6 +821,7 @@ export async function processSheet(item, raw, ref, out) {
   const stripImg = makeImage(fw * strip.length, fh);
   strip.forEach((f, k) => blit(stripImg, f, k * fw, 0));
   if (item.tribeColour) report.tribePixels = markTribeColour(stripImg, true, { ...tribeOptions(item), cellW: fw }).count;
+  else report.strayKeyCleared = clearStrayKey(stripImg);
   await savePng(stripImg, join(out, `anims/${item.id}.png`));
   // Debug pictures for ?debug=sprites: the raw sheet and the cleaned frames in drawn order.
   const dbg = join(out, 'anims/debug');

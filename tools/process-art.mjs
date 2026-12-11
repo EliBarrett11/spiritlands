@@ -1107,6 +1107,7 @@ export async function processArt({ raw, out, manifest }) {
         }
         let tribePixels = 0;
         if (item.tribeColour) tribePixels = markTribeColour(anim.frames[0], cat === 'unit', tribeOptions(item)).count;
+        else if (cat === 'unit') clearStrayKey(anim.frames[0]);
         const file = `sprites/${item.id}.png`;
         await savePng(anim.frames[0], join(out, file));
         refs.set(item.id, { contentHeight: contentHeight(anim.frames[0]), area: opaqueArea(anim.frames[0]) });
@@ -1275,9 +1276,8 @@ export function isTribeBlue(r, g, b) {
 }
 
 /** Whether an opaque pixel is in the wider blue range a marked patch grows through (never turquoise or teal). */
-export function isTribeBlueWide(r, g, b) {
+export function isTribeBlueWide(r, g, b, k = TRIBE_BLUE) {
   const [hh, ss, vv] = hsv(r, g, b);
-  const k = TRIBE_BLUE;
   // Dark shading and outline inside the cloth runs navy to indigo: let it grow too.
   const top = vv < k.darkVal ? k.darkHue : k.growHue[1];
   return hh >= k.growHue[0] && hh <= top && ss >= k.growSat && vv >= k.growVal;
@@ -1313,6 +1313,8 @@ export function markTribeColour(img, loose = false, opts = {}) {
   const { w, h, data } = img;
   const cw = opts.cellW ?? w;
   const blue = opts.key === 'blue';
+  // Stage 11b: a picture may widen the range its blue patches grow through ("tribeGrow" in the manifest).
+  const growKey = opts.grow ? { ...TRIBE_BLUE, ...opts.grow } : TRIBE_BLUE;
   const n = w * h;
   const mark = new Uint8Array(n); // 1 = seed or grown
   const wide = new Uint8Array(n);
@@ -1325,7 +1327,7 @@ export function markTribeColour(img, loose = false, opts = {}) {
     const r = data[p], g = data[p + 1], b = data[p + 2];
     const forced = opts.colours?.some(([cr, cg, cb, tol]) => Math.hypot(r - cr, g - cg, b - cb) <= tol);
     const included = inBoxes(opts.include, x, y, cw, h);
-    if (blue ? isTribeBlueWide(r, g, b) : isTribeRedWide(r, g, b, included)) wide[i] = 1;
+    if (blue ? isTribeBlueWide(r, g, b, growKey) : isTribeRedWide(r, g, b, included)) wide[i] = 1;
     if (forced || (blue ? isTribeBlue(r, g, b) : isTribeColour(r, g, b, loose)) || (wide[i] && included)) {
       mark[i] = 1;
       stack.push(i);
@@ -1340,6 +1342,26 @@ export function markTribeColour(img, loose = false, opts = {}) {
     if (x % cw < cw - 1 && x + 1 < w) tryN(i + 1);
     if (y > 0) tryN(i - w);
     if (y < h - 1) tryN(i + w);
+  }
+  // Stage 11b: fill speckles. A cool or grey pixel (never skin, leather or
+  // gold) with most of its neighbours marked is cloth the grow missed: a
+  // dull fleck in the weave, a fold gone grey. Without this a recoloured
+  // cloak is freckled with the art's own blue.
+  for (let pass = 0; pass < (opts.fillHoles ?? 0); pass++) {
+    const add = [];
+    for (let i = 0; i < n; i++) {
+      const p = i * 4;
+      if (mark[i] || data[p + 3] === 0) continue;
+      const x = i % w, y = (i / w) | 0;
+      if (x % cw === 0 || x % cw === cw - 1 || y === 0 || y === h - 1) continue;
+      if (inBoxes(opts.exclude, x, y, cw, h)) continue;
+      const [hh, ss] = hsv(data[p], data[p + 1], data[p + 2]);
+      if (!(ss < 0.22 || (hh >= 170 && hh <= 300))) continue;
+      let k = 0;
+      for (const j of [i - 1, i + 1, i - w, i + w, i - w - 1, i - w + 1, i + w - 1, i + w + 1]) k += mark[j];
+      if (k >= 5) add.push(i);
+    }
+    for (const i of add) mark[i] = 1;
   }
   // Accents drawn in code (a sash, a door cloth) where the art has too little tribe colour.
   const accent = paintAccents(img, opts.accents, cw);
@@ -1416,6 +1438,21 @@ function paintAccents(img, accents, cw) {
   return painted;
 }
 
+/**
+ * Stage 11b: a picture with no tribe colour (the Wanderer) must never be
+ * recoloured, even where a tribe tint is applied to it: any pixel that
+ * happens to read as the key (pure red, (r, 0, 0)) gets a touch of green.
+ * Returns how many were nudged.
+ */
+export function clearStrayKey(img) {
+  const { data } = img;
+  let n = 0;
+  for (let p = 0; p < data.length; p += 4) {
+    if (data[p + 3] > 0 && data[p] > 0 && data[p + 1] === 0 && data[p + 2] === 0) { data[p + 1] = 1; n++; }
+  }
+  return n;
+}
+
 /** markTribeColour's options for a manifest item (and view, for building views). */
 export function tribeOptions(item, view) {
   const pick = (v) => {
@@ -1423,7 +1460,10 @@ export function tribeOptions(item, view) {
     if (Array.isArray(v)) return v;
     return [...(v.all ?? []), ...(view ? v[view] ?? [] : [])];
   };
-  return { exclude: pick(item.tribeExclude), include: pick(item.tribeInclude), colours: item.tribeColours, accents: pick(item.tribeAccent), key: item.tribeKey ?? 'red' };
+  return {
+    exclude: pick(item.tribeExclude), include: pick(item.tribeInclude), colours: item.tribeColours, accents: pick(item.tribeAccent), key: item.tribeKey ?? 'red',
+    grow: item.tribeGrow, fillHoles: item.tribeFillHoles,
+  };
 }
 
 /**

@@ -160,6 +160,8 @@ function fakeHost(m: MatchState) {
     castGlows: [] as { pos: THREE.Vector3; strength: number }[],
     releases: [] as { pos: THREE.Vector3; facing: number }[],
     emberHands: [],
+    // Stage 11b: the new sheets' effect points.
+    chants: [], sabotageSparks: [], scoops: [], drips: [],
     decals: { add: () => {} },
     worldPos: (_m: MatchState, _v: unknown, e: Entity, _a: number, out = new THREE.Vector3()) =>
       ground(positionDir(n, e.face, e.x, e.y, out).normalize(), out),

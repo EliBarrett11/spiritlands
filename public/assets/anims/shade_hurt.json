@@ -1,0 +1,327 @@
+{
+ "id": "shade_hurt",
+ "version": 2,
+ "mode": "once",
+ "frameW": 124,
+ "frameH": 132,
+ "anchor": [
+  43.3,
+  130.23
+ ],
+ "frames": [
+  {
+   "index": 0,
+   "raw": 1,
+   "start": 0,
+   "dur": 0.055
+  },
+  {
+   "index": 1,
+   "raw": 2,
+   "start": 0.055,
+   "dur": 0.164
+  },
+  {
+   "index": 2,
+   "raw": 3,
+   "start": 0.218,
+   "dur": 0.182
+  },
+  {
+   "index": 3,
+   "raw": 4,
+   "start": 0.4,
+   "dur": 0.145
+  },
+  {
+   "index": 4,
+   "raw": 5,
+   "start": 0.545,
+   "dur": 0.127
+  },
+  {
+   "index": 5,
+   "raw": 6,
+   "start": 0.673,
+   "dur": 0.109
+  },
+  {
+   "index": 6,
+   "raw": 7,
+   "start": 0.782,
+   "dur": 0.127
+  },
+  {
+   "index": 7,
+   "raw": 8,
+   "start": 0.909,
+   "dur": 0.091
+  }
+ ],
+ "report": {
+  "id": "shade_hurt",
+  "sheet": "1774x887",
+  "steps": [
+   "scale 0.318 out px per raw px: frame 1 (standing, 402 px tall) matches the idle image's 128 px",
+   "sizes: every frame within 15% of the median figure size",
+   "facing: every frame faces the same way",
+   "duplicates: not checked (every drawn frame is a distinct beat of this action)",
+   "steps: the largest pose change (frame 7 to 8) is 1.98x the median step",
+   "mirrored: recoils the other way; fine"
+  ],
+  "frames": [
+   {
+    "frame": 1,
+    "bbox": [
+     0,
+     0,
+     235,
+     402
+    ],
+    "height": 402,
+    "bodyHeight": 394,
+    "area": 51819,
+    "com": [
+     111,
+     202
+    ],
+    "feet": [
+     41,
+     198
+    ],
+    "contacts": 2,
+    "tip": null,
+    "lum": 94,
+    "at": [
+     99,
+     21
+    ],
+    "kept": true,
+    "position": 1,
+    "notes": []
+   },
+   {
+    "frame": 2,
+    "bbox": [
+     0,
+     0,
+     255,
+     393
+    ],
+    "height": 393,
+    "bodyHeight": 384,
+    "area": 53747,
+    "com": [
+     113,
+     194
+    ],
+    "feet": [
+     48,
+     207
+    ],
+    "contacts": 2,
+    "tip": null,
+    "lum": 93,
+    "at": [
+     529,
+     30
+    ],
+    "kept": true,
+    "position": 2,
+    "notes": []
+   },
+   {
+    "frame": 3,
+    "bbox": [
+     0,
+     0,
+     289,
+     389
+    ],
+    "height": 389,
+    "bodyHeight": 381,
+    "area": 57435,
+    "com": [
+     120,
+     189
+    ],
+    "feet": [
+     71,
+     266
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 91,
+    "at": [
+     946,
+     35
+    ],
+    "kept": true,
+    "position": 3,
+    "notes": []
+   },
+   {
+    "frame": 4,
+    "bbox": [
+     0,
+     0,
+     324,
+     380
+    ],
+    "height": 380,
+    "bodyHeight": 369,
+    "area": 61269,
+    "com": [
+     136,
+     182
+    ],
+    "feet": [
+     121
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 92,
+    "at": [
+     1349,
+     43
+    ],
+    "kept": true,
+    "position": 4,
+    "notes": []
+   },
+   {
+    "frame": 5,
+    "bbox": [
+     0,
+     0,
+     347,
+     360
+    ],
+    "height": 360,
+    "bodyHeight": 349,
+    "area": 63063,
+    "com": [
+     156,
+     184
+    ],
+    "feet": [
+     100
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 90,
+    "at": [
+     38,
+     506
+    ],
+    "kept": true,
+    "position": 5,
+    "notes": []
+   },
+   {
+    "frame": 6,
+    "bbox": [
+     0,
+     0,
+     301,
+     374
+    ],
+    "height": 374,
+    "bodyHeight": 366,
+    "area": 55822,
+    "com": [
+     131,
+     186
+    ],
+    "feet": [
+     55,
+     276
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 91,
+    "at": [
+     517,
+     494
+    ],
+    "kept": true,
+    "position": 6,
+    "notes": []
+   },
+   {
+    "frame": 7,
+    "bbox": [
+     0,
+     0,
+     277,
+     388
+    ],
+    "height": 388,
+    "bodyHeight": 382,
+    "area": 53984,
+    "com": [
+     118,
+     193
+    ],
+    "feet": [
+     35,
+     240
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 91,
+    "at": [
+     962,
+     478
+    ],
+    "kept": true,
+    "position": 7,
+    "notes": [
+     "big step to frame 8 (1.98x the usual): a warped in-between would smear (80% of its shape in only one frame), so this step is slowed instead"
+    ]
+   },
+   {
+    "frame": 8,
+    "bbox": [
+     0,
+     0,
+     249,
+     401
+    ],
+    "height": 401,
+    "bodyHeight": 394,
+    "area": 53062,
+    "com": [
+     112,
+     201
+    ],
+    "feet": [
+     44,
+     214
+    ],
+    "contacts": 2,
+    "tip": null,
+    "lum": 93,
+    "at": [
+     1416,
+     466
+    ],
+    "kept": true,
+    "position": 8,
+    "notes": []
+   }
+  ],
+  "order": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8
+  ],
+  "inBetweens": 0,
+  "tribePixels": 12842
+ }
+}

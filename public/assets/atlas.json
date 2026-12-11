@@ -111,14 +111,14 @@
     "wanderer_idle": {
       "file": "sprites/wanderer_idle.png",
       "category": "unit",
-      "w": 71,
+      "w": 48,
       "h": 128,
       "anchor": [
-        32,
+        22,
         128
       ],
       "refH": 128,
-      "pixelBlock": 9.95,
+      "pixelBlock": 11.43,
       "blocksPerPixel": 1,
       "smooth": true,
       "tribePixels": 0
@@ -126,32 +126,32 @@
     "truthsinger_idle": {
       "file": "sprites/truthsinger_idle.png",
       "category": "unit",
-      "w": 89,
+      "w": 57,
       "h": 128,
       "anchor": [
-        47,
+        26,
         128
       ],
       "refH": 128,
-      "pixelBlock": 10.02,
+      "pixelBlock": 11.6,
       "blocksPerPixel": 1,
       "smooth": true,
-      "tribePixels": 813
+      "tribePixels": 481
     },
     "shade_idle": {
       "file": "sprites/shade_idle.png",
       "category": "unit",
-      "w": 84,
+      "w": 54,
       "h": 128,
       "anchor": [
         28,
         128
       ],
       "refH": 128,
-      "pixelBlock": 9.99,
+      "pixelBlock": 11.35,
       "blocksPerPixel": 1,
       "smooth": true,
-      "tribePixels": 543
+      "tribePixels": 1039
     },
     "tree_spirit": {
       "file": "sprites/tree_spirit.png",
@@ -1161,20 +1161,20 @@
     "spear_lodge": {
       "category": "building",
       "w": 320,
-      "h": 279,
+      "h": 265,
       "anchor": [
-        161,
-        276
+        160,
+        260
       ],
-      "rawPerPx": 3.33,
+      "rawPerPx": 3.89,
       "worldScale": 1,
       "leanDeg": null,
       "smooth": true,
       "stage": "finished",
       "stageOf": "spear_lodge",
       "base": [
-        160.75,
-        275.91
+        159.87,
+        259.6
       ],
       "structPx": 320,
       "views": {
@@ -1184,7 +1184,7 @@
         }
       },
       "mirrored": {},
-      "tribePixels": 7616,
+      "tribePixels": 4580,
       "ground": {
         "cx": 0.503,
         "cy": 0.203,
@@ -1434,378 +1434,6 @@
     }
   },
   "animations": {
-    "wanderer_walk": {
-      "file": "anims/wanderer_walk.png",
-      "data": "anims/wanderer_walk.json",
-      "category": "unit",
-      "fps": 0,
-      "frameW": 103,
-      "frameH": 135,
-      "anchor": [
-        52.16,
-        132.51
-      ],
-      "smooth": true,
-      "frames": [
-        {
-          "x": 0,
-          "y": 0,
-          "w": 103,
-          "h": 135
-        },
-        {
-          "x": 103,
-          "y": 0,
-          "w": 103,
-          "h": 135
-        },
-        {
-          "x": 206,
-          "y": 0,
-          "w": 103,
-          "h": 135
-        },
-        {
-          "x": 309,
-          "y": 0,
-          "w": 103,
-          "h": 135
-        },
-        {
-          "x": 412,
-          "y": 0,
-          "w": 103,
-          "h": 135
-        },
-        {
-          "x": 515,
-          "y": 0,
-          "w": 103,
-          "h": 135
-        },
-        {
-          "x": 618,
-          "y": 0,
-          "w": 103,
-          "h": 135
-        },
-        {
-          "x": 721,
-          "y": 0,
-          "w": 103,
-          "h": 135
-        }
-      ],
-      "debug": {
-        "raw": "anims/debug/wanderer_walk_raw.jpg",
-        "clean": "anims/debug/wanderer_walk_clean.png",
-        "frames": 8
-      }
-    },
-    "truthsinger_idle_loop": {
-      "file": "anims/truthsinger_idle_loop.png",
-      "data": "anims/truthsinger_idle_loop.json",
-      "category": "unit",
-      "fps": 0,
-      "frameW": 139,
-      "frameH": 135,
-      "anchor": [
-        86.43,
-        132.79
-      ],
-      "smooth": true,
-      "frames": [
-        {
-          "x": 0,
-          "y": 0,
-          "w": 139,
-          "h": 135
-        },
-        {
-          "x": 139,
-          "y": 0,
-          "w": 139,
-          "h": 135
-        },
-        {
-          "x": 278,
-          "y": 0,
-          "w": 139,
-          "h": 135
-        },
-        {
-          "x": 417,
-          "y": 0,
-          "w": 139,
-          "h": 135
-        },
-        {
-          "x": 556,
-          "y": 0,
-          "w": 139,
-          "h": 135
-        },
-        {
-          "x": 695,
-          "y": 0,
-          "w": 139,
-          "h": 135
-        },
-        {
-          "x": 834,
-          "y": 0,
-          "w": 139,
-          "h": 135
-        },
-        {
-          "x": 973,
-          "y": 0,
-          "w": 139,
-          "h": 135
-        }
-      ],
-      "debug": {
-        "raw": "anims/debug/truthsinger_idle_loop_raw.jpg",
-        "clean": "anims/debug/truthsinger_idle_loop_clean.png",
-        "frames": 8
-      }
-    },
-    "truthsinger_chant": {
-      "file": "anims/truthsinger_chant.png",
-      "data": "anims/truthsinger_chant.json",
-      "category": "unit",
-      "fps": 0,
-      "frameW": 141,
-      "frameH": 132,
-      "anchor": [
-        64.89,
-        130.28
-      ],
-      "smooth": true,
-      "frames": [
-        {
-          "x": 0,
-          "y": 0,
-          "w": 141,
-          "h": 132
-        },
-        {
-          "x": 141,
-          "y": 0,
-          "w": 141,
-          "h": 132
-        },
-        {
-          "x": 282,
-          "y": 0,
-          "w": 141,
-          "h": 132
-        },
-        {
-          "x": 423,
-          "y": 0,
-          "w": 141,
-          "h": 132
-        },
-        {
-          "x": 564,
-          "y": 0,
-          "w": 141,
-          "h": 132
-        },
-        {
-          "x": 705,
-          "y": 0,
-          "w": 141,
-          "h": 132
-        }
-      ],
-      "debug": {
-        "raw": "anims/debug/truthsinger_chant_raw.jpg",
-        "clean": "anims/debug/truthsinger_chant_clean.png",
-        "frames": 6
-      }
-    },
-    "truthsinger_die": {
-      "file": "anims/truthsinger_die.png",
-      "data": "anims/truthsinger_die.json",
-      "category": "unit",
-      "fps": 0,
-      "frameW": 122,
-      "frameH": 132,
-      "anchor": [
-        63.49,
-        130.06
-      ],
-      "smooth": true,
-      "frames": [
-        {
-          "x": 0,
-          "y": 0,
-          "w": 122,
-          "h": 132
-        },
-        {
-          "x": 122,
-          "y": 0,
-          "w": 122,
-          "h": 132
-        },
-        {
-          "x": 244,
-          "y": 0,
-          "w": 122,
-          "h": 132
-        },
-        {
-          "x": 366,
-          "y": 0,
-          "w": 122,
-          "h": 132
-        },
-        {
-          "x": 488,
-          "y": 0,
-          "w": 122,
-          "h": 132
-        },
-        {
-          "x": 610,
-          "y": 0,
-          "w": 122,
-          "h": 132
-        }
-      ],
-      "debug": {
-        "raw": "anims/debug/truthsinger_die_raw.jpg",
-        "clean": "anims/debug/truthsinger_die_clean.png",
-        "frames": 6
-      }
-    },
-    "shade_prowl": {
-      "file": "anims/shade_prowl.png",
-      "data": "anims/shade_prowl.json",
-      "category": "unit",
-      "fps": 0,
-      "frameW": 105,
-      "frameH": 132,
-      "anchor": [
-        57.51,
-        130.21
-      ],
-      "smooth": true,
-      "frames": [
-        {
-          "x": 0,
-          "y": 0,
-          "w": 105,
-          "h": 132
-        },
-        {
-          "x": 105,
-          "y": 0,
-          "w": 105,
-          "h": 132
-        },
-        {
-          "x": 210,
-          "y": 0,
-          "w": 105,
-          "h": 132
-        },
-        {
-          "x": 315,
-          "y": 0,
-          "w": 105,
-          "h": 132
-        },
-        {
-          "x": 420,
-          "y": 0,
-          "w": 105,
-          "h": 132
-        },
-        {
-          "x": 525,
-          "y": 0,
-          "w": 105,
-          "h": 132
-        },
-        {
-          "x": 630,
-          "y": 0,
-          "w": 105,
-          "h": 132
-        },
-        {
-          "x": 735,
-          "y": 0,
-          "w": 105,
-          "h": 132
-        }
-      ],
-      "debug": {
-        "raw": "anims/debug/shade_prowl_raw.jpg",
-        "clean": "anims/debug/shade_prowl_clean.png",
-        "frames": 8
-      }
-    },
-    "shade_kneel": {
-      "file": "anims/shade_kneel.png",
-      "data": "anims/shade_kneel.json",
-      "category": "unit",
-      "fps": 0,
-      "frameW": 163,
-      "frameH": 131,
-      "anchor": [
-        68.95,
-        128.52
-      ],
-      "smooth": true,
-      "frames": [
-        {
-          "x": 0,
-          "y": 0,
-          "w": 163,
-          "h": 131
-        },
-        {
-          "x": 163,
-          "y": 0,
-          "w": 163,
-          "h": 131
-        },
-        {
-          "x": 326,
-          "y": 0,
-          "w": 163,
-          "h": 131
-        },
-        {
-          "x": 489,
-          "y": 0,
-          "w": 163,
-          "h": 131
-        },
-        {
-          "x": 652,
-          "y": 0,
-          "w": 163,
-          "h": 131
-        },
-        {
-          "x": 815,
-          "y": 0,
-          "w": 163,
-          "h": 131
-        }
-      ],
-      "debug": {
-        "raw": "anims/debug/shade_kneel_raw.jpg",
-        "clean": "anims/debug/shade_kneel_clean.png",
-        "frames": 6
-      }
-    },
     "kin_idle_loop": {
       "file": "anims/kin_idle_loop.png",
       "data": "anims/kin_idle_loop.json",
@@ -3795,61 +3423,61 @@
       "data": "anims/spearbearer_attack.json",
       "category": "unit",
       "fps": 0,
-      "frameW": 116,
-      "frameH": 140,
+      "frameW": 164,
+      "frameH": 133,
       "anchor": [
-        56.81,
-        138.36
+        71.69,
+        130.29
       ],
       "smooth": true,
       "frames": [
         {
           "x": 0,
           "y": 0,
-          "w": 116,
-          "h": 140
+          "w": 164,
+          "h": 133
         },
         {
-          "x": 116,
+          "x": 164,
           "y": 0,
-          "w": 116,
-          "h": 140
+          "w": 164,
+          "h": 133
         },
         {
-          "x": 232,
+          "x": 328,
           "y": 0,
-          "w": 116,
-          "h": 140
+          "w": 164,
+          "h": 133
         },
         {
-          "x": 348,
+          "x": 492,
           "y": 0,
-          "w": 116,
-          "h": 140
+          "w": 164,
+          "h": 133
         },
         {
-          "x": 464,
+          "x": 656,
           "y": 0,
-          "w": 116,
-          "h": 140
+          "w": 164,
+          "h": 133
         },
         {
-          "x": 580,
+          "x": 820,
           "y": 0,
-          "w": 116,
-          "h": 140
+          "w": 164,
+          "h": 133
         },
         {
-          "x": 696,
+          "x": 984,
           "y": 0,
-          "w": 116,
-          "h": 140
+          "w": 164,
+          "h": 133
         },
         {
-          "x": 812,
+          "x": 1148,
           "y": 0,
-          "w": 116,
-          "h": 140
+          "w": 164,
+          "h": 133
         }
       ],
       "debug": {
@@ -4881,6 +4509,2008 @@
       "debug": {
         "raw": "anims/debug/emberthrower_pray_raw.jpg",
         "clean": "anims/debug/emberthrower_pray_clean.png",
+        "frames": 8
+      }
+    },
+    "truthsinger_idle_loop": {
+      "file": "anims/truthsinger_idle_loop.png",
+      "data": "anims/truthsinger_idle_loop.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 61,
+      "frameH": 132,
+      "anchor": [
+        31.92,
+        130.13
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 61,
+          "h": 132
+        },
+        {
+          "x": 61,
+          "y": 0,
+          "w": 61,
+          "h": 132
+        },
+        {
+          "x": 122,
+          "y": 0,
+          "w": 61,
+          "h": 132
+        },
+        {
+          "x": 183,
+          "y": 0,
+          "w": 61,
+          "h": 132
+        },
+        {
+          "x": 244,
+          "y": 0,
+          "w": 61,
+          "h": 132
+        },
+        {
+          "x": 305,
+          "y": 0,
+          "w": 61,
+          "h": 132
+        },
+        {
+          "x": 366,
+          "y": 0,
+          "w": 61,
+          "h": 132
+        },
+        {
+          "x": 427,
+          "y": 0,
+          "w": 61,
+          "h": 132
+        },
+        {
+          "x": 488,
+          "y": 0,
+          "w": 61,
+          "h": 132
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/truthsinger_idle_loop_raw.jpg",
+        "clean": "anims/debug/truthsinger_idle_loop_clean.png",
+        "frames": 8
+      }
+    },
+    "truthsinger_walk": {
+      "file": "anims/truthsinger_walk.png",
+      "data": "anims/truthsinger_walk.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 94,
+      "frameH": 133,
+      "anchor": [
+        48.34,
+        131.04
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 94,
+          "h": 133
+        },
+        {
+          "x": 94,
+          "y": 0,
+          "w": 94,
+          "h": 133
+        },
+        {
+          "x": 188,
+          "y": 0,
+          "w": 94,
+          "h": 133
+        },
+        {
+          "x": 282,
+          "y": 0,
+          "w": 94,
+          "h": 133
+        },
+        {
+          "x": 376,
+          "y": 0,
+          "w": 94,
+          "h": 133
+        },
+        {
+          "x": 470,
+          "y": 0,
+          "w": 94,
+          "h": 133
+        },
+        {
+          "x": 564,
+          "y": 0,
+          "w": 94,
+          "h": 133
+        },
+        {
+          "x": 658,
+          "y": 0,
+          "w": 94,
+          "h": 133
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/truthsinger_walk_raw.jpg",
+        "clean": "anims/debug/truthsinger_walk_clean.png",
+        "frames": 8
+      }
+    },
+    "truthsinger_turn": {
+      "file": "anims/truthsinger_turn.png",
+      "data": "anims/truthsinger_turn.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 64,
+      "frameH": 132,
+      "anchor": [
+        30.4,
+        129.82
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 132
+        },
+        {
+          "x": 64,
+          "y": 0,
+          "w": 64,
+          "h": 132
+        },
+        {
+          "x": 128,
+          "y": 0,
+          "w": 64,
+          "h": 132
+        },
+        {
+          "x": 192,
+          "y": 0,
+          "w": 64,
+          "h": 132
+        },
+        {
+          "x": 256,
+          "y": 0,
+          "w": 64,
+          "h": 132
+        },
+        {
+          "x": 320,
+          "y": 0,
+          "w": 64,
+          "h": 132
+        },
+        {
+          "x": 384,
+          "y": 0,
+          "w": 64,
+          "h": 132
+        },
+        {
+          "x": 448,
+          "y": 0,
+          "w": 64,
+          "h": 132
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/truthsinger_turn_raw.jpg",
+        "clean": "anims/debug/truthsinger_turn_clean.png",
+        "frames": 8
+      }
+    },
+    "truthsinger_attack": {
+      "file": "anims/truthsinger_attack.png",
+      "data": "anims/truthsinger_attack.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 105,
+      "frameH": 133,
+      "anchor": [
+        44.6,
+        130.44
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 105,
+          "h": 133
+        },
+        {
+          "x": 105,
+          "y": 0,
+          "w": 105,
+          "h": 133
+        },
+        {
+          "x": 210,
+          "y": 0,
+          "w": 105,
+          "h": 133
+        },
+        {
+          "x": 315,
+          "y": 0,
+          "w": 105,
+          "h": 133
+        },
+        {
+          "x": 420,
+          "y": 0,
+          "w": 105,
+          "h": 133
+        },
+        {
+          "x": 525,
+          "y": 0,
+          "w": 105,
+          "h": 133
+        },
+        {
+          "x": 630,
+          "y": 0,
+          "w": 105,
+          "h": 133
+        },
+        {
+          "x": 735,
+          "y": 0,
+          "w": 105,
+          "h": 133
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/truthsinger_attack_raw.jpg",
+        "clean": "anims/debug/truthsinger_attack_clean.png",
+        "frames": 8
+      }
+    },
+    "truthsinger_chant": {
+      "file": "anims/truthsinger_chant.png",
+      "data": "anims/truthsinger_chant.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 75,
+      "frameH": 132,
+      "anchor": [
+        37.88,
+        130.14
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 75,
+          "h": 132
+        },
+        {
+          "x": 75,
+          "y": 0,
+          "w": 75,
+          "h": 132
+        },
+        {
+          "x": 150,
+          "y": 0,
+          "w": 75,
+          "h": 132
+        },
+        {
+          "x": 225,
+          "y": 0,
+          "w": 75,
+          "h": 132
+        },
+        {
+          "x": 300,
+          "y": 0,
+          "w": 75,
+          "h": 132
+        },
+        {
+          "x": 375,
+          "y": 0,
+          "w": 75,
+          "h": 132
+        },
+        {
+          "x": 450,
+          "y": 0,
+          "w": 75,
+          "h": 132
+        },
+        {
+          "x": 525,
+          "y": 0,
+          "w": 75,
+          "h": 132
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/truthsinger_chant_raw.jpg",
+        "clean": "anims/debug/truthsinger_chant_clean.png",
+        "frames": 8
+      }
+    },
+    "truthsinger_hurt": {
+      "file": "anims/truthsinger_hurt.png",
+      "data": "anims/truthsinger_hurt.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 100,
+      "frameH": 132,
+      "anchor": [
+        39.2,
+        130.14
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 100,
+          "h": 132
+        },
+        {
+          "x": 100,
+          "y": 0,
+          "w": 100,
+          "h": 132
+        },
+        {
+          "x": 200,
+          "y": 0,
+          "w": 100,
+          "h": 132
+        },
+        {
+          "x": 300,
+          "y": 0,
+          "w": 100,
+          "h": 132
+        },
+        {
+          "x": 400,
+          "y": 0,
+          "w": 100,
+          "h": 132
+        },
+        {
+          "x": 500,
+          "y": 0,
+          "w": 100,
+          "h": 132
+        },
+        {
+          "x": 600,
+          "y": 0,
+          "w": 100,
+          "h": 132
+        },
+        {
+          "x": 700,
+          "y": 0,
+          "w": 100,
+          "h": 132
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/truthsinger_hurt_raw.jpg",
+        "clean": "anims/debug/truthsinger_hurt_clean.png",
+        "frames": 8
+      }
+    },
+    "truthsinger_die": {
+      "file": "anims/truthsinger_die.png",
+      "data": "anims/truthsinger_die.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 156,
+      "frameH": 132,
+      "anchor": [
+        90.67,
+        130.2
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 156,
+          "h": 132
+        },
+        {
+          "x": 156,
+          "y": 0,
+          "w": 156,
+          "h": 132
+        },
+        {
+          "x": 312,
+          "y": 0,
+          "w": 156,
+          "h": 132
+        },
+        {
+          "x": 468,
+          "y": 0,
+          "w": 156,
+          "h": 132
+        },
+        {
+          "x": 624,
+          "y": 0,
+          "w": 156,
+          "h": 132
+        },
+        {
+          "x": 780,
+          "y": 0,
+          "w": 156,
+          "h": 132
+        },
+        {
+          "x": 936,
+          "y": 0,
+          "w": 156,
+          "h": 132
+        },
+        {
+          "x": 1092,
+          "y": 0,
+          "w": 156,
+          "h": 132
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/truthsinger_die_raw.jpg",
+        "clean": "anims/debug/truthsinger_die_clean.png",
+        "frames": 8
+      }
+    },
+    "truthsinger_ragdoll": {
+      "file": "anims/truthsinger_ragdoll.png",
+      "data": "anims/truthsinger_ragdoll.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 129,
+      "frameH": 135,
+      "anchor": [
+        59.59,
+        66.28
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 129,
+          "h": 135
+        },
+        {
+          "x": 129,
+          "y": 0,
+          "w": 129,
+          "h": 135
+        },
+        {
+          "x": 258,
+          "y": 0,
+          "w": 129,
+          "h": 135
+        },
+        {
+          "x": 387,
+          "y": 0,
+          "w": 129,
+          "h": 135
+        },
+        {
+          "x": 516,
+          "y": 0,
+          "w": 129,
+          "h": 135
+        },
+        {
+          "x": 645,
+          "y": 0,
+          "w": 129,
+          "h": 135
+        },
+        {
+          "x": 774,
+          "y": 0,
+          "w": 129,
+          "h": 135
+        },
+        {
+          "x": 903,
+          "y": 0,
+          "w": 129,
+          "h": 135
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/truthsinger_ragdoll_raw.jpg",
+        "clean": "anims/debug/truthsinger_ragdoll_clean.png",
+        "frames": 8
+      }
+    },
+    "truthsinger_land": {
+      "file": "anims/truthsinger_land.png",
+      "data": "anims/truthsinger_land.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 158,
+      "frameH": 122,
+      "anchor": [
+        78.44,
+        119.49
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 158,
+          "h": 122
+        },
+        {
+          "x": 158,
+          "y": 0,
+          "w": 158,
+          "h": 122
+        },
+        {
+          "x": 316,
+          "y": 0,
+          "w": 158,
+          "h": 122
+        },
+        {
+          "x": 474,
+          "y": 0,
+          "w": 158,
+          "h": 122
+        },
+        {
+          "x": 632,
+          "y": 0,
+          "w": 158,
+          "h": 122
+        },
+        {
+          "x": 790,
+          "y": 0,
+          "w": 158,
+          "h": 122
+        },
+        {
+          "x": 948,
+          "y": 0,
+          "w": 158,
+          "h": 122
+        },
+        {
+          "x": 1106,
+          "y": 0,
+          "w": 158,
+          "h": 122
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/truthsinger_land_raw.jpg",
+        "clean": "anims/debug/truthsinger_land_clean.png",
+        "frames": 8
+      }
+    },
+    "truthsinger_pray": {
+      "file": "anims/truthsinger_pray.png",
+      "data": "anims/truthsinger_pray.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 78,
+      "frameH": 131,
+      "anchor": [
+        37.7,
+        128.91
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 78,
+          "h": 131
+        },
+        {
+          "x": 78,
+          "y": 0,
+          "w": 78,
+          "h": 131
+        },
+        {
+          "x": 156,
+          "y": 0,
+          "w": 78,
+          "h": 131
+        },
+        {
+          "x": 234,
+          "y": 0,
+          "w": 78,
+          "h": 131
+        },
+        {
+          "x": 312,
+          "y": 0,
+          "w": 78,
+          "h": 131
+        },
+        {
+          "x": 390,
+          "y": 0,
+          "w": 78,
+          "h": 131
+        },
+        {
+          "x": 468,
+          "y": 0,
+          "w": 78,
+          "h": 131
+        },
+        {
+          "x": 546,
+          "y": 0,
+          "w": 78,
+          "h": 131
+        },
+        {
+          "x": 624,
+          "y": 0,
+          "w": 78,
+          "h": 131
+        },
+        {
+          "x": 702,
+          "y": 0,
+          "w": 78,
+          "h": 131
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/truthsinger_pray_raw.jpg",
+        "clean": "anims/debug/truthsinger_pray_clean.png",
+        "frames": 8
+      }
+    },
+    "truthsinger_dance": {
+      "file": "anims/truthsinger_dance.png",
+      "data": "anims/truthsinger_dance.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 113,
+      "frameH": 130,
+      "anchor": [
+        53.51,
+        127.7
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 113,
+          "h": 130
+        },
+        {
+          "x": 113,
+          "y": 0,
+          "w": 113,
+          "h": 130
+        },
+        {
+          "x": 226,
+          "y": 0,
+          "w": 113,
+          "h": 130
+        },
+        {
+          "x": 339,
+          "y": 0,
+          "w": 113,
+          "h": 130
+        },
+        {
+          "x": 452,
+          "y": 0,
+          "w": 113,
+          "h": 130
+        },
+        {
+          "x": 565,
+          "y": 0,
+          "w": 113,
+          "h": 130
+        },
+        {
+          "x": 678,
+          "y": 0,
+          "w": 113,
+          "h": 130
+        },
+        {
+          "x": 791,
+          "y": 0,
+          "w": 113,
+          "h": 130
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/truthsinger_dance_raw.jpg",
+        "clean": "anims/debug/truthsinger_dance_clean.png",
+        "frames": 8
+      }
+    },
+    "shade_hurt": {
+      "file": "anims/shade_hurt.png",
+      "data": "anims/shade_hurt.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 124,
+      "frameH": 132,
+      "anchor": [
+        43.3,
+        130.23
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 124,
+          "h": 132
+        },
+        {
+          "x": 124,
+          "y": 0,
+          "w": 124,
+          "h": 132
+        },
+        {
+          "x": 248,
+          "y": 0,
+          "w": 124,
+          "h": 132
+        },
+        {
+          "x": 372,
+          "y": 0,
+          "w": 124,
+          "h": 132
+        },
+        {
+          "x": 496,
+          "y": 0,
+          "w": 124,
+          "h": 132
+        },
+        {
+          "x": 620,
+          "y": 0,
+          "w": 124,
+          "h": 132
+        },
+        {
+          "x": 744,
+          "y": 0,
+          "w": 124,
+          "h": 132
+        },
+        {
+          "x": 868,
+          "y": 0,
+          "w": 124,
+          "h": 132
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/shade_hurt_raw.jpg",
+        "clean": "anims/debug/shade_hurt_clean.png",
+        "frames": 8
+      }
+    },
+    "shade_idle_loop": {
+      "file": "anims/shade_idle_loop.png",
+      "data": "anims/shade_idle_loop.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 111,
+      "frameH": 121,
+      "anchor": [
+        57.95,
+        118.45
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 111,
+          "h": 121
+        },
+        {
+          "x": 111,
+          "y": 0,
+          "w": 111,
+          "h": 121
+        },
+        {
+          "x": 222,
+          "y": 0,
+          "w": 111,
+          "h": 121
+        },
+        {
+          "x": 333,
+          "y": 0,
+          "w": 111,
+          "h": 121
+        },
+        {
+          "x": 444,
+          "y": 0,
+          "w": 111,
+          "h": 121
+        },
+        {
+          "x": 555,
+          "y": 0,
+          "w": 111,
+          "h": 121
+        },
+        {
+          "x": 666,
+          "y": 0,
+          "w": 111,
+          "h": 121
+        },
+        {
+          "x": 777,
+          "y": 0,
+          "w": 111,
+          "h": 121
+        },
+        {
+          "x": 888,
+          "y": 0,
+          "w": 111,
+          "h": 121
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/shade_idle_loop_raw.jpg",
+        "clean": "anims/debug/shade_idle_loop_clean.png",
+        "frames": 8
+      }
+    },
+    "shade_walk": {
+      "file": "anims/shade_walk.png",
+      "data": "anims/shade_walk.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 107,
+      "frameH": 135,
+      "anchor": [
+        53.17,
+        132.46
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 107,
+          "h": 135
+        },
+        {
+          "x": 107,
+          "y": 0,
+          "w": 107,
+          "h": 135
+        },
+        {
+          "x": 214,
+          "y": 0,
+          "w": 107,
+          "h": 135
+        },
+        {
+          "x": 321,
+          "y": 0,
+          "w": 107,
+          "h": 135
+        },
+        {
+          "x": 428,
+          "y": 0,
+          "w": 107,
+          "h": 135
+        },
+        {
+          "x": 535,
+          "y": 0,
+          "w": 107,
+          "h": 135
+        },
+        {
+          "x": 642,
+          "y": 0,
+          "w": 107,
+          "h": 135
+        },
+        {
+          "x": 749,
+          "y": 0,
+          "w": 107,
+          "h": 135
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/shade_walk_raw.jpg",
+        "clean": "anims/debug/shade_walk_clean.png",
+        "frames": 8
+      }
+    },
+    "shade_turn": {
+      "file": "anims/shade_turn.png",
+      "data": "anims/shade_turn.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 140,
+      "frameH": 122,
+      "anchor": [
+        63.04,
+        120.04
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 140,
+          "h": 122
+        },
+        {
+          "x": 140,
+          "y": 0,
+          "w": 140,
+          "h": 122
+        },
+        {
+          "x": 280,
+          "y": 0,
+          "w": 140,
+          "h": 122
+        },
+        {
+          "x": 420,
+          "y": 0,
+          "w": 140,
+          "h": 122
+        },
+        {
+          "x": 560,
+          "y": 0,
+          "w": 140,
+          "h": 122
+        },
+        {
+          "x": 700,
+          "y": 0,
+          "w": 140,
+          "h": 122
+        },
+        {
+          "x": 840,
+          "y": 0,
+          "w": 140,
+          "h": 122
+        },
+        {
+          "x": 980,
+          "y": 0,
+          "w": 140,
+          "h": 122
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/shade_turn_raw.jpg",
+        "clean": "anims/debug/shade_turn_clean.png",
+        "frames": 8
+      }
+    },
+    "shade_attack": {
+      "file": "anims/shade_attack.png",
+      "data": "anims/shade_attack.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 124,
+      "frameH": 132,
+      "anchor": [
+        52.54,
+        129.91
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 124,
+          "h": 132
+        },
+        {
+          "x": 124,
+          "y": 0,
+          "w": 124,
+          "h": 132
+        },
+        {
+          "x": 248,
+          "y": 0,
+          "w": 124,
+          "h": 132
+        },
+        {
+          "x": 372,
+          "y": 0,
+          "w": 124,
+          "h": 132
+        },
+        {
+          "x": 496,
+          "y": 0,
+          "w": 124,
+          "h": 132
+        },
+        {
+          "x": 620,
+          "y": 0,
+          "w": 124,
+          "h": 132
+        },
+        {
+          "x": 744,
+          "y": 0,
+          "w": 124,
+          "h": 132
+        },
+        {
+          "x": 868,
+          "y": 0,
+          "w": 124,
+          "h": 132
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/shade_attack_raw.jpg",
+        "clean": "anims/debug/shade_attack_clean.png",
+        "frames": 8
+      }
+    },
+    "shade_sabotage": {
+      "file": "anims/shade_sabotage.png",
+      "data": "anims/shade_sabotage.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 116,
+      "frameH": 132,
+      "anchor": [
+        67.62,
+        130.2
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 116,
+          "h": 132
+        },
+        {
+          "x": 116,
+          "y": 0,
+          "w": 116,
+          "h": 132
+        },
+        {
+          "x": 232,
+          "y": 0,
+          "w": 116,
+          "h": 132
+        },
+        {
+          "x": 348,
+          "y": 0,
+          "w": 116,
+          "h": 132
+        },
+        {
+          "x": 464,
+          "y": 0,
+          "w": 116,
+          "h": 132
+        },
+        {
+          "x": 580,
+          "y": 0,
+          "w": 116,
+          "h": 132
+        },
+        {
+          "x": 696,
+          "y": 0,
+          "w": 116,
+          "h": 132
+        },
+        {
+          "x": 812,
+          "y": 0,
+          "w": 116,
+          "h": 132
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/shade_sabotage_raw.jpg",
+        "clean": "anims/debug/shade_sabotage_clean.png",
+        "frames": 8
+      }
+    },
+    "shade_die": {
+      "file": "anims/shade_die.png",
+      "data": "anims/shade_die.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 132,
+      "frameH": 135,
+      "anchor": [
+        63.68,
+        132.78
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 132,
+          "h": 135
+        },
+        {
+          "x": 132,
+          "y": 0,
+          "w": 132,
+          "h": 135
+        },
+        {
+          "x": 264,
+          "y": 0,
+          "w": 132,
+          "h": 135
+        },
+        {
+          "x": 396,
+          "y": 0,
+          "w": 132,
+          "h": 135
+        },
+        {
+          "x": 528,
+          "y": 0,
+          "w": 132,
+          "h": 135
+        },
+        {
+          "x": 660,
+          "y": 0,
+          "w": 132,
+          "h": 135
+        },
+        {
+          "x": 792,
+          "y": 0,
+          "w": 132,
+          "h": 135
+        },
+        {
+          "x": 924,
+          "y": 0,
+          "w": 132,
+          "h": 135
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/shade_die_raw.jpg",
+        "clean": "anims/debug/shade_die_clean.png",
+        "frames": 8
+      }
+    },
+    "shade_ragdoll": {
+      "file": "anims/shade_ragdoll.png",
+      "data": "anims/shade_ragdoll.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 150,
+      "frameH": 134,
+      "anchor": [
+        74.51,
+        67.82
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 150,
+          "h": 134
+        },
+        {
+          "x": 150,
+          "y": 0,
+          "w": 150,
+          "h": 134
+        },
+        {
+          "x": 300,
+          "y": 0,
+          "w": 150,
+          "h": 134
+        },
+        {
+          "x": 450,
+          "y": 0,
+          "w": 150,
+          "h": 134
+        },
+        {
+          "x": 600,
+          "y": 0,
+          "w": 150,
+          "h": 134
+        },
+        {
+          "x": 750,
+          "y": 0,
+          "w": 150,
+          "h": 134
+        },
+        {
+          "x": 900,
+          "y": 0,
+          "w": 150,
+          "h": 134
+        },
+        {
+          "x": 1050,
+          "y": 0,
+          "w": 150,
+          "h": 134
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/shade_ragdoll_raw.jpg",
+        "clean": "anims/debug/shade_ragdoll_clean.png",
+        "frames": 8
+      }
+    },
+    "shade_land": {
+      "file": "anims/shade_land.png",
+      "data": "anims/shade_land.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 157,
+      "frameH": 130,
+      "anchor": [
+        75.14,
+        128
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 157,
+          "h": 130
+        },
+        {
+          "x": 157,
+          "y": 0,
+          "w": 157,
+          "h": 130
+        },
+        {
+          "x": 314,
+          "y": 0,
+          "w": 157,
+          "h": 130
+        },
+        {
+          "x": 471,
+          "y": 0,
+          "w": 157,
+          "h": 130
+        },
+        {
+          "x": 628,
+          "y": 0,
+          "w": 157,
+          "h": 130
+        },
+        {
+          "x": 785,
+          "y": 0,
+          "w": 157,
+          "h": 130
+        },
+        {
+          "x": 942,
+          "y": 0,
+          "w": 157,
+          "h": 130
+        },
+        {
+          "x": 1099,
+          "y": 0,
+          "w": 157,
+          "h": 130
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/shade_land_raw.jpg",
+        "clean": "anims/debug/shade_land_clean.png",
+        "frames": 8
+      }
+    },
+    "shade_pray": {
+      "file": "anims/shade_pray.png",
+      "data": "anims/shade_pray.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 118,
+      "frameH": 124,
+      "anchor": [
+        50.95,
+        121.95
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 118,
+          "h": 124
+        },
+        {
+          "x": 118,
+          "y": 0,
+          "w": 118,
+          "h": 124
+        },
+        {
+          "x": 236,
+          "y": 0,
+          "w": 118,
+          "h": 124
+        },
+        {
+          "x": 354,
+          "y": 0,
+          "w": 118,
+          "h": 124
+        },
+        {
+          "x": 472,
+          "y": 0,
+          "w": 118,
+          "h": 124
+        },
+        {
+          "x": 590,
+          "y": 0,
+          "w": 118,
+          "h": 124
+        },
+        {
+          "x": 708,
+          "y": 0,
+          "w": 118,
+          "h": 124
+        },
+        {
+          "x": 826,
+          "y": 0,
+          "w": 118,
+          "h": 124
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/shade_pray_raw.jpg",
+        "clean": "anims/debug/shade_pray_clean.png",
+        "frames": 8
+      }
+    },
+    "shade_dance": {
+      "file": "anims/shade_dance.png",
+      "data": "anims/shade_dance.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 123,
+      "frameH": 139,
+      "anchor": [
+        55.4,
+        136.28
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 123,
+          "h": 139
+        },
+        {
+          "x": 123,
+          "y": 0,
+          "w": 123,
+          "h": 139
+        },
+        {
+          "x": 246,
+          "y": 0,
+          "w": 123,
+          "h": 139
+        },
+        {
+          "x": 369,
+          "y": 0,
+          "w": 123,
+          "h": 139
+        },
+        {
+          "x": 492,
+          "y": 0,
+          "w": 123,
+          "h": 139
+        },
+        {
+          "x": 615,
+          "y": 0,
+          "w": 123,
+          "h": 139
+        },
+        {
+          "x": 738,
+          "y": 0,
+          "w": 123,
+          "h": 139
+        },
+        {
+          "x": 861,
+          "y": 0,
+          "w": 123,
+          "h": 139
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/shade_dance_raw.jpg",
+        "clean": "anims/debug/shade_dance_clean.png",
+        "frames": 8
+      }
+    },
+    "wanderer_idle_loop": {
+      "file": "anims/wanderer_idle_loop.png",
+      "data": "anims/wanderer_idle_loop.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 63,
+      "frameH": 132,
+      "anchor": [
+        32,
+        130.13
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 63,
+          "h": 132
+        },
+        {
+          "x": 63,
+          "y": 0,
+          "w": 63,
+          "h": 132
+        },
+        {
+          "x": 126,
+          "y": 0,
+          "w": 63,
+          "h": 132
+        },
+        {
+          "x": 189,
+          "y": 0,
+          "w": 63,
+          "h": 132
+        },
+        {
+          "x": 252,
+          "y": 0,
+          "w": 63,
+          "h": 132
+        },
+        {
+          "x": 315,
+          "y": 0,
+          "w": 63,
+          "h": 132
+        },
+        {
+          "x": 378,
+          "y": 0,
+          "w": 63,
+          "h": 132
+        },
+        {
+          "x": 441,
+          "y": 0,
+          "w": 63,
+          "h": 132
+        },
+        {
+          "x": 504,
+          "y": 0,
+          "w": 63,
+          "h": 132
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/wanderer_idle_loop_raw.jpg",
+        "clean": "anims/debug/wanderer_idle_loop_clean.png",
+        "frames": 8
+      }
+    },
+    "wanderer_walk": {
+      "file": "anims/wanderer_walk.png",
+      "data": "anims/wanderer_walk.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 104,
+      "frameH": 129,
+      "anchor": [
+        53.64,
+        126.78
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 104,
+          "h": 129
+        },
+        {
+          "x": 104,
+          "y": 0,
+          "w": 104,
+          "h": 129
+        },
+        {
+          "x": 208,
+          "y": 0,
+          "w": 104,
+          "h": 129
+        },
+        {
+          "x": 312,
+          "y": 0,
+          "w": 104,
+          "h": 129
+        },
+        {
+          "x": 416,
+          "y": 0,
+          "w": 104,
+          "h": 129
+        },
+        {
+          "x": 520,
+          "y": 0,
+          "w": 104,
+          "h": 129
+        },
+        {
+          "x": 624,
+          "y": 0,
+          "w": 104,
+          "h": 129
+        },
+        {
+          "x": 728,
+          "y": 0,
+          "w": 104,
+          "h": 129
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/wanderer_walk_raw.jpg",
+        "clean": "anims/debug/wanderer_walk_clean.png",
+        "frames": 8
+      }
+    },
+    "wanderer_drink": {
+      "file": "anims/wanderer_drink.png",
+      "data": "anims/wanderer_drink.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 85,
+      "frameH": 132,
+      "anchor": [
+        29.75,
+        130.1
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 85,
+          "h": 132
+        },
+        {
+          "x": 85,
+          "y": 0,
+          "w": 85,
+          "h": 132
+        },
+        {
+          "x": 170,
+          "y": 0,
+          "w": 85,
+          "h": 132
+        },
+        {
+          "x": 255,
+          "y": 0,
+          "w": 85,
+          "h": 132
+        },
+        {
+          "x": 340,
+          "y": 0,
+          "w": 85,
+          "h": 132
+        },
+        {
+          "x": 425,
+          "y": 0,
+          "w": 85,
+          "h": 132
+        },
+        {
+          "x": 510,
+          "y": 0,
+          "w": 85,
+          "h": 132
+        },
+        {
+          "x": 595,
+          "y": 0,
+          "w": 85,
+          "h": 132
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/wanderer_drink_raw.jpg",
+        "clean": "anims/debug/wanderer_drink_clean.png",
+        "frames": 8
+      }
+    },
+    "wanderer_ragdoll": {
+      "file": "anims/wanderer_ragdoll.png",
+      "data": "anims/wanderer_ragdoll.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 129,
+      "frameH": 132,
+      "anchor": [
+        58.51,
+        68.27
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 129,
+          "h": 132
+        },
+        {
+          "x": 129,
+          "y": 0,
+          "w": 129,
+          "h": 132
+        },
+        {
+          "x": 258,
+          "y": 0,
+          "w": 129,
+          "h": 132
+        },
+        {
+          "x": 387,
+          "y": 0,
+          "w": 129,
+          "h": 132
+        },
+        {
+          "x": 516,
+          "y": 0,
+          "w": 129,
+          "h": 132
+        },
+        {
+          "x": 645,
+          "y": 0,
+          "w": 129,
+          "h": 132
+        },
+        {
+          "x": 774,
+          "y": 0,
+          "w": 129,
+          "h": 132
+        },
+        {
+          "x": 903,
+          "y": 0,
+          "w": 129,
+          "h": 132
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/wanderer_ragdoll_raw.jpg",
+        "clean": "anims/debug/wanderer_ragdoll_clean.png",
+        "frames": 8
+      }
+    },
+    "wanderer_land": {
+      "file": "anims/wanderer_land.png",
+      "data": "anims/wanderer_land.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 175,
+      "frameH": 100,
+      "anchor": [
+        64.61,
+        97.52
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 175,
+          "h": 100
+        },
+        {
+          "x": 175,
+          "y": 0,
+          "w": 175,
+          "h": 100
+        },
+        {
+          "x": 350,
+          "y": 0,
+          "w": 175,
+          "h": 100
+        },
+        {
+          "x": 525,
+          "y": 0,
+          "w": 175,
+          "h": 100
+        },
+        {
+          "x": 700,
+          "y": 0,
+          "w": 175,
+          "h": 100
+        },
+        {
+          "x": 875,
+          "y": 0,
+          "w": 175,
+          "h": 100
+        },
+        {
+          "x": 1050,
+          "y": 0,
+          "w": 175,
+          "h": 100
+        },
+        {
+          "x": 1225,
+          "y": 0,
+          "w": 175,
+          "h": 100
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/wanderer_land_raw.jpg",
+        "clean": "anims/debug/wanderer_land_clean.png",
+        "frames": 8
+      }
+    },
+    "wanderer_die": {
+      "file": "anims/wanderer_die.png",
+      "data": "anims/wanderer_die.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 128,
+      "frameH": 132,
+      "anchor": [
+        63.85,
+        130.12
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 128,
+          "h": 132
+        },
+        {
+          "x": 128,
+          "y": 0,
+          "w": 128,
+          "h": 132
+        },
+        {
+          "x": 256,
+          "y": 0,
+          "w": 128,
+          "h": 132
+        },
+        {
+          "x": 384,
+          "y": 0,
+          "w": 128,
+          "h": 132
+        },
+        {
+          "x": 512,
+          "y": 0,
+          "w": 128,
+          "h": 132
+        },
+        {
+          "x": 640,
+          "y": 0,
+          "w": 128,
+          "h": 132
+        },
+        {
+          "x": 768,
+          "y": 0,
+          "w": 128,
+          "h": 132
+        },
+        {
+          "x": 896,
+          "y": 0,
+          "w": 128,
+          "h": 132
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/wanderer_die_raw.jpg",
+        "clean": "anims/debug/wanderer_die_clean.png",
+        "frames": 8
+      }
+    },
+    "emberthrower_dance": {
+      "file": "anims/emberthrower_dance.png",
+      "data": "anims/emberthrower_dance.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 121,
+      "frameH": 134,
+      "anchor": [
+        51.2,
+        131.75
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 121,
+          "h": 134
+        },
+        {
+          "x": 121,
+          "y": 0,
+          "w": 121,
+          "h": 134
+        },
+        {
+          "x": 242,
+          "y": 0,
+          "w": 121,
+          "h": 134
+        },
+        {
+          "x": 363,
+          "y": 0,
+          "w": 121,
+          "h": 134
+        },
+        {
+          "x": 484,
+          "y": 0,
+          "w": 121,
+          "h": 134
+        },
+        {
+          "x": 605,
+          "y": 0,
+          "w": 121,
+          "h": 134
+        },
+        {
+          "x": 726,
+          "y": 0,
+          "w": 121,
+          "h": 134
+        },
+        {
+          "x": 847,
+          "y": 0,
+          "w": 121,
+          "h": 134
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/emberthrower_dance_raw.jpg",
+        "clean": "anims/debug/emberthrower_dance_clean.png",
         "frames": 8
       }
     }

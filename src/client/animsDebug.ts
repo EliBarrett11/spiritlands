@@ -12,7 +12,11 @@ import { PLANET_RADIUS, type PlanetView } from './planetMesh';
 import { ROLE_ART, SHEET_POINTS, strikePoint, TRIBE_MARKER_CELLS, TRIBE_MARKER_CELLS_FAR, TRIBE_MARKER_FAR, TRIBE_MARKER_NEAR, type EntityView } from './entityView';
 import { DECAL_TRIBE } from './spriteBatch';
 import { UNIT_NAMES } from './names';
-import { type AnimData, deathTime, idleTime, loopTime, prayFrame, ragdollTime, strikeTime, walkTime, periodOf } from './anims';
+import {
+  type AnimData, deathTime, idleTime, loopTime, prayFrame, ragdollTime, strikeTime, walkTime, periodOf,
+  DRINK_DRIP_FRAMES, DRINK_S, DRINK_SCOOP_FRAME, SABOTAGE_SPARK_FRAMES, drinkFrame, sabotageFrame,
+} from './anims';
+import { emberHandPoints } from './fx/emberHands';
 
 /** Stage 9b: how a v5 sheet plays on this page (clips that play once loop with a short hold). */
 function showTime(id: string, d: AnimData, time: number): number {
@@ -45,12 +49,24 @@ const ROLES: { role: number; name: string; sheets?: string[] }[] = [
   { role: ROLE_EMBER, name: UNIT_NAMES[ROLE_EMBER]! },
   {
     role: ROLE_EMBER, name: `${UNIT_NAMES[ROLE_EMBER]} (v5)`,
-    sheets: ['emberthrower_hurt', 'emberthrower_ragdoll', 'emberthrower_land', 'emberthrower_turn', 'emberthrower_pray'],
+    sheets: ['emberthrower_hurt', 'emberthrower_ragdoll', 'emberthrower_land', 'emberthrower_turn', 'emberthrower_pray', 'emberthrower_dance'],
   },
+  // Stage 11b: the v5 Truthsinger, Shade and Wanderer (their idle loop, walk, action and death are on the first row).
   { role: ROLE_TRUTH, name: 'Truthsinger' },
+  {
+    role: ROLE_TRUTH, name: 'Truthsinger (v5)',
+    sheets: ['truthsinger_attack', 'truthsinger_hurt', 'truthsinger_ragdoll', 'truthsinger_land', 'truthsinger_dance', 'truthsinger_turn', 'truthsinger_pray'],
+  },
   { role: ROLE_SHADE, name: 'Shade' },
+  {
+    role: ROLE_SHADE, name: 'Shade (v5)',
+    sheets: ['shade_attack', 'shade_hurt', 'shade_ragdoll', 'shade_land', 'shade_dance', 'shade_turn', 'shade_pray'],
+  },
   { role: ROLE_WANDERER, name: 'Wanderer' },
+  { role: ROLE_WANDERER, name: 'Wanderer (v5)', sheets: ['wanderer_ragdoll', 'wanderer_land'] },
 ];
+/** Stage 11b: seconds one sabotage plays here before it starts again (the game's is 6 s). */
+const SABOTAGE_SHOW_S = 6;
 const COLUMNS = ['idle', 'walk', 'action', 'death', 'extra 1', 'extra 2', 'extra 3'];
 /** Kin's extra sheets. */
 const KIN_EXTRA = ['kin_chop', 'kin_carry_walk', 'kin_pray'];
@@ -68,6 +84,7 @@ export class AnimsDebug {
   private across = new THREE.Vector3();
   private down = new THREE.Vector3();
   private lastSlot = new Map<string, number>();
+  private lastRaw = new Map<string, number>();
 
   constructor(private parent: HTMLElement) {
     this.caption = document.createElement('div');
@@ -163,7 +180,13 @@ export class AnimsDebug {
       const wd = walkId ? entities.anims.get(walkId) : undefined;
       cells.push(wd && walkId ? { col: 1, id: walkId, t: walkTime(wd, time * WALK_SPEED) } : { col: 1, id: null, t: 0, still: art.still });
       const ad = entities.anims.get(art.action);
-      if (ad && art.action !== walkId) {
+      if (ad && art.action === 'shade_sabotage') {
+        // Stage 11b: kneeling and working at the wall, as in the game, over and over.
+        cells.push({ col: 2, id: art.action, t: 0, slot: sabotageFrame(ad, time % SABOTAGE_SHOW_S).index });
+      } else if (ad && art.action === 'wanderer_drink') {
+        // Stage 11b: crouch, scoop and drink, stand (4 s), and a second's pause.
+        cells.push({ col: 2, id: art.action, t: 0, slot: drinkFrame(ad, time % (DRINK_S + 1), DRINK_S).index });
+      } else if (ad && art.action !== walkId) {
         const t = art.actionMode === 'strike' ? strikeTime(ad, loopTime(ad, time)) : loopTime(ad, time);
         cells.push({ col: 2, id: art.action, t });
       }
@@ -213,6 +236,22 @@ export class AnimsDebug {
             if (f.beat) entities.beats.push(res.at(0, 0.6));
           }
           if (row.role === ROLE_CALLER) entities.castGlows.push({ pos: res.at(0.3, 0.93), strength: 0.25 });
+          // Stage 11b: the book's glow, the Shade's spark, the Wanderer's scoop and drips, the dance's embers.
+          const raw = entities.anims.get(c.id)!.frames[c.slot ?? -1]?.raw ?? entities.anims.get(c.id)!.frames[res.slot]?.raw ?? 0;
+          const fid = -1000 - r * 10 - c.col;
+          if (c.id === 'truthsinger_chant') entities.chants.push({ id: fid, pos: res.at(...SHEET_POINTS.chantBook) });
+          if (c.id === 'shade_sabotage' && SABOTAGE_SPARK_FRAMES.includes(raw)) {
+            entities.sabotageSparks.push({ id: fid, pos: res.at(...SHEET_POINTS.sabotageHands), strength: time % SABOTAGE_SHOW_S > SABOTAGE_SHOW_S - 1 ? 1 : 0.35 });
+          }
+          if (c.id === 'wanderer_drink') {
+            if (raw === DRINK_SCOOP_FRAME && this.lastRaw.get(key) !== raw) entities.scoops.push(res.at(...SHEET_POINTS.drinkScoop));
+            if (DRINK_DRIP_FRAMES.includes(raw)) entities.drips.push({ id: fid, pos: res.at(SHEET_POINTS.drinkMouth[0], SHEET_POINTS.drinkMouth[1] - 0.04) });
+            this.lastRaw.set(key, raw);
+          }
+          if (c.id === 'emberthrower_dance') {
+            const hp = emberHandPoints(c.id, entities.anims.get(c.id)!.frames[res.slot]?.index ?? 0);
+            entities.emberHands.push({ id: fid, sheet: c.id, index: res.slot, height: res.height, opacity: 1, facing: 1, hands: [res.at(...hp[0]), res.at(...hp[1])], ground: pos.clone() });
+          }
           if (c.id === 'emberthrower_throw') {
             const g = SHEET_POINTS.emberGather[entities.anims.get(c.id)!.frames[res.slot]?.index ?? -1];
             if (g) entities.emberGlows.push({ pos: res.at(g[0], g[1]), strength: g[2] });

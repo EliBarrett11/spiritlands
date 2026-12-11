@@ -2,74 +2,74 @@
  "id": "spearbearer_attack",
  "version": 2,
  "mode": "strike",
- "frameW": 116,
- "frameH": 140,
+ "frameW": 164,
+ "frameH": 133,
  "anchor": [
-  56.81,
-  138.36
+  71.69,
+  130.29
  ],
  "frames": [
   {
    "index": 0,
    "raw": 1,
    "start": 0,
-   "dur": 0.109
+   "dur": 0.12
   },
   {
    "index": 1,
    "raw": 2,
-   "start": 0.109,
-   "dur": 0.13
+   "start": 0.12,
+   "dur": 0.12
   },
   {
    "index": 2,
    "raw": 3,
-   "start": 0.239,
-   "dur": 0.152
+   "start": 0.241,
+   "dur": 0.193
   },
   {
    "index": 3,
    "raw": 4,
-   "start": 0.391,
-   "dur": 0.065
+   "start": 0.434,
+   "dur": 0.06
   },
   {
    "index": 4,
    "raw": 5,
-   "start": 0.457,
-   "dur": 0.087,
-   "hit": true
+   "start": 0.494,
+   "dur": 0.048
   },
   {
    "index": 5,
    "raw": 6,
-   "start": 0.543,
-   "dur": 0.13
+   "start": 0.542,
+   "dur": 0.145,
+   "hit": true
   },
   {
    "index": 6,
    "raw": 7,
-   "start": 0.674,
-   "dur": 0.152
+   "start": 0.687,
+   "dur": 0.145
   },
   {
    "index": 7,
    "raw": 8,
-   "start": 0.826,
-   "dur": 0.174
+   "start": 0.831,
+   "dur": 0.169
   }
  ],
  "report": {
   "id": "spearbearer_attack",
   "sheet": "1774x887",
   "steps": [
-   "scale 0.334 out px per raw px: frame 1 (standing, 383 px tall) matches the idle image's 128 px",
+   "scale 0.327 out px per raw px: frame 1 (standing, 391 px tall) matches the idle image's 128 px",
    "sizes: every frame within 15% of the median figure size",
    "facing: every frame faces the same way",
    "duplicates: not checked (every drawn frame is a distinct beat of this action)",
-   "kept the drawn order: the best reordering (1 7 4 6 5 3 2 8) would only cut the total pose change by 2%",
-   "steps: the largest pose change (frame 3 to 4) is 1.34x the median step, under the 1.7x that calls for an in-between",
-   "sword: raised on 2-3, cuts down on 4, the blow lands on drawn frame 5 (blade forward), then guard again",
+   "kept the drawn order: the best reordering (1 7 6 4 5 3 2 8) would only cut the total pose change by 2%",
+   "steps: the largest pose change (frame 3 to 4) is 1.14x the median step, under the 1.7x that calls for an in-between",
+   "sword: drawn back on 2-3, swung across on 4-5, the blow lands on drawn frame 6 (blade at full reach, lunging), on the sim hit tick (HIT_TICK); then back on guard",
    "mirrored: the sword and shield swap hands"
   ],
   "frames": [
@@ -78,29 +78,29 @@
     "bbox": [
      0,
      0,
-     283,
-     383
+     331,
+     391
     ],
-    "height": 383,
-    "bodyHeight": 370,
-    "area": 58759,
+    "height": 391,
+    "bodyHeight": 376,
+    "area": 62400,
     "com": [
-     148,
-     194
+     195,
+     197
     ],
     "feet": [
-     32,
-     239
+     80,
+     288
     ],
     "contacts": 2,
     "tip": [
-     273,
-     374
+     316,
+     381
     ],
-    "lum": 97,
+    "lum": 106,
     "at": [
-     79,
-     41
+     23,
+     36
     ],
     "kept": true,
     "position": 1,
@@ -111,29 +111,29 @@
     "bbox": [
      0,
      0,
-     319,
-     372
+     361,
+     384
     ],
-    "height": 372,
-    "bodyHeight": 356,
-    "area": 59372,
+    "height": 384,
+    "bodyHeight": 362,
+    "area": 59637,
     "com": [
-     176,
-     180
+     229,
+     189
     ],
     "feet": [
-     60,
-     268
+     103,
+     322
     ],
     "contacts": 2,
     "tip": [
-     300,
-     363
+     343,
+     373
     ],
-    "lum": 96,
+    "lum": 107,
     "at": [
-     494,
-     52
+     441,
+     43
     ],
     "kept": true,
     "position": 2,
@@ -144,29 +144,29 @@
     "bbox": [
      0,
      0,
-     294,
-     408
+     366,
+     389
     ],
-    "height": 408,
-    "bodyHeight": 405,
-    "area": 61809,
+    "height": 389,
+    "bodyHeight": 363,
+    "area": 55017,
     "com": [
-     150,
-     201
+     240,
+     192
     ],
     "feet": [
-     33,
-     240
+     106,
+     315
     ],
     "contacts": 2,
     "tip": [
-     275,
-     398
+     342,
+     379
     ],
-    "lum": 99,
+    "lum": 104,
     "at": [
-     964,
-     16
+     883,
+     38
     ],
     "kept": true,
     "position": 3,
@@ -177,29 +177,29 @@
     "bbox": [
      0,
      0,
-     266,
-     357
+     280,
+     379
     ],
-    "height": 357,
-    "bodyHeight": 349,
-    "area": 54555,
+    "height": 379,
+    "bodyHeight": 366,
+    "area": 54944,
     "com": [
-     144,
-     174
+     162,
+     188
     ],
     "feet": [
-     22,
-     233
+     21,
+     241
     ],
     "contacts": 2,
     "tip": [
      263,
-     347
+     368
     ],
-    "lum": 97,
+    "lum": 108,
     "at": [
-     1419,
-     67
+     1409,
+     48
     ],
     "kept": true,
     "position": 4,
@@ -210,29 +210,29 @@
     "bbox": [
      0,
      0,
-     302,
-     350
+     370,
+     386
     ],
-    "height": 350,
-    "bodyHeight": 346,
-    "area": 55031,
+    "height": 386,
+    "bodyHeight": 371,
+    "area": 55531,
     "com": [
-     158,
-     176
+     176,
+     193
     ],
     "feet": [
-     25,
-     236
+     22,
+     234
     ],
     "contacts": 2,
     "tip": [
-     265,
-     341
+     259,
+     378
     ],
-    "lum": 98,
+    "lum": 106,
     "at": [
-     86,
-     517
+     77,
+     484
     ],
     "kept": true,
     "position": 5,
@@ -243,29 +243,29 @@
     "bbox": [
      0,
      0,
-     269,
-     344
+     406,
+     382
     ],
-    "height": 344,
-    "bodyHeight": 337,
-    "area": 52705,
+    "height": 382,
+    "bodyHeight": 362,
+    "area": 54306,
     "com": [
-     146,
-     173
+     170,
+     194
     ],
     "feet": [
-     22,
-     235
+     21,
+     241
     ],
     "contacts": 2,
     "tip": [
-     264,
-     334
+     405,
+     133
     ],
-    "lum": 96,
+    "lum": 106,
     "at": [
-     532,
-     523
+     521,
+     488
     ],
     "kept": true,
     "position": 6,
@@ -276,29 +276,29 @@
     "bbox": [
      0,
      0,
-     268,
-     360
+     278,
+     386
     ],
-    "height": 360,
-    "bodyHeight": 350,
-    "area": 55524,
+    "height": 386,
+    "bodyHeight": 374,
+    "area": 54594,
     "com": [
-     134,
-     177
+     150,
+     196
     ],
     "feet": [
-     24,
-     232
+     21,
+     238
     ],
     "contacts": 2,
     "tip": [
-     265,
-     350
+     257,
+     376
     ],
-    "lum": 98,
+    "lum": 108,
     "at": [
-     974,
-     507
+     968,
+     485
     ],
     "kept": true,
     "position": 7,
@@ -309,29 +309,29 @@
     "bbox": [
      0,
      0,
-     282,
-     383
+     341,
+     390
     ],
-    "height": 383,
-    "bodyHeight": 369,
-    "area": 58893,
+    "height": 390,
+    "bodyHeight": 375,
+    "area": 62473,
     "com": [
-     147,
-     194
+     204,
+     197
     ],
     "feet": [
-     29,
-     238
+     89,
+     298
     ],
     "contacts": 2,
     "tip": [
-     272,
-     373
+     327,
+     380
     ],
-    "lum": 99,
+    "lum": 107,
     "at": [
-     1412,
-     484
+     1344,
+     480
     ],
     "kept": true,
     "position": 8,
@@ -349,6 +349,6 @@
    8
   ],
   "inBetweens": 0,
-  "tribePixels": 2797
+  "tribePixels": 3727
  }
 }

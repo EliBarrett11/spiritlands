@@ -36,6 +36,17 @@ export const EMBER_HANDS: Record<string, readonly HandPair[]> = {
     [[-0.09, 0.52], [0.25, 0.58]],
     [[-0.19, 0.52], [0.1, 0.58]],
   ],
+  // Stage 11b: the dance (hands raised and swinging with the steps).
+  emberthrower_dance: [
+    [[0.25, 0.73], [-0.26, 0.46]],
+    [[0.32, 0.79], [-0.3, 0.49]],
+    [[0.36, 0.73], [-0.35, 0.7]],
+    [[0.5, 0.79], [0.07, 0.58]],
+    [[0.27, 0.89], [-0.29, 0.4]],
+    [[-0.27, 0.94], [0.27, 0.7]],
+    [[0.31, 0.7], [-0.33, 0.61]],
+    [[0.4, 0.8], [-0.33, 0.47]],
+  ],
   // Tumbling through the air: the body's middle is the anchor.
   emberthrower_ragdoll: [[[0.25, 0.1], [-0.25, -0.05]]],
 };
