@@ -213,8 +213,21 @@ export function pierNode(w: World, face: number, i: number, j: number, facing: n
   const [pi, pj] = doorPoint(i, j, BT_DOCK, facing);
   if (pi < 0 || pj < 0 || pi >= n || pj >= n) return -1;
   const u = w.graph.topo.uniqueOf[(face * n + pj) * n + pi]!;
-  return h(w, u) <= 0 ? u : -1;
+  if (h(w, u) > 0) return -1;
+  // Stage 11b: the pier must open onto real water, not a one-cell pit, or a
+  // launched canoe has nowhere to go. Count connected water near the pier.
+  let water = 0;
+  bfs(w.graph, u, PIER_WATER_DEPTH, (v) => {
+    if (h(w, v) > 0) return false;
+    water++;
+    return true;
+  });
+  return water >= PIER_WATER_MIN ? u : -1;
 }
+
+/** Stage 11b: connected water nodes the Dock's pier needs within PIER_WATER_DEPTH steps. */
+export const PIER_WATER_MIN = 8;
+const PIER_WATER_DEPTH = 4;
 
 /** Whether locked ground, a building or a tree is on any of the footprint nodes. */
 function spotBlocked(w: World, nodes: number[], blocked: Set<number>): boolean {
