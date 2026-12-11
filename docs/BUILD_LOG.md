@@ -1913,3 +1913,169 @@ Each tribe wins 8–12 and every match ends inside 60 minutes; the average is 34
 - **Buildings:** a painted ground/upright mask per building picture (or a height channel) would replace the ellipse split and make depth exact on odd shapes like the War Lodge's horseshoe and the Dock. Painted foundations to match each building.
 - **Night:** a moon in the sky, and night versions of lit doorways and windows painted into the building pictures.
 - **Interface:** a painted 9-slice frame set, mana orb, minimap ring, resource and order icons, unit portraits and building card icons, and a title backdrop or logo lettering.
+
+## Stage 11b: the last units, the canoe and the balloon (2026-12-11)
+
+Prompt: [`prompts/stage-11b-remaining-units-canoe-and-balloon.md`](prompts/stage-11b-remaining-units-canoe-and-balloon.md), with its two "Also" sections: the new War Lodge picture, and the v5 Wanderer and drinking. The Also section replaces the prompt's earlier line "The Wanderer is still v4... Leave it as it is".
+
+I first wrote a shared contract into the sim: the vehicle kinds, the `Vehicle` entity, the new commands and events, and the checksum. Three helper agents then built against it side by side:
+- the sim: vehicles, the water rule, Wanderer drinking, the rival AI, balance and island seeds;
+- the unit art and animation, and the War Lodge;
+- the canoe and balloon look and interface.
+
+I merged the three and fixed the Dock spot check (below). The fuller notes are in [`notes/stage-11b-sim.md`](notes/stage-11b-sim.md), [`notes/stage-11b-art.md`](notes/stage-11b-art.md) and [`notes/stage-11b-vehicles.md`](notes/stage-11b-vehicles.md).
+
+### Before and after (`screenshots/stage-11b/`)
+
+| Before | After | Shows |
+| --- | --- | --- |
+| ![](screenshots/stage-11b/before/truthsinger-converting.png) | ![](screenshots/stage-11b/after/truthsinger-converting.png) | Truthsingers converting. Before: the v4 drum woman. After: the v5 Truthsinger reads from his book, with a page glow and glyphs drifting to the target. |
+| ![](screenshots/stage-11b/before/shade-hidden.png) | ![](screenshots/stage-11b/after/shade-hidden.png) | Hidden Shades. Before: v4 prowl. After: the v5 Shade crouched, with the hidden shimmer. |
+| ![](screenshots/stage-11b/before/shade-sabotage.png) | ![](screenshots/stage-11b/after/shade-sabotage.png) | Shade sabotage scene. |
+| ![](screenshots/stage-11b/before/wanderers.png) | ![](screenshots/stage-11b/after/wanderers.png) | Wanderers by a lake. Before: v4 art. After: the v5 Wanderer, with no tribe colour. |
+| ![](screenshots/stage-11b/before/war-lodge-stages.png) | ![](screenshots/stage-11b/after/war-lodge-stages.png) | **The War Lodge from the new picture.** Site, rising, finished (three Kin walking round it), burning and charred. The yard floor is now the ground layer, so walkers in the yard draw over it and behind the halls. |
+| ![](screenshots/stage-11b/before/dock-stages.png) | ![](screenshots/stage-11b/after/dock-stages.png) | The Dock's stages |
+| ![](screenshots/stage-11b/before/balloon-lodge-stages.png) | ![](screenshots/stage-11b/after/balloon-lodge-stages.png) | The Balloon Lodge's stages |
+| ![](screenshots/stage-11b/before/debug-anims.png) | ![](screenshots/stage-11b/after/debug-anims.png) | `?debug=anims`: rows for every new sheet, and the canoes and balloons looping |
+
+**The extra shots.**
+
+| Shot | File |
+| --- | --- |
+| Truthsinger and Shade in red and blue, side by side | `art/units-red-blue.png`, `art/debug-sprites-tribe0-red-top-tribe1-blue-bottom.png` |
+| A Truthsinger reading to convert | `art/truthsinger-converting.png` |
+| A Shade sabotaging a lodge | `art/shade-sabotage-work.png`, `-spark.png`, `-fire.png`, `-fire2.png` |
+| The new Shieldbearer strike | `art/shieldbearer-strike-windup.png`, `art/shieldbearer-strike-hit.png` |
+| Emberthrowers dancing at a Campfire | `art/emberthrowers-dance-campfire.png`, `-2.png` |
+| A loaded canoe crossing water with its wake | `after/vehicles/real-canoe-sailing.png` (real sim), `vehicles/canoe-wake.png` |
+| A canoe sinking | `after/vehicles/real-canoe-sinking.png` (passengers thrown), `real-canoe-sinking-later.png` (swimming), `vehicles/canoe-sinking.png` |
+| A balloon in flight with its shadow | `after/vehicles/real-balloon-flying.png`, `vehicles/balloon-flight.png` |
+| A balloon unloading | `after/vehicles/real-balloon-lowering.png`, `vehicles/balloon-unloading.png` |
+| A balloon falling | `vehicles/balloon-falling.png` |
+| Wanderers wandering, drinking, thrown and converted | `art/wanderers-wandering-thrown-drinking.png`, `art/wanderer-drink-scoop.png`, `art/wanderer-drink-drip.png`, `art/wanderer-converted.png` |
+| The War Lodge in red and blue at two camera turns | `art/war-lodge-turn68-red.png`, `-blue.png`, `art/war-lodge-turn246-red.png`, `-blue.png` |
+| Interface | `vehicles/ui-canoe-passengers.png`, `vehicles/ui-balloon-passengers.png`, `vehicles/real-dock-building.png` (Build Canoe card), `vehicles/glyphs.png` |
+
+The `after/vehicles/real-*` shots come from a real match (seed 1), where a script builds a Dock and a Balloon Lodge, boards 4 Kin and 3 Kin, sails, flies, unloads, and wrecks the canoe. The other vehicle shots are from the debug pages.
+
+### What was built
+
+- **New unit art (Part 1, Also 2).**
+  - The v5 Truthsinger, Shade and Wanderer replace the v4 art. The drum woman, `shade_prowl` and `shade_kneel` are gone.
+  - Their sheets:
+    - Truthsinger and Shade: idle loop, walk, turn, attack, hurt, die, ragdoll, land, pray and dance, plus the Truthsinger's chant and the Shade's sabotage.
+    - Wanderer: idle, idle loop, walk, drink, ragdoll, land and die.
+    - `emberthrower_dance` (the stand-in is gone), and a new `spearbearer_attack` re-timed so the blow lands on the sim's hit tick.
+    - `boat` and `balloon`.
+  - Every sheet had the 9b treatment: cleaned, measured, scaled to its idle picture, anchored, colour-matched and timed. The dances are anchored on the torso, so a dancer doesn't slide when it lunges onto one leg.
+  - The three new units are sized to the Kin's v5 height. `npm run art` builds 116 of 116 items with no warnings.
+- **Animation wiring (Part 2).**
+  - Truthsinger: chants while converting, with a page glow on the beat and glyphs drifting from the book to the target. His punch lands on the hit tick.
+  - Shade: walks and crouches hidden with its shimmer. Sabotage plays in, loop and out over the sim's 6 s, with a spark at the hands and the building fire as it lands. Its strike lands on the hit tick.
+  - Emberthrowers dance at the Campfire and at Victory, with embers rising from both hands.
+  - Wanderer: has no turn or hurt sheets, so it squashes as it flips round and tilts back when hit.
+  - `?debug=stages` now takes `&tribe=N`.
+- **The canoe (Part 3).**
+  - Built at the Dock: 4 wood, 20 s, at most 4 a tribe, queued ones counted. 250 hp, 6 seats.
+  - Moves only on water, on A* paths over the water graph, at 1.3× a Kin's speed. Sight 8.
+  - At 0 hp it sinks over 3 s and its passengers go straight into the water.
+  - Look: bobs on the water, passengers paddle at the gunwale, wake and spray. Sinking, it tilts and slides under with bubbles, and its passengers are thrown out on ragdoll arcs.
+- **The water rule.** A unit put into the water climbs out if land is within one step. Otherwise it drowns after 2 s, drawn as a bobbing head in a faint tribe ring. Wading from sinking ground is unchanged.
+- **The balloon (Part 4).**
+  - Built at the Balloon Lodge: 6 wood, 25 s, at most 3 a tribe. 150 hp, 4 seats.
+  - Flies straight over anything, across cube faces, at 1.5× a Kin's speed. Sight 10.
+  - To unload it lowers over 2 s. With no free land under it, "Nowhere to land".
+  - Only ranged attacks aimed at it and area spells hit it; never melee or fireball splash.
+  - At 0 hp it falls over 2.5 s and its passengers land with 30 damage.
+  - Look: its height follows the sim, with a shadow on the ground, a sway and a burner glow. A falling balloon spins, smokes and crashes. Balloons are drawn after every ground sprite.
+- **Wanderers drink (Also 2, sim).**
+  - A group whose home is within 6 cells of water sends a Wanderer to drink at 1 wander step in 5 (match RNG). It drinks for 4 s.
+  - The drink is in the checksum. Conversion, a throw or panic interrupts it.
+  - Look: `wanderer_drink`, with a ripple when the hands go in and drips after.
+- **Interface (Part 6).**
+  - Build Canoe and Build Balloon cards (button or K), showing a count such as "2/4".
+  - Right-click to board, sail, fly or unload, each with its own cursor. U unloads everyone.
+  - A passenger panel: clicking a portrait unloads just that unit.
+  - Vehicles on the minimap; end-screen rows for canoes and balloons built and lost, and units carried.
+  - Alerts: "Our canoe is sinking!", "Our balloon is falling!" and "Nowhere to land".
+  - Debug pages: `?debug=sprites`, plus fake vehicles on `?debug=anims` and `?debug=fx`.
+- **Nothing is "Coming soon" any more.** `COMING_SOON` is empty.
+- **Fixes on the way.**
+  - A walker cutting a building's corner no longer takes the blocked node. This could livelock a carrier.
+  - A dying Campfire dancer no longer dies twice when the fire burns down.
+  - The Dock's pier must now open onto at least 8 connected water points within 4 steps (`PIER_WATER_MIN`). The vehicle agent found that seed 1 allowed a Dock beside a one-cell inland pit, where a canoe launched onto grass and couldn't move.
+
+### The War Lodge (Also 1)
+
+- Re-processed from the new picture. Measured again, its base and footprint still fit `cells 3.9` and `footprint [4, 2]`.
+- Ground/upright split: `ground {cx 0.5, cy 0.23, rx 0.52, ry 0.27}`. The yard floor and front fence are ground, and the halls and banners stand up.
+- `SPEAR_FAMILY.frontCells` changed from 0.8 to 0.95, so the front fence sits on the footprint's front edge.
+- The site, rising and charred stages are the shared code-drawn ones, sized from the new footprint.
+- Checked in red and blue at two camera turns, with walkers. Before and after are in the table above, and the stages from site to charred are in `art/war-lodge-stages-site-to-charred.png`.
+
+### Per-sheet review and recolour check
+
+The art agent's per-sheet table, one row per new sheet with its frames, timing, anchor and fixes, is in [`notes/stage-11b-art.md`](notes/stage-11b-art.md#per-sheet-review-11b).
+
+**Recolour.**
+- The Truthsinger and Shade use the blue key. Their robes, sashes and hoods take the tribe colour; the book, skin, leather and fur don't.
+- The Wanderer has no tribe colour at all: a stray key pixel is cleared, and a test checks that.
+- `boat` and `balloon` mark the sails, envelope panels, basket cloths and hull band; the turquoise and gold stay.
+- Checked on `?debug=sprites&tribe=0` and `&tribe=1`.
+
+### Balance and the AI
+
+Rival AI:
+- **Easy** builds neither the Dock nor the Balloon Lodge.
+- **Normal** checks once a minute whether its target can be walked to. Water in the way, or a walk more than 3× the straight line, counts as cut off.
+  - After one wave has gone the old way, it builds a Dock and sends waves by canoe in loads of up to 6, with a rower paddling each canoe home.
+  - It waits for that first wave on purpose. Building the Dock before it tipped the table to 14–5, and one match didn't end.
+- **Hard** also builds a Balloon Lodge after its 3rd wave and keeps 2 balloons. Each raid of 2–4 units (Shades first) lands at the enemy building farthest from its towers.
+
+`npm run balance`, Normal, seeds 1–20:
+
+| | Bison | Heron | Ended within 60 min | Longest |
+| --- | --- | --- | --- | --- |
+| Before (stage 11) | 9 | 11 | 20 | 58:41 |
+| After (stage 11b) | **11** | **9** | **20** | 53:08 (seed 3) |
+
+- **Why so many seeds changed winner:** Wanderer drinking draws on the shared match RNG from the first seconds, so almost every match plays out differently. With drinking turned off, the stage 11 results return.
+- **Canoe waves are rare on Normal:** only 4 of the 20 seeds build canoes, and seed 3 lands a canoe wave.
+- **Recorded data:**
+  - The full table is in `tools/balance/after-stage11b.jsonl` and in the sim notes.
+  - The quick seeds moved with the drinking, so they were re-picked: 24, 31 and 34 (`tests/sim/rivalry-recorded.json`).
+
+### Island seeds
+
+In these seeds the two homes start on separate landmasses. `tests/full/islands.test.ts` (in `npm run test:full`):
+- **Normal seed 3:** Bison builds a Dock and 6 canoes, and lands a wave of 6 by canoe. Bison wins at 53:08, as recorded, the same on two sims.
+- **Normal seed 1:** Heron wins at 30:58, as recorded.
+- **Hard seed 4:** a Balloon Lodge after the 3rd wave, and 5 balloon raids landing nearer the enemy's home than its own.
+
+### Tests
+
+- **`npm test`:** 529 tests in 50 files, all passing, in **67 s** on the merged main (idle machine; the target is under 90 s).
+  - New sim tests: `tests/sim/vehicles.test.ts` and `tests/sim/drinking.test.ts`.
+  - New client and art tests: `tests/client/vehicles.test.ts`, `tests/client/anims11b.test.ts` and `tests/tools/art11b.test.ts` (the art manifest).
+- **`npm run test:full`:** 554 tests in 61 files, all passing, in 230 s. It adds the island seeds.
+- **300-unit test:** about 2.8 ms a tick, against 2.5 at stage 11 (limit 6).
+- `npx tsc` is clean, and `npm run build` works.
+
+### Known issues
+
+- The Shade's sabotage spark reads as a small violet mote rather than a strong spark.
+- On the software renderer (headless shots), the sabotage fire looks pale and white.
+- In the "rising" stage of every building, the scaffold rails draw as long diagonal poles. This was already there before this stage.
+- A sinking canoe's bubbles rise about a cell from the sprite's centre on some headings.
+- At close zoom, a balloon at full height (6 Kin heights) is above the top of the screen. Its shadow marks where it is.
+
+### Art still needed
+
+- **Kin carry idle:** a Kin standing still with a log.
+- **A woodpile** picture.
+- **Canoe and balloon frames (optional):** paddling, a burner flare, and wreckage for a sunk canoe and a crashed balloon. Code draws these now.
+- From the art agent's list:
+  - **Wanderer:** turn and hurt sheets (a squash and a tilt stand in now), and pray and dance if Wanderers are ever meant to join in.
+  - **Truthsinger:** a converting-a-crowd sheet, such as a raised book.
+  - **Shade:** a reveal.
+  - **War Lodge:** a painted ground mask, and its own site, frame and charred pictures.
