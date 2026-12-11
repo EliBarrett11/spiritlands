@@ -25,7 +25,7 @@ import {
 } from './entities';
 import {
   type World, JOB_AMOVE, JOB_ATTACK, JOB_BUILD, JOB_DANCE, JOB_FLEE, JOB_GATHER, JOB_MOVE, JOB_NONE, JOB_PRAY, JOB_TOWER, JOB_TRAIN,
-  KIN_CHANTING, KIN_FIGHTING, KIN_HOME, KIN_IDLE, KIN_MOVING, KIN_SABOTAGE, KIN_SPEED, KIN_TOWER, KIN_WADING, TASK_NONE,
+  KIN_CHANTING, KIN_FIGHTING, KIN_HOME, KIN_IDLE, KIN_DANCING, KIN_MOVING, KIN_PRAYING, KIN_SABOTAGE, KIN_SPEED, KIN_TOWER, KIN_WADING, TASK_NONE,
   assignBuilder, goIdleUnit, ownUnits, requestPath, startAutoGather, startGatherAt, stepsChord2, walkUnit, within,
 } from './kin';
 import { applyDamage, isActive } from './spirit';
@@ -526,6 +526,7 @@ export function resolveCombat(w: World): void {
  */
 export function onHurt(w: World, k: Kin, direct = true, by = -1): void {
   if (k.role === ROLE_KIN) kinStruck(w, k, by);
+  else if (isWarrior(k) && (k.job === JOB_PRAY || k.job === JOB_DANCE)) warriorStopsPraying(k);
   // Stage 9: only a direct hit hushes a Truthsinger (not splash), and never one under a Spirit Ward.
   if (k.role === ROLE_TRUTH && isActive(k) && direct && k.ward === 0) {
     // (Shown only when it breaks off a chant, not for every blow in a fight.)
@@ -542,6 +543,23 @@ export function onHurt(w: World, k: Kin, direct = true, by = -1): void {
       k.job = JOB_NONE;
       k.post = k.node;
     }
+  }
+}
+
+/**
+ * Stage 9c: a warrior hurt while praying or dancing (or on its way) gets up and
+ * is an idle warrior again, guarding its prayer or dance spot: it picks up the nearest
+ * enemy within AUTO_RANGE as any idle warrior does, and comes back to stand
+ * there after the fight (it doesn't kneel again on its own).
+ */
+function warriorStopsPraying(k: Kin): void {
+  k.job = JOB_NONE;
+  k.site = -1;
+  k.post = -1; // currentTarget sets the post to jobNode, the prayer or dance spot
+  k.guard = 0;
+  if (k.state === KIN_PRAYING || k.state === KIN_DANCING || k.state === KIN_MOVING) {
+    k.state = KIN_IDLE;
+    stand(k);
   }
 }
 

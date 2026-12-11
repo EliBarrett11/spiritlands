@@ -29,7 +29,7 @@ export type CommandPayload =
    * missing means the default, toward the Spirit Circle).
    */
   | { type: 'PlaceBuilding'; building: string; face: number; i: number; j: number; facing?: number }
-  /** Send the given Kin to pray at the Spirit Circle. */
+  /** Send the given Kin (stage 9c: and warriors) to pray at the Spirit Circle. */
   | { type: 'Pray'; units: number[] }
   /** The player's Spiritcaller casts a spell ('spirit_bolt' or 'land_bridge') at a grid point. */
   | { type: 'CastSpell'; spell: string; face: number; i: number; j: number }
@@ -53,7 +53,7 @@ export type CommandPayload =
   /** Stage 8: the units come down from their towers. */
   | { type: 'ExitTower'; units: number[] }
   /**
-   * Stage 9b: the Kin among `units` dance at the player's finished Campfire
+   * Stage 9b: the Kin (stage 9c: and Spearbearers and Emberthrowers) among `units` dance at the player's finished Campfire
    * (`campfire`, its entity id), each on its own spot, up to CAMPFIRE_SPOTS.
    */
   | { type: 'Dance'; units: number[]; campfire: number };

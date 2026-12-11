@@ -15,7 +15,7 @@ import { chord2 } from './topology';
 import { FACES, cubePoint } from './planet';
 import { PATH_GOAL, nodeHeight } from './pathfind';
 import {
-  type Kin, KIND_KIN, KIND_LODGE, ROLE_CALLER, ROLE_KIN, ROLE_WANDERER, nearestNode, removeEntity, placeAtNode,
+  type Kin, KIND_KIN, KIND_LODGE, ROLE_CALLER, ROLE_KIN, ROLE_SPEAR, ROLE_WANDERER, nearestNode, removeEntity, placeAtNode,
 } from './entities';
 import {
   type Tribe, type World, IDLE_MAX, IDLE_MIN, JOB_HOME, JOB_MOVE, JOB_NONE, JOB_PRAY, KIN_CASTING, KIN_DEAD, KIN_DYING,
@@ -48,7 +48,7 @@ export const RESPAWN_TICKS = 30 * SECOND;
 // --- mana (all in hundredths of mana, so there are no fractions)
 
 export const MANA_CAP = 1000 * 100;
-/** Income per second: a base, plus some for every Kin, plus more for every Kin praying (and, stage 9b, dancing: CAMPFIRE_MANA_PER_DANCER). */
+/** Income per second: a base, plus some for every Kin, plus more for every Kin or warrior (stage 9c) praying (and, stage 9b, dancing: CAMPFIRE_MANA_PER_DANCER). */
 export const MANA_BASE = 50;
 export const MANA_PER_KIN = 10;
 export const MANA_PER_PRAYER = 30;
@@ -515,9 +515,21 @@ export function prayerSpots(w: World, tribe: Tribe): number[] {
   return prayerRing(w, tribe.homeNode);
 }
 
-/** Pray: the units walk to the Spirit Circle and kneel in a ring around it, until given another order. */
+/**
+ * Whether a unit can be sent to pray: a Kin, or (stage 9c) a warrior
+ * (Spearbearer, Emberthrower, Truthsinger or Shade). Not the Spiritcaller.
+ */
+export function canPray(e: Kin): boolean {
+  return e.role === ROLE_KIN || e.role >= ROLE_SPEAR;
+}
+
+/**
+ * Pray: the units walk to the Spirit Circle and kneel in a ring around it,
+ * until given another order. Stage 9c: warriors too; they drop their fight,
+ * guard post and queued orders, and kneel in the same KIN_PRAYING state.
+ */
 export function orderPray(w: World, player: number, units: unknown): void {
-  const kin = ownUnits(w, player, units).filter(isWorker);
+  const kin = ownUnits(w, player, units).filter(canPray);
   if (kin.length === 0) return;
   const tribe = w.tribes[kin[0]!.tribe]!;
   const spots = prayerSpots(w, tribe);
@@ -540,6 +552,17 @@ export function orderPray(w: World, player: number, units: unknown): void {
     unit.jobTree = -1;
     unit.site = -1;
     unit.task = TASK_NONE;
+    if (unit.role !== ROLE_KIN) {
+      // A warrior leaves its fight, guard post and queued orders.
+      unit.orders = [];
+      unit.target = -1;
+      unit.amove = -1;
+      unit.post = -1;
+      unit.guard = 0;
+      unit.speedCap = 0;
+      unit.atkTimer = 0;
+      unit.backed = 0;
+    }
     unit.state = KIN_MOVING;
     requestPath(w, unit, spot, PATH_GOAL, 0);
   }
@@ -557,7 +580,13 @@ export function startPraying(kin: Kin): void {
 export function manaIncome(w: World, tribe: Tribe): { kin: number; praying: number; dancing: number; perSecond: number } {
   let kin = 0, praying = 0, dancing = 0;
   for (const e of w.entities.list) {
-    if (e.kind !== KIND_KIN || e.dead || e.tribe !== tribe.id || e.role !== ROLE_KIN) continue;
+    if (e.kind !== KIND_KIN || e.dead || e.tribe !== tribe.id) continue;
+    // Stage 9c: a praying or dancing warrior counts as a praying or dancing follower (but not as a Kin).
+    if (e.role !== ROLE_KIN) {
+      if (e.role >= ROLE_SPEAR && e.state === KIN_PRAYING) praying++;
+      else if (e.role >= ROLE_SPEAR && e.state === KIN_DANCING) dancing++;
+      continue;
+    }
     if (e.state === KIN_DYING) continue;
     kin++;
     if (e.state === KIN_PRAYING) praying++;

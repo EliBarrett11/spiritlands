@@ -156,8 +156,13 @@ export const CALLER_WAVE_MIN = 8;
 export const CALLER_RETREAT_HP = 30;
 /** A bolt is counted as hitting units this close to where it lands (tenths of a step; the blast is 2 steps). */
 export const BOLT_COUNT_TENTHS = 22;
-/** How far (steps) the AI looks over land to decide whether water cuts the army off. */
-export const REACH_STEPS = 160;
+/**
+ * How far (steps) the AI looks over land to decide whether water cuts the army off.
+ * Stage 9c: the whole land mass (more steps than any walk on the planet). It was
+ * 160, and on maps where the walk between villages winds past 160 steps (seed 30:
+ * 167 to 176) every wave thought the water cut it off and turned back.
+ */
+export const REACH_STEPS = 4096;
 /** A retreat ends when the group is home or after this long. */
 export const RETREAT_MAX = 90 * SECOND;
 // --- stage 8: the mixed army

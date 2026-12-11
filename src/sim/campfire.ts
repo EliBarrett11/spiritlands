@@ -24,7 +24,7 @@ import {
   BT_CAMPFIRE, CAMPFIRE_HEAL_PER_SECOND, CAMPFIRE_HEAL_RANGE, CAMPFIRE_HEAL_TICKS, CAMPFIRE_SPOTS, footprintGrid,
   footprintPoint, sideLo, BUILDING_TYPES,
 } from './buildings';
-import { type Kin, type Lodge, KIND_KIN, KIND_LODGE, ROLE_KIN, kinOf } from './entities';
+import { type Kin, type Lodge, KIND_KIN, KIND_LODGE, ROLE_EMBER, ROLE_KIN, ROLE_SPEAR, kinOf } from './entities';
 import { chord2 } from './topology';
 import type { PlayerId } from './commands';
 import {
@@ -102,7 +102,15 @@ export function dancersOf(w: World, l: Lodge): Kin[] {
 }
 
 /**
- * Dance: the player's Kin among `units` go and dance at their tribe's
+ * Whether a unit can be sent to dance: a Kin, or (stage 9c) a Spearbearer or
+ * an Emberthrower, on the same spots, for the same mana and by the same rules.
+ */
+export function canDance(k: Kin): boolean {
+  return k.role === ROLE_KIN || k.role === ROLE_SPEAR || k.role === ROLE_EMBER;
+}
+
+/**
+ * Dance: the player's Kin (stage 9c: and Spearbearers and Emberthrowers) among `units` go and dance at their tribe's
  * finished Campfire `campfire`, each on a free spot (see the head of this
  * file). Returns how many were sent.
  */
@@ -113,7 +121,7 @@ export function orderDance(w: World, player: PlayerId, units: unknown, campfire:
   const tribe = w.tribes[l.tribe];
   if (!tribe || tribe.player !== player) return 0;
   // (Checked before ownUnits, which brings Kin out of their lodges.)
-  const kin = ownUnits(w, player, units).filter((k) => k.role === ROLE_KIN && k.tribe === l.tribe);
+  const kin = ownUnits(w, player, units).filter((k) => canDance(k) && k.tribe === l.tribe);
   if (kin.length === 0) return 0;
   const spots = campfireSpots(w, l);
   // Those already dancing here (ordered again or not) keep their spots.
@@ -150,6 +158,13 @@ function startDance(w: World, k: Kin, l: Lodge, spot: number): void {
   k.amove = -1;
   k.fightBack = 0;
   k.speedCap = 0;
+  if (k.role !== ROLE_KIN) {
+    // Stage 9c: a warrior leaves its guard post and any strike under way.
+    k.post = -1;
+    k.guard = 0;
+    k.atkTimer = 0;
+    k.backed = 0;
+  }
   k.state = KIN_MOVING;
   requestPath(w, k, spot, PATH_GOAL, 0);
 }

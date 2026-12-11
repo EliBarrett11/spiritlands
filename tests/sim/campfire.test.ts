@@ -82,7 +82,7 @@ describe('dancing', () => {
     expect(kin.slice(0, 8).map((k) => k.state)).toEqual(new Array(8).fill(KIN_DANCING));
     expect(kin.slice(0, 8).map((k) => k.jobNode)).toEqual(spots);
     expect(kin.slice(0, 8).every((k) => k.node === k.jobNode)).toBe(true);
-    // The last two (and the Spearbearer) weren't sent.
+    // The last two (and the Spearbearer: stage 9c lets it dance, but the ring is full) weren't sent.
     for (const k of [...kin.slice(8), spear]) expect(k.job).not.toBe(JOB_DANCE);
     expect(manaIncome(L.s, L.s.tribes[0]!).dancing).toBe(8);
     // A second order for the same Kin keeps their spots; another Kin is still refused.

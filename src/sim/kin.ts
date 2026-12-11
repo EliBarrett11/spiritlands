@@ -1117,6 +1117,9 @@ export function updateKin(w: World): void {
       case KIN_IDLE:
         if (e.role === ROLE_KIN && e.job !== JOB_FLEE) updateIdle(w, e, needs[e.tribe]!);
         else if (e.role === ROLE_WANDERER) updateWandererIdle(w, e);
+        // Stage 9c: a warrior sent to pray or dance that stopped (a swat, a
+        // chant, a panic) walks back to its spot and kneels or dances again.
+        else if ((e.job === JOB_PRAY || e.job === JOB_DANCE) && e.jobNode >= 0 && e.role !== ROLE_CALLER) resume(w, e);
         break;
       case KIN_BUILDING: updateBuilding(w, e); break;
       case KIN_MOVING: if (walk(w, e)) arriveMoving(w, e); break;
