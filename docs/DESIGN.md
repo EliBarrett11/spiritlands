@@ -334,6 +334,28 @@ In the client, right-click your Spirit Circle with units selected to send the on
 
 **The rival's reach check (stage 9c).** To decide whether water cuts its army off from a target, the rival now searches the whole land mass (`REACH_STEPS` = 4096). It used to search 160 steps. On maps where the walk between villages is longer than that (seed 30), every wave thought it was cut off and turned back, and the Spiritcaller cast bridges where no water was in the way (seeds 2, 4 and 5). In the exploratory run, seed 32 still reaches the time limit. That is a fair war of attrition: each side's waves die against the other's guard, tower and spells.
 
+## The classic match feel (stage 10)
+
+**Fog of war** (`src/sim/fog.ts`). Each tribe sees the world in three shades: unexplored (never seen), explored (seen before, terrain known, nothing live shown) and visible (in sight now). At the start each tribe has explored 14 cells round its home. Visibility is worked out every 5 ticks. Enemy units, Wanderers too, show only on visible ground. Enemy buildings show greyed, as they were last seen, until the tribe looks again. You can't order an attack on what you can't see, units lose targets that slip into the fog, ranged attacks need a visible target, and spells can only be cast on explored ground. The rival plays by the same rules: it sends a Kin to scout, searches for an enemy it hasn't found, and attacks only what it has seen. The fog is part of the match state and the checksum. `?fog=off` or "Reveal the map" on the title screen turns it off for both tribes.
+
+**Sight.** Kin see 6 cells, warriors 7, the Spiritcaller 9. Buildings see 5, the Spirit Circle 8, a manned Lookout Tower 10. Units inside lodges and towers see nothing themselves.
+
+**High ground.** Height pays. A unit or building standing above the ground round it sees 1 cell farther per 2 height steps (up to +3). Fireballs, tower throws and spells reach 1 cell farther per 2 height steps above their target (up to +4). Nothing is gained shooting uphill. Selecting a ranged unit shows a faint ring at its current reach.
+
+**Healing** (`src/sim/healing.ts`). A unit that hasn't been hurt for 10 seconds heals 1 health a second. The Spiritcaller heals 5 a second within 6 cells of her own Spirit Circle. The rival sends hers home below 30% health and back out above 80% (until the 40-minute late game, when she stays out). This adds to the Campfire's healing.
+
+**Plots and levelling.** A building is placed as a plot: a chalky patch with stakes, an outline and a ghost of the building. If the ground under it is flat, builders start hauling wood at once. If not, up to four builders level it by jumping. Each picks the footprint point furthest from the target height that no one else has claimed, jumps for 7 ticks, and on landing moves that point one height step toward the target (dust, a thump and a ripple). Building starts only when every point is level. While it is being levelled the plot can be walked across; once level it turns solid. The rival picks the spot needing the fewest jumps among its first 6 valid ones.
+
+**Walkways.** Every building keeps one clear grid point all round its footprint from every other building, the Campfire and the Spirit Circle included, so there is always a lane between them ("Needs space to walk round"). Trees may stand in the lane.
+
+**Training lines** (`src/sim/trainline.ts`). Right-click a unit lodge with Kin selected and they queue in a line that starts at the door and wraps round the building outside its walkway, each on its own point facing the door, up to 12. The front Kin goes in when the tribe has the wood, pays it then, and comes out as a warrior. Without wood it waits at the door with a log over its head. A full line turns new Kin away. Any other order takes a Kin out of the line and the rest step up. Wrecking the lodge breaks up the line. The lodge panel's "Send a Kin" button (K) sends the nearest free Kin; the rival trains the same way.
+
+**New orders** (`src/sim/orders.ts`). *Guard Spiritcaller* (X): warriors keep in a loose ring round her and fight anything that comes within 6 cells of her, then come back; guards show a shield while she is selected. The rival gives its Spiritcaller one Shieldbearer escort on waves of 8 or more. *Patrol* (Z, then click 2–8 points; Enter or click the first point to finish): units walk the loop for ever, fighting what they meet like an attack-move. *Stand Ground* (S): a stance kept through other orders; the unit fights only what is already in its reach and never chases. At the Campfire, dancers step slowly round the ring together.
+
+**Keys.** `,` jumps the camera to the next idle Kin; `.` selects the warriors on screen, `Shift+.` all warriors.
+
+**Endgame rules.** A tribe with fewer than 4 Kin sends none out to gather; two lodges with one Kin each pool them so they can breed; and the rival places no new site with no Kin left. These stop beaten tribes dragging matches past the time limit.
+
 ## Art and rendering
 
 The client only; none of this touches the sim or its determinism.

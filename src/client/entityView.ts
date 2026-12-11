@@ -1112,7 +1112,7 @@ export class EntityView {
     if (!e.built && !e.wreck && e.phase === LODGE_LEVEL && e.workers === 0) {
       const keep = b.pos.clone(); // (b.pos is shared scratch, reused by drawBuilding)
       this.drawBuilding(view, -1000 - e.id, _cdir, fam.finished, fam.cells, e.face, e.facing, camera, time, {
-        tribe: e.tribe, opacity: 0.3, crossfade: false,
+        tribe: e.tribe, opacity: 0.16, crossfade: false,
       });
       b.pos.copy(keep);
     }

@@ -675,12 +675,12 @@ const decalFragment = /* glsl */ `
       float m = max(q.x, q.y);
       if (m > 1.0) discard;
       float n = vnoise(vLocal * 7.0 + vUp.xy * 40.0) * 0.6 + vnoise(vLocal * 19.0 + vUp.yz * 23.0) * 0.4;
-      float patch = (0.34 + 0.3 * n) * (1.0 - smoothstep(0.82, 0.97, m));
+      float plotFill = (0.34 + 0.3 * n) * (1.0 - smoothstep(0.82, 0.97, m));
       float line = smoothstep(0.86, 0.9, m) * (1.0 - smoothstep(0.95, 0.99, m));
       float along = q.x > q.y ? vLocal.y : vLocal.x * vAspect;
       float dash = step(0.35, fract(along * 3.0));
       vec3 chalk = mix(vec3(0.72, 0.66, 0.55), vec3(0.88, 0.84, 0.74), n);
-      c = vec4(mix(chalk, vec3(0.98, 0.96, 0.9), line * dash), max(patch, line * dash * 0.95));
+      c = vec4(mix(chalk, vec3(0.98, 0.96, 0.9), line * dash), max(plotFill, line * dash * 0.95));
     } else if (kind > 6.5 && kind < 7.5) {
       // Door arrow: a chevron pointing along +x, with a short shaft.
       vec2 q = vLocal;
