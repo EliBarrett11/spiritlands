@@ -204,3 +204,43 @@ export const BODY_RADIUS_MILLI: readonly number[] = [
   350, // Truthsinger
   350, // Shade
 ];
+
+// --- Stage 11b: the canoe and the balloon (vehicles.ts), and Wanderers drinking (spirit.ts)
+/** Health of a canoe and a balloon. */
+export const CANOE_HP = 250;
+export const BALLOON_HP = 150;
+/** Speed, per cent of a Kin's walking speed on the flat (a canoe on water, a balloon over anything). */
+export const CANOE_SPEED = 130;
+export const BALLOON_SPEED = 150;
+/** Building one at a Dock / Balloon Lodge: wood (paid as it starts) and ticks (the Hard rival's trainPercent applies). */
+export const CANOE_WOOD = 4;
+export const CANOE_BUILD_TICKS = 20 * S;
+export const BALLOON_WOOD = 6;
+export const BALLOON_BUILD_TICKS = 25 * S;
+/** Most canoes and balloons one tribe may have (those being built count). */
+export const CANOE_MAX = 4;
+export const BALLOON_MAX = 3;
+/** How far (cells) each sees (fog of war): further than anything on the ground. */
+export const SIGHT_CANOE = 8;
+export const SIGHT_BALLOON = 10;
+/** A wrecked canoe sinks for this long, a wrecked balloon falls for this long; then they are gone. */
+export const CANOE_SINK_TICKS = 3 * S;
+export const BALLOON_FALL_TICKS = 25;
+/** A balloon lowers over this long to unload; it climbs BALLOON_CLIMB of BALLOON_ALT_FULL a tick as it flies off. */
+export const BALLOON_LOWER_TICKS = 2 * S;
+export const BALLOON_ALT_FULL = 100;
+export const BALLOON_CLIMB = 5;
+/** Damage each passenger takes when a balloon falls. */
+export const FALL_DAMAGE = 30;
+/** A unit in deep water (no land within one step) drowns after this long. */
+export const DROWN_TICKS = 2 * S;
+/** A unit boards from within this many tenths of a cell of a canoe, or of the ground under a balloon. */
+export const BOARD_REACH_TENTHS = 25;
+/** A canoe's body radius on the water (thousandths of a cell): two canoes keep twice this apart. */
+export const CANOE_RADIUS_MILLI = 600;
+/** Wanderers drink: a group whose home is within DRINK_RANGE cells of water... */
+export const DRINK_RANGE = 6;
+/** ...has a 1 in DRINK_CHANCE chance at each wander step to walk to the water's edge... */
+export const DRINK_CHANCE = 5;
+/** ...and drinks this long. */
+export const DRINK_TICKS = 4 * S;

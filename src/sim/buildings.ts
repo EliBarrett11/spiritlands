@@ -61,9 +61,11 @@ export const BUILDING_TYPES: readonly BuildingType[] = [
 
 /**
  * Stage 9b: buildings that are drawn and placeable only in a match made with
+ * `comingSoon` (none since stage 11b, which made the Dock and Balloon Lodge
+ * work; the list and the option stay for later stages). Was:
  * `comingSoon` (the client's ?debug=stages). They do nothing yet.
  */
-export const COMING_SOON: readonly number[] = [BT_DOCK, BT_BALLOON];
+export const COMING_SOON: readonly number[] = [];
 
 export function isComingSoon(btype: number): boolean {
   return COMING_SOON.includes(btype);

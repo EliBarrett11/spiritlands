@@ -20,8 +20,11 @@ import {
 import {
   type Tribe, type World, IDLE_MAX, IDLE_MIN, JOB_HOME, JOB_MOVE, JOB_NONE, JOB_PRAY, KIN_CASTING, KIN_DEAD, KIN_DYING,
   KIN_DANCING, KIN_IDLE, KIN_MOVING, KIN_PRAYING, KIN_THROWN, KIN_TOWER, KIN_WADING, TASK_NONE, ownUnits, requestPath, resume, spawnKinAt,
-  stepsChord2, within,
+  stepsChord2, within, KIN_ABOARD, KIN_DRINKING, JOB_DRINK,
 } from './kin';
+import { leaveVehicle } from './vehicles';
+import { DRINK_CHANCE, DRINK_RANGE, DRINK_TICKS } from './units';
+import { MAX_NEIGHBOURS } from './graph';
 import { capacityOf } from './lodges';
 import { UNIT_HP } from './units';
 import { onHurt } from './combat';
@@ -188,9 +191,13 @@ export function isWorker(e: Kin): boolean {
   return e.role === ROLE_KIN;
 }
 
-/** Whether a unit is up and about (not dying, dead or flying through the air). */
+/**
+ * Whether a unit is up and about (not dying, dead or flying through the air).
+ * Stage 11b: nor aboard a canoe or balloon (it can't act, be ordered or be
+ * targeted on its own; outcome.ts still counts it as alive).
+ */
 export function isActive(e: Kin): boolean {
-  return !e.dead && e.state !== KIN_DYING && e.state !== KIN_DEAD && e.state !== KIN_THROWN;
+  return !e.dead && e.state !== KIN_DYING && e.state !== KIN_DEAD && e.state !== KIN_THROWN && e.state !== KIN_ABOARD;
 }
 
 export function callerOf(w: World, tribe: Tribe): Kin | null {
@@ -440,12 +447,33 @@ export function updateBody(w: World, kin: Kin): boolean {
 
 // --- Wanderers
 
-/** Idle Wanderers amble about near where they started, slowly. */
+/**
+ * Idle Wanderers amble about near where they started, slowly. Stage 11b: a
+ * group whose home is within DRINK_RANGE cells of water sometimes goes to drink.
+ */
 export function updateWandererIdle(w: World, kin: Kin): void {
+  // (A drink cut short, by a throw, a panic or wading: back to its group home.)
+  if (kin.post >= 0) {
+    kin.jobNode = kin.post;
+    kin.post = -1;
+    if (kin.job === JOB_DRINK) kin.job = JOB_NONE;
+  }
   if (--kin.timer > 0) return;
   kin.timer = rngRange(w.rng, IDLE_MIN * 2, IDLE_MAX * 2);
   if (rngInt(w.rng, 2) !== 0) return;
   const centre = kin.jobNode >= 0 ? kin.jobNode : kin.node;
+  // Stage 11b: 1 in DRINK_CHANCE wander steps (only for a group living near water) go to drink.
+  if (kin.jobNode >= 0 && nearWater(w, centre) && rngInt(w.rng, DRINK_CHANCE) === 0) {
+    const spot = drinkSpot(w, centre, kin.node);
+    if (spot >= 0) {
+      kin.job = JOB_DRINK;
+      kin.post = centre;
+      kin.site = spot;
+      kin.state = KIN_MOVING;
+      requestPath(w, kin, spot, PATH_GOAL, 0);
+      return;
+    }
+  }
   const spots: number[] = [];
   bfs(w.graph, centre, WANDERER_RADIUS, (u) => {
     if (nodeHeight(w.graph, w.heights, u) > 0) spots.push(u);
@@ -456,6 +484,89 @@ export function updateWandererIdle(w: World, kin: Kin): void {
   if (target === kin.node) return;
   kin.state = KIN_MOVING;
   requestPath(w, kin, target, PATH_GOAL, 0);
+}
+
+// --- Stage 11b: Wanderers drink
+
+function isWater(w: World, u: number): boolean {
+  return nodeHeight(w.graph, w.heights, u) <= 0;
+}
+
+/** Whether any water lies within DRINK_RANGE cells of `centre`. */
+export function nearWater(w: World, centre: number): boolean {
+  const r2 = stepsChord2(w.graph, DRINK_RANGE * 10);
+  let found = false;
+  bfs(w.graph, centre, DRINK_RANGE + 3, (u) => {
+    if (found || chord2(w.graph.topo, centre, u) > r2) return false;
+    if (isWater(w, u)) found = true;
+    return !found;
+  });
+  return found;
+}
+
+/** The first water neighbour of land node `u` (lowest neighbour slot), or -1. */
+export function waterBeside(w: World, u: number): number {
+  const base = u * MAX_NEIGHBOURS;
+  for (let k = 0; k < w.graph.count[u]!; k++) {
+    const v = w.graph.nbr[base + k]!;
+    if (isWater(w, v)) return v;
+  }
+  return -1;
+}
+
+/**
+ * The land node beside water within DRINK_RANGE cells of a group's home
+ * nearest `from` (ties: the lowest id), outside buildings, or -1.
+ */
+export function drinkSpot(w: World, centre: number, from: number): number {
+  const topo = w.graph.topo;
+  const r2 = stepsChord2(w.graph, DRINK_RANGE * 10);
+  let best = -1, bestD = 0;
+  bfs(w.graph, centre, DRINK_RANGE + 3, (u) => {
+    if (chord2(topo, centre, u) > r2) return false;
+    if (isWater(w, u) || w.blocked[u] || waterBeside(w, u) < 0) return true;
+    const d = chord2(topo, from, u);
+    if (best < 0 || d < bestD || (d === bestD && u < best)) { best = u; bestD = d; }
+    return true;
+  });
+  return best;
+}
+
+/** A Wanderer at the end of its walk to the water: it drinks if it got there. Returns true (it handled the arrival). */
+export function drinkArrived(w: World, kin: Kin): boolean {
+  const spot = kin.site;
+  const home = kin.post >= 0 ? kin.post : kin.jobNode;
+  kin.site = -1;
+  kin.path = [];
+  kin.pathIdx = 0;
+  const there = spot >= 0 && within(w.graph, kin.node, spot, 15);
+  const here = there ? waterBeside(w, kin.node) : -1;
+  const wet = here >= 0 ? here : there ? waterBeside(w, spot) : -1;
+  if (wet < 0) {
+    // Couldn't get there: back to ambling round home.
+    kin.job = JOB_NONE;
+    kin.state = KIN_IDLE;
+    kin.jobNode = home;
+    kin.post = -1;
+    kin.timer = IDLE_MIN;
+    return true;
+  }
+  kin.state = KIN_DRINKING;
+  kin.timer = DRINK_TICKS;
+  kin.post = home;
+  kin.jobNode = wet;
+  w.events.push({ type: 'drinkStart', unit: kin.id, node: kin.node, water: wet });
+  return true;
+}
+
+/** A drinking Wanderer's tick: once the drink is over, back to wandering round its group home. */
+export function updateDrinking(_w: World, kin: Kin): void {
+  if (--kin.timer > 0) return;
+  kin.state = KIN_IDLE;
+  kin.job = JOB_NONE;
+  kin.jobNode = kin.post;
+  kin.post = -1;
+  kin.timer = IDLE_MIN * 2;
 }
 
 /** Conversion: a Spiritcaller standing close for CONVERT_TICKS brings the Wanderer into her tribe. */
@@ -483,6 +594,8 @@ function convert(w: World, kin: Kin, tribe: Tribe): void {
   kin.role = ROLE_KIN;
   kin.tribe = tribe.id;
   kin.convert = 0;
+  // (Stage 11b: a drink is over; `post` kept its group home.)
+  kin.post = -1;
   kin.jobNode = -1;
   kin.jobTree = -1;
   kin.site = -1;
@@ -729,6 +842,8 @@ function release(w: World, kin: Kin): void {
 export function fadeCaller(w: World, tribe: Tribe): void {
   const c = callerOf(w, tribe);
   if (!c) return;
+  // (Stage 11b: one aboard a vehicle steps off it first.)
+  if (c.state === KIN_ABOARD) leaveVehicle(w, c);
   if (isActive(c) || c.state === KIN_THROWN) die(w, c);
 }
 

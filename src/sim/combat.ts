@@ -20,7 +20,7 @@ import { chord2 } from './topology';
 import { PATH_GOAL, nodeHeight } from './pathfind';
 import { FX_ONE, idiv, isqrt } from './fixed';
 import {
-  type Entity, type Kin, type Lodge, KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_CALLER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE,
+  type Entity, type Kin, type Lodge, type Vehicle, KIND_BALLOON, KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_CALLER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE,
   ROLE_SPEAR, ROLE_TRUTH, ROLE_WANDERER, ORDER_AMOVE, ORDER_ATTACK, ORDER_MOVE, kinOf, placeAtNode,
 } from './entities';
 import {
@@ -46,6 +46,11 @@ import { GUARD_CALLER_RANGE, followCaller, guardFrom, guardLeashed, holding, pat
 import { rejoinLine } from './trainline';
 import { JOB_GUARDCALLER, JOB_PATROL, JOB_TRAINLINE } from './kin';
 import { groundHeight, knowsLodge, rangeBonus, seesNode } from './fog';
+import { VEHICLE_MELEE_TENTHS, boardSpot, canHitVehicle, damageVehicle, isVehicle, vehicleLead, wrecked } from './vehicles';
+import { vehiclesOf } from './entities';
+
+/** What a unit can fight: an enemy unit, building, or (stage 11b) canoe or balloon. */
+export type Foe = Kin | Lodge | Vehicle;
 
 /** Melee reach, in tenths of a typical grid step (a neighbouring node, diagonals included). */
 export const MELEE_TENTHS = 16;
@@ -105,6 +110,8 @@ export interface Missile {
 export interface PendingHit {
   unit: Kin | null;
   lodge: Lodge | null;
+  /** Stage 11b: a canoe or balloon struck (unit and lodge null). */
+  vehicle?: Vehicle | null;
   amount: number;
   by: number;
   byTribe: number;
@@ -142,13 +149,15 @@ export function seen(w: World, tribe: number, e: Kin): boolean {
  * be damaged yet. Stage 10: an enemy unit only if `tribe` sees it now (fog
  * of war); a building only if `tribe` has seen it (it remembers it).
  */
-export function isEnemyOf(tribe: number, e: Entity | undefined, w: World): e is Kin | Lodge {
+export function isEnemyOf(tribe: number, e: Entity | undefined, w: World): e is Foe {
   if (!e || e.dead) return false;
   if (e.kind === KIND_KIN) {
     return e.tribe >= 0 && e.tribe !== tribe && e.role !== ROLE_WANDERER && isActive(e) && e.state !== KIN_HOME
       && e.state !== KIN_TOWER && seen(w, tribe, e);
   }
   if (e.kind === KIND_LODGE) return e.tribe !== tribe && !e.wreck && knowsLodge(w, tribe, e);
+  // Stage 11b: an enemy canoe or balloon, not wrecked, where the tribe sees it now.
+  if (isVehicle(e)) return e.tribe !== tribe && !wrecked(e) && seesNode(w, tribe, e.node);
   return false;
 }
 
@@ -158,8 +167,8 @@ function enemyUnit(tribe: number, e: Kin, w: World): boolean {
 }
 
 /** Squared chord from a node to an entity (a building: its nearest footprint node). */
-function distTo(w: World, from: number, e: Kin | Lodge): number {
-  if (e.kind === KIND_KIN) return chord2(w.graph.topo, from, e.node);
+function distTo(w: World, from: number, e: Foe): number {
+  if (e.kind !== KIND_LODGE) return chord2(w.graph.topo, from, e.node);
   return chord2(w.graph.topo, from, nearestFootprint(w, from, e));
 }
 
@@ -173,7 +182,9 @@ function nearestFootprint(w: World, from: number, l: Lodge): number {
   return best;
 }
 
-function inReach(w: World, kin: Kin, t: Kin | Lodge): boolean {
+function inReach(w: World, kin: Kin, t: Foe): boolean {
+  // Stage 11b: a canoe from the land beside it (its hull is long); a balloon never.
+  if (isVehicle(t)) return t.kind !== KIND_BALLOON && distTo(w, kin.node, t) <= stepsChord2(w.graph, VEHICLE_MELEE_TENTHS);
   return distTo(w, kin.node, t) <= stepsChord2(w.graph, MELEE_TENTHS);
 }
 
@@ -182,7 +193,7 @@ function inReach(w: World, kin: Kin, t: Kin | Lodge): boolean {
  * (other buildings or water round it) strikes it from up to LODGE_STUCK_REACH
  * tenths away, rather than walking the same path again for ever.
  */
-function atLodge(w: World, k: Kin, t: Kin | Lodge): boolean {
+function atLodge(w: World, k: Kin, t: Foe): boolean {
   if (t.kind !== KIND_LODGE) return false;
   // (Once striking it from there, it keeps on.)
   const there = k.state === KIN_FIGHTING ? k.target === t.id
@@ -200,7 +211,7 @@ function bonusRanges(w: World, cells: number): number[] {
 }
 
 /** Stage 10: a ranged attack's reach (cells) from node `from` at `t`: `cells` plus the high-ground bonus. */
-export function reachAt(w: World, from: number, cells: number, t: Kin | Lodge): number {
+export function reachAt(w: World, from: number, cells: number, t: Foe): number {
   return cells + rangeBonus(groundHeight(w, from), groundHeight(w, t.node));
 }
 
@@ -233,7 +244,7 @@ function ownNear(w: World, tribe: number, self: Kin, u: number): boolean {
  * the lowest id); buildings too when `buildings` (and no unit is in range).
  * An Emberthrower (`safe`) passes over units with one of its own beside them.
  */
-export function nearestEnemy(w: World, kin: Kin, from: number, cells: number, buildings: boolean, safe = false): Kin | Lodge | null {
+export function nearestEnemy(w: World, kin: Kin, from: number, cells: number, buildings: boolean, safe = false): Foe | null {
   // Stage 10: a ranged unit (an Emberthrower, or anyone throwing from a
   // tower) reaches further at targets below it (rangeBonus).
   const ranged = kin.role === ROLE_EMBER || kin.state === KIN_TOWER;
@@ -242,7 +253,7 @@ export function nearestEnemy(w: World, kin: Kin, from: number, cells: number, bu
   const r2 = stepsChord2(w.graph, (ranged ? cells + RANGE_BONUS_MAX : cells) * 10);
   const fits = (d: number, node: number) => !reach2 || d <= reach2[rangeBonus(hFrom, groundHeight(w, node))]!;
   const strong = UNITS[kin.role]?.strong ?? [];
-  let best: Kin | Lodge | null = null;
+  let best: Foe | null = null;
   let bestD = 0, bestBand = 0, bestWeak = 0;
   const tribe = kin.tribe;
   const dir = w.graph.topo.dir;
@@ -262,7 +273,19 @@ export function nearestEnemy(w: World, kin: Kin, from: number, cells: number, bu
     if (safe && ownNear(w, kin.tribe, kin, e.node)) continue;
     best = e; bestD = d; bestBand = band; bestWeak = weak;
   }
-  if (best || !buildings) return best;
+  if (best) return best;
+  // Stage 11b: then an enemy canoe or balloon it can hit (a balloon only from range).
+  const vehicles = vehiclesOf(w.entities);
+  if (vehicles.length > 0) {
+    for (const e of vehicles) {
+      if (e.tribe === tribe) continue;
+      const d = chord2(w.graph.topo, from, e.node);
+      if (d > r2 || !fits(d, e.node) || !isEnemyOf(tribe, e, w) || !canHitVehicle(w, kin, e)) continue;
+      if (!best || d < bestD) { best = e; bestD = d; }
+    }
+    if (best) return best;
+  }
+  if (!buildings) return best;
   for (const e of w.entities.list) {
     if (e.kind !== KIND_LODGE || !isEnemyOf(kin.tribe, e, w)) continue;
     // A Shade leaves alone a building already burning from sabotage.
@@ -316,8 +339,11 @@ export function orderAttack(w: World, player: PlayerId, units: unknown, target: 
   if (typeof target !== 'number' || (target | 0) !== target) return;
   const units2 = fightersAndKin(w, player, units);
   if (units2.length === 0) return;
-  if (!isEnemyOf(units2[0]!.tribe, w.entities.byId.get(target), w)) return;
+  const foe = w.entities.byId.get(target);
+  if (!isEnemyOf(units2[0]!.tribe, foe, w)) return;
   for (const k of units2) {
+    // (Stage 11b: only those that can reach a balloon go for it.)
+    if (foe.kind === KIND_BALLOON && !canHitVehicle(w, k, foe)) continue;
     if (queued && busy(k)) {
       k.orders.push(ORDER_ATTACK, target);
       continue;
@@ -539,6 +565,15 @@ export function hitBuilding(w: World, l: Lodge, amount: number, by: number): voi
   damageBuilding(w, l, amount, by);
 }
 
+/** Stage 11b: deals (or collects) a blow to a canoe or balloon. */
+export function hitVehicle(w: World, v: Vehicle, amount: number, by: number): void {
+  if (w.hits) {
+    w.hits.push({ unit: null, lodge: null, vehicle: v, amount, by, byTribe: -1 });
+    return;
+  }
+  damageVehicle(w, v, amount, by);
+}
+
 /** Deals this tick's collected blows, then its conversions, in the order they came. */
 export function resolveCombat(w: World): void {
   const hits = w.hits ?? [];
@@ -546,6 +581,7 @@ export function resolveCombat(w: World): void {
   for (const h of hits) {
     if (h.unit) applyDamage(w, h.unit, h.amount, h.by, h.byTribe);
     else if (h.lodge && !h.lodge.dead) damageBuilding(w, h.lodge, h.amount, h.by);
+    else if (h.vehicle && !h.vehicle.dead) damageVehicle(w, h.vehicle, h.amount, h.by, h.byTribe);
   }
   const converts = w.converts;
   w.converts = [];
@@ -646,11 +682,12 @@ export function convertUnit(w: World, k: Kin, tribe: number, by: number, chant: 
 // ---------------------------------------------------------------------------
 // Missiles
 
-function launch(w: World, k: Kin, kind: number, t: Kin | Lodge): void {
+function launch(w: World, k: Kin, kind: number, t: Foe): void {
   const aim = t.kind === KIND_LODGE ? nearestFootprint(w, k.node, t) : t.node;
   // Stage 10: the flight follows the distance (a longer throw from high ground flies longer).
   const flight = flightTicks(w, kind, k.node, aim);
-  const node = t.kind === KIND_LODGE ? aim : kind === MISSILE_FIREBALL ? leadNode(t, flight) : t.node;
+  const node = t.kind === KIND_LODGE ? aim : kind !== MISSILE_FIREBALL ? t.node
+    : t.kind === KIND_KIN ? leadNode(t, flight) : vehicleLead(w, t, flight);
   w.missiles.push({ kind, tribe: k.tribe, by: k.id, target: t.id, from: k.node, node, timer: flight, flight });
   w.events.push({ type: 'throw', unit: k.id, kind, from: k.node, node, target: t.id, flight, tribe: k.tribe });
 }
@@ -722,6 +759,17 @@ function fireballLands(w: World, m: Missile): void {
     igniteLodge(t, FIREBALL_BURN_DAMAGE, FIREBALL_BURN_TICKS);
     hit = true;
   }
+  // Stage 11b: a canoe or balloon thrown at takes the building blow if it is
+  // still where it lands; any other canoe in the burst (own ones too) the splash.
+  const vehicles = vehiclesOf(w.entities);
+  for (const v of vehicles) {
+    if (wrecked(v)) continue;
+    const d = chord2(topo, m.node, v.node);
+    if (v.id === m.target && d <= direct2) {
+      damageVehicle(w, v, FIREBALL_DAMAGE * FIREBALL_BUILDING_TIMES, m.by, m.tribe);
+      hit = true;
+    } else if (v.kind !== KIND_BALLOON && d <= splash2) damageVehicle(w, v, FIREBALL_SPLASH, m.by, m.tribe);
+  }
   // Everyone in the burst, own tribe and Wanderers included: the full blow
   // to the unit it was thrown at if it is still there, splash to the rest.
   for (const e of w.entities.list) {
@@ -746,6 +794,10 @@ function spearLands(w: World, m: Missile): void {
   let hit = false;
   if (t && t.kind === KIND_KIN && !t.dead && inTheOpen(t)) {
     applyDamage(w, t, TOWER_SPEAR_DAMAGE, m.by, m.tribe);
+    hit = true;
+  } else if (isVehicle(t) && !wrecked(t)) {
+    // Stage 11b: canoes and balloons too.
+    damageVehicle(w, t, TOWER_SPEAR_DAMAGE, m.by, m.tribe);
     hit = true;
   }
   w.events.push({ type: 'missileHit', kind: m.kind, node: t && !t.dead ? t.node : m.node, hit, tribe: m.tribe });
@@ -772,7 +824,7 @@ function leashRange(k: Kin): number {
 }
 
 /** leashRange, plus (stage 10) an Emberthrower's high-ground bonus from its post at `t`. */
-function leashOf(w: World, k: Kin, t: Kin | Lodge): number {
+function leashOf(w: World, k: Kin, t: Foe): number {
   return k.role === ROLE_EMBER ? reachAt(w, k.post, leashRange(k), t) : leashRange(k);
 }
 
@@ -787,11 +839,12 @@ export function strikeHitTick(k: Kin): number {
 }
 
 /** One tick of a melee strike: the blow lands strikeHitTick ticks in (HIT_TICK for warriors). */
-function strike(w: World, k: Kin, t: Kin | Lodge, dmg: number): void {
+function strike(w: World, k: Kin, t: Foe, dmg: number): void {
   const period = strikeTicks(k);
   if (--k.atkTimer === period - strikeHitTick(k)) {
     if (t.kind === KIND_KIN) hitUnit(w, t, dmg, k.id);
-    else hitBuilding(w, t, dmg, k.id);
+    else if (t.kind === KIND_LODGE) hitBuilding(w, t, dmg, k.id);
+    else hitVehicle(w, t, dmg, k.id);
     if (k.role === ROLE_SHADE) k.reveal = SHADE_REVEAL_TICKS;
   }
   if (k.atkTimer <= 0) k.atkTimer = period;
@@ -803,7 +856,7 @@ function stand(k: Kin): void {
 }
 
 /** Walks toward a target (re-planning only when it has moved well away from the path's end). */
-function approach(w: World, k: Kin, t: Kin | Lodge): void {
+function approach(w: World, k: Kin, t: Foe): void {
   if (k.state === KIN_FIGHTING || k.state === KIN_CHANTING) k.state = KIN_IDLE;
   // Stage 10: standing its ground, a unit never walks after a target: it lets it go.
   if (holding(k)) {
@@ -814,7 +867,9 @@ function approach(w: World, k: Kin, t: Kin | Lodge): void {
     }
     return;
   }
-  const goal = t.node;
+  // (Stage 11b: a canoe is struck from the land nearest it.)
+  const spot = isVehicle(t) ? boardSpot(w, t) : t.node;
+  const goal = spot >= 0 ? spot : t.node;
   // A building's centre is inside it, so the path ends at the nearest free
   // point outside, up to CHASE_LODGE_SLACK tenths away: only a moving unit
   // needs the path re-planned when it drifts (stage 7 fix: re-planning every
@@ -832,7 +887,7 @@ function approach(w: World, k: Kin, t: Kin | Lodge): void {
 }
 
 /** Closes in on the target, or strikes it once in reach (Spearbearers, Shades, and the staffs' swats). */
-function engage(w: World, k: Kin, t: Kin | Lodge, dmg: number): void {
+function engage(w: World, k: Kin, t: Foe, dmg: number): void {
   if (inReach(w, k, t) || atLodge(w, k, t)) {
     if (k.role === ROLE_SHADE && t.kind === KIND_LODGE) {
       startSabotage(w, k, t);
@@ -855,11 +910,11 @@ function engage(w: World, k: Kin, t: Kin | Lodge, dmg: number): void {
 }
 
 /** The target the warrior has, still valid, or a new one it picks up; null if none. */
-function currentTarget(w: World, k: Kin): Kin | Lodge | null {
-  let t: Kin | Lodge | null = null;
+function currentTarget(w: World, k: Kin): Foe | null {
+  let t: Foe | null = null;
   if (k.target >= 0) {
     const e = w.entities.byId.get(k.target);
-    if (isEnemyOf(k.tribe, e, w)) t = e;
+    if (isEnemyOf(k.tribe, e, w) && (!isVehicle(e) || canHitVehicle(w, k, e))) t = e;
     else k.target = -1;
   }
   // A fight picked up on guard is dropped once the enemy is led too far from the post.
@@ -1017,7 +1072,7 @@ function updateEmber(w: World, k: Kin, range: number): boolean {
 }
 
 /** The throw cycle: start a throw when reloaded, let the fireball go on the release tick. */
-function throwAt(w: World, k: Kin, t: Kin | Lodge): void {
+function throwAt(w: World, k: Kin, t: Foe): void {
   if (k.state !== KIN_FIGHTING) {
     k.state = KIN_FIGHTING;
     stand(k);
@@ -1082,7 +1137,7 @@ function updateSinger(w: World, k: Kin): boolean {
   }
   const t = currentTarget(w, k);
   if (!t) return noFight(w, k);
-  if (t.kind === KIND_LODGE || convertTicks(t.role) === 0) {
+  if (t.kind !== KIND_KIN || convertTicks(t.role) === 0) {
     // Nothing to win over there (a building, an Emberthrower, another singer): the staff.
     engage(w, k, t, UNITS[ROLE_TRUTH]!.melee);
     return true;
@@ -1287,13 +1342,15 @@ function updateGarrison(w: World, k: Kin): void {
 }
 
 /** The tower unit's target: kept while in range, else the nearest enemy unit in range. */
-function towerTarget(w: World, k: Kin, range: number): Kin | null {
+function towerTarget(w: World, k: Kin, range: number): Kin | Vehicle | null {
   const cur = w.entities.byId.get(k.target);
-  if (cur && cur.kind === KIND_KIN && isEnemyOf(k.tribe, cur, w)
+  if (cur && (cur.kind === KIND_KIN || isVehicle(cur)) && isEnemyOf(k.tribe, cur, w)
     && chord2(w.graph.topo, k.node, cur.node) <= stepsChord2(w.graph, reachAt(w, k.node, range, cur) * 10)) return cur;
+  // (Stage 11b: canoes and balloons too, when no unit is in range.)
   const t = nearestEnemy(w, k, k.node, range, false);
-  k.target = t && t.kind === KIND_KIN ? t.id : -1;
-  return t && t.kind === KIND_KIN ? t : null;
+  const ok = t && t.kind !== KIND_LODGE ? t : null;
+  k.target = ok ? ok.id : -1;
+  return ok;
 }
 
 // ---------------------------------------------------------------------------
@@ -1451,10 +1508,10 @@ function endKinFight(w: World, k: Kin): void {
 /** One tick of a Kin under an Attack or AttackMove order, or fighting back. Returns true if it handled the unit. */
 function updateKinFight(w: World, k: Kin): boolean {
   if (k.state === KIN_WADING) return false;
-  let t: Kin | Lodge | null = null;
+  let t: Foe | null = null;
   if (k.target >= 0) {
     const e = w.entities.byId.get(k.target);
-    if (isEnemyOf(k.tribe, e, w)) t = e;
+    if (isEnemyOf(k.tribe, e, w) && (!isVehicle(e) || canHitVehicle(w, k, e))) t = e;
     else k.target = -1;
   }
   if (!t && (k.job === JOB_AMOVE || k.job === JOB_PATROL)) {

@@ -7,7 +7,7 @@
 // for good. With two or more tribes, the match ends when only one is left
 // standing (or none, a draw).
 
-import { KIND_KIN, KIND_LODGE, ROLE_CALLER, ROLE_KIN, ROLE_WANDERER, type Kin } from './entities';
+import { KIND_CANOE, KIND_KIN, KIND_LODGE, ROLE_CALLER, ROLE_KIN, ROLE_WANDERER, type Kin } from './entities';
 import type { SimEvent, Tribe, World } from './kin';
 
 export interface TribeStats {
@@ -49,17 +49,25 @@ export interface TribeStats {
   kinTaken: number;
   /** Its warriors won over by the enemy's Truthsingers. */
   unitsTaken: number;
+  /** Stage 11b: canoes and balloons built and lost (sunk, fallen), and units carried (each unit put ashore counts once a trip). */
+  canoesBuilt: number;
+  canoesLost: number;
+  balloonsBuilt: number;
+  balloonsLost: number;
+  carried: number;
 }
 
 export const STAT_KEYS = [
   'startKin', 'peakPop', 'born', 'converted', 'wood', 'built', 'buildingsLost', 'enlisted', 'trained', 'unitsLost',
   'kinLost', 'kills', 'spells', 'fireballs', 'sabotaged', 'chanted', 'kinWon', 'kinTaken', 'unitsTaken',
+  'canoesBuilt', 'canoesLost', 'balloonsBuilt', 'balloonsLost', 'carried',
 ] as const satisfies readonly (keyof TribeStats)[];
 
 export function newStats(startKin: number): TribeStats {
   return {
     startKin, peakPop: 0, born: 0, converted: 0, wood: 0, built: 0, buildingsLost: 0, enlisted: 0, trained: 0, unitsLost: 0,
     kinLost: 0, kills: 0, spells: 0, fireballs: 0, sabotaged: 0, chanted: 0, kinWon: 0, kinTaken: 0, unitsTaken: 0,
+    canoesBuilt: 0, canoesLost: 0, balloonsBuilt: 0, balloonsLost: 0, carried: 0,
   };
 }
 
@@ -106,6 +114,10 @@ function countEvents(w: World, events: readonly SimEvent[]): void {
       case 'lodgeDone': { const t = tribeOfEntity(w, ev.lodge); if (t) t.stats.built++; break; }
       case 'lodgeWrecked': { const t = tribeOfEntity(w, ev.lodge); if (t) t.stats.buildingsLost++; break; }
       case 'trainStart': { const t = tribeOfEntity(w, ev.lodge); if (t) t.stats.enlisted++; break; }
+      // Stage 11b.
+      case 'vehicleBuilt': { const t = w.tribes[ev.tribe]; if (t) { if (ev.kind === KIND_CANOE) t.stats.canoesBuilt++; else t.stats.balloonsBuilt++; } break; }
+      case 'vehicleWrecked': { const t = w.tribes[ev.tribe]; if (t) { if (ev.kind === KIND_CANOE) t.stats.canoesLost++; else t.stats.balloonsLost++; } break; }
+      case 'unloaded': { const t = tribeOfEntity(w, ev.unit); if (t) t.stats.carried++; break; }
       case 'trained': { const t = tribeOfEntity(w, ev.unit); if (t) t.stats.trained++; break; }
       case 'spellRelease': {
         const t = w.tribes[ev.tribe];
