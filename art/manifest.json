@@ -1,5 +1,5 @@
 {
-  "$comment": "Processed by tools/process-art.mjs (npm run art). Files are matched loosely: case, spaces, underscores, dashes, apostrophes and a leading id prefix are ignored. Items with \"dir\" are read from that folder of art/raw/. Since stage 5c, everything with v4 art comes from art/raw/v4/ and is scaled smoothly (\"smooth\": detailed art, no pixel grid). The icons are older stand-ins until v4 art arrives. Stage 5e adds the four unit lodges and the Lookout Tower (kind \"stages\"), the new units' standing pictures and their sheets (8-frame sheets are 4 x 2 with white lines, 6-frame sheets 3 x 2 with dark lines, spearbearer_attack 6 in a row on transparency). Since stage 5d, people have 8-frame sheets (kind \"anim\") reviewed and rebuilt by tools/anim-sheets.mjs; those without a sheet keep their single image and procedural motion. Older raw files are kept but not processed. Stage 9b: v5 art (art/raw/v5/, Elliott's new set, magenta backgrounds, 4 x 2 sheets with no cell lines) replaces v4 for the Kin, the Spiritcaller and every building; \"tribeKey\" says which cloth colour each image marks for recolouring (\"red\": v4, \"blue\": v5 royal blue). The v4 buildings are kept as *_v4 for the v4 row on ?debug=stages.",
+  "$comment": "Processed by tools/process-art.mjs (npm run art). Files are matched loosely: case, spaces, underscores, dashes, apostrophes and a leading id prefix are ignored. Items with \"dir\" are read from that folder of art/raw/. Since stage 5c, everything with v4 art comes from art/raw/v4/ and is scaled smoothly (\"smooth\": detailed art, no pixel grid). The icons are older stand-ins until v4 art arrives. Stage 5e adds the four unit lodges and the Lookout Tower (kind \"stages\"), the new units' standing pictures and their sheets (8-frame sheets are 4 x 2 with white lines, 6-frame sheets 3 x 2 with dark lines, spearbearer_attack 6 in a row on transparency). Since stage 5d, people have 8-frame sheets (kind \"anim\") reviewed and rebuilt by tools/anim-sheets.mjs; those without a sheet keep their single image and procedural motion. Older raw files are kept but not processed. Stage 9b: v5 art (art/raw/v5/, Elliott's new set, magenta backgrounds, 4 x 2 sheets with no cell lines) replaces v4 for the Kin, the Spiritcaller and every building; \"tribeKey\" says which cloth colour each image marks for recolouring (\"red\": v4, \"blue\": v5 royal blue). The v4 buildings are kept as *_v4 for the v4 row on ?debug=stages. Stage 9c: the Spearbearer (now shown as the Shieldbearer, with a sword and shield) and the Emberthrower come from v5 too; their v4 pictures and sheets are retired.",
   "items": [
     {
       "id": "tex_grass",
@@ -104,28 +104,6 @@
       "kind": "sprite",
       "category": "unit",
       "smooth": true
-    },
-    {
-      "id": "spearbearer_idle",
-      "portrait": true,
-      "file": "spearbearer_idle.png",
-      "dir": "v4",
-      "kind": "sprite",
-      "category": "unit",
-      "smooth": true,
-      "tribeColour": true,
-      "tribeKey": "red"
-    },
-    {
-      "id": "emberthrower_idle",
-      "portrait": true,
-      "file": "emberthrower_idle.png",
-      "dir": "v4",
-      "kind": "sprite",
-      "category": "unit",
-      "smooth": true,
-      "tribeColour": true,
-      "tribeKey": "red"
     },
     {
       "id": "truthsinger_idle",
@@ -1082,191 +1060,6 @@
         "mode": "distance"
       },
       "mirrorNote": "the bedroll and pack stay on the back; the mirror reads fine"
-    },
-    {
-      "id": "spearbearer_idle_loop",
-      "file": "spearbearer_idle_loop.png",
-      "dir": "v4",
-      "kind": "anim",
-      "ref": "spearbearer_idle",
-      "tribeColour": true,
-      "lines": "white",
-      "size": {
-        "by": "height",
-        "frame": 1
-      },
-      "anchor": "feet",
-      "mirrorNote": "spear and shield swap hands: the shield arm leads when mirrored",
-      "play": {
-        "mode": "idle",
-        "durations": [
-          0.7,
-          0.4,
-          0.4,
-          0.55,
-          0.7,
-          0.4,
-          0.4,
-          0.55
-        ],
-        "seconds": 1
-      },
-      "tribeKey": "red"
-    },
-    {
-      "id": "spearbearer_attack",
-      "file": "spearbearer_attack.png",
-      "dir": "v4",
-      "kind": "anim",
-      "ref": "spearbearer_idle",
-      "tribeColour": true,
-      "cols": 6,
-      "rows": 1,
-      "size": {
-        "by": "area",
-        "k": 0.8
-      },
-      "anchor": "feet",
-      "keepAll": true,
-      "tool": true,
-      "strikeNote": "thrust: wind-up on frames 2-3, the spear strikes on drawn frame 4, then recover",
-      "mirrorNote": "spear and shield swap hands",
-      "play": {
-        "mode": "strike",
-        "durations": [
-          0.3,
-          0.35,
-          0.2,
-          0.12,
-          0.25,
-          0.3
-        ],
-        "hit": 4,
-        "seconds": 1
-      },
-      "tribeKey": "red"
-    },
-    {
-      "id": "spearbearer_die",
-      "file": "spearbearer_die.png",
-      "dir": "v4",
-      "kind": "anim",
-      "ref": "spearbearer_idle",
-      "tribeColour": true,
-      "cols": 3,
-      "rows": 2,
-      "size": {
-        "by": "height",
-        "frame": 1
-      },
-      "anchor": "base",
-      "keepAll": true,
-      "mirrorNote": "spear and shield swap hands",
-      "play": {
-        "mode": "death",
-        "durations": [
-          0.1,
-          0.1,
-          0.12,
-          0.18,
-          0.3,
-          0.6
-        ],
-        "seconds": 1
-      },
-      "tribeKey": "red"
-    },
-    {
-      "id": "emberthrower_idle_loop",
-      "file": "emberthrower_idle_loop.png",
-      "dir": "v4",
-      "kind": "anim",
-      "ref": "emberthrower_idle",
-      "tribeColour": true,
-      "lines": "white",
-      "size": {
-        "by": "height",
-        "frame": 1
-      },
-      "anchor": "feet",
-      "mirrorNote": "the flame hand swaps sides",
-      "play": {
-        "mode": "idle",
-        "durations": [
-          0.7,
-          0.4,
-          0.4,
-          0.55,
-          0.7,
-          0.4,
-          0.4,
-          0.55
-        ],
-        "seconds": 1
-      },
-      "tribeKey": "red"
-    },
-    {
-      "id": "emberthrower_throw",
-      "file": "emberthrower_throw.png",
-      "dir": "v4",
-      "kind": "anim",
-      "ref": "emberthrower_idle",
-      "tribeColour": true,
-      "cols": 3,
-      "rows": 2,
-      "size": {
-        "by": "height",
-        "frame": 1
-      },
-      "anchor": "feet",
-      "keepAll": true,
-      "releaseNote": "the fireball leaves the hand on this frame",
-      "mirrorNote": "throws with the other arm",
-      "play": {
-        "mode": "once",
-        "durations": [
-          0.3,
-          0.25,
-          0.3,
-          0.1,
-          0.22,
-          0.35
-        ],
-        "release": 4,
-        "seconds": 1
-      },
-      "tribeKey": "red"
-    },
-    {
-      "id": "emberthrower_die",
-      "file": "emberthrower_die.png",
-      "dir": "v4",
-      "kind": "anim",
-      "ref": "emberthrower_idle",
-      "tribeColour": true,
-      "cols": 3,
-      "rows": 2,
-      "size": {
-        "by": "height",
-        "frame": 1
-      },
-      "anchor": "base",
-      "keepAll": true,
-      "mirrorNote": "fine either way",
-      "play": {
-        "mode": "death",
-        "durations": [
-          0.1,
-          0.1,
-          0.12,
-          0.18,
-          0.3,
-          0.6
-        ],
-        "seconds": 1
-      },
-      "tribeKey": "red"
     },
     {
       "id": "truthsinger_idle_loop",
@@ -2292,6 +2085,694 @@
       "keepAll": true,
       "sizeTolerance": 0.4,
       "mirrorNote": "the staff swaps hands"
+    },
+    {
+      "id": "spearbearer_idle",
+      "portrait": true,
+      "file": "spearbearer_idle.png",
+      "dir": "v5",
+      "kind": "sprite",
+      "category": "unit",
+      "smooth": true,
+      "tribeColour": true,
+      "tribeKey": "blue"
+    },
+    {
+      "id": "spearbearer_idle_loop",
+      "file": "spearbearer_idle_loop.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "spearbearer_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 9c: v5 art.",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "idle",
+        "durations": [
+          0.7,
+          0.4,
+          0.4,
+          0.55,
+          0.7,
+          0.4,
+          0.4,
+          0.55
+        ],
+        "seconds": 1
+      },
+      "mirrorNote": "the sword and shield swap hands"
+    },
+    {
+      "id": "spearbearer_walk",
+      "file": "spearbearer_walk.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "spearbearer_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 9c: v5 art.",
+      "size": {
+        "by": "area"
+      },
+      "anchor": "torso",
+      "play": {
+        "mode": "distance"
+      },
+      "mirrorNote": "the sword and shield swap hands"
+    },
+    {
+      "id": "spearbearer_turn",
+      "file": "spearbearer_turn.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "spearbearer_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 9c: v5 art.",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "once",
+        "durations": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "keepAll": true,
+      "keepFacing": true,
+      "keepFacingNote": "the turn goes round on purpose: front, three-quarter, side, back",
+      "noInBetweens": true,
+      "sizeTolerance": 0.6,
+      "mirrorNote": "turning the other way plays the mirror"
+    },
+    {
+      "id": "spearbearer_attack",
+      "file": "spearbearer_attack.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "spearbearer_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 9c: v5 art.",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "strike",
+        "hit": 5,
+        "durations": [
+          0.5,
+          0.6,
+          0.7,
+          0.3,
+          0.4,
+          0.6,
+          0.7,
+          0.8
+        ]
+      },
+      "tool": true,
+      "keepAll": true,
+      "strikeNote": "sword: raised on 2-3, cuts down on 4, the blow lands on drawn frame 5 (blade forward), then guard again",
+      "mirrorNote": "the sword and shield swap hands"
+    },
+    {
+      "id": "spearbearer_hurt",
+      "file": "spearbearer_hurt.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "spearbearer_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 9c: v5 art.",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "once",
+        "durations": [
+          0.3,
+          0.9,
+          1,
+          0.8,
+          0.7,
+          0.6,
+          0.5,
+          0.5
+        ]
+      },
+      "keepAll": true,
+      "mirrorNote": "recoils the other way; fine"
+    },
+    {
+      "id": "spearbearer_die",
+      "file": "spearbearer_die.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "spearbearer_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 9c: v5 art.",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "base",
+      "play": {
+        "mode": "death",
+        "durations": [
+          0.1,
+          0.1,
+          0.12,
+          0.14,
+          0.18,
+          0.24,
+          0.3,
+          0.6
+        ],
+        "seconds": 1
+      },
+      "keepAll": true,
+      "sizeTolerance": 0.4,
+      "mirrorNote": "falls the other way; fine"
+    },
+    {
+      "id": "spearbearer_ragdoll",
+      "file": "spearbearer_ragdoll.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "spearbearer_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 9c: v5 art.",
+      "size": {
+        "by": "like",
+        "sheet": "spearbearer_idle_loop"
+      },
+      "anchor": "centre",
+      "play": {
+        "mode": "loop",
+        "durations": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "keepAll": true,
+      "keepFacing": true,
+      "keepFacingNote": "tumbling",
+      "noInBetweens": true,
+      "sizeTolerance": 0.5,
+      "mirrorNote": "tumbles the other way; fine"
+    },
+    {
+      "id": "spearbearer_land",
+      "file": "spearbearer_land.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "spearbearer_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 9c: v5 art.",
+      "size": {
+        "by": "like",
+        "sheet": "spearbearer_idle_loop"
+      },
+      "anchor": "base",
+      "play": {
+        "mode": "once",
+        "durations": [
+          0.5,
+          0.5,
+          0.6,
+          0.6,
+          0.9,
+          0.8,
+          0.9,
+          0.9
+        ]
+      },
+      "keepAll": true,
+      "keepFacing": true,
+      "keepFacingNote": "rolls and gets up",
+      "noInBetweens": true,
+      "sizeTolerance": 0.5,
+      "mirrorNote": "rolls the other way; fine"
+    },
+    {
+      "id": "spearbearer_pray",
+      "file": "spearbearer_pray.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "spearbearer_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 9c: v5 art.",
+      "size": {
+        "by": "like",
+        "sheet": "spearbearer_idle_loop"
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "sections",
+        "sections": {
+          "in": {
+            "frames": [
+              1,
+              2
+            ],
+            "durations": [
+              0.2,
+              0.3
+            ]
+          },
+          "loop": {
+            "frames": [
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              7,
+              6,
+              5,
+              4
+            ],
+            "durations": [
+              0.5,
+              0.45,
+              0.6,
+              0.9,
+              0.6,
+              0.5,
+              0.6,
+              0.9,
+              0.6,
+              0.45
+            ]
+          },
+          "out": {
+            "frames": [
+              2,
+              1
+            ],
+            "durations": [
+              0.15,
+              0.15
+            ]
+          }
+        }
+      },
+      "keepAll": true,
+      "keepFacing": true,
+      "keepFacingNote": "kneeling throughout",
+      "mirrorNote": "symmetrical enough"
+    },
+    {
+      "id": "spearbearer_dance",
+      "file": "spearbearer_dance.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "spearbearer_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 9c: v5 art.",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "loop",
+        "durations": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "beats": [
+          4,
+          8
+        ],
+        "seconds": 0.25
+      },
+      "keepAll": true,
+      "keepFacing": true,
+      "keepFacingNote": "the dance turns on purpose",
+      "mirrorNote": "fine either way"
+    },
+    {
+      "id": "emberthrower_idle",
+      "portrait": true,
+      "file": "emberthrower_idle.png",
+      "dir": "v5",
+      "kind": "sprite",
+      "category": "unit",
+      "smooth": true,
+      "tribeColour": true,
+      "tribeKey": "blue"
+    },
+    {
+      "id": "emberthrower_idle_loop",
+      "file": "emberthrower_idle_loop.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "emberthrower_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 9c: v5 art.",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "idle",
+        "durations": [
+          0.7,
+          0.4,
+          0.4,
+          0.55,
+          0.7,
+          0.4,
+          0.4,
+          0.55
+        ],
+        "seconds": 1
+      },
+      "mirrorNote": "the throwing arm swaps sides"
+    },
+    {
+      "id": "emberthrower_walk",
+      "file": "emberthrower_walk.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "emberthrower_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 9c: v5 art.",
+      "size": {
+        "by": "area"
+      },
+      "anchor": "torso",
+      "play": {
+        "mode": "distance"
+      },
+      "mirrorNote": "the throwing arm swaps sides"
+    },
+    {
+      "id": "emberthrower_turn",
+      "file": "emberthrower_turn.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "emberthrower_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 9c: v5 art.",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "once",
+        "durations": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "keepAll": true,
+      "keepFacing": true,
+      "keepFacingNote": "the turn goes round on purpose: front, three-quarter, side, back",
+      "noInBetweens": true,
+      "sizeTolerance": 0.6,
+      "mirrorNote": "turning the other way plays the mirror"
+    },
+    {
+      "id": "emberthrower_throw",
+      "file": "emberthrower_throw.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "emberthrower_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 9c: v5 art.",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "once",
+        "release": 5,
+        "durations": [
+          0.5,
+          0.5,
+          0.8,
+          0.3,
+          0.35,
+          0.5,
+          0.6,
+          0.7
+        ]
+      },
+      "keepAll": true,
+      "releaseNote": "no fireball is drawn: the code fireball gathers in the raised hand on 2-4 and leaves the hand on drawn frame 5",
+      "mirrorNote": "the throwing arm swaps sides"
+    },
+    {
+      "id": "emberthrower_hurt",
+      "file": "emberthrower_hurt.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "emberthrower_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 9c: v5 art.",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "once",
+        "durations": [
+          0.3,
+          0.9,
+          1,
+          0.8,
+          0.7,
+          0.6,
+          0.5,
+          0.5
+        ]
+      },
+      "keepAll": true,
+      "mirrorNote": "recoils the other way; fine"
+    },
+    {
+      "id": "emberthrower_die",
+      "file": "emberthrower_die.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "emberthrower_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 9c: v5 art.",
+      "size": {
+        "by": "height",
+        "frame": 1
+      },
+      "anchor": "base",
+      "play": {
+        "mode": "death",
+        "durations": [
+          0.1,
+          0.1,
+          0.12,
+          0.14,
+          0.18,
+          0.24,
+          0.3,
+          0.6
+        ],
+        "seconds": 1
+      },
+      "keepAll": true,
+      "sizeTolerance": 0.4,
+      "mirrorNote": "falls the other way; fine"
+    },
+    {
+      "id": "emberthrower_ragdoll",
+      "file": "emberthrower_ragdoll.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "emberthrower_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 9c: v5 art.",
+      "size": {
+        "by": "like",
+        "sheet": "emberthrower_idle_loop"
+      },
+      "anchor": "centre",
+      "play": {
+        "mode": "loop",
+        "durations": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "keepAll": true,
+      "keepFacing": true,
+      "keepFacingNote": "tumbling",
+      "noInBetweens": true,
+      "sizeTolerance": 0.5,
+      "mirrorNote": "tumbles the other way; fine"
+    },
+    {
+      "id": "emberthrower_land",
+      "file": "emberthrower_land.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "emberthrower_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 9c: v5 art.",
+      "size": {
+        "by": "like",
+        "sheet": "emberthrower_idle_loop"
+      },
+      "anchor": "base",
+      "play": {
+        "mode": "once",
+        "durations": [
+          0.5,
+          0.5,
+          0.6,
+          0.6,
+          0.9,
+          0.8,
+          0.9,
+          0.9
+        ]
+      },
+      "keepAll": true,
+      "keepFacing": true,
+      "keepFacingNote": "rolls and gets up",
+      "noInBetweens": true,
+      "sizeTolerance": 0.5,
+      "mirrorNote": "rolls the other way; fine"
+    },
+    {
+      "id": "emberthrower_pray",
+      "file": "emberthrower_pray.png",
+      "dir": "v5",
+      "kind": "anim",
+      "ref": "emberthrower_idle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "$comment": "Stage 9c: v5 art.",
+      "size": {
+        "by": "like",
+        "sheet": "emberthrower_idle_loop"
+      },
+      "anchor": "feet",
+      "play": {
+        "mode": "sections",
+        "sections": {
+          "in": {
+            "frames": [
+              1,
+              2
+            ],
+            "durations": [
+              0.2,
+              0.3
+            ]
+          },
+          "loop": {
+            "frames": [
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              7,
+              6,
+              5,
+              4
+            ],
+            "durations": [
+              0.5,
+              0.45,
+              0.6,
+              0.9,
+              0.6,
+              0.5,
+              0.6,
+              0.9,
+              0.6,
+              0.45
+            ]
+          },
+          "out": {
+            "frames": [
+              2,
+              1
+            ],
+            "durations": [
+              0.15,
+              0.15
+            ]
+          }
+        }
+      },
+      "keepAll": true,
+      "keepFacing": true,
+      "keepFacingNote": "kneeling throughout",
+      "mirrorNote": "symmetrical enough"
     }
   ]
 }

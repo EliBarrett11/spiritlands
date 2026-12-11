@@ -42,24 +42,24 @@ A cube-sphere: 6 faces of `PLANET_N` × `PLANET_N` (64) integer height points. S
 | Building | Footprint | Cost (wood) | Health | Trains | Training |
 | --- | --- | --- | --- | --- | --- |
 | Lodge (hut) | 3 × 3 | 5 | 300 | (houses 5 Kin) | |
-| Spear Lodge | 4 × 2 | 8 | 400 | Spearbearer | 1 Kin + 3 wood, 15 s |
+| War Lodge | 4 × 2 | 8 | 400 | Shieldbearer | 1 Kin + 3 wood, 15 s |
 | Ember Lodge | 3 × 3 | 10 | 400 | Emberthrower | 1 Kin + 4 wood, 20 s |
 | Truthsinger Lodge | 3 × 3 | 10 | 400 | Truthsinger | 1 Kin + 4 wood, 20 s |
 | Shade Lodge | 4 × 3 | 8 | 400 | Shade | 1 Kin + 3 wood, 15 s |
 | Lookout Tower | 2 × 2 | 4 | 250 | | |
 
 - **Training:** `Train` (building, count) queues up to `TRAIN_QUEUE_MAX` (5) units at a finished unit lodge, paying the wood for each as it is queued. The next free Kin (not building, not moving) walks in at the door, and the unit steps out exactly `trainTicks` later. A fire or wreck clears the queue, and the wood is lost.
-- **Units and health** (`MAX_HP` in `src/sim/spirit.ts`): Kin 100, Spiritcaller 300, Wanderer 100, Spearbearer 200, Emberthrower 150, Truthsinger 120, Shade 120. Trained units are selected and moved like Kin. They don't gather, build or pray. Spearbearers fight (stage 6, below); the other units' powers come later.
+- **Units and health** (`MAX_HP` in `src/sim/spirit.ts`): Kin 100, Spiritcaller 300, Wanderer 100, Shieldbearer 200, Emberthrower 150, Truthsinger 120, Shade 120. Trained units are selected and moved like Kin. They don't gather or build (since stage 9c they can pray, and Shieldbearers and Emberthrowers can dance). Shieldbearers fight (stage 6, below); the other units' powers come later.
 - **Solid buildings** (`src/sim/solid.ts`, stage 5d): every lodge (site, finished or burning) and the Spirit Circle mark their footprint nodes in `blocked`, which A* treats as walls. `blocked` is rebuilt from the entities whenever a building appears or goes, so it isn't part of the checksum. Each lodge has one door node just outside its footprint, on the side it faces; the circle has its prayer ring (26 to 36 tenths of a step from its centre). A path goal inside a building is moved to the nearest free node. Units standing on a new footprint are pushed to the nearest free node in id order, and units whose path crosses it plan again. A placement is refused if the footprint covers trees, piles, locked ground, another lodge's door or the prayer ring, if it has no free door (`SPOT_DOOR`), or if blocking it would split the free land touching it, walling off a door or a pocket of ground (`SPOT_SEALS`). The build tool shows a red ghost and says why.
 
 ## Tribes, combat and the rival AI (stage 6)
 
 - **Two tribes.** The player is the Bison Clan (tribe 0, red); with a rival (`createMatch(seed, { rival: true })`, on in the game unless the page has `?rival=off`) the Heron Clan is tribe 1 (blue). The rival's home is the flat spot scoring at least 3/4 of the best home score that lies farthest from the player's (walking distance), and it starts with the same kit: circle, Spiritcaller, Kin, wood and two forests nearby. One group of Wanderers starts near each home.
 - **Tribe colour** is drawn by the sprite shader: pixels the art pipeline marked as pure (r, 0, 0) take the tribe colour at the same brightness. Kin, the Spiritcaller, all four trained units and all buildings are recoloured; Wanderers, trees and stumps never are. Since stage 7 the pipeline marks a pixel if it is close to the key red, then grows each mark through the whole connected patch of reds (deep crimson to orange-red, not skin, wood or fire). `art/manifest.json` can add `tribeExclude` boxes (never marked, e.g. the Ember Lodge's painted flames), `tribeInclude` boxes (all reds and orange-reds marked, e.g. the tower's flag), `tribeColours` and `tribeAccent` bands painted in code (the Shade's sash, the Shade Lodge's door cloth).
-- **Health:** Kin 100, Spearbearer 200, Spiritcaller 300, hut 300, Spear Lodge 400. The Spirit Circle can't be damaged.
-- **Spearbearers** (`src/sim/combat.ts`) hit for 12 (`SPEAR_DAMAGE`) once a second (`ATTACK_TICKS` = 10). The blow lands `HIT_TICK` (5) ticks into the swing, matching the attack animation. Reach is 1.6 steps (`MELEE_TENTHS`), so one cell including diagonals. A building's distance is to its nearest footprint point.
+- **Health:** Kin 100, Shieldbearer 200, Spiritcaller 300, hut 300, War Lodge 400. The Spirit Circle can't be damaged.
+- **Shieldbearers** (`src/sim/combat.ts`) hit for 12 (`SPEAR_DAMAGE`) once a second (`ATTACK_TICKS` = 10). The blow lands `HIT_TICK` (5) ticks into the swing, matching the attack animation. Reach is 1.6 steps (`MELEE_TENTHS`), so one cell including diagonals. A building's distance is to its nearest footprint point.
 - **Orders:** `Attack` (units, target: a unit or building) and `AttackMove` (units, point: walk there, fighting anything met on the way). In the game: right-click an enemy to attack; A then right-click the ground to attack-move. `Guard` (units, point, radius ≤ 20) is used by the AI: the units hold the point and fight anything within the radius.
-- **Auto-fight:** an idle, guarding or attack-moving Spearbearer takes on the closest enemy within 6 cells (`AUTO_RANGE`; the guard radius if guarding). It gives up once the target is more than 4 cells (`LEASH_EXTRA`) beyond that range from its post, then walks back. Targets are picked deterministically: the closest enemy unit, then the closest building; ties go to the lowest id.
+- **Auto-fight:** an idle, guarding or attack-moving Shieldbearer takes on the closest enemy within 6 cells (`AUTO_RANGE`; the guard radius if guarding). It gives up once the target is more than 4 cells (`LEASH_EXTRA`) beyond that range from its post, then walks back. Targets are picked deterministically: the closest enemy unit, then the closest building; ties go to the lowest id.
 - **Fleeing:** a Kin with an enemy warrior within 5 cells (`FLEE_RANGE`) drops what it is doing and runs to its Spirit Circle. After 10 s (`FLEE_TICKS`) it goes back to what it was doing (gathering, building or praying), or idles.
 - **The Spiritcaller hits back** with her staff for 6 (`STAFF_DAMAGE`) once a second at any enemy in reach that is attacking her.
 - **Raided buildings** catch fire as they lose health (drawn only). At 0 a finished building burns for 4 s (`BURN_TICKS` = `WRECK_TICKS` = 40), collapses and is removed. Its Kin spill out and flee, and its training queue is lost. A building site at 0 is simply removed.
@@ -71,23 +71,23 @@ The AI runs in the client. It only reads the match and returns commands for play
 
 | Rule | Detail |
 | --- | --- |
-| Build | A hut whenever it has 5 wood and fewer than 10 lodges (`MAX_LODGES`), one site at a time, on the first valid spot found outward from home (4 to 16 cells). From 4 huts (`SPEAR_AFTER_LODGES`), a Spear Lodge comes first. |
-| Train | Spearbearers at the Spear Lodge, one at a time, up to 6 (`MAX_SPEARS`), only while it has more than 8 Kin (`TRAIN_MIN_POP`). |
+| Build | A hut whenever it has 5 wood and fewer than 10 lodges (`MAX_LODGES`), one site at a time, on the first valid spot found outward from home (4 to 16 cells). From 4 huts (`SPEAR_AFTER_LODGES`), a War Lodge comes first. |
+| Train | Shieldbearers at the War Lodge, one at a time, up to 6 (`MAX_SPEARS`), only while it has more than 8 Kin (`TRAIN_MIN_POP`). |
 | Pray | Up to 3 Kin (`PRAYERS`) pray, only from 10 Kin (`PRAY_MIN_POP`); below that, praying Kin are sent back to chop. |
 | Convert | The Spiritcaller walks to the nearest Wanderer within 20 cells of home (`CONVERT_RADIUS`), then walks home. |
-| Guard | Spearbearers get `Guard` at home with radius 12 (`GUARD_RADIUS`). |
-| Rebuild | Lost huts and Spear Lodges are rebuilt by the same Build rule. |
+| Guard | Shieldbearers get `Guard` at home with radius 12 (`GUARD_RADIUS`). |
+| Rebuild | Lost huts and War Lodges are rebuilt by the same Build rule. |
 
-From seeds 42, 7 and 4242 it reaches 10 huts, a Spear Lodge and 6 Spearbearers in about 15 minutes, at roughly 1 ms of thinking every 2 s.
+From seeds 42, 7 and 4242 it reaches 10 huts, a War Lodge and 6 Shieldbearers in about 15 minutes, at roughly 1 ms of thinking every 2 s.
 
-Since stage 7 the AI keeps a little memory of its own (the next wave, the attack group and its phase), changed only when it thinks, so two AIs watching the same match give the same commands. With attacks on (`new RivalAI(1, { difficulty })`; `attacks: false` gives the stage 6 behaviour) it also trains a second Spear Lodge from 8 huts and keeps a home guard of 3 (`HOME_GUARD`) plus the next wave's size.
+Since stage 7 the AI keeps a little memory of its own (the next wave, the attack group and its phase), changed only when it thinks, so two AIs watching the same match give the same commands. With attacks on (`new RivalAI(1, { difficulty })`; `attacks: false` gives the stage 6 behaviour) it also trains a second War Lodge from 8 huts and keeps a home guard of 3 (`HOME_GUARD`) plus the next wave's size.
 
 ### Attack waves (stage 7)
 
 | Step | Rule |
 | --- | --- |
 | Due | Wave n is due at first wave + n × interval (table below). None goes before the rival has 6 finished huts (`WAVE_MIN_HUTS`). |
-| Size | The first wave's size, +2 a wave (`WAVE_GROWTH`), at most 20 (`WAVE_MAX`). Spearbearers only until stage 8; now the whole mixed army counts (see stage 8). It goes once the Spearbearers beyond the home guard number the wave, or with half of it after waiting 2 minutes (`WAVE_WAIT`). The newest Spearbearers go. |
+| Size | The first wave's size, +2 a wave (`WAVE_GROWTH`), at most 20 (`WAVE_MAX`). Shieldbearers only until stage 8; now the whole mixed army counts (see stage 8). It goes once the Shieldbearers beyond the home guard number the wave, or with half of it after waiting 2 minutes (`WAVE_WAIT`). The newest Shieldbearers go. |
 | Gather | The group walks to a point 9 cells (`GATHER_DIST`) from home toward the enemy and waits for everyone, or 30 s (`GATHER_WAIT`). |
 | Attack | It attack-moves on the enemy building nearest its home. Within 8 cells (`ENGAGE_RANGE`) of each member it attacks enemy warriors first, then buildings; Kin are fought when the attack-move meets them. A member stuck on a target it can't reach gives it up. |
 | Retreat | At 60% losses (`RETREAT_LOSS`), or with nothing left to attack, it walks home; the survivors rejoin the guard. |
@@ -116,16 +116,18 @@ The difficulty is part of the match (`createMatch(seed, { difficulty })`, in the
 
 ## Warriors, the Lookout Tower and the mixed rival (stage 8)
 
+**Names (stage 9c).** The player sees the Spearbearer as the **Shieldbearer** (it carries a sword and shield in the v5 art) and the Spear Lodge as the **War Lodge**. Only the shown names changed. The code keeps its ids (`ROLE_SPEAR`, `BT_SPEAR`, `SPEAR_*`, `spearbearer_*` art), and every name the player sees comes from one table, `src/client/names.ts` (`UNIT_NAMES`, `BUILDING_NAMES`). This document uses the shown names.
+
 ### The unit table (`src/sim/units.ts`)
 
 Every number lives in one table in `src/sim/units.ts`, one constant per value. Times are ticks (10 a second), ranges are cells, and speeds are per cent of a Kin's walk. Friendly fire is on everywhere: splash, fire and spells hurt anyone in the area, own tribe included.
 
 | Unit | Health | Speed | Attack | Strong against | Weak against |
 | --- | --- | --- | --- | --- | --- |
-| Spearbearer | 200 | 100% | melee, 12 every 1 s | Shades, Truthsingers, Emberthrowers caught up close | Emberthrower groups, Truthsingers chanting |
-| Emberthrower | 150 | 90% | fireball, range 6, every 2.5 s: 18 to the target, 8 splash within 1 cell, ×3 to buildings; 4-damage swat at melee | buildings, clumps of Spearbearers | Spearbearers that reach it |
-| Truthsinger | 120 | 90% | chant within 4 cells; 4-damage staff swat at melee | Spearbearers, enemy Kin | Emberthrowers, Shades |
-| Shade | 120 | 110% | melee, 10 every 1 s; sabotage | buildings left unguarded, Emberthrowers | Spearbearers, towers |
+| Shieldbearer | 200 | 100% | melee, 12 every 1 s | Shades, Truthsingers, Emberthrowers caught up close | Emberthrower groups, Truthsingers chanting |
+| Emberthrower | 150 | 90% | fireball, range 6, every 2.5 s: 18 to the target, 8 splash within 1 cell, ×3 to buildings; 4-damage swat at melee | buildings, clumps of Shieldbearers | Shieldbearers that reach it |
+| Truthsinger | 120 | 90% | chant within 4 cells; 4-damage staff swat at melee | Shieldbearers, enemy Kin | Emberthrowers, Shades |
+| Shade | 120 | 110% | melee, 10 every 1 s; sabotage | buildings left unguarded, Emberthrowers | Shieldbearers, towers |
 
 - **Emberthrower:**
   - The fireball leaves the hand on the throw sheet's release frame (tick 9 of the throw).
@@ -136,7 +138,7 @@ Every number lives in one table in `src/sim/units.ts`, one constant per value. T
   - When an enemy closes to melee range it steps back once, then swats.
 - **Truthsinger:** chants at enemies within 4 cells (`CHANT_RANGE`).
   - Enemy warriors there stand entranced and don't attack while she chants. The Spiritcaller is immune.
-  - She converts one enemy at a time: Kin and Wanderers after 4 s, Spearbearers and Shades after 8 s. Emberthrowers, Truthsingers and the Spiritcaller can't be converted.
+  - She converts one enemy at a time: Kin and Wanderers after 4 s, Shieldbearers and Shades after 8 s. Emberthrowers, Truthsingers and the Spiritcaller can't be converted.
   - A converted unit keeps its health and joins her tribe (event `converted` with `chant`; stats `kinWon`/`unitsTaken`).
   - Any damage hushes her for 2 s, which frees the entranced.
   - Two enemy Truthsingers in range of each other cancel each other's chant, and fall back on the staff.
@@ -159,20 +161,20 @@ Every number lives in one table in `src/sim/units.ts`, one constant per value. T
 ### The Lookout Tower
 
 - **Going in:**
-  - One unit fits inside a finished tower: right-click the tower with a warrior selected (an Emberthrower first, else a Spearbearer).
+  - One unit fits inside a finished tower: right-click the tower with a warrior selected (an Emberthrower first, else a Shieldbearer).
   - It walks to the door, climbs in (`KIN_TOWER`), and is drawn standing on the platform.
 - **From the tower:**
   - It sees 10 cells and reveals Shades in that range.
   - An Emberthrower gets +3 range.
-  - A Spearbearer throws its spear at range 5 for 8 every 2 s.
+  - A Shieldbearer throws a short blade at range 5 for 8 every 2 s (a spear until stage 9c; the numbers are the same).
 - **Safety:** the unit can't be hit until the tower falls. Then it drops out with half its health.
 - **Getting out:** right-click open ground, or press the Exit button in the tower's panel (or the selection panel).
 
 ### The rival's mixed army (`src/ai/rival.ts`)
 
 - **Build order:**
-  - With a Spear Lodge: an Ember Lodge, then a Truthsinger Lodge (Normal and Hard), the tower by home, then a Shade Lodge (Hard only).
-  - Then a second Spear Lodge, with huts between, as wood allows.
+  - With a War Lodge: an Ember Lodge, then a Truthsinger Lodge (Normal and Hard), the tower by home, then a Shade Lodge (Hard only).
+  - Then a second War Lodge, with huts between, as wood allows.
   - It keeps the tower manned (an Emberthrower first).
 - **Army mix:** it trains toward the difficulty's share of each kind. Spear / Ember / Truth / Shade per cent:
 
@@ -182,11 +184,11 @@ Every number lives in one table in `src/sim/units.ts`, one constant per value. T
   | Normal | 55 | 25 | 20 | 0 |
   | Hard | 45 | 25 | 15 | 15 |
 - **Reacting** to the warriors it can see (at least 4):
-  - 40% or more Emberthrowers and Shades: 20 points more Spearbearers.
-  - 60% or more Spearbearers: 20 points more Emberthrowers.
+  - 40% or more Emberthrowers and Shades: 20 points more Shieldbearers.
+  - 60% or more Shieldbearers: 20 points more Emberthrowers.
 - **Waves (mixed):**
-  - Spearbearers lead.
-  - Emberthrowers hold 3 cells behind the front Spearbearer (a short Guard). They aim at clumps first: an enemy warrior with 3 or more enemies within splash and none of their own. Then at warriors in range, then buildings.
+  - Shieldbearers lead.
+  - Emberthrowers hold 3 cells behind the front Shieldbearer (a short Guard). They aim at clumps first: an enemy warrior with 3 or more enemies within splash and none of their own. Then at warriors in range, then buildings.
   - Truthsingers walk to the spot with the most enemies within chant range.
   - Shades go separately after the first wave. They raid the enemy building farthest from its home: outlying ones (8 cells or more out) first, skipping any already burning.
 - **Seeing:** it never targets, picks a goal or bolts at what it can't see (hidden Shades), or at a unit inside a tower.
@@ -302,7 +304,7 @@ Every spell number is a constant in `src/sim/spells.ts` (which imports nothing e
 
 ## Kin clubs, the Campfire and coming-soon buildings (stage 9b)
 
-**Kin carry a club.** Kin are still workers first: when hurt they drop their task and run for home. Running only helps if it gets them away, though. A Kin that is caught while fleeing, cornered by an enemy standing between it and home, or already within four cells of home (`KIN_HOME_STAND`) turns and fights the attacker with its club. Ranged hits and spells always make it flee. The club does 5 damage every 1.2 s, so it is weak, but five Kin together bring down a Spearbearer. The Kin chases for up to three seconds after losing reach. Then, or once the attacker is dead, it goes back to the tree, building site, prayer spot or campfire it left. Players can also send Kin into battle on purpose with Attack or Attack-move, but not Guard. That makes it a desperate choice, and the rival AI makes it only when it has no warriors left.
+**Kin carry a club.** Kin are still workers first: when hurt they drop their task and run for home. Running only helps if it gets them away, though. A Kin that is caught while fleeing, cornered by an enemy standing between it and home, or already within four cells of home (`KIN_HOME_STAND`) turns and fights the attacker with its club. Ranged hits and spells always make it flee. The club does 5 damage every 1.2 s, so it is weak, but five Kin together bring down a Shieldbearer. The Kin chases for up to three seconds after losing reach. Then, or once the attacker is dead, it goes back to the tree, building site, prayer spot or campfire it left. Players can also send Kin into battle on purpose with Attack or Attack-move, but not Guard. That makes it a desperate choice, and the rival AI makes it only when it has no warriors left.
 
 **The Campfire** (`src/sim/campfire.ts`) is a small, cheap building, and each tribe may have only one (a site under construction counts). Up to eight Kin can dance on the ring of cells around it. Each dancer gives 0.2 mana per second, two-thirds of what a praying Kin gives, without walking to a shrine. If the fire is wrecked, the dancers stop. The fire also heals: a tribe's resting units (idle or dancing) within three cells of it regain 2 hp per second. Units that are moving or fighting don't heal. That makes the campfire the tribe's place to recover between fights. The rival lights one when it has six huts and keeps two to four of its idle Kin dancing, always leaving enough workers to keep training warriors.
 
@@ -324,16 +326,29 @@ Every spell number is a constant in `src/sim/spells.ts` (which imports nothing e
 | AI: `DANCE_MIN_POP` / `DANCERS_MIN` / `DANCERS_MAX` | 8 / 2 / 4 | No dancing below 8 Kin; 2 dancers, plus 1 per 4 extra Kin, up to 4 |
 | AI: `KIN_DEFEND_RANGE` / `KIN_DEFEND_REACH` | 8 / 14 cells | With no warriors: enemy this close to home → Kin this close attack |
 
+## Warriors pray and dance (stage 9c)
+
+**Warriors pray and dance.** Any warrior (Shieldbearer, Emberthrower, Truthsinger or Shade) can be sent to the Spirit Circle with Pray, just as Kin are. It walks to a free spot in the prayer ring and kneels until given another order. A praying warrior brings exactly what a praying Kin brings, 0.3 mana per second, but it is not a Kin, so it adds nothing to the 0.1 per Kin. Shieldbearers and Emberthrowers can also dance at the Campfire on the same eight spots, for the same 0.2 mana per second, and rest there to heal like Kin. Any other order ends prayer or dancing. A warrior hit while praying or dancing gets up and fights as an idle warrior guarding that spot, and stays standing there afterwards. Praying trades an army for mana: warriors on their knees aren't guarding anything. The rival never sends warriors to pray or dance. `canPray` (`src/sim/spirit.ts`) and `canDance` (`src/sim/campfire.ts`) say who may.
+
+In the client, right-click your Spirit Circle with units selected to send the ones that can pray, or your Campfire to send the ones that can dance. The Pray button sends the selected Kin and warriors (or every idle Kin if none are selected).
+
+**The rival's reach check (stage 9c).** To decide whether water cuts its army off from a target, the rival now searches the whole land mass (`REACH_STEPS` = 4096). It used to search 160 steps. On maps where the walk between villages is longer than that (seed 30), every wave thought it was cut off and turned back, and the Spiritcaller cast bridges where no water was in the way (seeds 2, 4 and 5). In the exploratory run, seed 32 still reaches the time limit. That is a fair war of attrition: each side's waves die against the other's guard, tower and spells.
+
 ## Art and rendering
 
 The client only; none of this touches the sim or its determinism.
 
 - **Art style (stage 5c):** detailed painted art, scaled down smoothly (lanczos with a light sharpen) and drawn with nearest-neighbour magnification so it stays crisp up close. People are about 128 px tall, trees about 256 px, buildings about 320 px wide, terrain textures 1024 px and seamless. `npm run art` (`tools/process-art.mjs`) builds `public/assets/` from `art/raw/` using `art/manifest.json`. Pure tribe red in the art is marked for recolouring per tribe.
 - **Animation sheets** (stage 5d; `tools/anim-sheets.mjs`, `src/client/anims.ts`): the v4 8-frame sheets (Kin walk, Kin carrying, chop, pray, Spiritcaller walk and cast, Wanderer walk) are cleaned (background, cell lines, frame numbers), measured, scaled to match the standing picture, anchored at the feet, checked for facing, duplicates and order, colour-matched and timed. Each gets a strip in the atlas and a data file (`public/assets/anims/<id>.json`) with per-frame timing and marks. Walks play by ground covered (one loop is `cycleBodyHeights` of ground, so feet don't slide); the chop plays one cycle per axe stroke of the sim's chop timer (`CHOP_STRIKE_TICKS`), with the hit frame landing on the stroke, chips and a small tree shake; the cast maps the sim's cast timer so its release frame lands on the release tick; prayer eases in, loops and eases out. Changes of animation cross-fade (dithered). No procedural bob is added on top of a sheet. Carrying Kin use `kin_carry_walk` moving and `kin_carry_idle` standing. Animation only reads the sim, so it can't affect determinism.
-- **Elliott's v5 art (stage 9b):** the Kin, the Spiritcaller and every building come from `art/raw/v5/`; the rest (Kin carry idle, Wanderer, warriors, woodpile, trees, textures) stays v4. v5 pictures carry `tribeKey: "blue"` in `art/manifest.json` (v4: `"red"`). The blue key marks royal-blue cloth (hue 208-240) and grows each patch through its shading and dark navy folds, never into turquoise or teal; it stores the blue channel ×1.4 as brightness, so red made from blue keeps its shading. People are about 128 px tall and buildings 320 px wide, as before; footprints didn't change. Buildings keep the shared 55° lean (the tower 40°): the v5 pictures are drawn from high above, and a more upright lean stood their roofs on end.
+- **Elliott's v5 art (stage 9b):** the Kin, the Spiritcaller and every building come from `art/raw/v5/`; the rest (Kin carry idle, Wanderer, Truthsinger, Shade, woodpile, trees, textures) stays v4; the Shieldbearer and Emberthrower followed in stage 9c. v5 pictures carry `tribeKey: "blue"` in `art/manifest.json` (v4: `"red"`). The blue key marks royal-blue cloth (hue 208-240) and grows each patch through its shading and dark navy folds, never into turquoise or teal; it stores the blue channel ×1.4 as brightness, so red made from blue keeps its shading. People are about 128 px tall and buildings 320 px wide, as before; footprints didn't change. Buildings keep the shared 55° lean (the tower 40°): the v5 pictures are drawn from high above, and a more upright lean stood their roofs on end.
 - **Code-made building stages (stage 9b):** each v5 building has one finished picture. The site is its bottom rows (`SITE_REVEAL`) with corner stakes and the logs brought so far; while building, the picture is revealed bottom-up behind a code scaffold (poles pinned to the picture, two lashed rails), with dust and chips off the rising edge. A fire darkens and desaturates the picture with the 5e flames, smoke and embers; then holes break through it with scorched, glowing edges and it caves in under a puff of dust. The v4 stage pictures are retired but stay in the last row of `?debug=stages` (`&row=N` looks at one row up close).
 - **The Campfire** burns live: flickering flames, sparks and smoke over the painted fire, and a warm light that grows at night. Units behind it don't get silhouettes (it is too low to hide them).
-- **v5 unit sheets (stage 9b, `src/client/anims.ts`):** a unit that changes direction by more than 90° plays the turn sheet (through its back when walking away); a standing unit whose last walk went up the screen shows its back. Each hit blends in a short hurt play. Thrown units ragdoll in the air for the sim's throw ticks, then play the landing roll. A path step of two height steps or more plays the jump. Kin dance round the Campfire, and the winning tribe's surviving Kin and Spiritcaller dance at Victory (warriors have no dance sheet yet). The Spiritcaller kneels to pray at her circle after 10 s idle at home with no orders. She casts tiers 1-2 with `spiritcaller_cast` and tiers 3-4 with `spiritcaller_cast_big`, each released on the sim's release tick; her staff strike and the Kin club have their own attack sheets.
+- **v5 unit sheets (stage 9b, `src/client/anims.ts`):** a unit that changes direction by more than 90° plays the turn sheet (through its back when walking away); a standing unit whose last walk went up the screen shows its back. Each hit blends in a short hurt play. Thrown units ragdoll in the air for the sim's throw ticks, then play the landing roll. A path step of two height steps or more plays the jump. Kin dance round the Campfire, and the winning tribe's survivors dance at Victory (stage 9c: warriors too; see below). The Spiritcaller kneels to pray at her circle after 10 s idle at home with no orders. She casts tiers 1-2 with `spiritcaller_cast` and tiers 3-4 with `spiritcaller_cast_big`, each released on the sim's release tick; her staff strike and the Kin club have their own attack sheets.
+- **v5 warriors (stage 9c):** the Shieldbearer and Emberthrower come from `art/raw/v5/` too (blue key), with the same 9b wiring as the Kin: idle loop, walk, turn over 90° and back frames, hurt, ragdoll and landing on the sim's throw ticks, death, and pray in, loop and out. Both stand at the Kin's height, the Shieldbearer a touch taller (`ROLE_SCALE`: 1.06; the Spiritcaller 1.12).
+  - The Shieldbearer's sword strike lands on drawn frame 5 on the sim's hit tick (`HIT_TICK`), with a flash at the blade and a glint off its shield rim (`SHEET_POINTS` in `src/client/entityView.ts`).
+  - The Emberthrower's throw releases on drawn frame 5 on the sim's release tick (`EMBER_RELEASE_TICK`). No fireball is drawn: a code fireball gathers in the hand over the wind-up (a glow growing over drawn frames 2-4), leaves on the release and becomes the stage 8 fireball. Standing, a faint ember flickers round its hands.
+  - Dancing: the Shieldbearer has its dance sheet, at the Campfire and at Victory. A unit with no dance sheet (the Emberthrower, for now) sways on its idle loop with a small bounce on the beat (`DANCE_STAND_IN`). `emberthrower_dance` is already listed in `OPTIONAL_SHEETS`, so adding it to `art/manifest.json` is all it needs.
+  - The Lookout Tower's thrown blade is a short spinning streak of steel with a glint on its edge.
 - **Procedural poses** (`src/client/poses.ts`) still animate states without a sheet from the single picture: idle breathing, being thrown, dying, converting and the hit flash.
 - **Lodges have stage pictures** (stage 5d): site while levelling and hauling, frame while building, then the finished hut; a fire darkens the hut, then shows the charred picture, which stays a few seconds after the sim removes the lodge. All four share one frame, scale and base point. Each change cross-fades with a dust puff and a gentle settle. Buildings stand straight on the terrain with no pad drawn in code, only a soft contact shadow (`CONTACT_SHADOWS`); the site and frame pictures still carry their painted pad (clearing it chewed the art; see BUILD_LOG stage 5d). `?debug=stages` lays every stage out on the ground.
 - **Depth sorting** (stage 5d): sprites are drawn far to near by their base point (buildings by their footprint's middle) without writing depth, testing only against the terrain, so a unit behind a hut is hidden by it and one in front isn't cut by it. Own units hidden behind a building or tree get a faint tribe-coloured silhouette (`SILHOUETTES`).

@@ -123,36 +123,6 @@
       "smooth": true,
       "tribePixels": 0
     },
-    "spearbearer_idle": {
-      "file": "sprites/spearbearer_idle.png",
-      "category": "unit",
-      "w": 76,
-      "h": 128,
-      "anchor": [
-        39,
-        128
-      ],
-      "refH": 128,
-      "pixelBlock": 9.91,
-      "blocksPerPixel": 1,
-      "smooth": true,
-      "tribePixels": 707
-    },
-    "emberthrower_idle": {
-      "file": "sprites/emberthrower_idle.png",
-      "category": "unit",
-      "w": 94,
-      "h": 128,
-      "anchor": [
-        59,
-        128
-      ],
-      "refH": 128,
-      "pixelBlock": 9.98,
-      "blocksPerPixel": 1,
-      "smooth": true,
-      "tribePixels": 1233
-    },
     "truthsinger_idle": {
       "file": "sprites/truthsinger_idle.png",
       "category": "unit",
@@ -257,6 +227,36 @@
       "blocksPerPixel": 1,
       "smooth": true,
       "tribePixels": 0
+    },
+    "spearbearer_idle": {
+      "file": "sprites/spearbearer_idle.png",
+      "category": "unit",
+      "w": 71,
+      "h": 128,
+      "anchor": [
+        30,
+        128
+      ],
+      "refH": 128,
+      "pixelBlock": 11.55,
+      "blocksPerPixel": 1,
+      "smooth": true,
+      "tribePixels": 326
+    },
+    "emberthrower_idle": {
+      "file": "sprites/emberthrower_idle.png",
+      "category": "unit",
+      "w": 70,
+      "h": 128,
+      "anchor": [
+        29,
+        128
+      ],
+      "refH": 128,
+      "pixelBlock": 11.52,
+      "blocksPerPixel": 1,
+      "smooth": true,
+      "tribePixels": 362
     }
   },
   "views": {
@@ -1437,366 +1437,6 @@
         "raw": "anims/debug/wanderer_walk_raw.jpg",
         "clean": "anims/debug/wanderer_walk_clean.png",
         "frames": 8
-      }
-    },
-    "spearbearer_idle_loop": {
-      "file": "anims/spearbearer_idle_loop.png",
-      "data": "anims/spearbearer_idle_loop.json",
-      "category": "unit",
-      "fps": 0,
-      "frameW": 138,
-      "frameH": 133,
-      "anchor": [
-        73.86,
-        131.24
-      ],
-      "smooth": true,
-      "frames": [
-        {
-          "x": 0,
-          "y": 0,
-          "w": 138,
-          "h": 133
-        },
-        {
-          "x": 138,
-          "y": 0,
-          "w": 138,
-          "h": 133
-        },
-        {
-          "x": 276,
-          "y": 0,
-          "w": 138,
-          "h": 133
-        },
-        {
-          "x": 414,
-          "y": 0,
-          "w": 138,
-          "h": 133
-        },
-        {
-          "x": 552,
-          "y": 0,
-          "w": 138,
-          "h": 133
-        },
-        {
-          "x": 690,
-          "y": 0,
-          "w": 138,
-          "h": 133
-        },
-        {
-          "x": 828,
-          "y": 0,
-          "w": 138,
-          "h": 133
-        },
-        {
-          "x": 966,
-          "y": 0,
-          "w": 138,
-          "h": 133
-        }
-      ],
-      "debug": {
-        "raw": "anims/debug/spearbearer_idle_loop_raw.jpg",
-        "clean": "anims/debug/spearbearer_idle_loop_clean.png",
-        "frames": 8
-      }
-    },
-    "spearbearer_attack": {
-      "file": "anims/spearbearer_attack.png",
-      "data": "anims/spearbearer_attack.json",
-      "category": "unit",
-      "fps": 0,
-      "frameW": 178,
-      "frameH": 140,
-      "anchor": [
-        90.15,
-        137.68
-      ],
-      "smooth": true,
-      "frames": [
-        {
-          "x": 0,
-          "y": 0,
-          "w": 178,
-          "h": 140
-        },
-        {
-          "x": 178,
-          "y": 0,
-          "w": 178,
-          "h": 140
-        },
-        {
-          "x": 356,
-          "y": 0,
-          "w": 178,
-          "h": 140
-        },
-        {
-          "x": 534,
-          "y": 0,
-          "w": 178,
-          "h": 140
-        },
-        {
-          "x": 712,
-          "y": 0,
-          "w": 178,
-          "h": 140
-        },
-        {
-          "x": 890,
-          "y": 0,
-          "w": 178,
-          "h": 140
-        }
-      ],
-      "debug": {
-        "raw": "anims/debug/spearbearer_attack_raw.jpg",
-        "clean": "anims/debug/spearbearer_attack_clean.png",
-        "frames": 6
-      }
-    },
-    "spearbearer_die": {
-      "file": "anims/spearbearer_die.png",
-      "data": "anims/spearbearer_die.json",
-      "category": "unit",
-      "fps": 0,
-      "frameW": 139,
-      "frameH": 132,
-      "anchor": [
-        67.31,
-        130.04
-      ],
-      "smooth": true,
-      "frames": [
-        {
-          "x": 0,
-          "y": 0,
-          "w": 139,
-          "h": 132
-        },
-        {
-          "x": 139,
-          "y": 0,
-          "w": 139,
-          "h": 132
-        },
-        {
-          "x": 278,
-          "y": 0,
-          "w": 139,
-          "h": 132
-        },
-        {
-          "x": 417,
-          "y": 0,
-          "w": 139,
-          "h": 132
-        },
-        {
-          "x": 556,
-          "y": 0,
-          "w": 139,
-          "h": 132
-        },
-        {
-          "x": 695,
-          "y": 0,
-          "w": 139,
-          "h": 132
-        }
-      ],
-      "debug": {
-        "raw": "anims/debug/spearbearer_die_raw.jpg",
-        "clean": "anims/debug/spearbearer_die_clean.png",
-        "frames": 6
-      }
-    },
-    "emberthrower_idle_loop": {
-      "file": "anims/emberthrower_idle_loop.png",
-      "data": "anims/emberthrower_idle_loop.json",
-      "category": "unit",
-      "fps": 0,
-      "frameW": 166,
-      "frameH": 135,
-      "anchor": [
-        98.23,
-        132.76
-      ],
-      "smooth": true,
-      "frames": [
-        {
-          "x": 0,
-          "y": 0,
-          "w": 166,
-          "h": 135
-        },
-        {
-          "x": 166,
-          "y": 0,
-          "w": 166,
-          "h": 135
-        },
-        {
-          "x": 332,
-          "y": 0,
-          "w": 166,
-          "h": 135
-        },
-        {
-          "x": 498,
-          "y": 0,
-          "w": 166,
-          "h": 135
-        },
-        {
-          "x": 664,
-          "y": 0,
-          "w": 166,
-          "h": 135
-        },
-        {
-          "x": 830,
-          "y": 0,
-          "w": 166,
-          "h": 135
-        },
-        {
-          "x": 996,
-          "y": 0,
-          "w": 166,
-          "h": 135
-        },
-        {
-          "x": 1162,
-          "y": 0,
-          "w": 166,
-          "h": 135
-        }
-      ],
-      "debug": {
-        "raw": "anims/debug/emberthrower_idle_loop_raw.jpg",
-        "clean": "anims/debug/emberthrower_idle_loop_clean.png",
-        "frames": 8
-      }
-    },
-    "emberthrower_throw": {
-      "file": "anims/emberthrower_throw.png",
-      "data": "anims/emberthrower_throw.json",
-      "category": "unit",
-      "fps": 0,
-      "frameW": 140,
-      "frameH": 132,
-      "anchor": [
-        66.24,
-        130.11
-      ],
-      "smooth": true,
-      "frames": [
-        {
-          "x": 0,
-          "y": 0,
-          "w": 140,
-          "h": 132
-        },
-        {
-          "x": 140,
-          "y": 0,
-          "w": 140,
-          "h": 132
-        },
-        {
-          "x": 280,
-          "y": 0,
-          "w": 140,
-          "h": 132
-        },
-        {
-          "x": 420,
-          "y": 0,
-          "w": 140,
-          "h": 132
-        },
-        {
-          "x": 560,
-          "y": 0,
-          "w": 140,
-          "h": 132
-        },
-        {
-          "x": 700,
-          "y": 0,
-          "w": 140,
-          "h": 132
-        }
-      ],
-      "debug": {
-        "raw": "anims/debug/emberthrower_throw_raw.jpg",
-        "clean": "anims/debug/emberthrower_throw_clean.png",
-        "frames": 6
-      }
-    },
-    "emberthrower_die": {
-      "file": "anims/emberthrower_die.png",
-      "data": "anims/emberthrower_die.json",
-      "category": "unit",
-      "fps": 0,
-      "frameW": 133,
-      "frameH": 139,
-      "anchor": [
-        65.33,
-        136.5
-      ],
-      "smooth": true,
-      "frames": [
-        {
-          "x": 0,
-          "y": 0,
-          "w": 133,
-          "h": 139
-        },
-        {
-          "x": 133,
-          "y": 0,
-          "w": 133,
-          "h": 139
-        },
-        {
-          "x": 266,
-          "y": 0,
-          "w": 133,
-          "h": 139
-        },
-        {
-          "x": 399,
-          "y": 0,
-          "w": 133,
-          "h": 139
-        },
-        {
-          "x": 532,
-          "y": 0,
-          "w": 133,
-          "h": 139
-        },
-        {
-          "x": 665,
-          "y": 0,
-          "w": 133,
-          "h": 139
-        }
-      ],
-      "debug": {
-        "raw": "anims/debug/emberthrower_die_raw.jpg",
-        "clean": "anims/debug/emberthrower_die_clean.png",
-        "frames": 6
       }
     },
     "truthsinger_idle_loop": {
@@ -3882,6 +3522,1304 @@
         "clean": "anims/debug/spiritcaller_die_clean.png",
         "frames": 8
       }
+    },
+    "spearbearer_idle_loop": {
+      "file": "anims/spearbearer_idle_loop.png",
+      "data": "anims/spearbearer_idle_loop.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 89,
+      "frameH": 135,
+      "anchor": [
+        47,
+        133.26
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 89,
+          "h": 135
+        },
+        {
+          "x": 89,
+          "y": 0,
+          "w": 89,
+          "h": 135
+        },
+        {
+          "x": 178,
+          "y": 0,
+          "w": 89,
+          "h": 135
+        },
+        {
+          "x": 267,
+          "y": 0,
+          "w": 89,
+          "h": 135
+        },
+        {
+          "x": 356,
+          "y": 0,
+          "w": 89,
+          "h": 135
+        },
+        {
+          "x": 445,
+          "y": 0,
+          "w": 89,
+          "h": 135
+        },
+        {
+          "x": 534,
+          "y": 0,
+          "w": 89,
+          "h": 135
+        },
+        {
+          "x": 623,
+          "y": 0,
+          "w": 89,
+          "h": 135
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/spearbearer_idle_loop_raw.jpg",
+        "clean": "anims/debug/spearbearer_idle_loop_clean.png",
+        "frames": 8
+      }
+    },
+    "spearbearer_walk": {
+      "file": "anims/spearbearer_walk.png",
+      "data": "anims/spearbearer_walk.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 101,
+      "frameH": 122,
+      "anchor": [
+        59.1,
+        119.63
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 101,
+          "h": 122
+        },
+        {
+          "x": 101,
+          "y": 0,
+          "w": 101,
+          "h": 122
+        },
+        {
+          "x": 202,
+          "y": 0,
+          "w": 101,
+          "h": 122
+        },
+        {
+          "x": 303,
+          "y": 0,
+          "w": 101,
+          "h": 122
+        },
+        {
+          "x": 404,
+          "y": 0,
+          "w": 101,
+          "h": 122
+        },
+        {
+          "x": 505,
+          "y": 0,
+          "w": 101,
+          "h": 122
+        },
+        {
+          "x": 606,
+          "y": 0,
+          "w": 101,
+          "h": 122
+        },
+        {
+          "x": 707,
+          "y": 0,
+          "w": 101,
+          "h": 122
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/spearbearer_walk_raw.jpg",
+        "clean": "anims/debug/spearbearer_walk_clean.png",
+        "frames": 8
+      }
+    },
+    "spearbearer_turn": {
+      "file": "anims/spearbearer_turn.png",
+      "data": "anims/spearbearer_turn.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 85,
+      "frameH": 132,
+      "anchor": [
+        35.82,
+        130.18
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 85,
+          "h": 132
+        },
+        {
+          "x": 85,
+          "y": 0,
+          "w": 85,
+          "h": 132
+        },
+        {
+          "x": 170,
+          "y": 0,
+          "w": 85,
+          "h": 132
+        },
+        {
+          "x": 255,
+          "y": 0,
+          "w": 85,
+          "h": 132
+        },
+        {
+          "x": 340,
+          "y": 0,
+          "w": 85,
+          "h": 132
+        },
+        {
+          "x": 425,
+          "y": 0,
+          "w": 85,
+          "h": 132
+        },
+        {
+          "x": 510,
+          "y": 0,
+          "w": 85,
+          "h": 132
+        },
+        {
+          "x": 595,
+          "y": 0,
+          "w": 85,
+          "h": 132
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/spearbearer_turn_raw.jpg",
+        "clean": "anims/debug/spearbearer_turn_clean.png",
+        "frames": 8
+      }
+    },
+    "spearbearer_attack": {
+      "file": "anims/spearbearer_attack.png",
+      "data": "anims/spearbearer_attack.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 116,
+      "frameH": 140,
+      "anchor": [
+        56.81,
+        138.36
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 116,
+          "h": 140
+        },
+        {
+          "x": 116,
+          "y": 0,
+          "w": 116,
+          "h": 140
+        },
+        {
+          "x": 232,
+          "y": 0,
+          "w": 116,
+          "h": 140
+        },
+        {
+          "x": 348,
+          "y": 0,
+          "w": 116,
+          "h": 140
+        },
+        {
+          "x": 464,
+          "y": 0,
+          "w": 116,
+          "h": 140
+        },
+        {
+          "x": 580,
+          "y": 0,
+          "w": 116,
+          "h": 140
+        },
+        {
+          "x": 696,
+          "y": 0,
+          "w": 116,
+          "h": 140
+        },
+        {
+          "x": 812,
+          "y": 0,
+          "w": 116,
+          "h": 140
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/spearbearer_attack_raw.jpg",
+        "clean": "anims/debug/spearbearer_attack_clean.png",
+        "frames": 8
+      }
+    },
+    "spearbearer_hurt": {
+      "file": "anims/spearbearer_hurt.png",
+      "data": "anims/spearbearer_hurt.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 150,
+      "frameH": 133,
+      "anchor": [
+        65.66,
+        130.32
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 150,
+          "h": 133
+        },
+        {
+          "x": 150,
+          "y": 0,
+          "w": 150,
+          "h": 133
+        },
+        {
+          "x": 300,
+          "y": 0,
+          "w": 150,
+          "h": 133
+        },
+        {
+          "x": 450,
+          "y": 0,
+          "w": 150,
+          "h": 133
+        },
+        {
+          "x": 600,
+          "y": 0,
+          "w": 150,
+          "h": 133
+        },
+        {
+          "x": 750,
+          "y": 0,
+          "w": 150,
+          "h": 133
+        },
+        {
+          "x": 900,
+          "y": 0,
+          "w": 150,
+          "h": 133
+        },
+        {
+          "x": 1050,
+          "y": 0,
+          "w": 150,
+          "h": 133
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/spearbearer_hurt_raw.jpg",
+        "clean": "anims/debug/spearbearer_hurt_clean.png",
+        "frames": 8
+      }
+    },
+    "spearbearer_die": {
+      "file": "anims/spearbearer_die.png",
+      "data": "anims/spearbearer_die.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 187,
+      "frameH": 132,
+      "anchor": [
+        82.09,
+        130.09
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 187,
+          "h": 132
+        },
+        {
+          "x": 187,
+          "y": 0,
+          "w": 187,
+          "h": 132
+        },
+        {
+          "x": 374,
+          "y": 0,
+          "w": 187,
+          "h": 132
+        },
+        {
+          "x": 561,
+          "y": 0,
+          "w": 187,
+          "h": 132
+        },
+        {
+          "x": 748,
+          "y": 0,
+          "w": 187,
+          "h": 132
+        },
+        {
+          "x": 935,
+          "y": 0,
+          "w": 187,
+          "h": 132
+        },
+        {
+          "x": 1122,
+          "y": 0,
+          "w": 187,
+          "h": 132
+        },
+        {
+          "x": 1309,
+          "y": 0,
+          "w": 187,
+          "h": 132
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/spearbearer_die_raw.jpg",
+        "clean": "anims/debug/spearbearer_die_clean.png",
+        "frames": 8
+      }
+    },
+    "spearbearer_ragdoll": {
+      "file": "anims/spearbearer_ragdoll.png",
+      "data": "anims/spearbearer_ragdoll.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 134,
+      "frameH": 134,
+      "anchor": [
+        66.78,
+        63.69
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 134,
+          "h": 134
+        },
+        {
+          "x": 134,
+          "y": 0,
+          "w": 134,
+          "h": 134
+        },
+        {
+          "x": 268,
+          "y": 0,
+          "w": 134,
+          "h": 134
+        },
+        {
+          "x": 402,
+          "y": 0,
+          "w": 134,
+          "h": 134
+        },
+        {
+          "x": 536,
+          "y": 0,
+          "w": 134,
+          "h": 134
+        },
+        {
+          "x": 670,
+          "y": 0,
+          "w": 134,
+          "h": 134
+        },
+        {
+          "x": 804,
+          "y": 0,
+          "w": 134,
+          "h": 134
+        },
+        {
+          "x": 938,
+          "y": 0,
+          "w": 134,
+          "h": 134
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/spearbearer_ragdoll_raw.jpg",
+        "clean": "anims/debug/spearbearer_ragdoll_clean.png",
+        "frames": 8
+      }
+    },
+    "spearbearer_land": {
+      "file": "anims/spearbearer_land.png",
+      "data": "anims/spearbearer_land.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 138,
+      "frameH": 130,
+      "anchor": [
+        69.57,
+        127.69
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 138,
+          "h": 130
+        },
+        {
+          "x": 138,
+          "y": 0,
+          "w": 138,
+          "h": 130
+        },
+        {
+          "x": 276,
+          "y": 0,
+          "w": 138,
+          "h": 130
+        },
+        {
+          "x": 414,
+          "y": 0,
+          "w": 138,
+          "h": 130
+        },
+        {
+          "x": 552,
+          "y": 0,
+          "w": 138,
+          "h": 130
+        },
+        {
+          "x": 690,
+          "y": 0,
+          "w": 138,
+          "h": 130
+        },
+        {
+          "x": 828,
+          "y": 0,
+          "w": 138,
+          "h": 130
+        },
+        {
+          "x": 966,
+          "y": 0,
+          "w": 138,
+          "h": 130
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/spearbearer_land_raw.jpg",
+        "clean": "anims/debug/spearbearer_land_clean.png",
+        "frames": 8
+      }
+    },
+    "spearbearer_pray": {
+      "file": "anims/spearbearer_pray.png",
+      "data": "anims/spearbearer_pray.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 130,
+      "frameH": 123,
+      "anchor": [
+        40.81,
+        120.89
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 130,
+          "h": 123
+        },
+        {
+          "x": 130,
+          "y": 0,
+          "w": 130,
+          "h": 123
+        },
+        {
+          "x": 260,
+          "y": 0,
+          "w": 130,
+          "h": 123
+        },
+        {
+          "x": 390,
+          "y": 0,
+          "w": 130,
+          "h": 123
+        },
+        {
+          "x": 520,
+          "y": 0,
+          "w": 130,
+          "h": 123
+        },
+        {
+          "x": 650,
+          "y": 0,
+          "w": 130,
+          "h": 123
+        },
+        {
+          "x": 780,
+          "y": 0,
+          "w": 130,
+          "h": 123
+        },
+        {
+          "x": 910,
+          "y": 0,
+          "w": 130,
+          "h": 123
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/spearbearer_pray_raw.jpg",
+        "clean": "anims/debug/spearbearer_pray_clean.png",
+        "frames": 8
+      }
+    },
+    "spearbearer_dance": {
+      "file": "anims/spearbearer_dance.png",
+      "data": "anims/spearbearer_dance.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 145,
+      "frameH": 139,
+      "anchor": [
+        63.2,
+        137.26
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 145,
+          "h": 139
+        },
+        {
+          "x": 145,
+          "y": 0,
+          "w": 145,
+          "h": 139
+        },
+        {
+          "x": 290,
+          "y": 0,
+          "w": 145,
+          "h": 139
+        },
+        {
+          "x": 435,
+          "y": 0,
+          "w": 145,
+          "h": 139
+        },
+        {
+          "x": 580,
+          "y": 0,
+          "w": 145,
+          "h": 139
+        },
+        {
+          "x": 725,
+          "y": 0,
+          "w": 145,
+          "h": 139
+        },
+        {
+          "x": 870,
+          "y": 0,
+          "w": 145,
+          "h": 139
+        },
+        {
+          "x": 1015,
+          "y": 0,
+          "w": 145,
+          "h": 139
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/spearbearer_dance_raw.jpg",
+        "clean": "anims/debug/spearbearer_dance_clean.png",
+        "frames": 8
+      }
+    },
+    "emberthrower_idle_loop": {
+      "file": "anims/emberthrower_idle_loop.png",
+      "data": "anims/emberthrower_idle_loop.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 73,
+      "frameH": 133,
+      "anchor": [
+        31.22,
+        130.81
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 73,
+          "h": 133
+        },
+        {
+          "x": 73,
+          "y": 0,
+          "w": 73,
+          "h": 133
+        },
+        {
+          "x": 146,
+          "y": 0,
+          "w": 73,
+          "h": 133
+        },
+        {
+          "x": 219,
+          "y": 0,
+          "w": 73,
+          "h": 133
+        },
+        {
+          "x": 292,
+          "y": 0,
+          "w": 73,
+          "h": 133
+        },
+        {
+          "x": 365,
+          "y": 0,
+          "w": 73,
+          "h": 133
+        },
+        {
+          "x": 438,
+          "y": 0,
+          "w": 73,
+          "h": 133
+        },
+        {
+          "x": 511,
+          "y": 0,
+          "w": 73,
+          "h": 133
+        },
+        {
+          "x": 584,
+          "y": 0,
+          "w": 73,
+          "h": 133
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/emberthrower_idle_loop_raw.jpg",
+        "clean": "anims/debug/emberthrower_idle_loop_clean.png",
+        "frames": 8
+      }
+    },
+    "emberthrower_walk": {
+      "file": "anims/emberthrower_walk.png",
+      "data": "anims/emberthrower_walk.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 98,
+      "frameH": 127,
+      "anchor": [
+        47.94,
+        124.48
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 98,
+          "h": 127
+        },
+        {
+          "x": 98,
+          "y": 0,
+          "w": 98,
+          "h": 127
+        },
+        {
+          "x": 196,
+          "y": 0,
+          "w": 98,
+          "h": 127
+        },
+        {
+          "x": 294,
+          "y": 0,
+          "w": 98,
+          "h": 127
+        },
+        {
+          "x": 392,
+          "y": 0,
+          "w": 98,
+          "h": 127
+        },
+        {
+          "x": 490,
+          "y": 0,
+          "w": 98,
+          "h": 127
+        },
+        {
+          "x": 588,
+          "y": 0,
+          "w": 98,
+          "h": 127
+        },
+        {
+          "x": 686,
+          "y": 0,
+          "w": 98,
+          "h": 127
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/emberthrower_walk_raw.jpg",
+        "clean": "anims/debug/emberthrower_walk_clean.png",
+        "frames": 8
+      }
+    },
+    "emberthrower_turn": {
+      "file": "anims/emberthrower_turn.png",
+      "data": "anims/emberthrower_turn.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 97,
+      "frameH": 132,
+      "anchor": [
+        55.35,
+        130.2
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 97,
+          "h": 132
+        },
+        {
+          "x": 97,
+          "y": 0,
+          "w": 97,
+          "h": 132
+        },
+        {
+          "x": 194,
+          "y": 0,
+          "w": 97,
+          "h": 132
+        },
+        {
+          "x": 291,
+          "y": 0,
+          "w": 97,
+          "h": 132
+        },
+        {
+          "x": 388,
+          "y": 0,
+          "w": 97,
+          "h": 132
+        },
+        {
+          "x": 485,
+          "y": 0,
+          "w": 97,
+          "h": 132
+        },
+        {
+          "x": 582,
+          "y": 0,
+          "w": 97,
+          "h": 132
+        },
+        {
+          "x": 679,
+          "y": 0,
+          "w": 97,
+          "h": 132
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/emberthrower_turn_raw.jpg",
+        "clean": "anims/debug/emberthrower_turn_clean.png",
+        "frames": 8
+      }
+    },
+    "emberthrower_throw": {
+      "file": "anims/emberthrower_throw.png",
+      "data": "anims/emberthrower_throw.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 133,
+      "frameH": 132,
+      "anchor": [
+        57.74,
+        130.25
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 133,
+          "h": 132
+        },
+        {
+          "x": 133,
+          "y": 0,
+          "w": 133,
+          "h": 132
+        },
+        {
+          "x": 266,
+          "y": 0,
+          "w": 133,
+          "h": 132
+        },
+        {
+          "x": 399,
+          "y": 0,
+          "w": 133,
+          "h": 132
+        },
+        {
+          "x": 532,
+          "y": 0,
+          "w": 133,
+          "h": 132
+        },
+        {
+          "x": 665,
+          "y": 0,
+          "w": 133,
+          "h": 132
+        },
+        {
+          "x": 798,
+          "y": 0,
+          "w": 133,
+          "h": 132
+        },
+        {
+          "x": 931,
+          "y": 0,
+          "w": 133,
+          "h": 132
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/emberthrower_throw_raw.jpg",
+        "clean": "anims/debug/emberthrower_throw_clean.png",
+        "frames": 8
+      }
+    },
+    "emberthrower_hurt": {
+      "file": "anims/emberthrower_hurt.png",
+      "data": "anims/emberthrower_hurt.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 138,
+      "frameH": 133,
+      "anchor": [
+        56.75,
+        130.58
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 138,
+          "h": 133
+        },
+        {
+          "x": 138,
+          "y": 0,
+          "w": 138,
+          "h": 133
+        },
+        {
+          "x": 276,
+          "y": 0,
+          "w": 138,
+          "h": 133
+        },
+        {
+          "x": 414,
+          "y": 0,
+          "w": 138,
+          "h": 133
+        },
+        {
+          "x": 552,
+          "y": 0,
+          "w": 138,
+          "h": 133
+        },
+        {
+          "x": 690,
+          "y": 0,
+          "w": 138,
+          "h": 133
+        },
+        {
+          "x": 828,
+          "y": 0,
+          "w": 138,
+          "h": 133
+        },
+        {
+          "x": 966,
+          "y": 0,
+          "w": 138,
+          "h": 133
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/emberthrower_hurt_raw.jpg",
+        "clean": "anims/debug/emberthrower_hurt_clean.png",
+        "frames": 8
+      }
+    },
+    "emberthrower_die": {
+      "file": "anims/emberthrower_die.png",
+      "data": "anims/emberthrower_die.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 148,
+      "frameH": 132,
+      "anchor": [
+        74.19,
+        130.23
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 148,
+          "h": 132
+        },
+        {
+          "x": 148,
+          "y": 0,
+          "w": 148,
+          "h": 132
+        },
+        {
+          "x": 296,
+          "y": 0,
+          "w": 148,
+          "h": 132
+        },
+        {
+          "x": 444,
+          "y": 0,
+          "w": 148,
+          "h": 132
+        },
+        {
+          "x": 592,
+          "y": 0,
+          "w": 148,
+          "h": 132
+        },
+        {
+          "x": 740,
+          "y": 0,
+          "w": 148,
+          "h": 132
+        },
+        {
+          "x": 888,
+          "y": 0,
+          "w": 148,
+          "h": 132
+        },
+        {
+          "x": 1036,
+          "y": 0,
+          "w": 148,
+          "h": 132
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/emberthrower_die_raw.jpg",
+        "clean": "anims/debug/emberthrower_die_clean.png",
+        "frames": 8
+      }
+    },
+    "emberthrower_ragdoll": {
+      "file": "anims/emberthrower_ragdoll.png",
+      "data": "anims/emberthrower_ragdoll.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 139,
+      "frameH": 137,
+      "anchor": [
+        63.06,
+        68.06
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 139,
+          "h": 137
+        },
+        {
+          "x": 139,
+          "y": 0,
+          "w": 139,
+          "h": 137
+        },
+        {
+          "x": 278,
+          "y": 0,
+          "w": 139,
+          "h": 137
+        },
+        {
+          "x": 417,
+          "y": 0,
+          "w": 139,
+          "h": 137
+        },
+        {
+          "x": 556,
+          "y": 0,
+          "w": 139,
+          "h": 137
+        },
+        {
+          "x": 695,
+          "y": 0,
+          "w": 139,
+          "h": 137
+        },
+        {
+          "x": 834,
+          "y": 0,
+          "w": 139,
+          "h": 137
+        },
+        {
+          "x": 973,
+          "y": 0,
+          "w": 139,
+          "h": 137
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/emberthrower_ragdoll_raw.jpg",
+        "clean": "anims/debug/emberthrower_ragdoll_clean.png",
+        "frames": 8
+      }
+    },
+    "emberthrower_land": {
+      "file": "anims/emberthrower_land.png",
+      "data": "anims/emberthrower_land.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 122,
+      "frameH": 127,
+      "anchor": [
+        46.52,
+        124.88
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 122,
+          "h": 127
+        },
+        {
+          "x": 122,
+          "y": 0,
+          "w": 122,
+          "h": 127
+        },
+        {
+          "x": 244,
+          "y": 0,
+          "w": 122,
+          "h": 127
+        },
+        {
+          "x": 366,
+          "y": 0,
+          "w": 122,
+          "h": 127
+        },
+        {
+          "x": 488,
+          "y": 0,
+          "w": 122,
+          "h": 127
+        },
+        {
+          "x": 610,
+          "y": 0,
+          "w": 122,
+          "h": 127
+        },
+        {
+          "x": 732,
+          "y": 0,
+          "w": 122,
+          "h": 127
+        },
+        {
+          "x": 854,
+          "y": 0,
+          "w": 122,
+          "h": 127
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/emberthrower_land_raw.jpg",
+        "clean": "anims/debug/emberthrower_land_clean.png",
+        "frames": 8
+      }
+    },
+    "emberthrower_pray": {
+      "file": "anims/emberthrower_pray.png",
+      "data": "anims/emberthrower_pray.json",
+      "category": "unit",
+      "fps": 0,
+      "frameW": 102,
+      "frameH": 132,
+      "anchor": [
+        41.52,
+        129.56
+      ],
+      "smooth": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 102,
+          "h": 132
+        },
+        {
+          "x": 102,
+          "y": 0,
+          "w": 102,
+          "h": 132
+        },
+        {
+          "x": 204,
+          "y": 0,
+          "w": 102,
+          "h": 132
+        },
+        {
+          "x": 306,
+          "y": 0,
+          "w": 102,
+          "h": 132
+        },
+        {
+          "x": 408,
+          "y": 0,
+          "w": 102,
+          "h": 132
+        },
+        {
+          "x": 510,
+          "y": 0,
+          "w": 102,
+          "h": 132
+        },
+        {
+          "x": 612,
+          "y": 0,
+          "w": 102,
+          "h": 132
+        },
+        {
+          "x": 714,
+          "y": 0,
+          "w": 102,
+          "h": 132
+        }
+      ],
+      "debug": {
+        "raw": "anims/debug/emberthrower_pray_raw.jpg",
+        "clean": "anims/debug/emberthrower_pray_clean.png",
+        "frames": 8
+      }
     }
   },
   "icons": {
@@ -3912,16 +4850,6 @@
       "w": 64,
       "h": 64
     },
-    "spearbearer_idle": {
-      "file": "portraits/spearbearer_idle.png",
-      "w": 64,
-      "h": 64
-    },
-    "emberthrower_idle": {
-      "file": "portraits/emberthrower_idle.png",
-      "w": 64,
-      "h": 64
-    },
     "truthsinger_idle": {
       "file": "portraits/truthsinger_idle.png",
       "w": 64,
@@ -3929,6 +4857,16 @@
     },
     "shade_idle": {
       "file": "portraits/shade_idle.png",
+      "w": 64,
+      "h": 64
+    },
+    "spearbearer_idle": {
+      "file": "portraits/spearbearer_idle.png",
+      "w": 64,
+      "h": 64
+    },
+    "emberthrower_idle": {
+      "file": "portraits/emberthrower_idle.png",
       "w": 64,
       "h": 64
     }

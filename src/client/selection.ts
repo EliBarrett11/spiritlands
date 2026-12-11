@@ -19,11 +19,12 @@
 import * as THREE from 'three';
 import type { MatchState } from '../sim/state';
 import type { CommandPayload, PlayerId } from '../sim/commands';
-import { KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_EMBER, ROLE_SPEAR, ROLE_WANDERER, ORDER_ATTACK, ORDER_MOVE } from '../sim/entities';
+import { KIND_CIRCLE, KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_EMBER, ROLE_SPEAR, ROLE_WANDERER, ORDER_ATTACK, ORDER_MOVE } from '../sim/entities';
 import { isWarrior } from '../sim/combat';
-import { BT_TOWER } from '../sim/buildings';
+import { BT_CAMPFIRE, BT_TOWER } from '../sim/buildings';
 import { KIN_MOVING } from '../sim/kin';
-import { isActive } from '../sim/spirit';
+import { canPray, isActive } from '../sim/spirit';
+import { canDance } from '../sim/campfire';
 import { PLANET_RADIUS, HEIGHT_SCALE, type PlanetView } from './planetMesh';
 import { type EntityView, type ScreenSprite, positionDir } from './entityView';
 import { DECAL_ENEMY, DECAL_MARKER } from './spriteBatch';
@@ -283,6 +284,19 @@ export class SelectionControl {
         return;
       }
     }
+    // Stage 9c: our Spirit Circle: Kin and warriors go and pray; our
+    // Campfire: they go and dance round it.
+    if (!this.attackMode && !queued) {
+      const prayers = this.worshippers(units), dancers = this.worshippers(units, true);
+      const circle = prayers.length > 0 ? this.ownCircleAt(x, y) : -1;
+      const fire = dancers.length > 0 && circle < 0 ? this.ownBuildingAt(x, y, BT_CAMPFIRE) : -1;
+      if (circle >= 0 || fire >= 0) {
+        this.issue(circle >= 0 ? { type: 'Pray', units: prayers } : { type: 'Dance', units: dancers, campfire: fire });
+        const t = match.entities.byId.get(circle >= 0 ? circle : fire);
+        if (t) this.markers.push({ pos: entities.worldPos(match, view, t, 1), age: 0, kind: DECAL_MARKER });
+        return;
+      }
+    }
     const tree = this.attackMode || queued ? null : this.pick(x, y, KIND_TREE);
     if (tree) {
       this.issue({ type: 'GatherTree', units, tree: tree.id });
@@ -329,16 +343,44 @@ export class SelectionControl {
 
   /** One of our finished Lookout Towers under a screen point, or -1. */
   ownTowerAt(x: number, y: number): number {
+    return this.ownBuildingAt(x, y, BT_TOWER);
+  }
+
+  /** Stage 9c: our finished building of type `btype` under the cursor (the front-most), or -1. */
+  ownBuildingAt(x: number, y: number, btype: number): number {
     const { match } = this.host();
     let best: ScreenSprite | null = null;
     for (const s of this.host().entities.screen) {
       if (s.kind !== KIND_LODGE) continue;
-      if (Math.abs(x - s.x) > s.halfW * 0.8 || y < s.top || y > s.y + 4) continue;
+      // The Campfire is low and wide: take its whole picture.
+      const reach = s.low ? 1 : 0.8;
+      if (Math.abs(x - s.x) > s.halfW * reach || y < s.top - (s.low ? 6 : 0) || y > s.y + (s.low ? 10 : 4)) continue;
       const e = match.entities.byId.get(s.id);
-      if (!e || e.kind !== KIND_LODGE || e.btype !== BT_TOWER || !e.built || e.wreck || match.tribes[e.tribe]?.player !== this.player) continue;
+      if (!e || e.kind !== KIND_LODGE || e.btype !== btype || !e.built || e.wreck || match.tribes[e.tribe]?.player !== this.player) continue;
       if (!best || s.depth < best.depth) best = s;
     }
     return best ? best.id : -1;
+  }
+
+  /** Stage 9c: our Spirit Circle under the cursor, or -1. */
+  ownCircleAt(x: number, y: number): number {
+    const { match } = this.host();
+    for (const s of this.host().entities.screen) {
+      if (s.kind !== KIND_CIRCLE) continue;
+      if (Math.abs(x - s.x) > s.halfW * 0.8 || y < s.top || y > s.y + 6) continue;
+      const e = match.entities.byId.get(s.id);
+      if (e && e.kind === KIND_CIRCLE && match.tribes[e.tribe]?.player === this.player) return e.id;
+    }
+    return -1;
+  }
+
+  /** The selected units the sim lets pray (`dance`: dance): Kin and (stage 9c) warriors. */
+  private worshippers(units: number[], dance = false): number[] {
+    const { match } = this.host();
+    return units.filter((id) => {
+      const e = match.entities.byId.get(id);
+      return !!e && e.kind === KIND_KIN && (dance ? canDance(e) : canPray(e));
+    });
   }
 
   /** The selected units that fight (stage 8: every warrior kind; before, only Spearbearers). */

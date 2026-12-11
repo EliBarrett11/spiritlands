@@ -1,7 +1,7 @@
 // Stage 8 unit effects (visual only, driven by the sim state and events):
 // fireballs in flight (a hot core, an ember trail and warm light on the
 // ground under them), the burst where they land and the scorch they leave
-// (fading over 20 s), thrown tower spears, chant rings spreading from each
+// (fading over 20 s), short blades thrown from Lookout Towers (stage 9c; were spears), chant rings spreading from each
 // Truthsinger, a swirl over the entranced, a burst when a unit changes
 // tribe, a puff when a Shade is revealed, and a violet glow while one
 // sabotages a building.
@@ -34,6 +34,11 @@ const FLY_CORE = new THREE.Color(0.85, 0.55, 0.2);
 const FLY_FLAME = new THREE.Color(0.75, 0.25, 0.04);
 const VIOLET = new THREE.Color(0.62, 0.3, 1.0);
 const SPEAR = new THREE.Color(0.95, 0.9, 0.8);
+/** Stage 9c: the tower's thrown blade, cool steel with a bright edge. */
+const BLADE = new THREE.Color(0.7, 0.8, 0.95);
+const BLADE_EDGE = new THREE.Color(1.0, 0.98, 0.9);
+/** Turns the blade makes in its flight. */
+const BLADE_TURNS = 3;
 const ZERO = new THREE.Vector3();
 
 export class UnitFx {
@@ -176,8 +181,20 @@ export class UnitFx {
         const g = b.clone().lerp(p, 0.02);
         g.setLength(PLANET_RADIUS + Math.max(0, view.heightAt(up)) * HEIGHT_SCALE);
         entities.decals.add(g, cell * 0.9, DECAL_FIRELIGHT, 0.6);
-      } else {
-        if (live) glow.spawn(p, ZERO, SPEAR, cell * 0.18, dt + 0.02);
+      } else if (live) {
+        // A short blade turning end over end: a streak of small glows along
+        // it, spun in the plane of its flight, and a glint on the edge.
+        const travel = this.nodePos(ms.node, cell * 0.2).sub(this.nodePos(ms.from, cell * 0.7));
+        travel.addScaledVector(up, -travel.dot(up));
+        if (travel.lengthSq() < 1e-12) travel.set(1, 0, 0).addScaledVector(up, -up.x);
+        travel.normalize();
+        const spin = t * BLADE_TURNS * Math.PI * 2;
+        const along = travel.multiplyScalar(Math.cos(spin)).addScaledVector(up, Math.sin(spin));
+        const half = cell * 0.16;
+        for (let k = -1; k <= 1; k++) {
+          glow.spawn(p.clone().addScaledVector(along, half * k), ZERO, BLADE, cell * 0.07, dt + 0.02);
+        }
+        if (Math.abs(Math.sin(spin)) > 0.85) glow.spawn(p.clone().addScaledVector(along, half), ZERO, BLADE_EDGE, cell * 0.12, dt + 0.02);
       }
     }
     // Scorch marks fade over SCORCH_S.

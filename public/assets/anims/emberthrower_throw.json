@@ -2,64 +2,73 @@
  "id": "emberthrower_throw",
  "version": 2,
  "mode": "once",
- "frameW": 140,
+ "frameW": 133,
  "frameH": 132,
  "anchor": [
-  66.24,
-  130.11
+  57.74,
+  130.25
  ],
  "frames": [
   {
    "index": 0,
    "raw": 1,
    "start": 0,
-   "dur": 0.197
+   "dur": 0.111
   },
   {
    "index": 1,
    "raw": 2,
-   "start": 0.197,
-   "dur": 0.164
+   "start": 0.111,
+   "dur": 0.111
   },
   {
    "index": 2,
    "raw": 3,
-   "start": 0.362,
-   "dur": 0.197
+   "start": 0.223,
+   "dur": 0.178
   },
   {
    "index": 3,
    "raw": 4,
-   "start": 0.559,
-   "dur": 0.066,
-   "release": true
+   "start": 0.401,
+   "dur": 0.067
   },
   {
    "index": 4,
    "raw": 5,
-   "start": 0.625,
-   "dur": 0.145
+   "start": 0.468,
+   "dur": 0.078,
+   "release": true
   },
   {
    "index": 5,
    "raw": 6,
-   "start": 0.77,
-   "dur": 0.23
+   "start": 0.546,
+   "dur": 0.111
+  },
+  {
+   "index": 6,
+   "raw": 7,
+   "start": 0.657,
+   "dur": 0.187
+  },
+  {
+   "index": 7,
+   "raw": 8,
+   "start": 0.844,
+   "dur": 0.156
   }
  ],
- "period": 1.52,
  "report": {
   "id": "emberthrower_throw",
-  "sheet": "1536x1024",
+  "sheet": "1774x887",
   "steps": [
-   "cell lines erased: 2 rows, 3 columns",
-   "scale 0.264 out px per raw px: frame 1 (standing, 485 px tall) matches the idle image's 128 px",
+   "scale 0.321 out px per raw px: frame 1 (standing, 399 px tall) matches the idle image's 128 px",
    "sizes: every frame within 15% of the median figure size",
-   "facing: every frame faces the same way",
    "duplicates: not checked (every drawn frame is a distinct beat of this action)",
-   "steps: the largest pose change (frame 4 to 5) is 1.14x the median step, under the 1.7x that calls for an in-between",
-   "once: drawn frame 4 is the release (the fireball leaves the hand on this frame)",
-   "mirrored: throws with the other arm"
+   "steps: the largest pose change (frame 7 to 8) is 2.09x the median step",
+   "once: drawn frame 5 is the release (no fireball is drawn: the code fireball gathers in the raised hand on 2-4 and leaves the hand on drawn frame 5)",
+   "mirrored: the throwing arm swaps sides"
   ],
   "frames": [
    {
@@ -67,26 +76,26 @@
     "bbox": [
      0,
      0,
-     506,
-     485
+     236,
+     399
     ],
-    "height": 485,
-    "bodyHeight": 485,
-    "area": 67324,
+    "height": 399,
+    "bodyHeight": 386,
+    "area": 45920,
     "com": [
-     247,
-     245
+     105,
+     202
     ],
     "feet": [
-     111,
-     375
+     27,
+     200
     ],
     "contacts": 2,
     "tip": null,
-    "lum": 102,
+    "lum": 95,
     "at": [
-     3,
-     0
+     107,
+     25
     ],
     "kept": true,
     "position": 1,
@@ -97,26 +106,26 @@
     "bbox": [
      0,
      0,
-     506,
-     485
+     281,
+     386
     ],
-    "height": 485,
-    "bodyHeight": 485,
-    "area": 68951,
+    "height": 386,
+    "bodyHeight": 371,
+    "area": 48866,
     "com": [
-     249,
-     248
+     134,
+     194
     ],
     "feet": [
-     109,
-     374
+     44,
+     239
     ],
     "contacts": 2,
     "tip": null,
-    "lum": 102,
+    "lum": 97,
     "at": [
-     515,
-     0
+     509,
+     38
     ],
     "kept": true,
     "position": 2,
@@ -127,26 +136,26 @@
     "bbox": [
      0,
      0,
-     507,
-     485
+     328,
+     389
     ],
-    "height": 485,
-    "bodyHeight": 485,
-    "area": 69809,
+    "height": 389,
+    "bodyHeight": 372,
+    "area": 53315,
     "com": [
-     263,
-     246
+     150,
+     191
     ],
     "feet": [
-     108,
-     373
+     56,
+     290
     ],
     "contacts": 2,
     "tip": null,
-    "lum": 102,
+    "lum": 101,
     "at": [
-     1027,
-     0
+     934,
+     34
     ],
     "kept": true,
     "position": 3,
@@ -157,26 +166,26 @@
     "bbox": [
      0,
      0,
-     408,
-     469
+     296,
+     373
     ],
-    "height": 469,
-    "bodyHeight": 452,
-    "area": 70423,
+    "height": 373,
+    "bodyHeight": 361,
+    "area": 48470,
     "com": [
-     201,
-     226
+     131,
+     196
     ],
     "feet": [
-     20,
-     291
+     25,
+     254
     ],
     "contacts": 2,
     "tip": null,
-    "lum": 105,
+    "lum": 98,
     "at": [
-     63,
-     527
+     1398,
+     45
     ],
     "kept": true,
     "position": 4,
@@ -187,26 +196,26 @@
     "bbox": [
      0,
      0,
-     440,
-     469
+     336,
+     373
     ],
-    "height": 469,
-    "bodyHeight": 448,
-    "area": 68698,
+    "height": 373,
+    "bodyHeight": 361,
+    "area": 48952,
     "com": [
-     208,
-     231
+     159,
+     187
     ],
     "feet": [
-     27,
-     308
+     24,
+     256
     ],
     "contacts": 2,
     "tip": null,
-    "lum": 105,
+    "lum": 96,
     "at": [
-     566,
-     526
+     64,
+     487
     ],
     "kept": true,
     "position": 5,
@@ -217,30 +226,94 @@
     "bbox": [
      0,
      0,
-     365,
-     461
+     325,
+     373
     ],
-    "height": 461,
-    "bodyHeight": 438,
-    "area": 65536,
+    "height": 373,
+    "bodyHeight": 352,
+    "area": 49707,
     "com": [
-     211,
-     235
+     145,
+     189
     ],
     "feet": [
-     22,
-     304
+     33,
+     248
     ],
     "contacts": 2,
     "tip": null,
-    "lum": 104,
+    "lum": 98,
     "at": [
-     1083,
-     534
+     503,
+     487
     ],
     "kept": true,
     "position": 6,
     "notes": []
+   },
+   {
+    "frame": 7,
+    "bbox": [
+     0,
+     0,
+     269,
+     385
+    ],
+    "height": 385,
+    "bodyHeight": 375,
+    "area": 47840,
+    "com": [
+     124,
+     198
+    ],
+    "feet": [
+     34,
+     228
+    ],
+    "contacts": 2,
+    "tip": null,
+    "lum": 100,
+    "at": [
+     956,
+     481
+    ],
+    "kept": true,
+    "position": 7,
+    "notes": [
+     "big step to frame 8 (2.09x the usual): a warped in-between would smear (39% of its shape in only one frame), so this step is slowed instead"
+    ]
+   },
+   {
+    "frame": 8,
+    "bbox": [
+     0,
+     0,
+     252,
+     398
+    ],
+    "height": 398,
+    "bodyHeight": 386,
+    "area": 47018,
+    "com": [
+     113,
+     202
+    ],
+    "feet": [
+     25,
+     214
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 98,
+    "at": [
+     1415,
+     470
+    ],
+    "kept": true,
+    "position": 8,
+    "notes": [
+     "faced the wrong way: mirrored"
+    ]
    }
   ],
   "order": [
@@ -249,9 +322,11 @@
    3,
    4,
    5,
-   6
+   6,
+   7,
+   8
   ],
   "inBetweens": 0,
-  "tribePixels": 6820
+  "tribePixels": 3785
  }
 }

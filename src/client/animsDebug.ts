@@ -9,8 +9,9 @@
 
 import * as THREE from 'three';
 import { PLANET_RADIUS, type PlanetView } from './planetMesh';
-import { ROLE_ART, TRIBE_MARKER_CELLS, TRIBE_MARKER_CELLS_FAR, TRIBE_MARKER_FAR, TRIBE_MARKER_NEAR, type EntityView } from './entityView';
+import { ROLE_ART, SHEET_POINTS, strikePoint, TRIBE_MARKER_CELLS, TRIBE_MARKER_CELLS_FAR, TRIBE_MARKER_FAR, TRIBE_MARKER_NEAR, type EntityView } from './entityView';
 import { DECAL_TRIBE } from './spriteBatch';
+import { UNIT_NAMES } from './names';
 import { type AnimData, deathTime, idleTime, loopTime, prayFrame, ragdollTime, strikeTime, walkTime, periodOf } from './anims';
 
 /** Stage 9b: how a v5 sheet plays on this page (clips that play once loop with a short hold). */
@@ -36,8 +37,16 @@ const ROLES: { role: number; name: string; sheets?: string[] }[] = [
     sheets: ['spiritcaller_cast_big', 'spiritcaller_attack', 'spiritcaller_hurt', 'spiritcaller_ragdoll', 'spiritcaller_land',
       'spiritcaller_dance', 'spiritcaller_turn', 'spiritcaller_pray'],
   },
-  { role: ROLE_SPEAR, name: 'Spearbearer' },
-  { role: ROLE_EMBER, name: 'Emberthrower' },
+  { role: ROLE_SPEAR, name: UNIT_NAMES[ROLE_SPEAR]! },
+  {
+    role: ROLE_SPEAR, name: `${UNIT_NAMES[ROLE_SPEAR]} (v5)`,
+    sheets: ['spearbearer_hurt', 'spearbearer_ragdoll', 'spearbearer_land', 'spearbearer_dance', 'spearbearer_turn', 'spearbearer_pray'],
+  },
+  { role: ROLE_EMBER, name: UNIT_NAMES[ROLE_EMBER]! },
+  {
+    role: ROLE_EMBER, name: `${UNIT_NAMES[ROLE_EMBER]} (v5)`,
+    sheets: ['emberthrower_hurt', 'emberthrower_ragdoll', 'emberthrower_land', 'emberthrower_turn', 'emberthrower_pray'],
+  },
   { role: ROLE_TRUTH, name: 'Truthsinger' },
   { role: ROLE_SHADE, name: 'Shade' },
   { role: ROLE_WANDERER, name: 'Wanderer' },
@@ -70,7 +79,7 @@ export class AnimsDebug {
     } satisfies Partial<CSSStyleDeclaration>);
     this.caption.textContent =
       `?debug=anims  rows: ${ROLES.map((r) => r.name).join(', ')}\n` +
-      `columns: ${COLUMNS.slice(0, 4).join(', ')} (Kin also: chop, carry walk, pray); the (v5) rows: the stage 9b sheets\n` +
+      `columns: ${COLUMNS.slice(0, 4).join(', ')} (Kin also: chop, carry walk, pray); the (v5) rows: the stage 9b and 9c sheets\n` +
       '"code" = no sheet: the still is posed in code in the game.  In the game, select units and press A to play their action.\n' +
       `tribe markers: strength ${TRIBE_MARKER_NEAR} zoomed in .. ${TRIBE_MARKER_FAR} zoomed out, radius ${TRIBE_MARKER_CELLS} .. ${TRIBE_MARKER_CELLS_FAR} cells (TRIBE_MARKER_* in entityView.ts)`;
     parent.appendChild(this.caption);
@@ -195,12 +204,19 @@ export class AnimsDebug {
           if (last !== undefined && last !== res.slot && f) {
             if (f.hit && c.id === 'kin_build') entities.buildHits.push(res.at(0.45, 0.12));
             else if (f.hit && c.id === 'kin_chop') entities.chopHits.push(res.at(0.5, 0.35));
-            else if (f.hit) entities.strikes.push(res.at(0.48, 0.55));
-            if (f.release && c.id === 'emberthrower_throw') entities.releases.push({ pos: res.at(0.3, 0.72), facing: 1 });
+            else if (f.hit) {
+              entities.strikes.push(res.at(...strikePoint(c.id)));
+              if (c.id === 'spearbearer_attack') entities.glints.push(res.at(...SHEET_POINTS.shieldRim));
+            }
+            if (f.release && c.id === 'emberthrower_throw') entities.releases.push({ pos: res.at(...SHEET_POINTS.emberRelease), facing: 1 });
             if (f.release && c.id === 'spiritcaller_cast') entities.castGlows.push({ pos: res.at(0.3, 0.93), strength: 1 });
             if (f.beat) entities.beats.push(res.at(0, 0.6));
           }
           if (row.role === ROLE_CALLER) entities.castGlows.push({ pos: res.at(0.3, 0.93), strength: 0.25 });
+          if (c.id === 'emberthrower_throw') {
+            const g = SHEET_POINTS.emberGather[entities.anims.get(c.id)!.frames[res.slot]?.index ?? -1];
+            if (g) entities.emberGlows.push({ pos: res.at(g[0], g[1]), strength: g[2] });
+          }
         } else {
           pos = entities.drawStill(view, d, c.still ?? 'kin_idle').pos;
           text = c.col === 1 ? 'walk: code' : 'idle: still';

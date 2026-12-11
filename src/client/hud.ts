@@ -120,7 +120,7 @@ export interface TribeInfo {
   praying: number;
   lodges: number;
   building: number;
-  /** Spearbearers (stage 6). */
+  /** Shieldbearers (stage 6; ROLE_SPEAR). */
   spears: number;
 }
 
@@ -154,7 +154,7 @@ export class TribeHud {
       (t.praying ? `        ${t.praying} praying\n` : '') +
       `Wood    ${t.wood}\n` +
       `Lodges  ${t.lodges}${t.building ? `  (+${t.building} building)` : ''}\n` +
-      `Spears  ${t.spears}`;
+      `Shields ${t.spears}`;
     if (this.el.textContent !== text) this.el.textContent = text;
   }
 }
@@ -179,7 +179,7 @@ export class RivalHud {
     if (!r) return;
     const text =
       `${r.name}\n` +
-      `Kin     ${r.kin}   Spears ${r.spears}\n` +
+      `Kin     ${r.kin}   Shields ${r.spears}\n` +
       `Lodges  ${r.lodges}${r.building ? `  (+${r.building})` : ''}`;
     if (this.el.textContent !== text) this.el.textContent = text;
   }

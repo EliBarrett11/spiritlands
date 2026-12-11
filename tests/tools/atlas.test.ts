@@ -48,13 +48,14 @@ describe('stage 5c art', () => {
   it('reads every v4 piece from art/raw/v4/', () => {
     const v4 = new Set([...V4_TEXTURES, ...V4_SPRITES, ...V4_VIEWS]);
     // Stage 9b: the Kin and Spiritcaller stills and the circle come from art/raw/v5/ now.
-    const v5 = new Set(['kin_idle', 'spiritcaller_idle', 'spirit_circle']);
+    // Stage 9c: and the Shieldbearer and Emberthrower stills.
+    const v5 = new Set(['kin_idle', 'spiritcaller_idle', 'spirit_circle', 'spearbearer_idle', 'emberthrower_idle']);
     for (const item of manifest.items) {
       if (v4.has(item.id)) expect(item.dir, item.id).toBe(v5.has(item.id) ? 'v5' : 'v4');
     }
   });
 
-  it('has only the stage 5d, 5e and 9b animation sheets, each with its data file', () => {
+  it('has only the stage 5d, 5e, 9b and 9c animation sheets, each with its data file', () => {
     // Stage 5c removed the old sheets; stage 5d brought in the cleaned v4
     // ones; stage 5e added idles, deaths and the new units' actions.
     expect(Object.keys(atlas.animations ?? {}).sort()).toEqual([
@@ -67,6 +68,10 @@ describe('stage 5c art', () => {
       'kin_attack', 'kin_hurt', 'kin_jump', 'kin_ragdoll', 'kin_land', 'kin_dance', 'kin_turn',
       'spiritcaller_turn', 'spiritcaller_pray', 'spiritcaller_attack', 'spiritcaller_hurt', 'spiritcaller_ragdoll',
       'spiritcaller_land', 'spiritcaller_dance', 'spiritcaller_cast_big',
+      // Stage 9c: the v5 warriors (the same ids as the v4 sheets they replace, and more).
+      'spearbearer_walk', 'spearbearer_turn', 'spearbearer_hurt', 'spearbearer_ragdoll', 'spearbearer_land',
+      'spearbearer_pray', 'spearbearer_dance', 'emberthrower_walk', 'emberthrower_turn', 'emberthrower_hurt',
+      'emberthrower_ragdoll', 'emberthrower_land', 'emberthrower_pray',
     ].sort());
     for (const a of Object.values(atlas.animations ?? {}) as { file: string; data: string }[]) {
       expect(existsSync(join(root, 'public/assets', a.file)), a.file).toBe(true);

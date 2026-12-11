@@ -2,65 +2,75 @@
  "id": "spearbearer_die",
  "version": 2,
  "mode": "death",
- "frameW": 139,
+ "frameW": 187,
  "frameH": 132,
  "anchor": [
-  67.31,
-  130.04
+  82.09,
+  130.09
  ],
  "frames": [
   {
    "index": 0,
    "raw": 1,
    "start": 0,
-   "dur": 0.071
+   "dur": 0.053
   },
   {
    "index": 1,
    "raw": 2,
-   "start": 0.071,
-   "dur": 0.071
+   "start": 0.053,
+   "dur": 0.053
   },
   {
    "index": 2,
    "raw": 3,
-   "start": 0.143,
-   "dur": 0.086
+   "start": 0.106,
+   "dur": 0.089
   },
   {
    "index": 3,
    "raw": 4,
-   "start": 0.229,
-   "dur": 0.129
+   "start": 0.195,
+   "dur": 0.104
   },
   {
    "index": 4,
    "raw": 5,
-   "start": 0.357,
-   "dur": 0.214
+   "start": 0.299,
+   "dur": 0.096
   },
   {
    "index": 5,
    "raw": 6,
-   "start": 0.571,
-   "dur": 0.429
+   "start": 0.395,
+   "dur": 0.127
+  },
+  {
+   "index": 6,
+   "raw": 7,
+   "start": 0.522,
+   "dur": 0.159
+  },
+  {
+   "index": 7,
+   "raw": 8,
+   "start": 0.682,
+   "dur": 0.318
   }
  ],
- "period": 1.4,
+ "period": 1.884,
  "report": {
   "id": "spearbearer_die",
-  "sheet": "1536x1024",
+  "sheet": "1774x887",
   "steps": [
-   "cell lines erased: 1 rows, 2 columns",
-   "dropped 12 small shapes away from the figures (frame numbers, stray marks): 2/0/1/3/3/3 per frame",
-   "scale 0.255 out px per raw px: frame 1 (standing, 502 px tall) matches the idle image's 128 px",
-   "frame 6 is 7% lighter than the rest: colours matched",
-   "sizes: every frame within 15% of the median figure size",
+   "scale 0.348 out px per raw px: frame 1 (standing, 368 px tall) matches the idle image's 128 px",
+   "frame 8 is 6% lighter than the rest: colours matched",
+   "sizes: every frame within 40% of the median figure size",
    "facing: every frame faces the same way",
    "duplicates: not checked (every drawn frame is a distinct beat of this action)",
-   "steps: the largest pose change (frame 1 to 2) is 1.04x the median step, under the 1.7x that calls for an in-between",
-   "death: plays once in 1.4 s (fast fall, slower settle) and holds the last frame; the body fades a few seconds later",
-   "mirrored: spear and shield swap hands"
+   "steps: the largest pose change (frame 4 to 5) is 2.08x the median step",
+   "death: plays once in 1.884 s (fast fall, slower settle) and holds the last frame; the body fades a few seconds later",
+   "mirrored: falls the other way; fine"
   ],
   "frames": [
    {
@@ -68,26 +78,26 @@
     "bbox": [
      0,
      0,
-     503,
-     502
+     280,
+     368
     ],
-    "height": 502,
-    "bodyHeight": 502,
-    "area": 77607,
+    "height": 368,
+    "bodyHeight": 356,
+    "area": 58251,
     "com": [
-     252,
-     257
+     146,
+     184
     ],
     "feet": [
-     161,
-     348
+     51,
+     214
     ],
     "contacts": 2,
     "tip": null,
-    "lum": 107,
+    "lum": 99,
     "at": [
-     6,
-     0
+     89,
+     51
     ],
     "kept": true,
     "position": 1,
@@ -98,26 +108,26 @@
     "bbox": [
      0,
      0,
-     500,
-     498
+     276,
+     343
     ],
-    "height": 498,
-    "bodyHeight": 498,
-    "area": 78869,
+    "height": 343,
+    "bodyHeight": 334,
+    "area": 55999,
     "com": [
-     248,
-     274
+     141,
+     172
     ],
     "feet": [
-     125,
-     318
+     44,
+     198
     ],
     "contacts": 2,
     "tip": null,
-    "lum": 105,
+    "lum": 98,
     "at": [
-     519,
-     0
+     513,
+     76
     ],
     "kept": true,
     "position": 2,
@@ -128,86 +138,89 @@
     "bbox": [
      0,
      0,
-     326,
-     470
+     285,
+     324
     ],
-    "height": 470,
-    "bodyHeight": 407,
-    "area": 79106,
+    "height": 324,
+    "bodyHeight": 316,
+    "area": 55769,
     "com": [
-     167,
-     268
+     145,
+     166
     ],
     "feet": [
-     36,
-     239
+     30,
+     75
     ],
-    "contacts": 2,
+    "contacts": 1,
     "tip": null,
-    "lum": 106,
+    "lum": 97,
     "at": [
-     1119,
-     33
+     936,
+     101
     ],
     "kept": true,
     "position": 3,
-    "notes": []
+    "notes": [
+     "big step to frame 4 (1.76x the usual): a warped in-between would smear (51% of its shape in only one frame), so this step is slowed instead"
+    ]
    },
    {
     "frame": 4,
     "bbox": [
      0,
      0,
-     353,
-     465
+     413,
+     276
     ],
-    "height": 465,
-    "bodyHeight": 357,
-    "area": 84172,
+    "height": 276,
+    "bodyHeight": 260,
+    "area": 53256,
     "com": [
-     180,
-     300
+     202,
+     156
     ],
     "feet": [
-     73,
-     216,
-     312
+     20,
+     195
     ],
-    "contacts": 3,
+    "contacts": 2,
     "tip": null,
-    "lum": 103,
+    "lum": 98,
     "at": [
-     95,
-     529
+     1343,
+     141
     ],
     "kept": true,
     "position": 4,
-    "notes": []
+    "notes": [
+     "big step to frame 5 (2.08x the usual): a warped in-between would smear (65% of its shape in only one frame), so this step is slowed instead"
+    ]
    },
    {
     "frame": 5,
     "bbox": [
      0,
      0,
-     422,
-     328
+     410,
+     264
     ],
-    "height": 328,
-    "bodyHeight": 304,
-    "area": 73399,
+    "height": 264,
+    "bodyHeight": 241,
+    "area": 49574,
     "com": [
-     246,
-     186
+     197,
+     150
     ],
     "feet": [
-     253
+     151
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 104,
+    "lum": 97,
     "at": [
-     526,
-     676
+     27,
+     581
     ],
     "kept": true,
     "position": 5,
@@ -218,28 +231,86 @@
     "bbox": [
      0,
      0,
-     480,
-     209
+     419,
+     243
     ],
-    "height": 209,
-    "bodyHeight": 189,
-    "area": 58270,
+    "height": 243,
+    "bodyHeight": 202,
+    "area": 46568,
     "com": [
-     263,
-     113
+     203,
+     142
     ],
     "feet": [
-     272
+     149
     ],
     "contacts": 1,
     "tip": null,
-    "lum": 113,
+    "lum": 98,
     "at": [
-     1039,
-     794
+     459,
+     602
     ],
     "kept": true,
     "position": 6,
+    "notes": []
+   },
+   {
+    "frame": 7,
+    "bbox": [
+     0,
+     0,
+     419,
+     191
+    ],
+    "height": 191,
+    "bodyHeight": 166,
+    "area": 41907,
+    "com": [
+     207,
+     105
+    ],
+    "feet": [
+     152
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 101,
+    "at": [
+     900,
+     654
+    ],
+    "kept": true,
+    "position": 7,
+    "notes": []
+   },
+   {
+    "frame": 8,
+    "bbox": [
+     0,
+     0,
+     423,
+     153
+    ],
+    "height": 153,
+    "bodyHeight": 149,
+    "area": 38145,
+    "com": [
+     212,
+     76
+    ],
+    "feet": [
+     155
+    ],
+    "contacts": 1,
+    "tip": null,
+    "lum": 104,
+    "at": [
+     1341,
+     692
+    ],
+    "kept": true,
+    "position": 8,
     "notes": []
    }
   ],
@@ -249,9 +320,11 @@
    3,
    4,
    5,
-   6
+   6,
+   7,
+   8
   ],
   "inBetweens": 0,
-  "tribePixels": 4477
+  "tribePixels": 2031
  }
 }

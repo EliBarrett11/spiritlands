@@ -25,7 +25,7 @@ import { RivalAI, PHASE_ATTACK } from '../ai/rival';
 import { DIFF_NORMAL, difficultyIndex } from '../sim/difficulty';
 import { Alerts, EndScreen, MatchControls, PauseMenu, TitleScreen, matchOver, type MatchSettings } from './matchUi';
 import { packAtlas } from './spriteAtlas';
-import { EntityView, SPRITE_IDS, positionDir } from './entityView';
+import { EntityView, packIds, positionDir } from './entityView';
 import { SelectionControl } from './selection';
 import { FloatingText } from './floatText';
 import { BuildTool, LodgeLabels } from './buildTool';
@@ -35,7 +35,7 @@ import { housingOf } from '../sim/lodges';
 import { BUILDING_TYPES, TRAIN_QUEUE_MAX } from '../sim/buildings';
 import { TrainPanel } from './trainPanel';
 import { BuildingFx } from './buildingFx';
-import { isActive, wandererCount } from '../sim/spirit';
+import { canPray, isActive, wandererCount } from '../sim/spirit';
 import { SPELLS, SPELL_BAR, SPELL_KEYS } from '../sim/spells';
 import { SpellTool } from './spellTool';
 import { SpellFx } from './spellFx';
@@ -179,7 +179,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   const atlas = await loadAtlas();
   const textures = await loadTerrainTextures(atlas, renderer.capabilities.getMaxAnisotropy());
   const terrainMat = createTerrainMaterial(textures, quality);
-  const packed = await packAtlas(atlas, SPRITE_IDS);
+  const packed = await packAtlas(atlas, packIds(atlas?.animations));
   const anims = await loadAnimData(atlas);
   packed.texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
   const waterMat = createWaterMaterial(quality);
@@ -367,11 +367,11 @@ export async function startGame(container: HTMLElement): Promise<void> {
     sculpt!.setTool(null);
     spells!.toggle(spell);
   };
-  /** Pray: the selected Kin, or if none are selected, every idle Kin. */
+  /** Pray: the selected Kin and (stage 9c) warriors, or if none are selected, every idle Kin. */
   const pray = () => {
     let units = [...selection!.selected].filter((id) => {
       const e = match.entities.byId.get(id);
-      return e && e.kind === KIND_KIN && e.role === ROLE_KIN;
+      return e && e.kind === KIND_KIN && canPray(e);
     });
     if (units.length === 0) {
       units = match.entities.list.filter((e) => e.kind === KIND_KIN && e.role === ROLE_KIN && e.tribe === LOCAL_PLAYER &&

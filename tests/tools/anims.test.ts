@@ -23,8 +23,9 @@ const load = (id: string): Data => JSON.parse(readFileSync(join(assets, atlas.an
 describe('animation data', () => {
   it('has a sheet for every animated piece', () => {
     // 7 from stage 5d, 16 more from stage 5e (idles, deaths, actions), 15
-    // more from stage 9b (the v5 Kin and Spiritcaller sets).
-    expect(ids.length).toBe(38);
+    // more from stage 9b (the v5 Kin and Spiritcaller sets), 13 more from
+    // stage 9c (the v5 warriors' sets, replacing their 6 v4 sheets in place).
+    expect(ids.length).toBe(51);
   });
 
   for (const id of ids) {

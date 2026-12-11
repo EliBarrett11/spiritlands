@@ -1599,3 +1599,103 @@ Before is `tools/balance/after-stage9.jsonl`, after is `tools/balance/after-stag
 - A v5 Dock and Balloon Lodge in use: a boat and a balloon, for when they come out of "coming soon".
 - A ragdoll and landing for each warrior, so Spirit Bolt throws look the same for everyone.
 - Spiritcaller praying-at-circle art from behind (she kneels facing the circle).
+
+## Stage 9c: v5 art for the Shieldbearer and Emberthrower (2026-12-11)
+
+Prompt: [`prompts/stage-09c-warrior-and-emberthrower-art.md`](prompts/stage-09c-warrior-and-emberthrower-art.md)
+
+### Before and after (`screenshots/stage-09c/`)
+
+| Before | After | Shows |
+| --- | --- | --- |
+| ![](screenshots/stage-09c/before/debug-anims.png) | ![](screenshots/stage-09c/after/debug-anims.png) | `?debug=anims`: the v5 Shieldbearer and Emberthrower rows (idle, walk, action, death), and their (v5) rows: hurt, ragdoll, land, dance, turn, pray |
+| ![](screenshots/stage-09c/before/mixed-battle.png) | ![](screenshots/stage-09c/after/mixed-battle.png) | A 20-a-side battle of Shieldbearers and Emberthrowers at mid distance |
+
+New shots in `after/`:
+
+| File | Shows |
+| --- | --- |
+| `units-red-blue.png` | Both units in each tribe's colour, side by side, standing (the Emberthrowers' faint ember flicker in their hands) |
+| `spear-strike.png` | A Shieldbearer's sword strike, a few ticks apart: wind-up, the blow (blade flash and shield glint), recovery |
+| `ember-throw.png` | An Emberthrower's throw, from the wind-up (the fireball gathering in the raised hand) through the release to the stage 8 fireball in flight |
+| `spear-thrown.png` | Shieldbearers hit by a Spirit Bolt: one tumbling through the air (ragdoll sheet), then the landing roll and getting up |
+| `warriors-pray.png` | Shieldbearers and Emberthrowers kneeling to pray at the Spirit Circle |
+| `shield-dance.png` | Five Shieldbearers dancing round a Campfire with their dance sheet (the white sparks are the dance's beat marks); the sixth dancer, an Emberthrower on its stand-in sway, is behind the fire |
+
+The strips were put together from single game frames taken a few ticks apart. Everything is from the game, staged with the console hooks.
+
+### What was built
+
+- **Art (Part 1).** Elliott's v5 Shieldbearer (still drawn as `spearbearer_*`) and Emberthrower replace their v4 pictures and sheets everywhere: two stills and 19 sheets from `art/raw/v5/`, each 8 frames, 4 × 2 on magenta, with the blue tribe key. The v4 spear thrust is retired (`spearbearer_attack` is now the 8-frame sword strike). Both are sized to the Kin's v5 height from their standing frames. The Shieldbearer is drawn a touch taller in the game (`ROLE_SCALE`: 1.06; the Spiritcaller stays 1.12). The atlas now holds 51 sheets.
+- **Names (Part 2).** Everything the player sees calls the Spearbearer the **Shieldbearer** and the Spear Lodge the **War Lodge**: the Build menu and its hints, the Train panel, the selection panel and its tooltips, the HUD count ("Shields"), the anims debug page and DESIGN.md. Both names, and every other shown unit and building name, live in one table, `src/client/names.ts`, so they can be changed again in one place. The code ids (`ROLE_SPEAR`, `BT_SPEAR`, `SPEAR_*`, `spearbearer_*`) are unchanged. The end screen and alerts don't name units. A Shieldbearer up a Lookout Tower now throws a short blade: a spinning streak of steel with a glint on its edge, same numbers as the spear.
+- **Wiring (Part 3)**, as for the 9b Kin:
+  - Idle loop, walk sheet (by ground covered), the turn over 90° and back frames, hurt, ragdoll for the sim's throw ticks and the landing roll, death. The 9b code was already keyed by prefix; the warriors needed their walk sheets in `ROLE_ART` and their sheets loaded.
+  - **Shieldbearer strike:** the blow lands on drawn frame 5 (blade forward) on the sim's hit tick, with a flash at the blade's tip and a glint off the shield rim.
+  - **Emberthrower throw:** the release is on drawn frame 5 on the sim's release tick. No fireball is drawn in the art. A code fireball gathers in the hand over the wind-up (small on drawn frame 2, bigger in the raised hand on 3, full as the arm comes forward on 4), leaves the hand on the release and becomes the stage 8 fireball. Standing, a faint ember flickers round both hands, now and then drifting up. The hand points were measured on the art (`SHEET_POINTS` in `entityView.ts`).
+  - **Prayer:** warriors use their pray sheets (in, loop, out). Right-click your Spirit Circle with units selected to send those that can pray. The Pray button now sends selected warriors too.
+  - **Dance:** the Shieldbearer dances with its sheet at the Campfire and at Victory. The Emberthrower has no dance sheet yet: it sways on its idle loop, played faster, with a small bounce on each beat (`DANCE_STAND_IN`). `emberthrower_dance` is listed in `OPTIONAL_SHEETS`, so adding it to the manifest is all it needs. Right-clicking your Campfire with units selected now sends them to dance. Before this stage the player had no way to send even Kin to dance; only the rival did it.
+- **Sim (Part 3 and 4, by a helper agent, reviewed and merged).** Warriors can be sent to Pray (all four kinds) and, for Shieldbearers and Emberthrowers, to Dance. They give exactly a praying Kin's 0.3 mana/s or a dancer's 0.2 mana/s, but don't count as Kin for the 0.1 per Kin. Any other order, or being hit, gets them up. The rival never does either.
+
+### Per-sheet review (v5 warriors)
+
+Every sheet has 8 drawn frames and was cleaned, scaled to its standing frame or idle loop, anchored and colour-matched by `tools/anim-sheets.mjs`.
+
+| Sheet | Plays | Notes |
+| --- | --- | --- |
+| spearbearer_idle_loop | idle, random start | Drawn order kept (a reorder saved only 9%); loops round cleanly |
+| spearbearer_walk | by ground covered (1.82 body heights a loop) | Drawn order kept; feet plant on 1, 2, 5, 7 |
+| spearbearer_turn | through front or back | Frames 1, 2 and 5–7 were 5–8% off in brightness, matched |
+| spearbearer_attack | strike, hit on drawn frame 5 on `HIT_TICK` | Sword raised on 2–3, cuts down on 4, blade forward on 5; smooth (largest step 1.34×) |
+| spearbearer_hurt | once, blended | Step 5 → 6 is 2.53× the median: a sharp recoil, fine for a hit |
+| spearbearer_die | once, hold, fade | Wide fall (187 px); step 4 → 5 is 2.08× |
+| spearbearer_ragdoll | loop while thrown | Anchored at the centre; frames 3, 4, 6 matched |
+| spearbearer_land | once, 0.8 s | Reads as a roll and getting up |
+| spearbearer_pray | in 1–2, loop, out 2–1 | Sword and shield laid down; sized like the idle loop |
+| spearbearer_dance | loop, beats on 4 and 8 | Sword raised; keeps its facing changes |
+| emberthrower_idle_loop | idle, random start | One in-between added at the 1.71× step (9 frames, 4.1 s a pass) |
+| emberthrower_walk | by ground covered (1.62 body heights a loop) | Drawn order kept |
+| emberthrower_turn | through front or back | Frames 5 and 8 matched |
+| emberthrower_throw | once, release on drawn frame 5 on `EMBER_RELEASE_TICK` | No fireball drawn, as asked; the recovery step 7 → 8 is 2.09×, quick but fine at play speed |
+| emberthrower_hurt | once, blended | Step 4 → 5 is 3.35×: a big jolt, which reads as being hit |
+| emberthrower_die | once, hold, fade | Frame 6 matched |
+| emberthrower_ragdoll | loop while thrown | Frames 3 and 7 matched |
+| emberthrower_land | once, 0.8 s | Frame 2 matched |
+| emberthrower_pray | in 1–2, loop, out 2–1 | The kneel at 3 → 4 is 5.53× the median step; it sits on the in/loop boundary, so it shows once as the unit goes down |
+
+### Recolour check (`?debug=sprites&tribe=0` and `&tribe=1`, and `units-red-blue.png`)
+
+- **Both units recolour cleanly**, keeping the shading. On the Shieldbearer that is the chest cloth, loincloth panels and armbands; the chest cloth is small, so its tribe colour reads mostly from the skirt.
+- **Turquoise stays turquoise:** the Shieldbearer's shield rim and headband, and the Emberthrower's belt gem and trim.
+- **Flames read as fire in both tribes.** The flame motifs on the Emberthrower's apron are orange and not marked, so no exclude was needed.
+- **Like the Spiritcaller's,** the Shieldbearer's headband feathers include royal-blue ones, which take the tribe colour.
+
+### Seeds 30 and 32
+
+- **Seed 30 was a bug, now fixed.** The rival checks whether water cuts its army off by searching 160 steps over land. On seed 30 the walk between the villages is 167–176 steps, so every wave was judged cut off and turned back 2 s after setting out, about 16 times in a row. Its Spiritcaller was below the 30% health needed to bridge, so nothing broke the loop. The search now covers the whole land mass (`REACH_STEPS` = 4096). Seed 30 now ends at 54:06 with a Bison win.
+- **Seed 32 is a fair standoff.** The fix changes nothing there, and nothing is stuck. It is a war of attrition: each side's waves die against the other's guard, tower and spells, and both hold about 16 buildings until the time limit.
+- **Seeds 1–20:** the same bug was quietly affecting seeds 2, 4 and 5, where the Spiritcaller cast Land Bridges with no water in the way. Their winners are unchanged; their end times moved (2: Heron 36:36 → 28:39; 4: Heron 23:15 → 35:13; 5: Bison 29:48 → 29:25). Every other seed is identical. Bison 10, Heron 10; the longest match is 48:57 and all end inside 60 minutes. The rivalry recordings were re-recorded (`tools/balance/after-stage9c.jsonl`).
+- **Side finding (not changed):** the Spiritcaller never heals unless she rests by the Campfire. Once below 30% she stops bridging and converting for the rest of the match. Worth a design look.
+
+### Tests
+
+| Run | Files | Tests | Time |
+| --- | --- | --- | --- |
+| `npm test` | 34 | 365 | 1:17 |
+| `npm run test:full` | 44 | 386 | 4:06 |
+
+- **New:**
+  - `tests/tools/art9c.test.ts`: every new id is in the manifest from v5 with the blue key; each sheet has a data file whose frames are in the atlas; no v4 Spearbearer or Emberthrower art is left; the strike and release marks; the sheets are loaded and `emberthrower_dance` has a slot; the Shieldbearer's scale; and the shown names come from one table, with the old names in no client string.
+  - `tests/sim/warriorpray.test.ts`: who can pray and dance; warriors reach the circle and kneel; each brings exactly a praying Kin's mana; orders end prayer; an attacked praying warrior fights; two sims stay in step; warriors dance and count toward the Campfire mana.
+- **Updated:** the atlas sheet list and count (51), the v5 still list, the rivalry recordings (seeds 2, 4, 5) and one comment in the campfire tests.
+
+### Problems
+
+- **The player couldn't send anyone to dance.** Stage 9b gave the sim a Dance command and the rival used it, but the client never issued it. Right-clicking your Campfire now does.
+- **The first ember glow was white,** not fire, because a bright white core was added on top. It is now an orange body with a smaller hot core, and the idle flicker is much fainter.
+- **Truthsingers and Shades can pray in the sim** (the helper made it every warrior) but have no v5 pray sheet yet, so they kneel with the older procedural pose.
+
+### Art Elliott could make next
+
+- The Emberthrower's dance sheet (`emberthrower_dance`, 8 frames, 4 × 2 on magenta). Adding it to `art/manifest.json` is all it needs.
+- v5 sets for the Truthsinger, the Shade and the Wanderer: idle, idle loop, walk, turn, action, hurt, die, ragdoll, land, pray (and dance for the Truthsinger and Shade).
+- A v5 Kin carry idle, back views for standing units, a v5 woodpile and stump, and building side views, as listed in stage 9b.

@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import type { MatchState } from '../sim/state';
 import { KIND_KIN, ROLE_CALLER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SPEAR, ROLE_TRUTH, type Kin } from '../sim/entities';
 import { KIN_TOWER } from '../sim/kin';
+import { UNIT_NAMES, unitPlural } from './names';
 import { isActive } from '../sim/spirit';
 import { ASSET_BASE } from './assets';
 
@@ -19,12 +20,12 @@ export const GROUP_COUNT = 9;
 
 /** The kinds the panel lists, in its order, with their names and portraits. */
 export const PANEL_KINDS: readonly { role: number; name: string; portrait: string }[] = [
-  { role: ROLE_SPEAR, name: 'Spearbearer', portrait: 'spearbearer_idle' },
-  { role: ROLE_EMBER, name: 'Emberthrower', portrait: 'emberthrower_idle' },
-  { role: ROLE_TRUTH, name: 'Truthsinger', portrait: 'truthsinger_idle' },
-  { role: ROLE_SHADE, name: 'Shade', portrait: 'shade_idle' },
-  { role: ROLE_CALLER, name: 'Spiritcaller', portrait: 'spiritcaller_idle' },
-  { role: ROLE_KIN, name: 'Kin', portrait: 'kin_idle' },
+  { role: ROLE_SPEAR, name: UNIT_NAMES[ROLE_SPEAR]!, portrait: 'spearbearer_idle' },
+  { role: ROLE_EMBER, name: UNIT_NAMES[ROLE_EMBER]!, portrait: 'emberthrower_idle' },
+  { role: ROLE_TRUTH, name: UNIT_NAMES[ROLE_TRUTH]!, portrait: 'truthsinger_idle' },
+  { role: ROLE_SHADE, name: UNIT_NAMES[ROLE_SHADE]!, portrait: 'shade_idle' },
+  { role: ROLE_CALLER, name: UNIT_NAMES[ROLE_CALLER]!, portrait: 'spiritcaller_idle' },
+  { role: ROLE_KIN, name: UNIT_NAMES[ROLE_KIN]!, portrait: 'kin_idle' },
 ];
 
 /** Saved groups of unit ids, and which was pressed last (for the double press). Pure logic, testable. */
@@ -182,7 +183,7 @@ export class SelectionPanel {
       const kind = PANEL_KINDS.find((k) => k.role === s.role)!;
       const r = document.createElement('div');
       r.className = `r${s.role === this.focus ? ' f' : ''}`;
-      r.title = `Select only the ${kind.name}s`;
+      r.title = `Select only the ${unitPlural(kind.role)}`;
       const img = document.createElement('img');
       img.src = `${ASSET_BASE}portraits/${kind.portrait}.png`;
       img.alt = '';

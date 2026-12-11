@@ -85,6 +85,8 @@ const CROWN = new THREE.Color(0.75, 0.95, 1.0);
 const CRYSTAL = new THREE.Color(0.45, 1.0, 0.95);
 const RING = new THREE.Color(1.0, 0.9, 0.55);
 const FLASH = new THREE.Color(1.0, 0.95, 0.8);
+/** Stage 9c: light off the Shieldbearer's shield rim. */
+const GLINT = new THREE.Color(0.85, 0.95, 1.0);
 
 const _p = new THREE.Vector3();
 const _q = new THREE.Vector3();
@@ -239,8 +241,26 @@ export class BuildingFx {
         this.puff(h, _up, 4, 2, 0.8);
         this.puff(h, _up, 2, 0, 0.4);
       }
-      // The spear's thrust: a short flash at the tip.
+      // A blow landing: a short flash at the weapon's tip.
       for (const h of ev.strikes) this.spark(h, ZERO, FLASH, 0.25 * s.glow, 0.12);
+      // Stage 9c: the Shieldbearer's shield rim catches the light as it strikes.
+      for (const g of ev.glints) {
+        this.spark(g, ZERO, GLINT, 0.3 * s.glow, 0.18);
+        this.spark(g, ZERO, FLASH, 0.12 * s.glow, 0.3);
+      }
+      // Stage 9c: fire in an Emberthrower's hands: the fireball gathering
+      // over the wind-up, a faint flicker at rest (now and then an ember
+      // drifting up off it).
+      for (const g of ev.emberGlows) {
+        // An orange body and a smaller hot core (no white: it should read as fire).
+        this.hold(g.pos, EMBER, 0.03 + 0.2 * g.strength, dt);
+        if (g.strength > 0.3) this.hold(g.pos, FIRE, 0.1 * g.strength, dt);
+        if (this.chance((g.strength > 0.3 ? 14 : 1.2) * s.density, dt)) {
+          _up.copy(g.pos).normalize();
+          _v.copy(_up).multiplyScalar(0.25 + Math.random() * 0.3).addScaledVector(_side, (Math.random() - 0.5) * 0.3);
+          this.spark(g.pos, _v, EMBER, 0.05, 0.4 + Math.random() * 0.3);
+        }
+      }
       // The Emberthrower lets go: a fireball leaves the hand, trailing sparks.
       for (const r of ev.releases) {
         _up.copy(r.pos).normalize();

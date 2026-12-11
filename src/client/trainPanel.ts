@@ -5,7 +5,7 @@
 
 import type { MatchState } from '../sim/state';
 import type { CommandPayload } from '../sim/commands';
-import { KIND_KIN, KIND_LODGE, type Lodge } from '../sim/entities';
+import { KIND_KIN, KIND_LODGE, ROLE_EMBER, ROLE_SPEAR, type Lodge } from '../sim/entities';
 import { BT_TOWER, BUILDING_TYPES, TRAIN_QUEUE_MAX } from '../sim/buildings';
 import { TICK_RATE } from '../sim/state';
 import { BUILDING_INFO, UNIT_NAMES } from './buildTool';
@@ -100,7 +100,7 @@ export class TrainPanel {
       // Stage 8: who is up the tower, and the way down.
       const g = e.garrison >= 0 ? match.entities.byId.get(e.garrison) : undefined;
       const who = g && g.kind === KIND_KIN ? UNIT_NAMES[g.role] ?? 'unit' : '';
-      lines.push(who ? `up the tower: ${who}` : 'empty: right-click it with a Spearbearer or Emberthrower selected');
+      lines.push(who ? `up the tower: ${who}` : `empty: right-click it with a ${UNIT_NAMES[ROLE_SPEAR]} or ${UNIT_NAMES[ROLE_EMBER]} selected`);
       this.button.style.display = who ? 'block' : 'none';
       this.button.textContent = 'Exit tower';
       this.button.title = 'Bring the unit down';

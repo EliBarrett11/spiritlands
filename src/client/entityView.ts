@@ -76,7 +76,23 @@ export const SPRITE_IDS = [
   'kin_attack', 'kin_hurt', 'kin_jump', 'kin_ragdoll', 'kin_land', 'kin_dance', 'kin_turn',
   'spiritcaller_attack', 'spiritcaller_hurt', 'spiritcaller_ragdoll', 'spiritcaller_land', 'spiritcaller_dance', 'spiritcaller_turn',
   'spiritcaller_pray', 'spiritcaller_cast_big',
+  // Stage 9c: the v5 Shieldbearer (ids keep "spearbearer") and Emberthrower.
+  'spearbearer_walk', 'spearbearer_turn', 'spearbearer_hurt', 'spearbearer_ragdoll', 'spearbearer_land', 'spearbearer_pray',
+  'spearbearer_dance',
+  'emberthrower_walk', 'emberthrower_turn', 'emberthrower_hurt', 'emberthrower_ragdoll', 'emberthrower_land', 'emberthrower_pray',
 ] as const;
+
+/**
+ * Sheets the game uses when the art has them, and does without until then
+ * (packed only if the atlas lists them). Stage 9c: the Emberthrower's dance;
+ * until it comes, it dances on its idle loop (DANCE_STAND_IN).
+ */
+export const OPTIONAL_SHEETS = ['emberthrower_dance'] as const;
+
+/** The ids to pack: every picture, and the optional sheets the atlas has. */
+export function packIds(animations: Record<string, unknown> | undefined): string[] {
+  return [...SPRITE_IDS, ...OPTIONAL_SHEETS.filter((id) => animations?.[id])];
+}
 
 /**
  * Each role's pictures: its still, the prefix of its sheets (prefix_idle_loop,
@@ -87,8 +103,8 @@ export const ROLE_ART: Record<number, { still: string; prefix: string; walk?: st
   [ROLE_KIN]: { still: 'kin_idle', prefix: 'kin', walk: 'kin_walk', action: 'kin_build', actionMode: 'strike' },
   [ROLE_CALLER]: { still: 'spiritcaller_idle', prefix: 'spiritcaller', walk: 'spiritcaller_walk', action: 'spiritcaller_cast', actionMode: 'loop' },
   [ROLE_WANDERER]: { still: 'wanderer_idle', prefix: 'wanderer', walk: 'wanderer_walk', action: 'wanderer_walk', actionMode: 'loop' },
-  [ROLE_SPEAR]: { still: 'spearbearer_idle', prefix: 'spearbearer', action: 'spearbearer_attack', actionMode: 'strike' },
-  [ROLE_EMBER]: { still: 'emberthrower_idle', prefix: 'emberthrower', action: 'emberthrower_throw', actionMode: 'loop' },
+  [ROLE_SPEAR]: { still: 'spearbearer_idle', prefix: 'spearbearer', walk: 'spearbearer_walk', action: 'spearbearer_attack', actionMode: 'strike' },
+  [ROLE_EMBER]: { still: 'emberthrower_idle', prefix: 'emberthrower', walk: 'emberthrower_walk', action: 'emberthrower_throw', actionMode: 'loop' },
   [ROLE_TRUTH]: { still: 'truthsinger_idle', prefix: 'truthsinger', action: 'truthsinger_chant', actionMode: 'loop' },
   [ROLE_SHADE]: { still: 'shade_idle', prefix: 'shade', walk: 'shade_prowl', action: 'shade_kneel', actionMode: 'loop' },
 };
@@ -358,8 +374,56 @@ export interface UnitBar {
 /** Stage 8: a health bar shows this long after the last hit (and while selected), then fades over BAR_FADE_S. */
 export const BAR_HOLD_S = 3;
 export const BAR_FADE_S = 1;
+/**
+ * Stage 9c: a unit without a dance sheet dances on its idle loop, sped up,
+ * with a bounce (share of its height) on each beat and a sway (radians)
+ * over two. Adding its `<prefix>_dance` sheet to the manifest replaces this.
+ */
+export const DANCE_STAND_IN = { speed: 1.6, beatS: 0.5, bounce: 0.05, sway: 0.08 };
+
+/** Whether a unit is dancing: round a Campfire, or standing at its tribe's Victory. */
+function dancing(match: MatchState, e: Kin, state: string): boolean {
+  return e.state === KIN_DANCING || (state === 'idle' && match.result.winner === e.tribe);
+}
+
 /** The Emberthrower's throw sheet plays over this many ticks of the reload, its release frame on the sim's release tick. */
 export const EMBER_THROW_ANIM_TICKS = 18;
+
+/**
+ * Stage 9c: points on the v5 warrior sheets, as fractions of the frame's
+ * width from the feet (+ forward) and of its height, measured on the art.
+ * The Shieldbearer's blade at the strike frame and the rim of its shield;
+ * the Emberthrower's hand on the release frame, the hand the fireball
+ * gathers in over the wind-up (by drawn frame: none, a spark in the
+ * lowered hand, bigger in the raised one, full in the hand coming
+ * forward), and its two hands at rest (the idle flicker).
+ */
+export const SHEET_POINTS = {
+  strike: { spearbearer_attack: [0.5, 0.22] } as Record<string, [number, number]>,
+  shieldRim: [0.3, 0.62] as [number, number],
+  emberRelease: [0.42, 0.78] as [number, number],
+  emberGather: [null, [-0.31, 0.72, 0.35], [-0.35, 0.83, 0.7], [0.27, 0.62, 1]] as ([number, number, number] | null)[],
+  emberHands: [[0.4, 0.72], [-0.05, 0.65]] as [number, number][],
+};
+/** Where a sheet's hit frame lands (the default for sheets not measured). */
+export function strikePoint(id: string): [number, number] {
+  return SHEET_POINTS.strike[id] ?? [0.48, 0.55];
+}
+
+/**
+ * Stage 9c: drawn height of each role against a Kin (the Spiritcaller
+ * stands a head taller, the Shieldbearer a touch taller). Sheets are
+ * matched by their prefix.
+ */
+export const ROLE_SCALE: Record<number, number> = { [ROLE_CALLER]: 1.12, [ROLE_SPEAR]: 1.06 };
+/** The height scale for a sheet or picture id, by its role's prefix. */
+export function scaleOfId(id: string): number {
+  for (const [role, sc] of Object.entries(ROLE_SCALE)) {
+    const pre = ROLE_ART[Number(role)]?.prefix;
+    if (pre && id.startsWith(pre)) return sc;
+  }
+  return 1;
+}
 /** How see-through our own hidden Shades are drawn (the shimmer swings round this). */
 export const SHADE_HIDDEN_OPACITY = 0.5;
 /** A unit in a tower stands this many cells up (on its platform). */
@@ -435,8 +499,12 @@ export class EntityView {
   readonly puffs: { pos: THREE.Vector3; width: number }[] = [];
   /** Build hammer strikes this frame (where the hammer lands), for chips and dust. */
   readonly buildHits: THREE.Vector3[] = [];
-  /** Spear thrusts landing this frame (the spear tip). */
+  /** Strikes landing this frame (the weapon's tip). */
   readonly strikes: THREE.Vector3[] = [];
+  /** Stage 9c: a glint off the Shieldbearer's shield rim as its blow lands. */
+  readonly glints: THREE.Vector3[] = [];
+  /** Stage 9c: fire held in an Emberthrower's hands this frame (the gathering fireball, the idle flicker), and how strong (0..1). */
+  readonly emberGlows: { pos: THREE.Vector3; strength: number }[] = [];
   /** Emberthrowers letting go this frame: the hand, and which way they face (+1 right, -1 left). */
   readonly releases: { pos: THREE.Vector3; facing: number }[] = [];
   /** Chant beats this frame (the singer's chest), for a ring of light. */
@@ -702,6 +770,8 @@ export class EntityView {
     this.buildHits.length = 0;
     this.strikes.length = 0;
     this.releases.length = 0;
+    this.glints.length = 0;
+    this.emberGlows.length = 0;
     this.beats.length = 0;
     const kinH = (KIN_HEIGHT_MILLI / 1000) * cell;
     const dt = this.lastTime < 0 ? 0 : Math.min(0.25, Math.max(0, time - this.lastTime));
@@ -1305,8 +1375,15 @@ export class EntityView {
       pose.sx = 1; pose.sy = 1; pose.shear = 0; pose.rot = 0; pose.lift = 0;
       // A death sheet holds its last frame; the fade comes after (drawCorpses).
       if (state === 'dying') pose.opacity = 1;
+      // Stage 9c: the stand-in dance, a bounce on the beat and a sway.
+      if (sheet.id.endsWith('_idle_loop') && dancing(match, e, state)) {
+        const beat = (time / DANCE_STAND_IN.beatS + phase) % 1;
+        pose.lift = DANCE_STAND_IN.bounce * Math.abs(Math.sin(Math.PI * beat));
+        pose.rot = DANCE_STAND_IN.sway * Math.sin(Math.PI * ((time / DANCE_STAND_IN.beatS + phase) % 2));
+        pose.sy = 1 - 0.03 * (1 - Math.abs(Math.sin(Math.PI * beat)));
+      }
     }
-    const scale = e.role === ROLE_CALLER ? CALLER_SCALE : 1;
+    const scale = ROLE_SCALE[e.role] ?? 1;
     const height = frame.h * this.kinPxScale * scale;
     const up = _ku.copy(dir);
     if (e.state === KIN_THROWN) {
@@ -1404,14 +1481,35 @@ export class EntityView {
       if (d && last && last.clip === sheet.id && last.slot !== sheet.slot) {
         const f = d.frames[sheet.slot];
         if (f?.hit && sheet.id === 'kin_build') this.buildHits.push(at(0.45, 0.12, new THREE.Vector3()));
-        else if (f?.hit) this.strikes.push(at(0.48, 0.55, new THREE.Vector3()));
+        else if (f?.hit) {
+          const [sx, sy] = strikePoint(sheet.id);
+          this.strikes.push(at(sx, sy, new THREE.Vector3()));
+          if (sheet.id === 'spearbearer_attack') this.glints.push(at(SHEET_POINTS.shieldRim[0], SHEET_POINTS.shieldRim[1], new THREE.Vector3()));
+        }
         if (f?.release) {
-          if (sheet.id === 'emberthrower_throw') this.releases.push({ pos: at(0.3, 0.72, new THREE.Vector3()), facing });
+          if (sheet.id === 'emberthrower_throw') {
+            this.releases.push({ pos: at(SHEET_POINTS.emberRelease[0], SHEET_POINTS.emberRelease[1], new THREE.Vector3()), facing });
+          }
         }
         if (f?.beat) this.beats.push(at(0, 0.6, new THREE.Vector3()));
       }
     } else {
       this.lastSlot.delete(e.id);
+    }
+    // Stage 9c: the Emberthrower's fireball gathers in its hand over the
+    // wind-up (a growing glow), and while it stands at rest a faint ember
+    // flickers round its hands.
+    if (e.role === ROLE_EMBER && state !== 'dying' && state !== 'thrown') {
+      if (sheet?.id === 'emberthrower_throw') {
+        const g = SHEET_POINTS.emberGather[sheet.index];
+        if (g) this.emberGlows.push({ pos: at(g[0], g[1], new THREE.Vector3()), strength: g[2] });
+      } else if (state === 'idle' && (!sheet || sheet.id === 'emberthrower_idle_loop')) {
+        for (let k = 0; k < SHEET_POINTS.emberHands.length; k++) {
+          const [hx, hy] = SHEET_POINTS.emberHands[k]!;
+          const fl = 0.5 + 0.5 * Math.sin(time * (7 + k * 2.3) + phase * 11 + k);
+          this.emberGlows.push({ pos: at(hx, hy, new THREE.Vector3()), strength: 0.03 + 0.05 * fl });
+        }
+      }
     }
     // The Spiritcaller's staff crystal glows softly all the time (the sheets
     // are drawn without it), brighter while she casts.
@@ -1552,10 +1650,14 @@ export class EntityView {
       if (ht !== null && get(`${pre}_hurt`)) return at(`${pre}_hurt`, ht);
     }
     // Stage 9b: dancing round a Campfire, and every survivor of the winning tribe at Victory.
-    if (e.state === KIN_DANCING || (state === 'idle' && match.result.winner === e.tribe)) {
+    if (dancing(match, e, state)) {
       const id = `${pre}_dance`;
       const d = get(id);
       if (d) return at(id, loopTime(d, time + phase * periodOf(d)));
+      // Stage 9c: no dance sheet yet (the Emberthrower): it sways on its
+      // idle loop, and draw() adds a small bounce (DANCE_STAND_IN).
+      const idle = get(`${pre}_idle_loop`);
+      if (idle) return at(`${pre}_idle_loop`, loopTime(idle, time * DANCE_STAND_IN.speed + phase * periodOf(idle)));
     }
     // Stage 9b: turning round (more than a quarter turn).
     const turn = this.turns.get(e.id);
@@ -1617,7 +1719,8 @@ export class EntityView {
         this.prayEnd.set(e.id, time);
       }
     }
-    if (e.role === ROLE_KIN || e.role === ROLE_CALLER) {
+    // Kin, the Spiritcaller and (stage 9c) warriors: anyone with a pray sheet.
+    {
       const pid = `${pre}_pray`;
       const d = get(pid);
       if (d && state === 'pray') {
@@ -1706,7 +1809,7 @@ export class EntityView {
     if (pile) height = (PILE_HEIGHT_MILLI[Number(pile[1])]! / 1000) * this.cell;
     else if (setId === 'stump') height = kinH * STUMP_KIN;
     else if (TREE_SPRITES.includes(setId)) height = frame.h * this.treePxScale * (TREE_SPECIES_SCALE[TREE_SPRITES.indexOf(setId)] ?? 1);
-    else height = frame.h * this.kinPxScale * (setId.startsWith('spiritcaller') ? CALLER_SCALE : 1);
+    else height = frame.h * this.kinPxScale * scaleOfId(setId);
     const pos = this.groundPos(view, dir, new THREE.Vector3());
     const nrm = this.groundNormal(view, dir, this.cell * 0.3, new THREE.Vector3());
     this.decals.add(pos, Math.min(this.cell * 0.4, (height * frame.w) / frame.h * 0.5), DECAL_SHADOW, 0.8, nrm);
@@ -1727,7 +1830,7 @@ export class EntityView {
     if (!d || !this.atlas.has(id)) return null;
     const slot = frameSlot(d, t);
     const frame = this.atlas.get(id).frames[index ?? d.frames[slot]!.index]!;
-    const height = frame.h * this.kinPxScale * (id.startsWith('spiritcaller') ? CALLER_SCALE : 1);
+    const height = frame.h * this.kinPxScale * scaleOfId(id);
     const pos = this.groundPos(view, dir, new THREE.Vector3());
     // Stage 9b: the ragdoll sheet is anchored at the body's middle: lift it clear of the ground.
     if (id.endsWith('_ragdoll')) pos.addScaledVector(pos.clone().normalize(), height * RAGDOLL_LIFT);
@@ -1805,8 +1908,6 @@ const _ku = new THREE.Vector3();
 const FLIP_SIDEWAYS = 0.35;
 /** How quickly drawn units catch up with their path (per second); lower rounds corners more. */
 const CORNER_EASE = 10;
-/** The Spiritcaller stands a little taller than her Kin. */
-const CALLER_SCALE = 1.12;
 /** Scaffolding poles round a lodge site when construction is well under way. */
 const SCAFFOLD_POLES = 6;
 /** Height of a thrown unit's arc, in cells. */

@@ -136,7 +136,7 @@ export const UNITS: readonly UnitStats[] = [
   { name: 'Kin', hp: 100, speed: 100, melee: KIN_CLUB_DAMAGE, meleeTicks: KIN_CLUB_TICKS, range: 0, strong: [] },
   { name: 'Spiritcaller', hp: 300, speed: 100, melee: 0, meleeTicks: 0, range: 0, strong: [] },
   { name: 'Wanderer', hp: 100, speed: 50, melee: 0, meleeTicks: 0, range: 0, strong: [] },
-  { name: 'Spearbearer', hp: SPEAR_HP, speed: SPEAR_SPEED, melee: SPEAR_DAMAGE, meleeTicks: SPEAR_ATTACK_TICKS, range: 0, strong: [SHADE, TRUTH, EMBER] },
+  { name: 'Shieldbearer', hp: SPEAR_HP, speed: SPEAR_SPEED, melee: SPEAR_DAMAGE, meleeTicks: SPEAR_ATTACK_TICKS, range: 0, strong: [SHADE, TRUTH, EMBER] },
   { name: 'Emberthrower', hp: EMBER_HP, speed: EMBER_SPEED, melee: EMBER_SWAT, meleeTicks: SWAT_TICKS, range: EMBER_RANGE, strong: [SPEAR] },
   { name: 'Truthsinger', hp: TRUTH_HP, speed: TRUTH_SPEED, melee: TRUTH_SWAT, meleeTicks: SWAT_TICKS, range: 0, strong: [SPEAR, KIN] },
   { name: 'Shade', hp: SHADE_HP, speed: SHADE_SPEED, melee: SHADE_DAMAGE, meleeTicks: SHADE_ATTACK_TICKS, range: 0, strong: [EMBER] },

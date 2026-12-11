@@ -17,26 +17,25 @@ import {
 import { TICK_RATE } from '../sim/state';
 import { HEIGHT_SCALE, PLANET_RADIUS, type GridLocation, type PlanetView } from './planetMesh';
 import { positionDir, type BuildGhost, type ScreenSprite } from './entityView';
-import { BT_HUT, BUILDING_TYPES, FACING_DIRS, TRAIN_QUEUE_MAX, buildingTypeOf, isComingSoon, sideLo } from '../sim/buildings';
+import { BT_BALLOON, BT_CAMPFIRE, BT_DOCK, BT_EMBER, BT_HUT, BT_SHADE, BT_SPEAR, BT_TOWER, BT_TRUTH, BUILDING_TYPES, FACING_DIRS, TRAIN_QUEUE_MAX, buildingTypeOf, isComingSoon, sideLo } from '../sim/buildings';
 import { ROLE_EMBER, ROLE_SHADE, ROLE_SPEAR, ROLE_TRUTH } from '../sim/entities';
+import { BUILDING_NAMES, UNIT_NAMES, unitPlural } from './names';
 
 /** What the player sees of each building type (index: BT_*). */
 export const BUILDING_INFO: readonly { label: string; hint: string }[] = [
-  { label: 'Lodge', hint: 'Houses 5 Kin; Kin inside have children.' },
-  { label: 'Spear Lodge', hint: 'Trains Spearbearers: 1 Kin + 3 wood, 15 s.' },
-  { label: 'Ember Lodge', hint: 'Trains Emberthrowers: 1 Kin + 4 wood, 20 s.' },
-  { label: 'Truthsinger Lodge', hint: 'Trains Truthsingers: 1 Kin + 4 wood, 20 s.' },
-  { label: 'Shade Lodge', hint: 'Trains Shades: 1 Kin + 3 wood, 15 s.' },
-  { label: 'Watchtower', hint: 'A lookout over the village.' },
-  { label: 'Campfire', hint: 'Kin dance round it for mana (0.2 a second each, up to 8); your units resting nearby heal. One per tribe.' },
-  { label: 'Dock', hint: 'Coming soon: boats. Must touch the shore, its pier over the water.' },
-  { label: 'Balloon Lodge', hint: 'Coming soon: spirit balloons.' },
+  { label: BUILDING_NAMES[BT_HUT]!, hint: 'Houses 5 Kin; Kin inside have children.' },
+  { label: BUILDING_NAMES[BT_SPEAR]!, hint: `Trains ${unitPlural(ROLE_SPEAR)}: 1 Kin + 3 wood, 15 s.` },
+  { label: BUILDING_NAMES[BT_EMBER]!, hint: `Trains ${unitPlural(ROLE_EMBER)}: 1 Kin + 4 wood, 20 s.` },
+  { label: BUILDING_NAMES[BT_TRUTH]!, hint: `Trains ${unitPlural(ROLE_TRUTH)}: 1 Kin + 4 wood, 20 s.` },
+  { label: BUILDING_NAMES[BT_SHADE]!, hint: `Trains ${unitPlural(ROLE_SHADE)}: 1 Kin + 3 wood, 15 s.` },
+  { label: BUILDING_NAMES[BT_TOWER]!, hint: 'A lookout over the village.' },
+  { label: BUILDING_NAMES[BT_CAMPFIRE]!, hint: 'Kin dance round it for mana (0.2 a second each, up to 8); your units resting nearby heal. One per tribe.' },
+  { label: BUILDING_NAMES[BT_DOCK]!, hint: 'Coming soon: boats. Must touch the shore, its pier over the water.' },
+  { label: BUILDING_NAMES[BT_BALLOON]!, hint: 'Coming soon: spirit balloons.' },
 ];
 
-/** Names of the units the lodges train, by role. */
-export const UNIT_NAMES: Record<number, string> = {
-  [ROLE_SPEAR]: 'Spearbearer', [ROLE_EMBER]: 'Emberthrower', [ROLE_TRUTH]: 'Truthsinger', [ROLE_SHADE]: 'Shade',
-};
+/** Names of the units (re-exported from names.ts, the one table). */
+export { UNIT_NAMES };
 
 /** The most points any footprint reaches from its anchor (keeps the cursor's footprint on one face). */
 const REACH = Math.max(...BUILDING_TYPES.map((t) => Math.max(-sideLo(t.width), sideLo(t.width) + t.width - 1,
