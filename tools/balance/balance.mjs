@@ -23,8 +23,12 @@ const SWEEP = Array.from({ length: 20 }, (_, k) => k + 1);
  * lines): 21/26/29 changed. 33, 34 and 43 are among the cheapest of seeds
  * 21-45 to play (match length times time a tick), 33 and 43 bridge, and 43
  * is a Bison win.
+ * Re-picked at stage 11 (unit spacing): 33 no longer bridges and 34 now runs
+ * 34 minutes. 37 and 41 are the cheapest of seeds 21-45 to play now (22-23
+ * minutes), and 43 still has both Spiritcallers bridging water and is a Bison
+ * win.
  */
-export const QUICK = [33, 34, 43];
+export const QUICK = [37, 41, 43];
 
 const only = process.argv[2] ? process.argv[2].split(',').map(Number) : null;
 // (QUICK_TRY=21,22,...: extra seeds to play while choosing new quick seeds; they go into latest.jsonl only.)

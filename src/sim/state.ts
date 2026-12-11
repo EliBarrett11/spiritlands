@@ -29,6 +29,7 @@ import { orderDance, updateCampfires } from './campfire';
 import { orderGuardCaller, orderPatrol, orderStandGround } from './orders';
 import { type FogSource, type LodgeMemory, checksumFog, initFog, updateFog } from './fog';
 import { updateHealing } from './healing';
+import { separateUnits } from './spacing';
 
 /** Simulation ticks per second. The renderer interpolates between ticks. */
 export const TICK_RATE = 10;
@@ -260,6 +261,8 @@ export function step(state: MatchState, commandsForThisTick: readonly Command[])
   const levelStart = terrainHooks(state);
   updateTrees(state.entities);
   updateKin(state);
+  // Stage 11: units on the ground never stand inside each other (spacing.ts).
+  separateUnits(state);
   updateLodges(state);
   updateCampfires(state);
   updateHealing(state);

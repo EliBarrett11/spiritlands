@@ -158,9 +158,16 @@ describe('Spirit Bolt', () => {
     expect(b.hp).toBe(55);
     expect(s.tribes[0]!.mana).toBeLessThan(100 * 100 - SPELL_COST[SPELL_BOLT] + 400);
     // Thrown 3 steps from the centre, 2.5 steps from one step out, along +i.
-    expect([a.face, a.x, a.y]).toEqual([face, 31 * FX_ONE, 32 * FX_ONE]);
-    expect([b.face, b.x, b.y]).toEqual([face, 31 * FX_ONE + FX_ONE / 2, 32 * FX_ONE]);
-    expect([far.x, far.y]).toEqual([31 * FX_ONE, 32 * FX_ONE]);
+    // (Stage 11: a lands where `far` stands and b half a step on, so the three
+    // have since stepped apart, each by less than half a step.)
+    const near = (k: Kin, x: number, y: number) => Math.abs(k.x - x) + Math.abs(k.y - y) < FX_ONE / 2;
+    expect(a.face).toBe(face);
+    expect(b.face).toBe(face);
+    expect(near(a, 31 * FX_ONE, 32 * FX_ONE)).toBe(true);
+    expect(near(b, 31 * FX_ONE + FX_ONE / 2, 32 * FX_ONE)).toBe(true);
+    expect(near(far, 31 * FX_ONE, 32 * FX_ONE)).toBe(true);
+    const landed = all.filter((e) => e.type === 'landed').map((e) => (e as { unit: number }).unit);
+    expect(landed.sort()).toEqual([a.id, b.id].sort());
     expect(all.filter((e) => e.type === 'landed').length).toBe(2);
   });
 
@@ -253,12 +260,15 @@ describe('Land Bridge', () => {
     let waded = false;
     const q = new CommandQueue();
     q.push({ type: 'MoveUnits', units: [walker.id], face, i: 38, j: 32, tick: s.tick, player: 0 });
+    // (Stage 11: it gets there; once idle, a Kin may wander off again, so look for it arriving.)
+    let reached = false;
     for (let t = 0; t < 300; t++) {
       step(s, q.take(s.tick));
       if (walker.state === KIN_WADING) waded = true;
+      if (within(s.graph, walker.node, nodeOf(s, face, 38, 32), 25)) reached = true;
     }
     expect(waded).toBe(false);
-    expect(within(s.graph, walker.node, nodeOf(s, face, 38, 32), 25)).toBe(true);
+    expect(reached).toBe(true);
   });
 });
 

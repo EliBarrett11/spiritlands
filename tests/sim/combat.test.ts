@@ -174,7 +174,8 @@ describe('Spearbearer fights', () => {
     expect(results[0]).toBe(results[1]);
     // Blue focuses one red Spearbearer (17 hits kill it) and lands 2 more on the next.
     // (Stage 8: blows are dealt together after the unit update, so the end comes on tick 156, was 154.)
-    expect(results[0]).toBe('157:326=164,327=dead,328=200');
+    // (Stage 11: the attackers no longer stand inside each other; the 2 extra blows land on 328, a tick later.)
+    expect(results[0]).toBe('158:326=200,327=dead,328=164');
   }, 30000);
 
   it('strikes once a second, a melee cell away, and picks the closest enemy (lowest id on ties)', () => {

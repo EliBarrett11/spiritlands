@@ -188,3 +188,19 @@ export const HEAL_PER_SECOND = 1;
 /** ...and the Spiritcaller CALLER_HOME_HEAL a second instead within CALLER_HOME_RANGE cells of her own Spirit Circle. */
 export const CALLER_HOME_HEAL = 5;
 export const CALLER_HOME_RANGE = 6;
+
+// --- Stage 11: every unit has its own space (spacing.ts)
+/**
+ * Body radius of each role (ROLE_*), in thousandths of a cell (grid step).
+ * Two units on the ground never stand closer than the sum of their radii:
+ * Kin and warriors 0.35, the Spiritcaller 0.4.
+ */
+export const BODY_RADIUS_MILLI: readonly number[] = [
+  350, // Kin
+  400, // Spiritcaller
+  350, // Wanderer
+  350, // Shieldbearer
+  350, // Emberthrower
+  350, // Truthsinger
+  350, // Shade
+];
