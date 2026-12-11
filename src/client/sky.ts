@@ -70,3 +70,32 @@ export function createSunSprite(): THREE.Sprite {
   sprite.renderOrder = -5;
   return sprite;
 }
+
+/** Stage 11: the moon, a pale blue-silver disc with a soft halo, opposite the sun. */
+export function createMoonSprite(): THREE.Sprite {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const halo = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  halo.addColorStop(0, 'rgba(235,242,255,1)');
+  halo.addColorStop(0.1, 'rgba(220,232,255,1)');
+  halo.addColorStop(0.13, 'rgba(160,185,235,0.35)');
+  halo.addColorStop(0.4, 'rgba(110,140,210,0.08)');
+  halo.addColorStop(1, 'rgba(90,120,200,0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, size, size);
+  // A few soft grey "seas" on the disc.
+  ctx.fillStyle = 'rgba(150,165,195,0.45)';
+  for (const [x, y, r] of [[-3, -2, 3], [3, 2, 2.4], [1, -4, 1.8]] as const) {
+    ctx.beginPath();
+    ctx.arc(size / 2 + x, size / 2 + y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+  const sprite = new THREE.Sprite(mat);
+  sprite.renderOrder = -5;
+  return sprite;
+}

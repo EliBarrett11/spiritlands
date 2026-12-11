@@ -13,7 +13,7 @@
 // before the sprites: soft shadows, selection rings, hover rings and move markers.
 
 import * as THREE from 'three';
-import type { SpriteFrame } from './spriteAtlas';
+import { DEPTH_G_SCALE, type SpriteFrame } from './spriteAtlas';
 import { COMMON, lighting } from './shaders';
 
 function growAttr(old: THREE.InstancedBufferAttribute, count: number): THREE.InstancedBufferAttribute {
@@ -120,6 +120,8 @@ export interface SpriteExtra {
   sortPos?: THREE.Vector3;
   /** Draw as a faint tribe-coloured silhouette, over everything (an own unit hidden behind a building). */
   silhouette?: boolean;
+  /** Stage 11: a building picture with a depth map (two layers: ground and upright). */
+  depthMap?: boolean;
 }
 
 /**
@@ -158,6 +160,12 @@ const spriteVertex = /* glsl */ `
   attribute vec4 iUv;
   attribute vec4 iMisc; // anchor x, flip, highlight, ghost (0 none, 1 valid, 2 invalid) + 4 if grounded
   attribute vec3 iNormal; // ground normal under the sprite (zero: the sphere's normal)
+  attribute vec3 iDepthPos; // stage 11: the ground point whose depth the sprite takes (its feet, or its sort point)
+  uniform float uFootBias;  // stage 11: depth pulled toward the camera at the feet (world units)
+  varying vec3 vBase;
+  varying vec3 vTall;
+  varying float vFootDepth;
+  varying float vBuilding;
   uniform float uLean;
   uniform vec3 uCamUp;
   uniform float uGrounded;  // 1: grounded sprites stand planted (stage 4b look); 0: the old look
@@ -193,7 +201,9 @@ const spriteVertex = /* glsl */ `
     // Grounded sprites (buildings, trees) never tip toward the screen: they
     // stand on the ground and lean back from the camera by a fixed angle,
     // turning only about the up axis, so the base stays planted.
-    float grounded = step(3.5, iMisc.w) * uGrounded;
+    // iMisc.w: ghost (0..3) + 4 if grounded + 8 if a building with a depth map (stage 11).
+    float misc8 = mod(iMisc.w, 8.0);
+    float grounded = step(3.5, misc8) * uGrounded;
     if (grounded > 0.5) {
       // The art is drawn from high above: lean back by that angle, so the
       // picture faces a camera looking down at it. (The camera never looks
@@ -229,7 +239,16 @@ const spriteVertex = /* glsl */ `
     vRect = vec4(min(iUv.x, iUv.z), min(iUv.y, iUv.w), max(iUv.x, iUv.z), max(iUv.y, iUv.w));
     vGrounded = grounded;
     vHighlight = iMisc.z;
-    vGhost = mod(iMisc.w, 4.0);
+    vGhost = mod(misc8, 4.0);
+    vBuilding = step(7.5, iMisc.w);
+    vBase = iPos;
+    vTall = tallAxis * iSize.y * iPose.y;
+    // Stage 11: sprites write depth (alpha-tested), each taking the depth of
+    // the ground it stands on, a little toward the camera: a unit's whole
+    // body is as deep as its feet. Buildings work theirs out per pixel.
+    vec3 fp = iDepthPos + normalize(cameraPosition - iDepthPos) * uFootBias;
+    vec4 fc = projectionMatrix * viewMatrix * vec4(fp, 1.0);
+    vFootDepth = fc.z / fc.w * 0.5 + 0.5;
     vUp = up;
     vFacing = f;
     // Lit by the slope it stands on, like the terrain around it.
@@ -263,6 +282,13 @@ const spriteFragment = /* glsl */ `
   varying vec3 vWorld;
   varying vec4 vRect;
   varying float vGrounded;
+  varying vec3 vBase;
+  varying vec3 vTall;
+  varying float vFootDepth;
+  varying float vBuilding;
+  uniform sampler2D uDepthMap;
+  uniform float uBuildBias; // stage 11: building pixels' depth pulled toward the camera (world units)
+  uniform mat4 uProj;       // the camera's projection (three.js gives fragment shaders only the view matrix)
   uniform float uTribeKey;
   uniform float uWind;      // wind strength (0: still), in texels of flutter
   uniform float uWindSpeed; // how fast the cloth flutters
@@ -298,7 +324,28 @@ const spriteFragment = /* glsl */ `
   }
   float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
   float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
+  // Stage 11: the depth of the ground point a building pixel stands on (see
+  // buildDepthMap): down the picture to its base row, then along the
+  // camera's ray onto the ground plane under the building.
+  float buildingDepth(vec4 dm) {
+    vec3 P = vWorld - vTall * dm.r;
+    vec3 C = cameraPosition;
+    vec3 up = vUp;
+    float den = dot(P - C, up);
+    float t = abs(den) > 1e-4 ? dot(vBase - C, up) / den : 1.0;
+    vec3 G = C + (P - C) * clamp(t, 0.0, 4.0);
+    G += normalize(C - G) * uBuildBias;
+    vec4 cl = uProj * viewMatrix * vec4(G, 1.0);
+    return cl.z / cl.w * 0.5 + 0.5;
+  }
   void main() {
+    vec4 dm = vec4(0.0);
+    float depth = vFootDepth;
+    if (vBuilding > 0.5) {
+      dm = texture2D(uDepthMap, vUv);
+      if (dm.b > 0.5) depth = buildingDepth(dm);
+    }
+    gl_FragDepth = depth;
     // A lodge being built rises out of the ground: only the bottom part
     // shows, with a slightly ragged top edge.
     if (vFx.z < 0.999) {
@@ -307,6 +354,14 @@ const spriteFragment = /* glsl */ `
     }
     vec4 c = windSample(texture2D(uMap, vUv));
     if (c.a < 0.5) discard;
+    // Stage 11: the bottom rows of a building fade (dithered) and darken into
+    // its foundation, so there is no hard line where the picture meets the ground.
+    float sink = 1.0;
+    if (dm.b > 0.5 && dm.g < 0.999) {
+      float above = dm.g / ${DEPTH_G_SCALE.toFixed(1)};
+      if (bayer4(gl_FragCoord.xy) + 1.0 / 32.0 > smoothstep(0.0, 0.03, above)) discard;
+      sink = mix(0.5, 1.0, smoothstep(0.0, 0.09, above));
+    }
     // Stage 9b: past charcoal (char above 1) a burning ruin breaks up:
     // holes eat in from the top, edged with scorch and a few live embers.
     float holes = max(vFx.w - 1.0, 0.0);
@@ -356,7 +411,19 @@ const spriteFragment = /* glsl */ `
     }
     // Lit like the ground beneath (mostly by the surface normal), so sprites
     // follow the day-night cycle. A touch of the facing direction adds shape.
-    vec3 lit = shade(rgb, normalize(vNormal * 0.8 + vFacing * 0.2), vUp);
+    vec3 lit = shade(rgb, normalize(vNormal * 0.8 + vFacing * 0.2), vUp) * sink;
+    // Stage 11: a faint cool rim of moonlight round the silhouette at night,
+    // stronger toward the top, so people and buildings read in the dark.
+    float nt = nightness(vUp);
+    if (nt > 0.01 && vGhost < 0.5) {
+      vec2 tx = max(fwidth(vUv) * 1.5, 1.5 / uMapSize);
+      vec2 lo = vRect.xy, hi = vRect.zw;
+      // Top and sides only (the moon is above): the bottom edge stays dark.
+      float a = min(min(texture2D(uMap, clamp(vUv + vec2(tx.x, 0.0), lo, hi)).a, texture2D(uMap, clamp(vUv - vec2(tx.x, 0.0), lo, hi)).a),
+                    texture2D(uMap, clamp(vUv + vec2(0.0, tx.y), lo, hi)).a);
+      float edge = 1.0 - step(0.5, a);
+      lit += uMoonColor * edge * nt * (0.18 + 0.45 * uNightLift) * (0.2 + 0.8 * vCornerY);
+    }
     lit = mix(lit, vec3(1.0, 0.97, 0.85), vHighlight * 0.3) + vHighlight * 0.05;
     lit += vec3(2.4, 0.9, 0.25) * ember;
     // Flash (positive) or, stage 10, remembered in the fog (negative): darkened and grey.
@@ -372,8 +439,12 @@ const spriteFragment = /* glsl */ `
     #include <colorspace_fragment>
   }`;
 
+/** A 1 x 1 depth map with no data (before the real one is built). */
+const BLANK_DEPTH = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+BLANK_DEPTH.needsUpdate = true;
+
 export class SpriteBatch extends Batch {
-  constructor(texture: THREE.Texture) {
+  constructor(texture: THREE.Texture, depthMap?: THREE.Texture, readonly silhouettes = false) {
     const material = new THREE.ShaderMaterial({
       uniforms: {
         ...lighting,
@@ -391,6 +462,10 @@ export class SpriteBatch extends Batch {
         uTribeKey: { value: srgb(214, 0, 0).r },
         uBackLean: { value: THREE.MathUtils.degToRad(GROUNDED_LEAN_DEG) },
         uDepthPull: { value: GROUNDED_DEPTH_PULL },
+        uDepthMap: { value: depthMap ?? BLANK_DEPTH },
+        uFootBias: { value: 0.05 },
+        uBuildBias: { value: 0.12 },
+        uProj: { value: new THREE.Matrix4() },
       },
       vertexShader: spriteVertex,
       fragmentShader: spriteFragment,
@@ -399,10 +474,23 @@ export class SpriteBatch extends Batch {
       // the ground), testing depth against the terrain but not writing it.
       transparent: true,
       blending: THREE.NoBlending,
-      depthWrite: false,
+      // Stage 11: sprites write depth (each pixel the depth of the ground it
+      // stands on), so a unit behind a building's standing parts is hidden
+      // pixel by pixel, and shows through the gaps. Silhouettes (an own unit
+      // hidden behind something) draw only where something nearer covers it.
+      depthWrite: !silhouettes,
+      depthFunc: silhouettes ? THREE.GreaterDepth : THREE.LessEqualDepth,
     });
-    super(material, { iPos: 3, iSize: 3, iUv: 4, iMisc: 4, iNormal: 3, iExtra: 4, iPose: 4, iFx: 4 }, [0, 0, 1, 0, 1, 1, 0, 1], 512);
-    this.mesh.renderOrder = 1.8;
+    super(material, { iPos: 3, iSize: 3, iUv: 4, iMisc: 4, iNormal: 3, iExtra: 4, iPose: 4, iFx: 4, iDepthPos: 3 }, [0, 0, 1, 0, 1, 1, 0, 1], 512);
+    this.mesh.renderOrder = silhouettes ? 1.9 : 1.8;
+  }
+
+  /** Stage 11: the depth map (buildDepthMap), and the depth pulls toward the camera for feet and building pixels. */
+  setDepth(map: THREE.Texture | null, footBias: number, buildBias: number): void {
+    const u = (this.mesh.material as THREE.ShaderMaterial).uniforms;
+    if (map) u.uDepthMap!.value = map;
+    u.uFootBias!.value = footBias;
+    u.uBuildBias!.value = buildBias;
   }
 
   /** Sort keys (squared distance of each sprite's base point from the eye). */
@@ -432,7 +520,7 @@ export class SpriteBatch extends Batch {
     let sorted = true;
     for (let k = 0; k < n && sorted; k++) if (order[k] !== k) sorted = false;
     if (sorted) return;
-    for (const name of ['iPos', 'iSize', 'iUv', 'iMisc', 'iNormal', 'iExtra', 'iPose', 'iFx']) {
+    for (const name of ['iPos', 'iSize', 'iUv', 'iMisc', 'iNormal', 'iExtra', 'iPose', 'iFx', 'iDepthPos']) {
       const a = this.attr(name);
       const size = (this.geo.getAttribute(name) as THREE.InstancedBufferAttribute).itemSize;
       const copy = a.slice(0, n * size);
@@ -461,6 +549,7 @@ export class SpriteBatch extends Batch {
   setCamera(camera: THREE.Camera): void {
     const m = this.mesh.material as THREE.ShaderMaterial;
     (m.uniforms.uCamUp!.value as THREE.Vector3).setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+    (m.uniforms.uProj!.value as THREE.Matrix4).copy(camera.projectionMatrix);
   }
 
   /**
@@ -502,7 +591,10 @@ export class SpriteBatch extends Batch {
     // Buildings lean back on the ground; units and trees are billboards (lit by the ground normal if given).
     const grounded = extra?.grounded ?? false;
     const g = extra?.silhouette ? 3 : ghost;
-    m[k * 4] = frame.anchorX; m[k * 4 + 1] = flip ? 1 : 0; m[k * 4 + 2] = highlight; m[k * 4 + 3] = g + (grounded ? 4 : 0);
+    m[k * 4] = frame.anchorX; m[k * 4 + 1] = flip ? 1 : 0; m[k * 4 + 2] = highlight; m[k * 4 + 3] = g + (grounded ? 4 : 0) + (extra?.depthMap ? 8 : 0);
+    // Stage 11: the depth it takes: its sort point if given (a scaffold pole in front of its site), else its feet.
+    const dp = this.attr('iDepthPos'), dpos = extra?.sortPos ?? pos;
+    dp[k * 3] = dpos.x; dp[k * 3 + 1] = dpos.y; dp[k * 3 + 2] = dpos.z;
   }
 }
 
@@ -550,6 +642,24 @@ export const DECAL_CRACK = 23;
 export const DECAL_SKYSCORCH = 24;
 /** Stage 9: a Spirit Ward's rune ring on the ground under its dome. */
 export const DECAL_RUNES = 25;
+/**
+ * Stage 11: plots and foundations lined up with the building's picture (their
+ * axis is the camera's right, see EntityView.plotFrame), not with the grid.
+ * A round plot (round buildings).
+ */
+export const DECAL_PLOT_ROUND = 26;
+/** Stage 11: an earthy foundation under a finished building: packed dirt, flat stones, a dark edge and soft occlusion. */
+export const DECAL_FOUNDATION = 27;
+export const DECAL_FOUNDATION_ROUND = 28;
+/** Stage 11: the Campfire's ring of ash and trodden earth. */
+export const DECAL_ASH_RING = 29;
+/** Stage 11: the Dock's muddy bank. */
+export const DECAL_MUD_BANK = 30;
+/** Stage 11: the Spirit Circle's worn earth ring. */
+export const DECAL_WORN_RING = 31;
+/** Stage 11: the build ghost's plot, green (fits) or red (doesn't): square, then round. */
+export const DECAL_GHOST_PLOT = 32;
+export const DECAL_GHOST_PLOT_ROUND = 34;
 
 const decalVertex = /* glsl */ `
   attribute vec2 corner;
@@ -599,7 +709,72 @@ const decalFragment = /* glsl */ `
   void main() {
     float kind = vKind.x;
     vec4 c;
-    if (kind > 19.5) {
+    if (kind > 25.5) {
+      // Stage 11: plots, foundations and the ghost's plot, lined up with the picture.
+      bool round = (kind > 25.5 && kind < 26.5) || (kind > 27.5 && kind < 31.5) || kind > 33.5;
+      vec2 q = abs(vLocal);
+      // Rounded rectangle (or circle) distance: 1 at the edge.
+      float m = round ? length(vLocal) : pow(pow(q.x, 6.0) + pow(q.y, 6.0), 1.0 / 6.0);
+      if (m > 1.0) discard;
+      vec2 w = vLocal * vec2(vAspect, 1.0) * 3.0 + vUp.xy * 53.0 + vUp.z * 29.0;
+      float n = vnoise(w * 2.1) * 0.6 + vnoise(w * 6.3) * 0.4;
+      if (kind < 26.5 || kind > 31.5) {
+        // A plot: scuffed chalky ground with a dashed chalk outline. The ghost's is tinted green or red.
+        float plotFill = (0.34 + 0.3 * n) * (1.0 - smoothstep(0.82, 0.97, m));
+        float line = smoothstep(0.86, 0.9, m) * (1.0 - smoothstep(0.95, 0.99, m));
+        float along = round ? atan(vLocal.y, vLocal.x) * 2.0 : (q.x > q.y ? vLocal.y : vLocal.x * vAspect);
+        float dash = step(0.35, fract(along * 3.0));
+        vec3 chalk = mix(vec3(0.72, 0.66, 0.55), vec3(0.88, 0.84, 0.74), n);
+        if (kind > 31.5) {
+          bool bad = (kind > 32.5 && kind < 33.5) || kind > 34.5;
+          vec3 tint = bad ? vec3(1.0, 0.32, 0.24) : vec3(0.42, 1.0, 0.5);
+          c = vec4(mix(chalk * tint, tint, line * dash), max(plotFill * 0.8, line * dash));
+        } else {
+          c = vec4(mix(chalk, vec3(0.98, 0.96, 0.9), line * dash), max(plotFill, line * dash * 0.95));
+        }
+      } else if (kind < 28.5) {
+        // Foundation: packed dirt with a few flat stones, darker where it meets the grass,
+        // and darkest in under the building so it sits in the ground.
+        // (Linear colours: these read as warm mid browns once shown.)
+        vec3 dirt = mix(vec3(0.115, 0.075, 0.044), vec3(0.2, 0.135, 0.078), n);
+        vec2 sc = w * 1.15 + (vec2(vnoise(w * 3.1), vnoise(w * 3.1 + 9.0)) - 0.5) * 0.7;
+        vec2 cell = floor(sc), f = fract(sc) - 0.5;
+        float hs = hash(cell);
+        vec2 off = vec2(hash(cell + 7.1), hash(cell + 3.3)) - 0.5;
+        float sd = length((f - off * 0.5) * vec2(1.0, 1.1 + hs * 0.8));
+        float isStone = step(0.74, hs);
+        float stone = isStone * (1.0 - smoothstep(0.17, 0.22, sd));
+        float stoneEdge = isStone * smoothstep(0.13, 0.22, sd) * (1.0 - smoothstep(0.22, 0.27, sd));
+        vec3 rock = mix(vec3(0.17, 0.155, 0.135), vec3(0.28, 0.26, 0.225), vnoise(w * 9.0));
+        vec3 col = mix(dirt, rock, stone * smoothstep(0.82, 0.6, m));
+        col *= 1.0 - stoneEdge * 0.35;
+        float rim = smoothstep(0.62, 0.9, m);
+        col *= mix(1.0, 0.62, rim);
+        col *= mix(0.55, 1.0, smoothstep(0.1, 0.6, m));
+        float ragged = 0.86 + 0.1 * n;
+        c = vec4(col, (1.0 - smoothstep(ragged - 0.12, ragged + 0.1, m)) * 0.96);
+      } else if (kind < 29.5) {
+        // Campfire: grey-black ash in the middle, trodden earth round it.
+        vec3 ash = mix(vec3(0.02, 0.018, 0.017), vec3(0.1, 0.095, 0.09), n);
+        vec3 earth = mix(vec3(0.075, 0.05, 0.03), vec3(0.13, 0.09, 0.055), n);
+        float ashA = 1.0 - smoothstep(0.32, 0.55 + 0.1 * n, m);
+        vec3 col = mix(earth, ash, ashA);
+        col *= mix(1.0, 0.7, smoothstep(0.7, 0.95, m));
+        c = vec4(col, (1.0 - smoothstep(0.78 + 0.1 * n, 1.0, m)) * 0.92);
+      } else if (kind < 30.5) {
+        // Dock: a muddy bank, wet and dark, with a damp sheen.
+        vec3 mud = mix(vec3(0.03, 0.02, 0.012), vec3(0.075, 0.05, 0.03), n);
+        float wet = smoothstep(0.45, 0.8, vnoise(w * 1.3 + 3.0));
+        mud = mix(mud, mud * 0.6 + vec3(0.04, 0.05, 0.06), wet);
+        c = vec4(mud, (1.0 - smoothstep(0.75 + 0.12 * n, 1.0, m)) * 0.94);
+      } else {
+        // Spirit Circle: a worn earth ring where feet have walked round it.
+        float ring = smoothstep(0.45, 0.6, m) * (1.0 - smoothstep(0.85 + 0.08 * n, 1.0, m));
+        float inner = (1.0 - smoothstep(0.4, 0.6, m)) * 0.55;
+        vec3 earth = mix(vec3(0.085, 0.058, 0.035), vec3(0.16, 0.11, 0.065), n);
+        c = vec4(earth * mix(0.75, 1.0, n), max(ring * (0.75 + 0.2 * n), inner * n) * 0.92);
+      }
+    } else if (kind > 19.5) {
       // Stage 9 spell ground. (Seeded by world position so neighbouring points join up.)
       float r = length(vLocal);
       if (r > 1.0) discard;
@@ -728,6 +903,21 @@ const decalFragment = /* glsl */ `
         float dot = 1.0 - smoothstep(0.12, 0.2, r);
         c = vec4(0.55, 1.0, 0.55, max(band, dot) * 0.95);
       }
+    }
+    // Stage 11: ground marks that are earth or paint (shadows, plots, scorch,
+    // mud, rock, cracks, foundations) take the light, so they darken at night;
+    // ones that glow (rings, tribe markers, lava, runes) glow brighter at night.
+    float nt = nightness(vUp);
+    bool lit = kind < 0.5 || (kind > 3.5 && kind < 5.5) || (kind > 15.5 && kind < 16.5) || (kind > 19.5 && kind < 20.5)
+      || (kind > 21.5 && kind < 24.5) || (kind > 25.5 && kind < 31.5);
+    if (lit) {
+      c.rgb *= mix(min(shade(vec3(1.0), vN, vUp), vec3(1.0)), vec3(1.0), daylight(vUp) * 0.85);
+    } else {
+      float glow = nt * (0.3 + 0.6 * uNightLift);
+      // Tribe markers glow softly (colour only); rings also gain a little strength.
+      bool marker = kind > 11.5 && kind < 15.5;
+      c.rgb *= 1.0 + glow * (marker ? 0.6 : 1.0);
+      if (!marker) c.a = min(1.0, c.a * (1.0 + glow * 0.4));
     }
     c.a *= vKind.y;
     if (c.a < 0.01) discard;

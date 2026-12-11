@@ -45,12 +45,13 @@ import {
 } from './anims';
 import { SPELLS } from '../sim/spells';
 import { HEIGHT_SCALE, PLANET_RADIUS, type PlanetView } from './planetMesh';
-import type { PackedAtlas, SpriteFrame } from './spriteAtlas';
+import { buildDepthMap, type GroundSplit, type PackedAtlas, type SpriteFrame } from './spriteAtlas';
 import { FOG_SEEN, type FogMatch, type FogView } from './fogView';
 import { reachOf } from '../sim/fog';
 import { cameraAngle, chooseView, facingVector, VIEW_FADE_S, VIEW_NAMES } from './buildingViews';
 import {
-  DECAL_ARROW, DECAL_PLOT, DECAL_CONTACT, DECAL_TRIBE, DECAL_ENEMY, DECAL_HOVER, DECAL_SELECT, DECAL_SHADOW, DecalBatch, GROUNDED_LEAN_DEG, SpriteBatch,
+  DECAL_ARROW, DECAL_PLOT, DECAL_PLOT_ROUND, DECAL_FOUNDATION, DECAL_FOUNDATION_ROUND, DECAL_ASH_RING, DECAL_MUD_BANK, DECAL_WORN_RING,
+  DECAL_GHOST_PLOT, DECAL_GHOST_PLOT_ROUND, DECAL_CONTACT, DECAL_TRIBE, DECAL_ENEMY, DECAL_HOVER, DECAL_SELECT, DECAL_SHADOW, DecalBatch, GROUNDED_LEAN_DEG, SpriteBatch,
 } from './spriteBatch';
 
 const TREE_SPRITES = ['tree_orange', 'tree_spirit', 'tree_pine'];
@@ -133,6 +134,89 @@ export const TRIBE_MARKER_FAR = 0.95;
 export const TRIBE_MARKER_CELLS = 0.3;
 export const TRIBE_MARKER_CELLS_FAR = 0.6;
 
+/** Stage 11: depth pulled toward the camera at a unit's feet, and at a building pixel's ground point (cells). */
+export const FOOT_DEPTH_BIAS_CELLS = 0.15;
+export const BUILDING_DEPTH_BIAS_CELLS = 0.3;
+/** Stage 11: the Spirit Circle's picture, for its ground split (it has no family). */
+const CIRCLE_SPLIT_FAMILY: BuildingFamily = { finished: 'spirit_circle', cells: 3, footprint: [3, 3], frontCells: 0.4, round: true };
+
+/**
+ * Stage 11: the ground split of every building picture (see buildDepthMap):
+ * its footprint's outline in the picture, worked out from how the building
+ * is drawn (its width in cells, where its base line lies, its lean), or
+ * given in the art manifest ("ground": cx, cy, rx, ry as shares of the
+ * frame, round), tuned on ?debug=stages.
+ */
+export function groundSplits(atlas: PackedAtlas): Map<string, GroundSplit> {
+  const out = new Map<string, GroundSplit>();
+  for (const fam of [...FAMILIES, CIRCLE_SPLIT_FAMILY]) {
+    const vs = atlas.viewSets.get(fam.finished);
+    if (!vs) continue;
+    const meas = BUILDING_ART[fam.finished];
+    for (const view of [...Object.keys(vs.views), ...Object.keys(vs.mirrored ?? {})]) {
+      const id = `${fam.finished}.${view}`;
+      const f = atlas.sets.get(id)?.frames[0];
+      if (!f) continue;
+      const given = (vs as { ground?: { cx: number; cy: number; rx: number; ry: number; round?: boolean } }).ground;
+      if (given) {
+        out.set(id, { cx: given.cx * f.w, cy: given.cy * f.h, rx: given.rx * f.w, ry: given.ry * f.h, round: given.round ?? !!fam.round });
+        continue;
+      }
+      out.set(id, defaultSplit(f.w, f.h, f.anchorX, f.anchorY, meas?.structPx ?? f.w, fam));
+    }
+  }
+  return out;
+}
+
+/** A building picture's footprint outline, from how it is drawn: see groundSplits. Exported for tests. */
+export function defaultSplit(w: number, h: number, anchorX: number, anchorY: number, structPx: number, fam: BuildingFamily): GroundSplit {
+  const pxPerCell = structPx / fam.cells;
+  // The art is drawn from about the lean angle above: ground depth shows foreshortened by its sine.
+  const sinA = Math.sin(((fam.leanDeg ?? GROUNDED_LEAN_DEG) * Math.PI) / 180);
+  const [fw, fd] = fam.footprint;
+  return {
+    cx: anchorX * w,
+    cy: anchorY * h + (fam.frontCells ?? 0.6) * pxPerCell * sinA,
+    rx: (fw / 2) * pxPerCell,
+    ry: (fd / 2) * pxPerCell * sinA,
+    round: !!fam.round,
+  };
+}
+
+/** Stage 11: an earthy foundation under every finished building; false turns them off. */
+export const FOUNDATIONS = true;
+/** Stage 11: how far past the footprint a foundation may reach (cells); the walkway ring is 1 cell. */
+export const FOUNDATION_MARGIN_CELLS = 0.85;
+
+/**
+ * Stage 11: a plot or foundation lined up with the building's picture
+ * rather than the grid. Pictures always face the camera, so the plot's
+ * local x runs along the camera's right (on the ground), and its half
+ * extents (cells) are the footprint's extents seen along that axis and the
+ * one across it: a square footprint gets a square plot at every camera
+ * turn (the size of its turned outline), a round building a circle that
+ * covers its footprint. `side` and `depth` are the footprint's axes (unit
+ * vectors on the ground), `camRight` the camera's right.
+ */
+export function alignedPlot(
+  up: THREE.Vector3, side: THREE.Vector3, depth: THREE.Vector3, camRight: THREE.Vector3, fw: number, fd: number, round: boolean,
+  axis: THREE.Vector3,
+): { hx: number; hy: number } {
+  axis.copy(camRight).addScaledVector(up, -camRight.dot(up));
+  if (axis.lengthSq() < 1e-10) axis.copy(side);
+  axis.normalize();
+  if (round) {
+    const r = Math.hypot(fw, fd) / 2;
+    return { hx: r, hy: r };
+  }
+  const across = _apA.crossVectors(up, axis).normalize();
+  return {
+    hx: 0.5 * (fw * Math.abs(side.dot(axis)) + fd * Math.abs(depth.dot(axis))),
+    hy: 0.5 * (fw * Math.abs(side.dot(across)) + fd * Math.abs(depth.dot(across))),
+  };
+}
+const _apA = new THREE.Vector3();
+
 /** Own units hidden behind a building or tree are drawn as a faint tribe-coloured silhouette. */
 export const SILHOUETTES = true;
 /** How long a burnt-out lodge's charred remains stay after the sim removes it (seconds), and their fade. */
@@ -185,6 +269,10 @@ export interface BuildingFamily {
   frontCells?: number;
   /** Lean back from upright, if not the usual 55 degrees. */
   leanDeg?: number;
+  /** Stage 11: a round building: its plot and foundation are round. */
+  round?: boolean;
+  /** Stage 11: what its foundation is (default packed dirt and flat stones). */
+  ground?: 'dirt' | 'ash' | 'mud';
 }
 
 /**
@@ -211,7 +299,7 @@ export const SPEAR_FAMILY: BuildingFamily = { finished: 'spear_lodge', cells: 3.
 /** The Ember Lodge: fire pit and vents on the roof. */
 export const EMBER_FAMILY: BuildingFamily = { finished: 'ember_lodge', cells: 2.8, footprint: [3, 3], frontCells: 1.15 };
 /** The round Truth Lodge with its medallion. */
-export const TRUTH_FAMILY: BuildingFamily = { finished: 'truth_lodge', cells: 2.85, footprint: [3, 3], frontCells: 1.15 };
+export const TRUTH_FAMILY: BuildingFamily = { finished: 'truth_lodge', cells: 2.85, footprint: [3, 3], frontCells: 1.15, round: true };
 /** The blue tent of the Shade Lodge. */
 export const SHADE_FAMILY: BuildingFamily = { finished: 'shade_lodge', cells: 3.3, footprint: [4, 3], frontCells: 1.1 };
 /** The watchtower: tall and narrow, standing more upright than the rest. */
@@ -219,9 +307,9 @@ export const TOWER_FAMILY: BuildingFamily = {
   finished: 'tower', cells: 1.75, footprint: [2, 2], frontCells: 0.75, leanDeg: TOWER_LEAN_DEG,
 };
 /** Stage 9b: the Campfire (Kin dance round it). */
-export const CAMPFIRE_FAMILY: BuildingFamily = { finished: 'campfire', cells: 1.95, footprint: [2, 2], frontCells: 0.7 };
+export const CAMPFIRE_FAMILY: BuildingFamily = { finished: 'campfire', cells: 1.95, footprint: [2, 2], frontCells: 0.7, round: true, ground: 'ash' };
 /** Stage 9b: the Dock (coming soon): the pier reaches out over the water in front. */
-export const DOCK_FAMILY: BuildingFamily = { finished: 'dock', cells: 2.7, footprint: [3, 3], frontCells: 1.6 };
+export const DOCK_FAMILY: BuildingFamily = { finished: 'dock', cells: 2.7, footprint: [3, 3], frontCells: 1.6, ground: 'mud' };
 /** Stage 9b: the Balloon Lodge (coming soon). */
 export const BALLOON_FAMILY: BuildingFamily = { finished: 'balloon_lodge', cells: 3.9, footprint: [4, 2], frontCells: 0.8 };
 /** Every building's family, by type (BT_* in sim/buildings.ts). */
@@ -478,7 +566,11 @@ const _t1 = new THREE.Vector3();
 
 export class EntityView {
   readonly sprites: SpriteBatch;
+  /** Stage 11: own units' silhouettes, drawn only where something nearer covers them. */
+  readonly silhouettes: SpriteBatch;
   readonly decals: DecalBatch;
+  /** Stage 11: building picture sets that have a depth map (two layers). */
+  private depthSets = new Set<string>();
   /** World size of one grid step. */
   readonly cell: number;
   /** Screen positions of units, trees and buildings drawn this frame. */
@@ -590,9 +682,16 @@ export class EntityView {
   constructor(private atlas: PackedAtlas, n: number, anims: AnimLibrary = new Map()) {
     this.anims = anims;
     registerFamilyArt(atlas);
-    this.sprites = new SpriteBatch(atlas.texture);
-    this.decals = new DecalBatch();
     this.cell = (PLANET_RADIUS * Math.PI) / 2 / (n - 1);
+    // Stage 11: each building picture split into its ground layer and upright layer.
+    const splits = groundSplits(atlas);
+    for (const id of splits.keys()) this.depthSets.add(id);
+    const depthMap = atlas.depthMap ?? buildDepthMap(atlas, splits);
+    this.sprites = new SpriteBatch(atlas.texture, depthMap);
+    this.sprites.setDepth(null, this.cell * FOOT_DEPTH_BIAS_CELLS, this.cell * BUILDING_DEPTH_BIAS_CELLS);
+    this.silhouettes = new SpriteBatch(atlas.texture, depthMap, true);
+    this.silhouettes.setDepth(null, this.cell * FOOT_DEPTH_BIAS_CELLS, this.cell * BUILDING_DEPTH_BIAS_CELLS);
+    this.decals = new DecalBatch();
     const kinFrame = atlas.get('kin_idle').frames[0]!;
     this.kinPxScale = ((KIN_HEIGHT_MILLI / 1000) * this.cell) / kinFrame.h;
     const tree = atlas.get('tree_orange').frames[0]!;
@@ -784,6 +883,7 @@ export class EntityView {
   ): void {
     const { sprites, decals, atlas, cell } = this;
     sprites.beginFrom(camera.position);
+    this.silhouettes.beginFrom(camera.position);
     this.screenRight.setFromMatrixColumn(camera.matrixWorld, 0);
     decals.begin();
     this.puffs.length = 0;
@@ -859,6 +959,11 @@ export class EntityView {
         const width = (CIRCLE_WIDTH_MILLI / 1000) * cell;
         // Stage 7: a defeated tribe's circle goes dark (charred, its fire out).
         const out = (match.tribes[e.tribe]?.defeated ?? -1) >= 0;
+        // Stage 11: a worn earth ring round it, where feet have walked.
+        if (FOUNDATIONS) {
+          this.groundPos(view, _dir, _pp);
+          decals.add(_pp, width * 0.78, DECAL_WORN_RING, 1, this.groundNormal(view, _dir, width * 0.5, _pn));
+        }
         const b = this.drawBuilding(view, e.id, _dir, 'spirit_circle', width / cell, e.face, e.facing, camera, time, {
           tribe: e.tribe, shadow: 0.5, char: out ? 0.85 : undefined,
         });
@@ -994,7 +1099,7 @@ export class EntityView {
         if (Math.abs(u.x - s.x) < s.halfW * 0.8 && midY < s.y && midY > top) { hidden = true; break; }
       }
       if (hidden) {
-        this.sprites.add(u.pos, u.frame, u.height, u.left, 0, 0, undefined, { tribe: u.e.tribe, silhouette: true });
+        this.silhouettes.add(u.pos, u.frame, u.height, u.left, 0, 0, undefined, { tribe: u.e.tribe, silhouette: true });
       }
     }
   }
@@ -1042,7 +1147,7 @@ export class EntityView {
     const pic: Picture = { set: v.set, flip: v.flip, height, tribe: o.tribe, char: o.char, settle, leanRad };
     const look = o.reveal !== undefined || o.stand !== undefined || o.opacity !== undefined;
     if (o.ghost) {
-      this.sprites.add(_bp, frame, height, v.flip, 0, o.ghost, nrm, { tribe: o.tribe ?? 0, grounded: true, sortPos: sortAt, leanRad });
+      this.sprites.add(_bp, frame, height, v.flip, 0, o.ghost, nrm, { tribe: o.tribe ?? 0, grounded: true, sortPos: sortAt, leanRad, depthMap: this.depthSets.has(v.set) });
     } else if (o.crossfade === false || look) {
       // Caving in: squashed down and spread a little, leaning as it goes.
       const stand = (o.stand ?? 1) * settle;
@@ -1050,6 +1155,7 @@ export class EntityView {
       if ((o.reveal ?? 1) > 0.001) {
         this.sprites.add(_bp, frame, height, v.flip, o.highlight ?? 0, 0, nrm, {
           tribe: o.tribe, grounded: true, reveal: o.reveal, char: o.char, pose, opacity: o.opacity, sortPos: sortAt, leanRad,
+          depthMap: this.depthSets.has(v.set),
         });
       }
     } else {
@@ -1121,12 +1227,12 @@ export class EntityView {
     if (changed) this.puffs.push({ pos: b.pos.clone(), width: b.width });
     // Stage 10: the plot, a chalky patch with a dashed outline, while it goes up; it fades once finished.
     const plotAlpha = !e.built && !e.wreck ? 1 : stage === 'finished' && !e.wreck && age >= 0 && age < PLOT_FADE_S ? 1 - age / PLOT_FADE_S : 0;
-    if (plotAlpha > 0) {
-      const fv = facingVector(e.face, e.facing, _cdir, _fv2);
-      this.groundPos(view, _cdir, _pos);
-      const [fw, fd] = fam.footprint;
-      this.decals.add(_pos, (fd * 0.5 + 0.1) * this.cell, DECAL_PLOT, plotAlpha * 0.9, this.groundNormal(view, _cdir, this.cell, _nrm),
-        _sv.crossVectors(_cdir, fv).normalize(), (fw + 0.2) / (fd + 0.2));
+    // Stage 11: the plot and the foundation are lined up with the picture (camera-aligned), not the grid.
+    if (plotAlpha > 0) this.drawPlot(view, _cdir, e.face, e.facing, fam, camera, fam.round ? DECAL_PLOT_ROUND : DECAL_PLOT, plotAlpha * 0.9, 0.1);
+    // Stage 11: once finished, the building sits on an earthy foundation (it comes in as the plot fades).
+    if (FOUNDATIONS && (stage === 'finished' || stage === 'charred')) {
+      const kind = fam.ground === 'ash' ? DECAL_ASH_RING : fam.ground === 'mud' ? DECAL_MUD_BANK : fam.round ? DECAL_FOUNDATION_ROUND : DECAL_FOUNDATION;
+      this.drawPlot(view, _cdir, e.face, e.facing, fam, camera, kind, 1 - (e.built && !e.wreck ? plotAlpha : 0), 0.2);
     }
     // ... and until work starts, a faint ghost of the building to come.
     if (!e.built && !e.wreck && e.phase === LODGE_LEVEL && e.workers === 0) {
@@ -1274,10 +1380,35 @@ export class EntityView {
     }
   }
 
+  /**
+   * Stage 11: a plot-shaped ground mark under a building (its plot,
+   * foundation or ghost plot), lined up with the picture: along the camera's
+   * right, covering the footprint at every camera turn, `grow` cells past it
+   * (kept within the walkway ring).
+   */
+  private drawPlot(
+    view: PlanetView, centre: THREE.Vector3, face: number, facing: number, fam: BuildingFamily, camera: THREE.Camera,
+    kind: number, alpha: number, grow: number,
+  ): void {
+    if (alpha <= 0.002) return;
+    const up = _pu.copy(centre).normalize();
+    facingVector(face, facing, up, _pfv);
+    _psv.crossVectors(up, _pfv).normalize();
+    _pcr.setFromMatrixColumn(camera.matrixWorld, 0);
+    const [fw, fd] = fam.footprint;
+    const { hx, hy } = alignedPlot(up, _psv, _pfv, _pcr, fw, fd, !!fam.round, _pax);
+    const cap = Math.max(fw, fd) / 2 + FOUNDATION_MARGIN_CELLS;
+    const gx = Math.min(cap, hx + grow), gy = Math.min(cap, hy + grow);
+    this.groundPos(view, centre, _pp);
+    this.decals.add(_pp, gy * this.cell, kind, alpha, this.groundNormal(view, centre, this.cell * Math.min(gx, gy), _pn), _pax, gx / gy);
+  }
+
   /** The build ghost: a see-through small lodge, and an arrow on the ground for its door. */
   private drawGhost(match: MatchState, view: PlanetView, g: BuildGhost, camera: THREE.Camera, time: number): void {
     const fam = familyOf(g.btype);
     const centre = buildingDir(match.planet.n, g.face, g.i, g.j, g.btype, g.facing, _cdir);
+    // Stage 11: its plot under it, lined up with the picture, green where it fits and red where it doesn't.
+    this.drawPlot(view, centre, g.face, g.facing, fam, camera, (fam.round ? DECAL_GHOST_PLOT_ROUND : DECAL_GHOST_PLOT) + (g.ok ? 0 : 1), 0.95, 0.05);
     this.drawBuilding(view, GHOST_ID, centre, fam.finished, fam.cells, g.face, g.facing, camera, time, {
       ghost: g.ok ? 1 : 2, tribe: 0,
     });
@@ -1335,7 +1466,7 @@ export class EntityView {
     const draw = (p: Picture, fade: number, fadeOut: boolean) => {
       const sy = p.settle ?? 1;
       this.sprites.add(pos, this.atlas.get(p.set).frames[0]!, p.height, p.flip, highlight, 0, nrm, {
-        fade, fadeOut, tribe: p.tribe, grounded: true, char: p.char, sortPos, leanRad: p.leanRad,
+        fade, fadeOut, tribe: p.tribe, grounded: true, char: p.char, sortPos, leanRad: p.leanRad, depthMap: this.depthSets.has(p.set),
         pose: sy !== 1 ? { sx: 1 / Math.sqrt(sy), sy, shear: 0, rot: 0 } : undefined,
       });
     };
@@ -1351,6 +1482,7 @@ export class EntityView {
   /** Uploads this frame's instances (after any extra decals were added). */
   finish(): void {
     this.sprites.end();
+    this.silhouettes.end();
     this.decals.end();
   }
 
@@ -2092,6 +2224,9 @@ const HAMMER_PERIOD_S = 0.9;
 /** Stand-in data for a missing sheet (never drawn). */
 const EMPTY: AnimData = { id: '', mode: 'once', frameW: 1, frameH: 1, anchor: [0, 0], frames: [], report: { steps: [] } };
 const _bs = new THREE.Vector3();
+// Stage 11: drawPlot's scratch.
+const _pu = new THREE.Vector3(), _pfv = new THREE.Vector3(), _psv = new THREE.Vector3(), _pcr = new THREE.Vector3();
+const _pax = new THREE.Vector3(), _pp = new THREE.Vector3(), _pn = new THREE.Vector3();
 /** A struck tree's shake: how long, and how far its top sways (shear). */
 const TREE_SHAKE_S = 0.35;
 const TREE_SHAKE = 0.025;

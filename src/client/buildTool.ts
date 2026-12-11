@@ -41,6 +41,8 @@ export { UNIT_NAMES };
 const REACH = Math.max(...BUILDING_TYPES.map((t) => Math.max(-sideLo(t.width), sideLo(t.width) + t.width - 1,
   -sideLo(t.depth), sideLo(t.depth) + t.depth - 1)));
 
+/** Stage 11: draw the grid-aligned footprint under the ghost too (debug); the check still uses it. */
+export const SHOW_GRID_FOOTPRINT = new URLSearchParams(typeof location === 'undefined' ? '' : location.search).has('gridfoot');
 /** Points per side of the footprint mesh, for the largest building (4 + 1). */
 const FP_MAX = 5;
 
@@ -264,7 +266,9 @@ export class BuildTool {
     }
     this.footprint.geometry.getAttribute('position').needsUpdate = true;
     this.footprint.geometry.computeBoundingSphere();
-    this.footprint.visible = true;
+    // Stage 11: the ghost's plot (drawn by EntityView, lined up with the picture) shows the spot;
+    // the grid-aligned footprint looked like a diamond under the square picture.
+    this.footprint.visible = SHOW_GRID_FOOTPRINT;
   }
 
   /** Rebuilds the footprint's triangles for a width x depth footprint. */

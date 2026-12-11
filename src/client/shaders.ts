@@ -14,6 +14,15 @@ export const lighting = {
   uAmbient: { value: new THREE.Color(0.3, 0.38, 0.52) },
   uGroundAmbient: { value: new THREE.Color(0.2, 0.17, 0.12) },
   uNightAmbient: { value: new THREE.Color(0.05, 0.07, 0.15) },
+  /**
+   * Stage 11: the moon, on the far side from the sun: a cool, soft
+   * blue-silver light that gives the night side shape. Its strength and the
+   * night ambient follow the "Night brightness" setting (setNightBrightness).
+   */
+  uMoonDir: { value: new THREE.Vector3(-1, 0, 0) },
+  uMoonColor: { value: new THREE.Color(0.3, 0.38, 0.6) },
+  /** 0 (dark) .. 1 (bright): how readable the night is (rim light, marker glow, desaturation). */
+  uNightLift: { value: 0.5 },
   uAtmoColor: { value: new THREE.Color(0.38, 0.62, 1.0) },
   uTime: { value: 0 },
   /** A spell's light pulse: where on the planet (unit direction), how bright (0 off) and how wide (chord). */
@@ -25,6 +34,41 @@ export const lighting = {
   /** Aerial haze per world unit of air between the camera and a point. */
   uHaze: { value: 0.0055 },
 };
+
+/** Night ambient at "dark" and at "bright" (Night brightness 0 and 1). */
+const NIGHT_DARK = new THREE.Color(0.035, 0.05, 0.11);
+const NIGHT_BRIGHT = new THREE.Color(0.15, 0.19, 0.33);
+/** Moonlight at "dark" and at "bright". */
+const MOON_DARK = new THREE.Color(0.12, 0.15, 0.26);
+const MOON_BRIGHT = new THREE.Color(0.42, 0.5, 0.74);
+/** The "Night brightness" default: the middle of the slider. */
+export const NIGHT_BRIGHTNESS_DEFAULT = 0.5;
+
+/**
+ * Stage 11: sets how readable the night is, 0 (dark) .. 1 (bright): the
+ * night ambient, the moonlight, the rim light on sprites and the glow of
+ * tribe markers. The default (0.5) keeps night clearly night.
+ */
+export function setNightBrightness(v: number): void {
+  const k = Math.min(1, Math.max(0, v));
+  lighting.uNightLift.value = k;
+  lighting.uNightAmbient.value.copy(NIGHT_DARK).lerp(NIGHT_BRIGHT, k);
+  lighting.uMoonColor.value.copy(MOON_DARK).lerp(MOON_BRIGHT, k);
+}
+setNightBrightness(NIGHT_BRIGHTNESS_DEFAULT);
+
+/**
+ * The moon's direction for a sun direction: opposite the sun, tilted a
+ * little off the line so night light comes in at a slant (shape, not flat).
+ */
+export function moonDirection(sun: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
+  out.copy(sun).negate();
+  // Tilt toward the planet's axis-ish direction for a slanted light.
+  out.y += 0.45;
+  out.x += 0.15 * sun.z;
+  out.z -= 0.15 * sun.x;
+  return out.normalize();
+}
 
 /** Radius of the air shell used for haze (and drawn by the atmosphere). */
 export const AIR_RADIUS = PLANET_RADIUS * 1.14;
@@ -38,6 +82,9 @@ export const COMMON = /* glsl */ `
   uniform vec3 uAmbient;
   uniform vec3 uGroundAmbient;
   uniform vec3 uNightAmbient;
+  uniform vec3 uMoonDir;
+  uniform vec3 uMoonColor;
+  uniform float uNightLift;
   uniform vec3 uAtmoColor;
   uniform float uTime;
   uniform vec3 uFlashDir;
@@ -94,6 +141,22 @@ export const COMMON = /* glsl */ `
     vec3 ground = mix(uNightAmbient * 0.6, uGroundAmbient, day);
     return mix(ground, sky, hemi);
   }
+  // Stage 11: how much it is night here (0 day .. 1 full night).
+  float nightness(vec3 up) {
+    return 1.0 - smoothstep(-0.3, 0.12, dot(up, uSunDir));
+  }
+  // Moonlight: soft and cool, from the moon's side; strongest deep in the night.
+  vec3 moonLight(vec3 n, vec3 up) {
+    float ndm = dot(n, uMoonDir);
+    float above = smoothstep(-0.25, 0.35, dot(up, uMoonDir));
+    return uMoonColor * (max(ndm, 0.0) * 0.85 + max((ndm + 0.4) / 1.4, 0.0) * 0.3) * above * nightness(up);
+  }
+  // Night colour: lower saturation, shifted toward blue, so night reads as night however bright.
+  vec3 nightGrade(vec3 albedo, vec3 up) {
+    float nt = nightness(up);
+    float lum = dot(albedo, vec3(0.3, 0.55, 0.15));
+    return mix(albedo, lum * vec3(0.78, 0.92, 1.2), nt * 0.45);
+  }
   vec3 shadeFull(vec3 albedo, vec3 n, vec3 up, float ao, float sunShadow) {
     float day = daylight(up);
     float ndl = dot(n, uSunDir);
@@ -102,8 +165,8 @@ export const COMMON = /* glsl */ `
     float wrap = max((ndl + 0.25) / 1.25, 0.0) * 0.2;
     // A spell's cyan light pulse, falling off with distance on the planet.
     float fl = uFlash * (1.0 - smoothstep(0.0, uFlashRadius, length(up - uFlashDir)));
-    vec3 light = ambientLight(n, up) * ao + sunLight(up) * (diff * 1.05 + wrap) * day * sunShadow;
-    return albedo * (light + vec3(0.35, 1.0, 0.95) * fl);
+    vec3 light = ambientLight(n, up) * ao + sunLight(up) * (diff * 1.05 + wrap) * day * sunShadow + moonLight(n, up) * mix(1.0, ao, 0.5);
+    return nightGrade(albedo, up) * (light + vec3(0.35, 1.0, 0.95) * fl);
   }
   vec3 shade(vec3 albedo, vec3 n, vec3 up) {
     return shadeFull(albedo, n, up, 1.0, 1.0);
@@ -489,7 +552,7 @@ const waterFragment = /* glsl */ `
     col = mix(col, shallow, shallowT);
 
     // Lit body colour: the water scatters ambient and sun light.
-    vec3 body = col * (ambientLight(up, up) * 1.1 + sunLight(up) * max(dot(up, uSunDir), 0.0) * day * 0.9 * cloudShadow(vPos));
+    vec3 body = col * (ambientLight(up, up) * 1.1 + sunLight(up) * max(dot(up, uSunDir), 0.0) * day * 0.9 * cloudShadow(vPos) + moonLight(up, up) * 1.2);
 
     // Sky reflection (fresnel), sun glint and sparkle.
     float ndv = max(dot(n, V), 0.0);
@@ -506,6 +569,9 @@ const waterFragment = /* glsl */ `
     float sp = hash13(floor(vPos * 9.0 + vec3(floor(uTime * 6.0))));
     glint += step(0.985, sp) * pow(nh, 60.0) * 1.6 * detail;
     lit += sunLight(up) * glint * day * cloudShadow(vPos);
+    // Stage 11: a silver path of moonlight on the water at night.
+    float mh = max(dot(n, normalize(uMoonDir + V)), 0.0);
+    lit += uMoonColor * (pow(mh, 400.0) * 3.0 + pow(mh, 60.0) * 0.12) * nightness(up) * smoothstep(-0.2, 0.3, dot(up, uMoonDir));
 
     // Shore foam: lines that lap in and out along every coast.
     float t = uTime;
@@ -517,7 +583,7 @@ const waterFragment = /* glsl */ `
     float edgeFoam = 1.0 - smoothstep(0.0, 0.3, depth);
     float foamTex = smoothstep(0.35, 0.75, vnoise(vPos * 4.0 + vec3(t * 0.4, 0.0, -t * 0.3)) * 0.7 + vnoise(vPos * 11.0) * 0.4);
     float foam = clamp(max(edgeFoam, max(line1, line2) * foamTex), 0.0, 1.0) * (1.0 - smoothstep(2.5, 3.5, depth));
-    vec3 foamCol = vec3(0.95, 0.98, 1.0) * (ambientLight(up, up) + sunLight(up) * day * 0.9);
+    vec3 foamCol = vec3(0.95, 0.98, 1.0) * (ambientLight(up, up) + sunLight(up) * day * 0.9 + moonLight(up, up));
     lit = mix(lit, foamCol, foam * 0.85);
 
     // See-through in the shallows (the sea bed and its caustics show), opaque deeper.

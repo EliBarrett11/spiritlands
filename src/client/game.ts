@@ -7,14 +7,14 @@ import { formatChecksum } from '../sim/checksum';
 import { landPerMille } from '../sim/planet';
 import { PlanetView, PLANET_RADIUS } from './planetMesh';
 import {
-  createTerrainMaterial, createWaterMaterial, createAtmosphere, createClouds, lighting, setMaterialQuality, type Quality,
+  createTerrainMaterial, createWaterMaterial, createAtmosphere, createClouds, lighting, setMaterialQuality, type Quality, moonDirection,
 } from './shaders';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { GlobeCamera } from './globeCamera';
-import { createStarfield, createSunSprite } from './sky';
+import { createStarfield, createSunSprite, createMoonSprite } from './sky';
 import { DebugHud } from './hud';
 import { loadAtlas, loadTerrainTextures } from './assets';
 import { SculptTool, DustPuffs, INPUT_DELAY } from './sculptTool';
@@ -191,6 +191,10 @@ export async function startGame(container: HTMLElement): Promise<void> {
   const sun = createSunSprite();
   sun.scale.setScalar(260);
   scene.add(sun);
+  // Stage 11: the moon, opposite the sun, lights the night side.
+  const moon = createMoonSprite();
+  moon.scale.setScalar(150);
+  scene.add(moon);
   scene.add(createAtmosphere());
   const clouds = createClouds();
   scene.add(clouds);
@@ -322,7 +326,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
 
   entityView = new EntityView(packed, match!.planet.n, anims);
   entityView.fog = fog;
-  scene.add(entityView.sprites.mesh, entityView.decals.mesh);
+  scene.add(entityView.sprites.mesh, entityView.silhouettes.mesh, entityView.decals.mesh);
   const issue = (cmd: CommandPayload) => {
     // Stage 7: once the match is over, no more orders (the world keeps animating).
     if (matchOver(match)) return;
@@ -1013,6 +1017,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     selection!.update(dt, alpha);
     entityView!.finish();
     entityView!.sprites.setCamera(camera);
+    entityView!.silhouettes.setCamera(camera);
     floats!.update(fxDt, camera, w, h);
     dust.update(fxDt);
     const shields = entityView!.guardMarks.map((p) => {
@@ -1042,6 +1047,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
     sun.position.copy(sunDir).multiplyScalar(1500);
     stars.position.copy(camera.position);
     sun.position.add(camera.position);
+    moonDirection(sunDir, lighting.uMoonDir.value);
+    moon.position.copy(lighting.uMoonDir.value).multiplyScalar(1500).add(camera.position);
 
     if (quality === 'high') composer.render(dt);
     else renderer.render(scene, camera);

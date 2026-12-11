@@ -32,6 +32,104 @@ export interface PackedAtlas {
   has(id: string): boolean;
   /** Building view sets that loaded (with their front view), by id. */
   viewSets: Map<string, AtlasViewSet>;
+  /** Stage 11: the packed pixels (RGBA, bottom row first) and size, until the depth map is built from them. */
+  pixels?: Uint8Array;
+  width: number;
+  height: number;
+  /** Stage 11: per-pixel ground depth for building pictures (see buildDepthMap). */
+  depthMap?: THREE.DataTexture;
+}
+
+/**
+ * Stage 11: where a building picture's ground layer lies (its footprint seen
+ * in the picture), in the frame's pixels measured from its bottom-left:
+ * centre, half width, half height, and whether it is round (an ellipse) or
+ * square (a rectangle).
+ */
+export interface GroundSplit {
+  cx: number;
+  cy: number;
+  rx: number;
+  ry: number;
+  round: boolean;
+}
+
+/** How far (fraction of the frame's height, x DEPTH_G_SCALE) the bottom fade data reaches. */
+export const DEPTH_G_SCALE = 8;
+
+/**
+ * Stage 11: builds the depth map for building pictures: two layers from one
+ * picture. Each opaque pixel gets the height in the picture (R: as a share
+ * of the frame's height below the pixel) of the ground point it stands on:
+ *
+ *  - the ground layer (pixels inside the footprint's outline, or below it)
+ *    shows ground, so it stands on itself (0);
+ *  - the upright layer (pixels above the outline: walls, roofs, standing
+ *    stones) stands on the outline's far edge in its column, where the
+ *    uprights meet the ground layer;
+ *  - pixels in columns that miss the outline (overhangs) stand on the
+ *    bottom of their own run of opaque pixels.
+ *
+ * The sprite shader turns that height into the ground point's depth, so a
+ * unit behind the standing stones is hidden by them, one in front is drawn
+ * over them, and through the gaps between them it shows at the right depth.
+ * G: height above the bottom of the column (for the soft bottom fade), only
+ * in columns that reach the ground layer. B: 255 where there is data.
+ */
+export function buildDepthMap(atlas: PackedAtlas, splits: Map<string, GroundSplit>): THREE.DataTexture {
+  const W = atlas.width, H = atlas.height;
+  const px = atlas.pixels;
+  const out = new Uint8Array(W * H * 4);
+  if (px) {
+    for (const [id, split] of splits) {
+      const set = atlas.sets.get(id);
+      if (!set) continue;
+      for (const f of set.frames) {
+        if (!f) continue;
+        const x0 = Math.round(f.u0 * W), y0 = Math.round(f.v0 * H);
+        fillDepth(px, out, W, x0, y0, f.w, f.h, split);
+      }
+    }
+  }
+  const tex = new THREE.DataTexture(out, W, H);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  atlas.depthMap = tex;
+  atlas.pixels = undefined;
+  return tex;
+}
+
+/** One frame of the depth map (see buildDepthMap). Exported for tests. */
+export function fillDepth(
+  px: Uint8Array, out: Uint8Array, W: number, x0: number, y0: number, w: number, h: number, s: GroundSplit,
+): void {
+  const bottomOf = s.cy - s.ry;
+  for (let x = 0; x < w; x++) {
+    const dx = (x + 0.5 - s.cx) / Math.max(1e-6, s.rx);
+    const inCol = Math.abs(dx) <= 1;
+    // The outline's near and far edges in this column (pixels from the bottom).
+    const half = inCol ? (s.round ? s.ry * Math.sqrt(Math.max(0, 1 - dx * dx)) : s.ry) : 0;
+    const top = s.cy + half, low = s.cy - half;
+    let colBottom = -1, runBottom = -1;
+    for (let y = 0; y < h; y++) {
+      const i = ((y0 + y) * W + x0 + x) * 4;
+      if (px[i + 3]! < 128) { runBottom = -1; continue; }
+      if (colBottom < 0) colBottom = y;
+      if (runBottom < 0) runBottom = y;
+      let base: number;
+      if (!inCol) base = runBottom;
+      else if (y + 0.5 > top) base = Math.min(y, top);
+      else base = y; // inside the outline, or in front of it: ground
+      out[i] = Math.min(255, Math.round(((y - base) / h) * 255));
+      // The bottom fade only where the column stands on the ground (not under an overhang).
+      const touches = colBottom <= Math.max(bottomOf, low) + h * 0.03;
+      out[i + 1] = touches ? Math.min(255, Math.round(((y - colBottom) / h) * DEPTH_G_SCALE * 255)) : 255;
+      out[i + 2] = 255;
+      out[i + 3] = 255;
+    }
+  }
 }
 
 // Space around each frame, filled with the frame's own edge pixels so that
@@ -221,7 +319,8 @@ export async function packAtlas(atlas: Atlas | null, ids: readonly string[]): Pr
   }
 
   // Raw pixels (canvas would drop the colour of transparent texels), bottom row first.
-  const texture = new THREE.DataTexture(bleedColours(g, SIZE, height), SIZE, height);
+  const pixels = bleedColours(g, SIZE, height);
+  const texture = new THREE.DataTexture(pixels, SIZE, height);
   texture.colorSpace = THREE.SRGBColorSpace;
   // Crisp, nearest-neighbour pixels up close; far away, smooth trilinear
   // mipmaps so the detailed v4 art doesn't shimmer. Sprites are alpha-tested,
@@ -239,6 +338,9 @@ export async function packAtlas(atlas: Atlas | null, ids: readonly string[]): Pr
     texture,
     sets,
     viewSets,
+    pixels,
+    width: SIZE,
+    height,
     get(id: string): SpriteSet {
       return sets.get(id) ?? sets.values().next().value!;
     },
