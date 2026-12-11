@@ -916,11 +916,12 @@ const decalFragment = /* glsl */ `
     if (lit) {
       c.rgb *= mix(min(shade(vec3(1.0), vN, vUp), vec3(1.0)), vec3(1.0), daylight(vUp) * 0.85);
     } else {
-      float glow = nt * (0.3 + 0.6 * uNightLift);
-      // Tribe markers glow softly (colour only); rings also gain a little strength.
+      // They keep their own light, but against the dark ground full strength
+      // reads as solid paint: tone the fill down and let the edges glow softly.
       bool marker = kind > 11.5 && kind < 15.5;
-      c.rgb *= 1.0 + glow * (marker ? 0.6 : 1.0);
-      if (!marker) c.a = min(1.0, c.a * (1.0 + glow * 0.4));
+      float keep = mix(0.62 + 0.2 * uNightLift, 1.0, 1.0 - nt);
+      c.rgb *= keep * (1.0 + nt * 0.25);
+      if (marker) c.a *= mix(0.55, 1.0, 1.0 - nt);
     }
     c.a *= vKind.y;
     if (c.a < 0.01) discard;
