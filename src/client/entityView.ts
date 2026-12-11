@@ -50,7 +50,7 @@ import { FOG_SEEN, type FogMatch, type FogView } from './fogView';
 import { reachOf } from '../sim/fog';
 import { cameraAngle, chooseView, facingVector, VIEW_FADE_S, VIEW_NAMES } from './buildingViews';
 import {
-  DECAL_ARROW, DECAL_PLOT, DECAL_RING, DECAL_CONTACT, DECAL_TRIBE, DECAL_ENEMY, DECAL_HOVER, DECAL_SELECT, DECAL_SHADOW, DecalBatch, GROUNDED_LEAN_DEG, SpriteBatch,
+  DECAL_ARROW, DECAL_PLOT, DECAL_CONTACT, DECAL_TRIBE, DECAL_ENEMY, DECAL_HOVER, DECAL_SELECT, DECAL_SHADOW, DecalBatch, GROUNDED_LEAN_DEG, SpriteBatch,
 } from './spriteBatch';
 
 const TREE_SPRITES = ['tree_orange', 'tree_spirit', 'tree_pine'];
@@ -647,6 +647,26 @@ export class EntityView {
   }
 
   /** World position of the ground under a direction (wading units sink in a little). */
+  /**
+   * Stage 10: a faint dotted ring at a unit's reach, each dot laid on the
+   * ground (one flat decal that wide would float off a hill's curved sides).
+   */
+  private drawReach(view: PlanetView, dir: THREE.Vector3, cells: number, tribe: number): void {
+    const up = _rUp.copy(dir).normalize();
+    const t1 = _rT1.set(0, 1, 0).cross(up);
+    if (t1.lengthSq() < 1e-6) t1.set(1, 0, 0).cross(up);
+    t1.normalize();
+    const t2 = _rT2.crossVectors(up, t1);
+    const ang = (this.cell * cells) / PLANET_RADIUS;
+    const dots = Math.max(24, Math.round(cells * 6));
+    for (let k = 0; k < dots; k++) {
+      const a = (k / dots) * Math.PI * 2;
+      _rD.copy(up).addScaledVector(t1, Math.cos(a) * ang).addScaledVector(t2, Math.sin(a) * ang).normalize();
+      this.groundPos(view, _rD, _rP);
+      this.decals.add(_rP, this.cell * 0.13, DECAL_TRIBE + tribe, 0.7, this.groundNormal(view, _rD, this.cell * 0.3, _rN));
+    }
+  }
+
   groundPos(view: PlanetView, dir: THREE.Vector3, out: THREE.Vector3, minHeight = 0): THREE.Vector3 {
     const h = Math.max(minHeight, view.heightAt(dir));
     return out.copy(dir).multiplyScalar(PLANET_RADIUS + h * HEIGHT_SCALE);
@@ -1535,7 +1555,7 @@ export class EntityView {
       this.decals.add(ground, this.cell * 0.36 * scale, DECAL_SELECT, 1);
       // Stage 10: a faint ring at how far it reaches (ranged units grow it on high ground).
       const reach = reachOf(match, e);
-      if (reach > 1) this.decals.add(ground, this.cell * reach, DECAL_RING, 0.45);
+      if (reach > 1) this.drawReach(view, dir, reach, tribe < 0 ? 0 : tribe);
     }
     else if (hover) this.decals.add(ground, this.cell * 0.36 * scale, DECAL_HOVER, 1);
     else if (opts.hoverEnemy === e.id && isActive(e)) this.decals.add(ground, this.cell * 0.4 * scale, DECAL_ENEMY, 1);
@@ -2013,6 +2033,7 @@ const _lu = new THREE.Vector3();
 export const SITE_REVEAL = 0.1;
 /** Stage 10: seconds for a finished building's plot to fade. */
 const PLOT_FADE_S = 3;
+const _rUp = new THREE.Vector3(), _rT1 = new THREE.Vector3(), _rT2 = new THREE.Vector3(), _rD = new THREE.Vector3(), _rP = new THREE.Vector3(), _rN = new THREE.Vector3();
 const _kg = new THREE.Vector3();
 const _ku = new THREE.Vector3();
 /** Units face the other way only when moving at least this sideways on screen (share of their motion). */

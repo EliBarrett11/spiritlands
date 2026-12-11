@@ -1720,7 +1720,7 @@ New shots in `after/`:
 | `last-seen.png` | A rival War Lodge a scout saw and walked away from: drawn grey as last seen, on explored ground (dark and dull); unexplored ground beyond in the blue-black fog |
 | `walkway.png` | The build ghost turns red when placed inside a lodge's walkway; a click there says "Needs space to walk round" |
 | `guards.png` | The Spiritcaller selected; her guards hold a loose ring round her, each with a shield mark |
-| `reach-hill.png` | An Emberthrower on the highest ground near home, selected: the faint ring at its reach, grown by the high-ground bonus |
+| `reach-hill.png` | An Emberthrower on the highest ground near home, selected: the faint dotted ring (red, its tribe colour) at its reach, 10 cells here: its 6 plus the full +4 high-ground bonus. Each dot is laid on the ground, so the ring follows the hill. |
 
 All are from the game, staged with the console hooks.
 
@@ -1732,7 +1732,7 @@ All are from the game, staged with the console hooks.
 - **Training lines (Part 3).** Right-click a unit lodge with Kin selected: they queue round it from the door, up to 12, and the front Kin pays its wood on going in. A Kin waiting for wood shows a log; the line shuffles up. The lodge panel shows the line, the time left and when it will all be done; its button sends the nearest idle Kin (K). The rival trains the same way.
 - **Orders and keys (Part 4).** Guard Spiritcaller (X), Patrol (Z, then 2–8 points), Stand ground (S), as selection-panel buttons too. `,` flies to the next idle Kin; `.` selects the warriors on screen, `Shift+.` all of them. The hotkey list and the title help are updated. Dancers step round the Campfire ring together.
 - **Healing (Part 5).** 1 health a second after 10 s unhurt; the Spiritcaller heals 5 a second within 6 cells of her circle; the rival sends her home below 30% and back out above 80%.
-- **High ground (Part 6).** Ranged and spell reach +1 cell per 2 height steps above the target (up to +4); sight +1 per 2 steps above the ground round about (up to +3); integer maths only. Selecting a unit shows a faint ring at its reach.
+- **High ground (Part 6).** Ranged and spell reach +1 cell per 2 height steps above the target (up to +4); sight +1 per 2 steps above the ground round about (up to +3); integer maths only. Selecting a unit shows a faint dotted ring at its reach.
 
 ### Balance (Normal, seeds 1–20, fog on)
 
