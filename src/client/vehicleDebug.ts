@@ -22,7 +22,7 @@ import {
 import { TICK_RATE } from '../sim/state';
 import type { PlanetView } from './planetMesh';
 import type { VehicleView } from './vehicleView';
-import { BALLOON_FALL_TICKS, BALLOON_LOWER_TICKS, CANOE_MAX_HP, CANOE_SINK_TICKS, BALLOON_MAX_HP } from './vehicleLook';
+import { BALLOON_ALT_FULL, BALLOON_FALL_TICKS, BALLOON_LOWER_TICKS, CANOE_MAX_HP, CANOE_SINK_TICKS, BALLOON_MAX_HP } from './vehicleLook';
 import { isWater } from './vehicleUi';
 
 /** The scenes (`all` on the anims page; one at a time on the fx page). */
@@ -190,6 +190,7 @@ export class VehicleDebug {
           id: this.nextId++, kind: kind as typeof KIND_CANOE, face: base.face, x: 0, y: 0, node: base.node, dead: 0,
           tribe: this.tribe, hp: kind === KIND_CANOE ? CANOE_MAX_HP : BALLOON_MAX_HP, passengers: [],
           state: VEH_IDLE, timer: 0, home: -1, path: [], pathIdx: 0, dirX: 0, dirY: 0,
+          goal: -1, pathPending: 0, atNode: -1, drop: [], alt: kind === KIND_CANOE ? 0 : BALLOON_ALT_FULL, hitBy: -1,
         };
         for (let s = 0; s < seats && model; s++) {
           const kk = structuredClone(model);
@@ -253,19 +254,19 @@ export class VehicleDebug {
         // 3 s up, 2 s lowering (the sim's 20 ticks), 2.5 s on the ground, then up again.
         const loop = s % 9;
         dx = 1; dy = 0;
-        if (loop < 3) { v.state = VEH_IDLE; v.timer = 0; }
-        else if (loop < 5) { v.state = VEH_UNLOADING; v.timer = Math.max(0, BALLOON_LOWER_TICKS - (loop - 3) * TICK_RATE); }
-        else if (loop < 7.5) { v.state = VEH_UNLOADING; v.timer = 0; }
-        else { v.state = VEH_MOVING; v.timer = 0; }
+        if (loop < 3) { v.state = VEH_IDLE; v.timer = 0; v.alt = BALLOON_ALT_FULL; }
+        else if (loop < 5) { v.state = VEH_UNLOADING; v.timer = Math.max(0, BALLOON_LOWER_TICKS - (loop - 3) * TICK_RATE); v.alt = v.timer * BALLOON_ALT_FULL / BALLOON_LOWER_TICKS; }
+        else if (loop < 7.5) { v.state = VEH_UNLOADING; v.timer = 0; v.alt = 0; }
+        else { v.state = VEH_MOVING; v.timer = 0; v.alt = Math.min(BALLOON_ALT_FULL, (loop - 7.5) * TICK_RATE * 5); }
         break;
       }
       case 'fall': {
         // 3 s cruising, 2.5 s falling (the sim's 25 ticks), 1.5 s gone.
         const loop = s % 7;
         dx = 1; dy = 0.2;
-        if (loop < 3) { v.state = VEH_MOVING; v.timer = 0; this.refill(v, f.seats); }
-        else if (loop < 5.5) { v.state = VEH_WRECKED; v.timer = Math.max(0, BALLOON_FALL_TICKS - (loop - 3) * TICK_RATE); }
-        else { v.state = VEH_WRECKED; v.timer = 0; }
+        if (loop < 3) { v.state = VEH_MOVING; v.timer = 0; v.alt = BALLOON_ALT_FULL; this.refill(v, f.seats); }
+        else if (loop < 5.5) { v.state = VEH_WRECKED; v.timer = Math.max(0, BALLOON_FALL_TICKS - (loop - 3) * TICK_RATE); v.alt = v.timer * BALLOON_ALT_FULL / BALLOON_FALL_TICKS; }
+        else { v.state = VEH_WRECKED; v.timer = 0; v.alt = 0; }
         v.hp = v.state === VEH_WRECKED ? 0 : BALLOON_MAX_HP;
         break;
       }

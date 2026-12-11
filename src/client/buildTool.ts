@@ -147,8 +147,6 @@ export class BuildTool {
 
   /** Whether a building type can be picked now. */
   allowed(btype: number): boolean {
-    // Stage 11b: the Dock and the Balloon Lodge are open now (whatever the sim's COMING_SOON still says).
-    if (btype === BT_DOCK || btype === BT_BALLOON) return true;
     return this.comingSoon || !isComingSoon(btype);
   }
 

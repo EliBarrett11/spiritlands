@@ -5,10 +5,10 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { KIND_BALLOON, KIND_CANOE, VEH_IDLE, VEH_MOVING, VEH_UNLOADING, VEH_WRECKED, CANOE_SEATS } from '../../src/sim/entities';
+import { KIND_BALLOON, KIND_CANOE, VEH_IDLE, VEH_UNLOADING, VEH_WRECKED, CANOE_SEATS } from '../../src/sim/entities';
 import { BT_BALLOON, BT_DOCK, BT_HUT } from '../../src/sim/buildings';
 import {
-  BALLOON_CRUISE_KIN, BALLOON_FALL_TICKS, BALLOON_LANDED_KIN, BALLOON_LOWER_TICKS, BALLOON_REST_KIN, CANOE_AXIS_RAD, CANOE_MAX_TURN,
+  BALLOON_CRUISE_KIN, BALLOON_FALL_TICKS, BALLOON_LANDED_KIN, BALLOON_LOWER_TICKS, BALLOON_ALT_FULL, CANOE_AXIS_RAD, CANOE_MAX_TURN,
   VEHICLE_BUILD, approachAltitude, balloonCruise, balloonFall, balloonSeat, canoeScreenPose, canoeSeat, canoeSink, cropFrame,
   cursorOf, fallAltitude, lowerAltitude, rightClickAction, topOf, vehicleKindOf, wreckProgress, type RightClickInput,
 } from '../../src/client/vehicleLook';
@@ -68,10 +68,10 @@ describe('seats', () => {
 });
 
 describe('balloon height', () => {
-  it('cruises high when carrying or moving, rests low and empty', () => {
-    expect(balloonCruise(VEH_MOVING, 0)).toBe(BALLOON_CRUISE_KIN);
-    expect(balloonCruise(VEH_IDLE, 2)).toBe(BALLOON_CRUISE_KIN);
-    expect(balloonCruise(VEH_IDLE, 0)).toBe(BALLOON_REST_KIN);
+  it('follows the sim height: on the ground at 0, cruising at full', () => {
+    expect(balloonCruise(BALLOON_ALT_FULL)).toBe(BALLOON_CRUISE_KIN);
+    expect(balloonCruise(0)).toBe(BALLOON_LANDED_KIN);
+    expect(balloonCruise(50)).toBeCloseTo((BALLOON_CRUISE_KIN + BALLOON_LANDED_KIN) / 2);
   });
 
   it('lowers from where it was to the ground over the timer, never rising', () => {

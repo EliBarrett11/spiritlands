@@ -113,7 +113,12 @@ interface Track {
   phase: number;
   /** Paddle stroke phase last frame per seat (to spot a blade dipping in). */
   strokes: number[];
+  /** The passengers last seen aboard (a sinking canoe's are put in the water at once; they are thrown from these seats). */
+  seated: number[];
 }
+
+/** How much of a unit in deep water shows above it (from the top). */
+const SWIMMER_SHARE = 0.4;
 
 const _p = new THREE.Vector3();
 const _q = new THREE.Vector3();
@@ -151,6 +156,8 @@ export class VehicleView {
   private lastTime = -1;
   private kinH: number;
   private kinPx: number;
+  /** Kin in mid-air from a sinking canoe this frame: EntityView skips them (it draws them once they are down). */
+  private thrown = new Set<number>();
 
   constructor(private atlas: PackedAtlas, private anims: AnimLibrary, private ev: EntityView) {
     this.air = new SpriteBatch(atlas.texture);
@@ -163,6 +170,7 @@ export class VehicleView {
     this.kinH = (KIN_HEIGHT_MILLI / 1000) * ev.cell;
     const kf = atlas.has('kin_idle') ? atlas.get('kin_idle').frames[0]! : null;
     this.kinPx = kf ? this.kinH / kf.h : 0;
+    ev.thrownKin = this.thrown;
   }
 
   /** Every vehicle the view knows of: the match's and the debug page's. */
@@ -198,7 +206,7 @@ export class VehicleView {
     if (!t) {
       t = {
         ground: 0, alt: -1, lastAlt: -1, from: 0, fromState: -1, heading: new THREE.Vector3(), flip: false, last: null, speed: 0,
-        hp: -1, hitAt: -99, wreckAt: -1, ejected: new Set(), ended: false, phase: Math.random(), strokes: [],
+        hp: -1, hitAt: -99, wreckAt: -1, ejected: new Set(), ended: false, phase: Math.random(), strokes: [], seated: [],
       };
       this.tracks.set(id, t);
     }
@@ -220,6 +228,7 @@ export class VehicleView {
   ): void {
     this.air.beginFrom(camera.position);
     this.drawn.length = 0;
+    this.thrown.clear();
     const dt = this.lastTime < 0 ? 0 : Math.min(0.25, Math.max(0, time - this.lastTime));
     this.lastTime = time;
     const seen = new Set<number>();
@@ -233,6 +242,7 @@ export class VehicleView {
       if (v.kind === KIND_CANOE) this.drawCanoe(match, view, camera, v, dir, alpha, time, dt, w, h, opts);
       else balloons.push({ v, dir, dist: camera.position.distanceToSquared(dir.clone().multiplyScalar(PLANET_RADIUS)) });
     }
+    this.drawSwimmers(match, view, camera, alpha, time);
     // Far balloons first, so nearer ones cover them.
     balloons.sort((a, b) => b.dist - a.dist);
     for (const b of balloons) this.drawBalloon(match, view, camera, b.v, b.dir, alpha, time, dt, w, h, opts);
@@ -309,13 +319,40 @@ export class VehicleView {
   }
 
   /** Passengers still aboard, in seat order (each with its seat number). */
-  private aboard(match: MatchState, v: Vehicle): { k: Kin; seat: number }[] {
+  private aboard(match: MatchState, v: Vehicle, t: Track): { k: Kin; seat: number }[] {
     const out: { k: Kin; seat: number }[] = [];
-    v.passengers.forEach((id, seat) => {
+    // The sim empties a sinking canoe at once (its passengers go into the water): throw them from where they sat.
+    const thrownOut = v.kind === KIND_CANOE && v.state === VEH_WRECKED && v.passengers.length === 0;
+    (thrownOut ? t.seated : v.passengers).forEach((id, seat) => {
       const k = this.entity(match, id);
-      if (k && k.kind === KIND_KIN && (k as Kin).state === KIN_ABOARD && !k.dead) out.push({ k: k as Kin, seat });
+      if (k && k.kind === KIND_KIN && !k.dead && (thrownOut || (k as Kin).state === KIN_ABOARD)) out.push({ k: k as Kin, seat });
     });
+    if (v.state !== VEH_WRECKED) t.seated = v.passengers.slice();
     return out;
+  }
+
+  // --- units in deep water (put there by a wreck; the sim drowns them after 2 s unless land comes near)
+
+  /** Head and shoulders above the water, bobbing and flailing; EntityView skips them meanwhile. */
+  private drawSwimmers(match: MatchState, view: PlanetView, camera: THREE.Camera, alpha: number, time: number): void {
+    const ev = this.ev, cell = ev.cell;
+    for (const e of match.entities.list) {
+      if (e.kind !== KIND_KIN || e.dead || !(e.drown > 0) || this.thrown.has(e.id)) continue;
+      this.thrown.add(e.id);
+      if (e.tribe !== ev.localTribe && ev.known(match, e.node) < FOG_SEEN) continue;
+      const still = this.still(e);
+      if (!still) continue;
+      const pos = ev.worldPos(match, view, e, alpha, new THREE.Vector3());
+      const up = pos.clone().normalize();
+      if (!this.facing(pos, camera)) continue;
+      const kh = still.h * this.kinPx * (ROLE_SCALE[e.role] ?? 1);
+      const ph = e.id * 1.7;
+      const top = pos.clone().addScaledVector(up, Math.sin(time * 3.1 + ph) * cell * 0.03 - kh * 0.02);
+      ev.sprites.add(top, topOf(still, SWIMMER_SHARE), kh * SWIMMER_SHARE, (e.id & 1) === 1, 0, 0, up, {
+        tribe: e.tribe, pose: { sx: 1, sy: 1, shear: 0, rot: 0.22 * Math.sin(time * 5.3 + ph) },
+      });
+      ev.decals.add(pos, cell * 0.28, DECAL_TRIBE + Math.max(0, e.tribe), 0.35 * ev.markerStrength);
+    }
   }
 
   // --- the canoe
@@ -395,7 +432,7 @@ export class VehicleView {
     });
 
     // The passengers, in a row along the deck, cut off at the hull.
-    const aboard = this.aboard(match, v);
+    const aboard = this.aboard(match, v, t);
     const strokes: THREE.Vector3[] = [];
     const landed: { pos: THREE.Vector3; water: boolean }[] = [];
     const side = _s.crossVectors(up, heading).normalize().clone();
@@ -412,18 +449,22 @@ export class VehicleView {
         const s = t.wreckAt >= 0 ? time - t.wreckAt - seat * 0.06 : 0;
         if (s < 0) continue;
         const fly = Math.min(1, s / 0.75);
+        // Where it comes down: beside the canoe, or (a real unit put in the water) where the sim has it.
+        const real = k.state !== KIN_ABOARD;
+        const splashAt = real
+          ? ev.worldPos(match, view, k, alpha, new THREE.Vector3())
+          : seatPt.clone().addScaledVector(side, (seat % 2 ? 1 : -1) * cell * 0.9).setLength(surface.length());
         if (fly >= 1) {
           if (!t.ejected.has(k.id)) {
             t.ejected.add(k.id);
-            const splashAt = seatPt.clone().addScaledVector(side, (seat % 2 ? 1 : -1) * cell * 0.9);
-            splashAt.setLength(surface.length());
             landed.push({ pos: splashAt, water: overWater });
           }
           continue;
         }
+        if (real) this.thrown.add(k.id);
         const frame = this.ragdoll(k, s);
         if (!frame) continue;
-        const p = seatPt.clone().addScaledVector(side, (seat % 2 ? 1 : -1) * cell * 0.9 * fly)
+        const p = seatPt.clone().lerp(splashAt, fly)
           .addScaledVector(up, Math.sin(Math.PI * fly) * cell * 0.9 - fly * kh * 0.3);
         ev.sprites.add(p, frame, (frame.h * this.kinPx * scale), (seat & 1) === 1, 0, 0, up, {
           tribe: k.tribe, sortPos: _p.copy(p).addScaledVector(toCam, cell * 0.7).clone(), opacity: 1 - Math.max(0, fly - 0.8) * 5,
@@ -540,7 +581,7 @@ export class VehicleView {
     // Its height above the ground (Kin heights).
     const wrecked = v.state === VEH_WRECKED;
     const lowering = v.state === VEH_UNLOADING;
-    if (t.alt < 0) t.alt = balloonCruise(v.state, v.passengers.length);
+    if (t.alt < 0) t.alt = balloonCruise(v.alt);
     if ((wrecked || lowering) && t.fromState !== v.state) { t.from = t.alt; t.fromState = v.state; }
     if (!wrecked && !lowering) t.fromState = -1;
     let fallT = 0;
@@ -550,7 +591,7 @@ export class VehicleView {
     } else if (lowering) {
       t.alt = lowerAltitude(t.from, v.timer, alpha);
     } else {
-      t.alt = approachAltitude(t.alt, balloonCruise(v.state, v.passengers.length), dt);
+      t.alt = approachAltitude(t.alt, balloonCruise(v.alt), dt);
     }
     const climb = dt > 0 && t.lastAlt >= 0 ? (t.alt - t.lastAlt) / dt : 0;
     t.lastAlt = t.alt;
@@ -597,7 +638,7 @@ export class VehicleView {
       return out.copy(base).addScaledVector(right, lx * c - ly * sn).addScaledVector(tall, lx * sn + ly * c);
     };
     // Heads over the rim.
-    const aboard = this.aboard(match, v);
+    const aboard = this.aboard(match, v, t);
     const landed: { pos: THREE.Vector3; water: boolean }[] = [];
     aboard.forEach(({ k }, idx) => {
       const still = this.still(k);

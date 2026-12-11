@@ -19,9 +19,10 @@ import type { CommandPayload } from '../sim/commands';
 import type { SimEvent } from '../sim/kin';
 import type { TribeStats } from '../sim/outcome';
 import {
-  type Kin, type Lodge, type Vehicle, KIND_BALLOON, KIND_CANOE, KIND_KIN, VEH_IDLE, VEH_MOVING, VEH_UNLOADING, VEH_WRECKED,
+  type Kin, type Lodge, type Vehicle, KIND_BALLOON, KIND_CANOE, KIND_KIN, KIND_LODGE, VEH_IDLE, VEH_MOVING, VEH_UNLOADING, VEH_WRECKED,
 } from '../sim/entities';
 import { KIN_ABOARD } from '../sim/kin';
+import { BT_BALLOON, BT_DOCK, TRAIN_QUEUE_MAX } from '../sim/buildings';
 import { TICK_RATE } from '../sim/state';
 import { UNIT_NAMES } from './names';
 import { PANEL_KINDS } from './armyControl';
@@ -85,11 +86,18 @@ export const VEHICLE_CURSORS: Record<'board' | 'sail' | 'fly' | 'unload', string
 
 // --- counts and the build card
 
-/** A tribe's vehicles of a kind still afloat or flying (wrecks don't count). */
+/**
+ * A tribe's vehicles of a kind still afloat or flying, plus those queued at its
+ * Docks or Balloon Lodges: the number the sim holds to the limit (as its
+ * vehicleCount, which takes the sim's World rather than the MatchState).
+ */
 export function vehicleCount(match: MatchState, tribe: number, kind: number): number {
+  const bt = kind === KIND_CANOE ? BT_DOCK : BT_BALLOON;
   let n = 0;
   for (const e of match.entities.list) {
-    if (e.kind === kind && !e.dead && (e as Vehicle).tribe === tribe && (e as Vehicle).state !== VEH_WRECKED) n++;
+    if (e.dead) continue;
+    if (e.kind === kind && (e as Vehicle).tribe === tribe && (e as Vehicle).state !== VEH_WRECKED) n++;
+    else if (e.kind === KIND_LODGE && (e as Lodge).tribe === tribe && (e as Lodge).btype === bt && !(e as Lodge).wreck) n += (e as Lodge).queue;
   }
   return n;
 }
@@ -121,7 +129,8 @@ export function vehicleCard(match: MatchState, l: Lodge): VehicleCard | null {
   let pct = 0;
   if (l.trainTimer > 0) {
     lines.push(`${b.name}: ${Math.ceil(l.trainTimer / TICK_RATE)} s left${l.queue > 1 ? ` (+${l.queue - 1} waiting)` : ''}`);
-    pct = (1 - l.trainTimer / b.ticks) * 100;
+    const total = Math.max(1, Math.floor(b.ticks * (match.tribes[l.tribe]?.trainPercent ?? 100) / 100));
+    pct = Math.max(0, Math.min(1, 1 - l.trainTimer / total)) * 100;
   } else {
     lines.push(kind === KIND_CANOE ? 'it waits at the pier when done' : 'it rests tethered here when done');
   }
@@ -147,16 +156,10 @@ export function vehicleCard(match: MatchState, l: Lodge): VehicleCard | null {
  * by the names below if the sim adds them, else show "–" (check at the merge).
  */
 export const VEHICLE_STAT_ROWS: { label: string; value: (s: TribeStats) => string }[] = [
-  { label: 'Canoes built / lost', value: (s) => `${stat(s, 'canoesBuilt')} / ${stat(s, 'canoesLost')}` },
-  { label: 'Balloons built / lost', value: (s) => `${stat(s, 'balloonsBuilt')} / ${stat(s, 'balloonsLost')}` },
-  { label: 'Units carried', value: (s) => stat(s, 'unitsCarried', 'carried') },
+  { label: 'Canoes built / lost', value: (s) => `${s.canoesBuilt} / ${s.canoesLost}` },
+  { label: 'Balloons built / lost', value: (s) => `${s.balloonsBuilt} / ${s.balloonsLost}` },
+  { label: 'Units carried', value: (s) => String(s.carried) },
 ];
-
-function stat(s: TribeStats, ...names: string[]): string {
-  const r = s as unknown as Record<string, unknown>;
-  for (const n of names) if (typeof r[n] === 'number') return String(r[n]);
-  return '–';
-}
 
 // --- the minimap
 
@@ -385,8 +388,13 @@ export class VehicleClient {
         if (ev.tribe !== local) return null;
         const b = VEHICLE_BUILD[ev.kind];
         if (!b) return null;
+        // Refused orders: at the limit (queued ones count) or a full queue; a finished one with nowhere to launch.
+        // (Short of wood is no failure: the queue waits for it.)
         const have = vehicleCount(match, ev.tribe, ev.kind);
-        this.host.note(have >= b.max ? `Can't build: at most ${b.max} ${b.name.toLowerCase()}s` : `Can't build a ${b.name.toLowerCase()}: not enough wood`);
+        const lodge = this.view.entity(match, ev.lodge) as Lodge | undefined;
+        this.host.note(have >= b.max ? `Can't build: at most ${b.max} ${b.name.toLowerCase()}s`
+          : lodge && lodge.queue >= TRAIN_QUEUE_MAX ? `Can't build: the ${lodge.btype === BT_DOCK ? 'Dock' : 'Balloon Lodge'}'s queue is full`
+          : `No room to launch the ${b.name.toLowerCase()}`);
         return null;
       }
       case 'vehicleBuilt':

@@ -3,24 +3,25 @@
 // interface in vehicleUi.ts. Nothing here touches the sim's state: it only
 // reads the vehicle contract in src/sim/entities.ts.
 
-import { KIND_BALLOON, KIND_CANOE, VEH_IDLE, VEH_MOVING, VEH_UNLOADING, VEH_WRECKED, CANOE_SEATS, BALLOON_SEATS } from '../sim/entities';
+import { KIND_BALLOON, KIND_CANOE, VEH_UNLOADING, VEH_WRECKED, CANOE_SEATS, BALLOON_SEATS } from '../sim/entities';
+import {
+  BALLOON_ALT_FULL, BALLOON_BUILD_TICKS, BALLOON_FALL_TICKS, BALLOON_HP, BALLOON_LOWER_TICKS, BALLOON_MAX, BALLOON_WOOD,
+  CANOE_BUILD_TICKS, CANOE_HP, CANOE_MAX, CANOE_SINK_TICKS, CANOE_WOOD,
+} from '../sim/units';
 import { BT_BALLOON, BT_DOCK } from '../sim/buildings';
 import type { SpriteFrame } from './spriteAtlas';
 
-// --- Numbers the sim owns. The sim agent builds the rules in parallel; until
-// it exports these, the client keeps its own copy (check them at the merge).
+// --- Numbers the sim owns (src/sim/units.ts), re-exported under the client's names.
 
-/** Most health of each vehicle (the sim may export these later). */
-export const CANOE_MAX_HP = 250;
-export const BALLOON_MAX_HP = 150;
-/** Ticks a balloon takes to lower when unloading (2 s), a canoe to sink (about 3 s), a balloon to fall (about 2.5 s). */
-export const BALLOON_LOWER_TICKS = 20;
-export const CANOE_SINK_TICKS = 30;
-export const BALLOON_FALL_TICKS = 25;
+/** Most health of each vehicle. */
+export const CANOE_MAX_HP = CANOE_HP;
+export const BALLOON_MAX_HP = BALLOON_HP;
+/** Ticks a balloon takes to lower when unloading (2 s), a canoe to sink (3 s), a balloon to fall (2.5 s). */
+export { BALLOON_LOWER_TICKS, CANOE_SINK_TICKS, BALLOON_FALL_TICKS, BALLOON_ALT_FULL };
 /** Building a vehicle: wood, ticks and the most a tribe may have (the sim's rules; shown on the build card). */
 export const VEHICLE_BUILD: Readonly<Record<number, { name: string; wood: number; ticks: number; max: number; seats: number }>> = {
-  [KIND_CANOE]: { name: 'Canoe', wood: 4, ticks: 200, max: 4, seats: CANOE_SEATS },
-  [KIND_BALLOON]: { name: 'Balloon', wood: 6, ticks: 250, max: 3, seats: BALLOON_SEATS },
+  [KIND_CANOE]: { name: 'Canoe', wood: CANOE_WOOD, ticks: CANOE_BUILD_TICKS, max: CANOE_MAX, seats: CANOE_SEATS },
+  [KIND_BALLOON]: { name: 'Balloon', wood: BALLOON_WOOD, ticks: BALLOON_BUILD_TICKS, max: BALLOON_MAX, seats: BALLOON_SEATS },
 };
 
 /** The vehicle kind a building makes (a Dock: canoes; a Balloon Lodge: balloons), or -1. */
@@ -123,15 +124,13 @@ export function wreckProgress(timer: number, total: number, alpha = 0): number {
 
 /** Floating height (in Kin heights, basket bottom above the ground) while flying or carrying. */
 export const BALLOON_CRUISE_KIN = 6;
-/** An empty balloon waiting by its lodge rests low on its tether. */
-export const BALLOON_REST_KIN = 1.3;
 /** A lowered balloon's basket just touches the ground. */
 export const BALLOON_LANDED_KIN = 0.05;
 /** The balloon picture's height in Kin heights (the basket holds four Kin's heads). */
 export const BALLOON_HEIGHT_KIN = 4.4;
-/** Rise and sink rates between floating heights (Kin heights a second). */
-export const BALLOON_CLIMB_RATE = 1.6;
-export const BALLOON_SINK_RATE = 2.2;
+/** Most rise and sink rates when following the sim's height (Kin heights a second; the sim climbs to full in 2 s). */
+export const BALLOON_CLIMB_RATE = 3.2;
+export const BALLOON_SINK_RATE = 3.2;
 /** Points on the balloon picture (fractions: x from the left, y from the bottom). */
 export const BALLOON_POINTS = {
   burner: [0.5, 0.4] as [number, number],
@@ -148,10 +147,13 @@ export const BALLOON_SWAY = { angle: 0.035, rate: 0.55, tilt: 0.07 };
 /** A falling balloon turns this many times about itself on the way down. */
 export const BALLOON_FALL_TURNS = 2.2;
 
-/** Where an idle or flying balloon floats (Kin heights): high with passengers or on the move, low and tethered when empty. */
-export function balloonCruise(state: number, passengers: number): number {
-  if (state === VEH_MOVING || passengers > 0) return BALLOON_CRUISE_KIN;
-  return state === VEH_IDLE ? BALLOON_REST_KIN : BALLOON_CRUISE_KIN;
+/**
+ * Where an idle or flying balloon floats (Kin heights), from the sim's `Vehicle.alt` (0 on the ground,
+ * BALLOON_ALT_FULL flying): the basket on the ground at 0, BALLOON_CRUISE_KIN at full height.
+ */
+export function balloonCruise(alt: number): number {
+  const a = Math.max(0, Math.min(1, alt / BALLOON_ALT_FULL));
+  return BALLOON_LANDED_KIN + (BALLOON_CRUISE_KIN - BALLOON_LANDED_KIN) * a;
 }
 
 function smooth(t: number): number {
