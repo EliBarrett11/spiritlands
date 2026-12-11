@@ -171,7 +171,11 @@ describe('healing by the fire', () => {
     expect(dist(far)).toBeGreaterThan(range2);
     expect(dist(walker)).toBeLessThanOrEqual(range2);
     // Nobody wanders off: the idle get a fresh wait every tick.
-    const still = () => { for (const k of resting) if (k.state === KIN_IDLE) k.timer = 50; };
+    // (Stage 10: and everyone counts as just hurt, so only the fire heals them, not the slow healing of the unhurt.)
+    const still = () => {
+      for (const k of resting) if (k.state === KIN_IDLE) k.timer = 50;
+      for (const k of [...resting, walker]) k.hurtTick = L.s.tick;
+    };
     still();
     run(L, 20, () => { still(); return L.s.tick % CAMPFIRE_HEAL_TICKS === 1; });
     // The walker goes past the fire along j 29 (right beside it) for the next 3 seconds.

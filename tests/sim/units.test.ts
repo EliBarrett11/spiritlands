@@ -58,7 +58,8 @@ describe('pairings (fixed small fights, exact and repeatable)', () => {
     const r = fight([ROLE_SPEAR, ROLE_SPEAR, ROLE_SPEAR], [ROLE_EMBER, ROLE_EMBER, ROLE_EMBER], 5);
     expect(r.winner).toBe(0);
     expect(fight([ROLE_SPEAR, ROLE_SPEAR, ROLE_SPEAR], [ROLE_EMBER, ROLE_EMBER, ROLE_EMBER], 5).text).toBe(r.text);
-    expect(r.text).toMatchInlineSnapshot(`"213:0:34,0:120,0:120|dead,dead,dead"`);
+    // (Stage 10: the two untouched survivors heal 8 hp in the 10 s after the last blow at them.)
+    expect(r.text).toMatchInlineSnapshot(`"213:0:34,0:128,0:128|dead,dead,dead"`);
   });
 
   it('2 Truthsingers against 4 Spearbearers win them over', () => {
@@ -72,7 +73,8 @@ describe('pairings (fixed small fights, exact and repeatable)', () => {
     const a = fight([ROLE_EMBER], [ROLE_TRUTH], 6);
     const b = fight([ROLE_SPEAR], [ROLE_SHADE], 3);
     expect([a.winner, b.winner]).toEqual([0, 0]);
-    expect(`${a.text} ${b.text}`).toMatchInlineSnapshot(`"371:0:30|dead 106:0:100|dead"`);
+    // (Stage 10: fireballs thrown up close fly 6 ticks, not 8, so fewer miss the walking Truthsinger.)
+    expect(`${a.text} ${b.text}`).toMatchInlineSnapshot(`"301:0:58|dead 106:0:100|dead"`);
   });
 
   it('a Shade beats an Emberthrower and a Truthsinger', () => {

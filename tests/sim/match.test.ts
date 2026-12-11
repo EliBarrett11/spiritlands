@@ -37,7 +37,8 @@ function liveUnits(s: MatchState, tribe: number): Kin[] {
 
 /** A flat lab face (the far side from tribe 0's home), empty but for what a test puts there. */
 function lab(seed = 11): { s: MatchState; face: number } {
-  const s = createMatch(seed, { wanderers: 0, rival: true });
+  // (Stage 10: no fog of war: these tests are about spells and buildings, not sight.)
+  const s = createMatch(seed, { wanderers: 0, rival: true, fog: false });
   const face = nodeFace(s.graph, s.tribes[0]!.homeNode) ^ 1;
   for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) s.heights[planetIndex(N, face, i, j)] = 10;
   for (const e of s.entities.list) if (e.face === face && e.kind !== KIND_KIN) removeEntity(s.entities, e);

@@ -187,6 +187,9 @@ export interface Kin extends EntityBase {
    * (an ordered Kin's fight has 0 too).
    */
   fightBack: number;
+  // --- stage 10
+  /** Tick this unit was last hurt (healing waits HEAL_DELAY_TICKS after it; healing.ts). */
+  hurtTick: number;
 }
 
 export interface Building extends EntityBase {

@@ -14,9 +14,13 @@ export const N = 64;
 
 export interface Lab { s: MatchState; face: number; q: CommandQueue; events: SimEvent[] }
 
-/** A flat lab face (the far side from tribe 0's home), empty but for what a test puts there. */
-export function lab(seed = 11): Lab {
-  const s = createMatch(seed, { wanderers: 0, rival: true });
+/**
+ * A flat lab face (the far side from tribe 0's home), empty but for what a
+ * test puts there. Stage 10: fog of war off unless asked for (these tests are
+ * about how units fight, not what they can see).
+ */
+export function lab(seed = 11, fog = false): Lab {
+  const s = createMatch(seed, { wanderers: 0, rival: true, fog });
   const face = nodeFace(s.graph, s.tribes[0]!.homeNode) ^ 1;
   for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) s.heights[planetIndex(N, face, i, j)] = 10;
   for (const e of s.entities.list) if (e.face === face && e.kind !== KIND_KIN) removeEntity(s.entities, e);

@@ -26,6 +26,8 @@ import { footprintOf } from './lodges';
 import { type MatchResult, RESULT_NONE, STAT_KEYS, updateOutcome } from './outcome';
 import { DIFFICULTIES, DIFF_NORMAL } from './difficulty';
 import { orderDance, updateCampfires } from './campfire';
+import { type FogSource, type LodgeMemory, checksumFog, initFog, updateFog } from './fog';
+import { updateHealing } from './healing';
 
 /** Simulation ticks per second. The renderer interpolates between ticks. */
 export const TICK_RATE = 10;
@@ -77,6 +79,23 @@ export interface MatchState {
   spellTouch: Map<number, { spell: number; tribe: number }>;
   /** Stage 9b: whether the coming-soon buildings (Dock, Balloon Lodge) may be placed (MatchOptions.comingSoon). */
   comingSoon: boolean;
+  /**
+   * Stage 10, fog of war (fog.ts): per tribe (state.tribes order), per graph
+   * node, FOG_UNEXPLORED / FOG_EXPLORED / FOG_VISIBLE.
+   */
+  fog: Uint8Array[];
+  /** Whether fog of war is on (MatchOptions.fog). Off: everything is visible to everyone. */
+  fogOn: boolean;
+  /** Per viewing tribe, the last-seen state of every enemy building it has seen, sorted by lodge id. */
+  memory: LodgeMemory[][];
+  /** Per tribe, per node, how many sight discs cover it (derived from fogSrc; not hashed itself). */
+  fogCount: Uint16Array[];
+  /** Per tribe, an order-free hash of its fog map, kept up to date as it changes (for the checksum). */
+  fogSum: number[];
+  /** The sight discs on the map, sorted by entity id. */
+  fogSrc: FogSource[];
+  /** A hash of fogSrc and memory, worked out at each fog update (they change only then), for the checksum. */
+  fogHash: number;
 }
 
 export interface MatchOptions {
@@ -91,6 +110,8 @@ export interface MatchOptions {
   difficulty?: number;
   /** Stage 9b: allow placing the coming-soon buildings (the Dock and Balloon Lodge; the client's ?debug=stages). Default false. */
   comingSoon?: boolean;
+  /** Stage 10: fog of war (default true; the client's ?fog=off turns it off). */
+  fog?: boolean;
 }
 
 export function createMatch(seed: number, options: number | MatchOptions = {}): MatchState {
@@ -126,6 +147,13 @@ export function createMatch(seed: number, options: number | MatchOptions = {}): 
     newEffects: [],
     spellTouch: new Map(),
     comingSoon: opts.comingSoon === true,
+    fog: [],
+    fogOn: opts.fog !== false,
+    memory: [],
+    fogCount: [],
+    fogSum: [],
+    fogSrc: [],
+    fogHash: 0,
   };
   placeTribeAndTrees(state, 0, Math.max(0, Math.min(5000, (opts.kinCount ?? KIN_START) | 0)), opts.rival === true);
   placeWanderers(state, Math.max(0, Math.min(1000, (opts.wanderers ?? WANDERER_COUNT) | 0)));
@@ -133,6 +161,7 @@ export function createMatch(seed: number, options: number | MatchOptions = {}): 
   state.difficulty = typeof d === 'number' && DIFFICULTIES[d] ? d : DIFF_NORMAL;
   // Only the rival gets the difficulty's training discount.
   if (state.tribes[1]) state.tribes[1].trainPercent = DIFFICULTIES[state.difficulty]!.trainPercent;
+  initFog(state, opts.fog !== false);
   return state;
 }
 
@@ -209,12 +238,14 @@ export function step(state: MatchState, commandsForThisTick: readonly Command[])
   updateKin(state);
   updateLodges(state);
   updateCampfires(state);
+  updateHealing(state);
   updateMana(state);
   updateTiers(state);
   // Levelling building sites changes the ground too.
   terrainHooks(state, levelStart);
   updateOutcome(state, (t) => fadeCaller(state, t));
   compactEntities(state.entities);
+  updateFog(state);
   state.tick++;
   return checksumState(state);
 }
@@ -268,7 +299,7 @@ export function checksumState(state: MatchState): number {
       h.u32(e.lodge).u32(e.site).u32(e.task).u32(e.prevJob).u32(e.prevTree);
       h.u32(e.target).u32(e.atkTimer).u32(e.post).u32(e.amove).u32(e.guard).u32(e.flee).u32(e.fleeJob).u32(e.fleeRef).u32(e.hitBy);
       h.u32(e.hidden).u32(e.reveal).u32(e.trance).u32(e.chant).u32(e.hush).u32(e.backed).u32(e.speedCap).array(e.orders);
-      h.u32(e.panic).u32(e.ward).u32(e.sink).u32(e.stun).u32(e.fightBack);
+      h.u32(e.panic).u32(e.ward).u32(e.sink).u32(e.stun).u32(e.fightBack).u32(e.hurtTick);
     } else if (e.kind === KIND_LODGE) {
       h.u32(e.tribe).u32(e.gi).u32(e.gj).u32(e.built).u32(e.phase).u32(e.levelTarget).u32(e.levelTimer);
       h.u32(e.delivered).u32(e.progress).u32(e.occupants).u32(e.breedTimer);
@@ -296,9 +327,10 @@ export function checksumState(state: MatchState): number {
   const ground = state.terrain;
   for (let u = 0; u < ground.length; u++) if (ground[u] !== 0) h.u32(u).u32(ground[u]!);
   h.u32(state.missiles.length);
-  for (const m of state.missiles) h.u32(m.kind).u32(m.tribe).u32(m.by).u32(m.target).u32(m.from).u32(m.node).u32(m.timer);
+  for (const m of state.missiles) h.u32(m.kind).u32(m.tribe).u32(m.by).u32(m.target).u32(m.from).u32(m.node).u32(m.timer).u32(m.flight);
   const pf = state.pathfinder;
   h.array(pf.queue).u32(pf.active).u32(pf.searches).u32(pf.expanded).u32(pf.start).u32(pf.goal).u32(pf.mode);
   h.u32(pf.best).u32(pf.heapN.length);
+  checksumFog(state, h);
   return h.digest();
 }

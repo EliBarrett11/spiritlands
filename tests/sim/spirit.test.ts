@@ -1,3 +1,4 @@
+import { explored } from '../../src/sim/fog';
 import { describe, expect, it } from 'vitest';
 import { createMatch, step, TICK_RATE, type MatchState } from '../../src/sim/state';
 import { CommandQueue, type Command, type CommandPayload } from '../../src/sim/commands';
@@ -49,7 +50,8 @@ function run(s: MatchState, ticks: number, cmds: CommandPayload[] = []): SimEven
  * with rectangles of land given as [i0, i1, j0, j1, height].
  */
 function lab(seed = 11, land: number[][] = [[10, 54, 10, 54, 10]], water = -10): { s: MatchState; face: number } {
-  const s = createMatch(seed, { wanderers: 0 });
+  // (Stage 10: no fog of war: the lab face is far from home, unexplored.)
+  const s = createMatch(seed, { wanderers: 0, fog: false });
   const face = nodeFace(s.graph, s.tribes[0]!.homeNode) ^ 1;
   for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) s.heights[planetIndex(N, face, i, j)] = water;
   for (const [i0, i1, j0, j1, h] of land) {
@@ -359,10 +361,10 @@ describe('determinism with stage 5', () => {
       const r = g - f * N * N;
       return { face: f, i: r % N, j: Math.floor(r / N) };
     };
-    // Some water near home for the bridge, and the nearest Wanderer to visit.
+    // Some water near home for the bridge (stage 10: on explored ground), and the nearest Wanderer to visit.
     let water = -1;
     for (let u = 0; u < s.graph.topo.uniqueCount && water < 0; u++) {
-      if (hOf(s, u) <= 0 && within(s.graph, u, home, 200) && !within(s.graph, u, home, 60)) water = u;
+      if (hOf(s, u) <= 0 && within(s.graph, u, home, 200) && !within(s.graph, u, home, 60) && explored(s, 0, u)) water = u;
     }
     const ws = units(s, ROLE_WANDERER);
     const c = caller(s);
@@ -386,6 +388,8 @@ describe('determinism with stage 5', () => {
         applyDamage(s, c, 1000, -1, -1);
       }
       // Once she is back, a bolt on the praying Kin (aimed where they kneel now).
+      // (Stage 10: they heal meanwhile, so they are weakened again first.)
+      if (s.tick === 300 || s.tick === 700) for (const k of units(s, ROLE_KIN)) k.hp = 30;
       if (s.tick === 700) push(702, { type: 'CastSpell', spell: 'spirit_bolt', ...loc(units(s, ROLE_KIN).find((k) => k.state === KIN_PRAYING)!.node) });
       sums.push(step(s, q.take(s.tick)));
       for (const e of s.events) stats[e.type] = (stats[e.type] ?? 0) + 1;
