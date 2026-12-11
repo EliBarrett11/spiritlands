@@ -308,7 +308,7 @@ Every spell number is a constant in `src/sim/spells.ts` (which imports nothing e
 
 **The Campfire** (`src/sim/campfire.ts`) is a small, cheap building, and each tribe may have only one (a site under construction counts). Up to eight Kin can dance on the ring of cells around it. Each dancer gives 0.2 mana per second, two-thirds of what a praying Kin gives, without walking to a shrine. If the fire is wrecked, the dancers stop. The fire also heals: a tribe's resting units (idle or dancing) within three cells of it regain 2 hp per second. Units that are moving or fighting don't heal. That makes the campfire the tribe's place to recover between fights. The rival lights one when it has six huts and keeps two to four of its idle Kin dancing, always leaving enough workers to keep training warriors.
 
-**The Dock and the Balloon Lodge** already exist in the building table, but they are switched off ("coming soon"). They can only be placed in a match started with `comingSoon` (the client turns it on with `?debug=stages`); otherwise they are greyed out in the Build menu. The Dock must stand on a shore with its door point in the water (`SPOT_SHORE`); its walk-in door is on the land side. The AI never builds either.
+**The Dock and the Balloon Lodge** (stage 11b: no longer coming soon, see "Canoes and balloons" below; this paragraph describes stage 9b) already exist in the building table, but they are switched off ("coming soon"). They can only be placed in a match started with `comingSoon` (the client turns it on with `?debug=stages`); otherwise they are greyed out in the Build menu. The Dock must stand on a shore with its door point in the water (`SPOT_SHORE`); its walk-in door is on the land side. The AI never builds either.
 
 | Constant | Value | Meaning |
 |---|---|---|
@@ -320,8 +320,8 @@ Every spell number is a constant in `src/sim/spells.ts` (which imports nothing e
 | `CAMPFIRE_SPOTS` | 8 | Dancers per campfire |
 | `CAMPFIRE_MANA_PER_DANCER` | 20 hundredths/s | 0.2 mana per second per dancer |
 | `CAMPFIRE_HEAL_RANGE` / `CAMPFIRE_HEAL_PER_SECOND` | 3 cells / 2 hp | Healing for resting own units near the fire |
-| `BT_DOCK` | 3x3, cost 8, hp 300 | Coming soon; door point must be water (`SPOT_SHORE=8`) |
-| `BT_BALLOON` | 4x2, cost 10, hp 350 | Coming soon |
+| `BT_DOCK` | 3x3, cost 8, hp 300 | Builds canoes (stage 11b); door point must be water (`SPOT_SHORE=8`) |
+| `BT_BALLOON` | 4x2, cost 10, hp 350 | Builds balloons (stage 11b) |
 | AI: `CAMPFIRE_HUTS` | 6 | Built huts before the AI lights a campfire |
 | AI: `DANCE_MIN_POP` / `DANCERS_MIN` / `DANCERS_MAX` | 8 / 2 / 4 | No dancing below 8 Kin; 2 dancers, plus 1 per 4 extra Kin, up to 4 |
 | AI: `KIN_DEFEND_RANGE` / `KIN_DEFEND_REACH` | 8 / 14 cells | With no warriors: enemy this close to home → Kin this close attack |
@@ -369,6 +369,74 @@ In the client, right-click your Spirit Circle with units selected to send the on
 **Effects** (`src/client/fx/`, client only). GPU particles moved in the shader (alpha and additive pools), ribbon trails, ground marks that follow the terrain, a pool of point lights (the brightest 8 on High, 4 on Low are real; the rest become ground glows), heat haze and shockwaves on High, and tuned bloom. Emberthrowers' hands burn; a throw draws the fire into one hand. Every spell has a wind-up, a release, its effect and an aftermath. Hits flash, deaths raise dust, chants and conversions glow, burning buildings have layered fire, and water splashes. Effects never touch the sim: a test plays a battle with every spell with and without them and compares checksums. `?debug=fx` has the panel. The budget is in the build log (stage 11).
 
 **Interface** (`src/client/ui/`). One themed interface drawn in code: carved dark wood with bone inlay, turquoise spirit light for anything live, soft gold for costs and titles; Cinzel and Alegreya Sans (OFL, in `public/fonts/`). Eight docks scaled together by `hudScale` (0.78 at 720p, 1 at 1080p, 1.17 at 1440p) with a no-overlap test. Settings (quality, camera shake, night brightness, volumes) are remembered in `spiritlands.client`. J prays.
+
+## Canoes and balloons (stage 11b)
+
+**Vehicles** (`src/sim/vehicles.ts`). Two new entity kinds carry units: the canoe (`KIND_CANOE`) over water and the balloon (`KIND_BALLOON`) over anything. A finished Dock builds canoes and a finished Balloon Lodge builds balloons. Building one queues like training a warrior and takes the wood when it starts. A new canoe waits on the water at the Dock's pier; a new balloon rests on the ground beside its lodge. The Dock's pier must open onto at least 8 connected water points, not a one-cell pit.
+
+| | Canoe | Balloon |
+|---|---|---|
+| Built at | Dock | Balloon Lodge |
+| Cost, time | 4 wood, 20 s | 6 wood, 25 s |
+| Most a tribe (queued ones count) | 4 | 3 |
+| Health | 250 | 150 |
+| Seats | 6 | 4 |
+| Speed | 1.3× a Kin | 1.5× a Kin |
+| Sight | 8 | 10 |
+| Moves | A* over water only | straight line over anything, across cube faces |
+| At 0 health | sinks over 3 s; passengers go into the water at once | falls over 2.5 s; passengers land with 30 damage, or in water |
+
+**Orders** (all through the command queue).
+- `Board` walks units to the nearest land point and climbs them in while seats remain.
+- `MoveVehicle` sails or flies. A vehicle needs a passenger to move.
+- `Unload` takes all passengers off, or a chosen few.
+  - A canoe makes for the nearest shore, or toward a given point.
+  - A balloon flies there, then lowers for 2 s. With no free land under it, it says "Nowhere to land" and stays up.
+- `BuildVehicle` queues a canoe or balloon at its building.
+
+Units aboard (`KIN_ABOARD`) can't act, be ordered, be targeted, heal or see.
+
+**Damage.**
+- Canoes are hit like buildings: by fireballs, spells, tower spears, and melee from the shore beside them.
+- Balloons are hit only by ranged attacks aimed at them and by area spells they are in. Melee and fireball splash never hit a balloon.
+- Whirlwind wrecks any vehicle it touches; Earthquake wrecks canoes.
+- Deaths in the water count for the tribe that last hit the vehicle.
+
+**The water rule.** A unit put into the water from a vehicle climbs out if land is within one step. Otherwise it drowns after 2 s, unless land appears within a step in that time (a Land Bridge). Units the ground sinks under still wade to land and never drown, as before.
+
+**Stats.** Canoes and balloons built and lost, and units carried ashore, are counted in the match stats and the checksum, and shown on the end screen.
+
+**The client.**
+- **Canoe:** lies on the water and turns to its heading. It bobs, and the passengers sit in a row and paddle, leaving a wake. A sinking canoe tilts and slides under, and its passengers are thrown out.
+- **Units in deep water:** shown as a bobbing head and shoulders until they climb out or drown.
+- **Balloon:** its height follows the sim (`Vehicle.alt`, full height about 6 Kin heights), with a shadow on the ground under it. It sways, and its burner glows. It lowers to unload; when falling it spins, smokes and crashes.
+  - Balloons are drawn after every ground sprite, so nothing on the ground covers them.
+- **Controls:**
+  - Select units and right-click one of your vehicles to board.
+  - Select a vehicle and right-click to sail or fly. Right-click land with a canoe selected to unload it.
+  - U unloads everyone. Clicking a passenger's portrait unloads just that one.
+  - Each order has its own cursor.
+- **Alerts:** "Our canoe is sinking!", "Our balloon is falling!" and "Nowhere to land".
+
+**The rival.**
+- **Easy** builds neither.
+- **Normal** checks once a minute whether its target can be walked to. Water in the way, or a walk more than 3 times the straight line, counts as cut off.
+  - After one wave has gone the old way, if the target is still across water, it builds a Dock on the shore nearest the target and canoes to carry the next wave.
+  - The wave boards in loads of up to 6, lands near the target and attacks; one rower in each canoe paddles home.
+  - The Dock waits for that first wave on purpose. Building it earlier cost the economy and tipped the balance.
+- **Hard** does the same. After its third wave it also builds a Balloon Lodge and keeps 2 balloons.
+  - A balloon carries 2–4 raiders (Shades first, then Emberthrowers, then Spearbearers) and drops them at the door of the known enemy building farthest from the enemy's known towers.
+
+**Wanderers drink.** A Wanderer group whose home is within 6 cells of water sometimes goes to drink: 1 wander step in 5, a seeded roll. The Wanderer walks to the shore, crouches and drinks for 4 s, then goes back to its group. Being converted, thrown or panicked cuts the drink short.
+
+**New unit art and animation (client).**
+- The v5 Truthsinger, Shade and Wanderer replace the v4 art.
+  - The Truthsinger reads from his book to convert, with a page glow and glyphs drifting to the target, and punches.
+  - The Shade walks and crouches hidden, and its sabotage lasts the full 6 s, ending in the building catching fire.
+  - The Wanderer squashes as it turns round and tilts back when hit, as it has no turn or hurt sheets.
+- Emberthrowers have a real dance, with embers from their hands.
+- The Shieldbearer has a new sword strike, timed to the hit.
+- The War Lodge is drawn from the new picture.
 
 ## Art and rendering
 
