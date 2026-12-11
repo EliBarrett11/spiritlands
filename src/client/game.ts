@@ -7,7 +7,7 @@ import { formatChecksum } from '../sim/checksum';
 import { landPerMille } from '../sim/planet';
 import { PlanetView, PLANET_RADIUS } from './planetMesh';
 import {
-  createTerrainMaterial, createWaterMaterial, createAtmosphere, createClouds, lighting, setMaterialQuality, type Quality, moonDirection,
+  createTerrainMaterial, createWaterMaterial, createAtmosphere, createClouds, lighting, setMaterialQuality, type Quality, moonDirection, setNightBrightness,
 } from './shaders';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -772,6 +772,9 @@ export async function startGame(container: HTMLElement): Promise<void> {
   applyQuality(quality);
   // Stage 11: the settings panel changes the quality too.
   settings.subscribe((st) => { if (st.quality !== quality) applyQuality(st.quality); });
+  // Stage 11: the remembered Night brightness slider (settings panel) drives the night ambient and moon.
+  setNightBrightness(settings.nightBrightness);
+  settings.subscribe((st, changed) => { if (changed.includes('nightBrightness')) setNightBrightness(st.nightBrightness); });
 
   // Keep 60 fps on weaker GPUs: if frames are slow for a while, render at a
   // lower pixel ratio (down to 1); step back up when there is headroom.
