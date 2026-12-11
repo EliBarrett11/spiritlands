@@ -5,6 +5,10 @@
 //
 // Plain DOM, styled to match the rest of the HUD. None of it touches the
 // sim: game.ts decides what each button does.
+//
+// Stage 11: every screen in the carved wood and bone style (ui/theme.css),
+// with the settings panel (ui/settingsPanel.ts) on the title and pause
+// screens, keys on every button, and alerts that slide in under the top bar.
 
 import { SPELLS, SPELL_BAR } from '../sim/spells';
 import type { MatchState } from '../sim/state';
@@ -13,6 +17,13 @@ import { RESULT_DRAW, RESULT_NONE } from '../sim/outcome';
 import { TICK_MS } from '../sim/state';
 import type { Quality } from './shaders';
 import { TRIBE_CSS } from './minimap';
+import { settings } from './settings';
+import { ensureTheme } from './ui/theme';
+import { glyph, keycap, uiButton } from './ui/kit';
+import { dock } from './ui/layout';
+import { topBar } from './ui/topBar';
+import { sfx } from './ui/sfx';
+import { segmented, settingsPanel } from './ui/settingsPanel';
 
 export type DifficultyName = 'easy' | 'normal' | 'hard';
 
@@ -42,6 +53,8 @@ export function loadSettings(): MatchSettings {
       if (typeof s.reveal === 'boolean') d.reveal = s.reveal;
     }
   } catch { /* storage blocked or bad JSON */ }
+  // Stage 11: the graphics quality lives in the client settings store.
+  d.quality = settings.quality;
   return d;
 }
 
@@ -49,48 +62,8 @@ export function saveSettings(s: MatchSettings): void {
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* storage blocked */ }
 }
 
-let styled = false;
 function addStyle(): void {
-  if (styled) return;
-  styled = true;
-  const css = document.createElement('style');
-  css.textContent = `
-  .mu-overlay { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center;
-    font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #f3e6cc; }
-  .mu-dim { background: radial-gradient(ellipse at center, rgba(4, 8, 16, 0.35), rgba(4, 8, 16, 0.85)); }
-  .mu-panel { background: rgba(20, 14, 10, 0.88); border: 1px solid rgba(255, 190, 110, 0.4); border-radius: 12px;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6); padding: 22px 28px; min-width: 300px; text-align: center; }
-  .mu-title { font: 700 54px/1.05 Georgia, 'Times New Roman', serif; letter-spacing: 2px; color: #ffe2a8;
-    text-shadow: 0 2px 18px rgba(255, 150, 60, 0.55), 0 2px 2px #000; margin-bottom: 4px; }
-  .mu-sub { color: #cdb894; margin-bottom: 18px; font-style: italic; }
-  .mu-h { font: 700 30px/1.1 Georgia, serif; margin-bottom: 6px; }
-  .mu-btn { display: inline-block; margin: 6px; padding: 9px 22px; border-radius: 8px; cursor: pointer;
-    background: linear-gradient(#8a4a1e, #5c2f12); color: #ffefd2; border: 1px solid #c78a4a; font: 600 15px system-ui, sans-serif; }
-  .mu-btn:hover { background: linear-gradient(#a65a26, #6e3916); }
-  .mu-btn.big { font-size: 20px; padding: 12px 46px; }
-  .mu-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 8px 0; text-align: left; }
-  .mu-row label { color: #d9c7a6; }
-  .mu-seg button { background: rgba(255, 255, 255, 0.06); color: #e8d8b8; border: 1px solid rgba(255, 190, 110, 0.3);
-    padding: 4px 10px; cursor: pointer; font: 13px system-ui, sans-serif; }
-  .mu-seg button:first-child { border-radius: 6px 0 0 6px; } .mu-seg button:last-child { border-radius: 0 6px 6px 0; }
-  .mu-seg button.on { background: rgba(255, 170, 80, 0.35); color: #fff; }
-  .mu-row input { width: 110px; background: rgba(0, 0, 0, 0.35); color: #fff; border: 1px solid rgba(255, 190, 110, 0.3);
-    border-radius: 6px; padding: 4px 8px; font: 13px ui-monospace, monospace; }
-  .mu-stats { border-collapse: collapse; margin: 12px auto 6px; font-size: 13px; }
-  .mu-stats td, .mu-stats th { padding: 3px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
-  .mu-stats td:first-child { text-align: left; color: #cdb894; } .mu-stats td { text-align: right; }
-  .mu-alert { position: fixed; top: 56px; left: 50%; transform: translateX(-50%); z-index: 30; padding: 8px 18px;
-    background: rgba(90, 10, 6, 0.85); border: 1px solid rgba(255, 110, 80, 0.7); border-radius: 8px; color: #ffe8dc;
-    font: 600 15px system-ui, sans-serif; cursor: pointer; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5); transition: opacity 0.4s; }
-  .mu-alert small { opacity: 0.7; font-weight: 400; margin-left: 8px; }
-  .mu-flash { position: fixed; inset: 0; z-index: 29; pointer-events: none; opacity: 0; transition: opacity 0.25s;
-    box-shadow: inset 0 0 90px 30px rgba(255, 30, 20, 0.55); }
-  .mu-ctl { position: fixed; bottom: 192px; right: 12px; z-index: 20; display: flex; gap: 6px; }
-  .mu-ctl button { background: rgba(20, 14, 10, 0.8); color: #ffe9c0; border: 1px solid rgba(255, 190, 110, 0.45);
-    border-radius: 6px; padding: 5px 10px; cursor: pointer; font: 600 13px system-ui, sans-serif; min-width: 40px; }
-  .mu-ctl button.on { background: rgba(255, 170, 80, 0.35); }
-  `;
-  document.head.appendChild(css);
+  ensureTheme();
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] {
@@ -100,22 +73,30 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''):
   return e;
 }
 
-function button(text: string, onClick: () => void, cls = 'mu-btn'): HTMLButtonElement {
-  const b = el('button', cls, text);
-  b.addEventListener('click', (ev) => { ev.stopPropagation(); onClick(); });
-  return b;
+/** A menu button: label, key hint, and the menu style. */
+function button(text: string, onClick: () => void, cls = '', key = ''): HTMLButtonElement {
+  return uiButton({ label: text, key, cls: `mu-btn ${cls}`.trim(), onClick: () => onClick() });
 }
 
-/** A row of buttons, one of which is on. */
-function segmented<T extends string>(options: readonly T[], labels: readonly string[], get: () => T, set: (v: T) => void): HTMLDivElement {
-  const box = el('div', 'mu-seg');
-  const sync = () => box.querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', options[k] === get()));
-  options.forEach((o, k) => box.appendChild(button(labels[k] ?? o, () => { set(o); sync(); }, '')));
-  sync();
-  return box;
+/** Shows an overlay with its fade-in. */
+function reveal(e: HTMLElement): void {
+  e.style.display = 'flex';
+  e.classList.remove('in');
+  void e.offsetWidth;
+  e.classList.add('in');
 }
 
-/** The title screen: Play, and the settings (remembered). */
+/** The carved crest over the title. */
+const CREST = `<svg class="crest" viewBox="0 0 240 40" aria-hidden="true">
+  <path d="M8 20h86M146 20h86" stroke="#cbb994" stroke-width="1.4" opacity=".7"/>
+  <path d="M30 20l8-5 8 5-8 5zM194 20l8-5 8 5-8 5z" fill="#f2c46b" opacity=".85"/>
+  <circle cx="120" cy="20" r="15" fill="#1a110a" stroke="#e9dcc0" stroke-width="1.6"/>
+  <circle cx="120" cy="20" r="10" fill="none" stroke="#f2c46b" stroke-width="1" opacity=".7"/>
+  <path d="M120 9c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z" fill="#5ff0e0"/>
+  <path d="M100 20h-6M140 20h6" stroke="#e9dcc0" stroke-width="1.6"/>
+</svg>`;
+
+/** The title screen: Play, the match options (remembered) and the settings. */
 export class TitleScreen {
   readonly el: HTMLDivElement;
   private s: MatchSettings;
@@ -123,47 +104,61 @@ export class TitleScreen {
   constructor(parent: HTMLElement, onPlay: (s: MatchSettings) => void) {
     addStyle();
     this.s = loadSettings();
-    this.el = el('div', 'mu-overlay mu-dim');
-    // To the left, so the turning planet shows beside it.
-    this.el.style.justifyContent = 'flex-start';
-    this.el.style.paddingLeft = '7vw';
-    const panel = el('div', 'mu-panel');
-    panel.style.background = 'rgba(20, 14, 10, 0.62)';
-    panel.append(el('div', 'mu-title', 'Spiritlands'), el('div', 'mu-sub', 'Shape the land. Grow the Bison Clan. Outlast the Heron Clan.'));
-    const play = button('Play', () => { saveSettings(this.s); onPlay({ ...this.s }); }, 'mu-btn big');
+    this.el = el('div', 'mu-overlay mu-title-screen');
+    const panel = el('div', 'mu-panel ui-frame title-panel');
+    const head = el('div', 'title-head');
+    head.innerHTML = `${CREST}<div class="mu-title">Spiritlands</div>` +
+      `<div class="mu-sub">Shape the land. Grow the Bison Clan. Outlast the Heron Clan.</div>`;
+    panel.appendChild(head);
+    const go = () => { saveSettings(this.s); sfx.play('ui.start'); onPlay({ ...this.s, quality: settings.quality }); };
+    const play = button('Play', go, 'big primary', 'Enter');
+    play.insertAdjacentHTML('afterbegin', glyph('play'));
     play.dataset.action = 'play';
     panel.appendChild(play);
-    const settings = el('div');
-    settings.style.marginTop = '16px';
+    const opts = el('div', 'title-opts');
+    opts.appendChild(el('div', 'set-sec', 'The match'));
     const row = (name: string, control: HTMLElement) => {
       const r = el('div', 'mu-row');
       r.append(el('label', '', name), control);
-      settings.appendChild(r);
+      opts.appendChild(r);
     };
     row('Rival', segmented(['easy', 'normal', 'hard'] as const, ['Easy', 'Normal', 'Hard'], () => this.s.difficulty, (v) => { this.s.difficulty = v; saveSettings(this.s); }));
-    row('Rival tribe', segmented(['on', 'off'] as const, ['On', 'Off (sandbox)'], () => (this.s.rival ? 'on' : 'off'), (v) => { this.s.rival = v === 'on'; saveSettings(this.s); }));
+    row('Rival tribe', segmented(['on', 'off'] as const, ['On', 'Sandbox'], () => (this.s.rival ? 'on' : 'off'), (v) => { this.s.rival = v === 'on'; saveSettings(this.s); }));
     row('Reveal the map', segmented(['off', 'on'] as const, ['Off', 'On'], () => (this.s.reveal ? 'on' : 'off'), (v) => { this.s.reveal = v === 'on'; saveSettings(this.s); }));
-    row('Graphics', segmented(['high', 'low'] as const, ['High', 'Low'], () => this.s.quality, (v) => { this.s.quality = v; saveSettings(this.s); }));
     const seed = el('input');
     seed.placeholder = 'random';
     seed.value = this.s.seed;
     seed.addEventListener('input', () => { this.s.seed = seed.value.replace(/[^0-9-]/g, ''); saveSettings(this.s); });
+    seed.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
     row('World seed', seed);
-    panel.appendChild(settings);
-    const keys = el('div', '', 'H home · C Spiritcaller · M pause · F speed · , idle Kin · . warriors · X guard · Z patrol · S stand ground');
-    keys.style.cssText = 'margin-top:12px;color:#a8977a;font-size:12px;max-width:360px;margin-left:auto;margin-right:auto';
+    panel.appendChild(opts);
+    const foot = el('div', 'title-foot');
+    const set = uiButton({ icon: 'gear', label: 'Settings', key: 'O', cls: 'mu-btn', onClick: () => settingsPanel().open() });
+    set.dataset.action = 'settings';
+    foot.appendChild(set);
+    panel.appendChild(foot);
+    const keys = el('div', 'title-keys');
+    keys.innerHTML = [['H', 'home'], ['C', 'Spiritcaller'], ['M', 'pause'], ['F', 'speed'], [',', 'idle Kin'], ['.', 'warriors'],
+      ['X', 'guard'], ['Z', 'patrol'], ['S', 'stand']].map(([k, v]) => `<span>${keycap(k!)} ${v}</span>`).join('');
     panel.appendChild(keys);
-    this.el.appendChild(panel);
+    this.el.append(panel, el('div', 'title-vignette'));
     this.el.style.display = 'none';
     parent.appendChild(this.el);
+    window.addEventListener('keydown', (e) => {
+      if (!this.visible || settingsPanel().visible || e.target instanceof HTMLInputElement) return;
+      if (e.key === 'Enter') { e.preventDefault(); go(); }
+      else if (e.key === 'o' || e.key === 'O') settingsPanel().open();
+    });
   }
 
-  get settings(): MatchSettings { return { ...this.s }; }
+  get settings(): MatchSettings { return { ...this.s, quality: settings.quality }; }
   /** Shows the title, hiding the game's HUD (everything on the page but `keep`). */
   show(keep: HTMLElement[] = []): void {
-    this.el.style.display = 'flex';
+    reveal(this.el);
+    document.body.classList.add('ui-title');
     for (const c of document.body.children) {
       if (!(c instanceof HTMLElement) || c === this.el || keep.some((k) => c.contains(k)) || c.tagName === 'STYLE') continue;
+      if (c.classList.contains('mu-settings') || c.classList.contains('ui-tip')) continue;
       if (c.dataset.muHidden === undefined) {
         c.dataset.muHidden = c.style.visibility;
         c.style.visibility = 'hidden';
@@ -172,6 +167,7 @@ export class TitleScreen {
   }
   hide(): void {
     this.el.style.display = 'none';
+    document.body.classList.remove('ui-title');
     for (const c of document.body.querySelectorAll<HTMLElement>('[data-mu-hidden]')) {
       c.style.visibility = c.dataset.muHidden ?? '';
       delete c.dataset.muHidden;
@@ -180,24 +176,42 @@ export class TitleScreen {
   get visible(): boolean { return this.el.style.display !== 'none'; }
 }
 
-/** The pause menu: Resume, Restart, Main menu. */
+/** The pause menu: Resume, Settings, Restart, Main menu. */
 export class PauseMenu {
   readonly el: HTMLDivElement;
   constructor(parent: HTMLElement, on: { resume: () => void; restart: () => void; menu: () => void }) {
     addStyle();
-    this.el = el('div', 'mu-overlay mu-dim');
-    const panel = el('div', 'mu-panel');
-    panel.append(el('div', 'mu-h', 'Paused'));
-    const col = el('div');
-    col.style.cssText = 'display:flex;flex-direction:column;align-items:stretch;margin-top:10px';
-    col.append(button('Resume', on.resume), button('Restart', on.restart), button('Main menu', on.menu));
+    this.el = el('div', 'mu-overlay mu-dim mu-pause');
+    const panel = el('div', 'mu-panel ui-frame pause-panel');
+    panel.innerHTML = `${CREST}<div class="mu-h">Paused</div>`;
+    const col = el('div', 'mu-col');
+    const resume = button('Resume', on.resume, 'primary', 'M');
+    resume.insertAdjacentHTML('afterbegin', glyph('play'));
+    resume.dataset.action = 'resume';
+    const set = button('Settings', () => settingsPanel().open(), '', 'O');
+    set.insertAdjacentHTML('afterbegin', glyph('gear'));
+    set.dataset.action = 'settings';
+    const restart = button('Restart', on.restart, '', 'R');
+    restart.insertAdjacentHTML('afterbegin', glyph('patrol'));
+    const menu = button('Main menu', on.menu, '', 'Q');
+    menu.insertAdjacentHTML('afterbegin', glyph('home'));
+    col.append(resume, set, restart, menu);
     panel.appendChild(col);
+    panel.appendChild(el('div', 'mu-hint', 'M or Esc to resume'));
     this.el.appendChild(panel);
     this.el.style.display = 'none';
     parent.appendChild(this.el);
+    // The menu's own keys (game.ts passes only M and Esc through while paused).
+    window.addEventListener('keydown', (e) => {
+      if (!this.visible || settingsPanel().visible || e.repeat) return;
+      const k = e.key.toLowerCase();
+      if (k === 'o') set.click();
+      else if (k === 'r' && !e.shiftKey) restart.click();
+      else if (k === 'q') menu.click();
+    });
   }
-  show(): void { this.el.style.display = 'flex'; }
-  hide(): void { this.el.style.display = 'none'; }
+  show(): void { reveal(this.el); sfx.play('ui.open'); }
+  hide(): void { if (this.visible) sfx.play('ui.close'); this.el.style.display = 'none'; }
   get visible(): boolean { return this.el.style.display !== 'none'; }
 }
 
@@ -231,35 +245,49 @@ export class EndScreen {
   private body: HTMLDivElement;
   constructor(parent: HTMLElement, on: { again: () => void; menu: () => void }) {
     addStyle();
-    this.el = el('div', 'mu-overlay mu-dim');
-    const panel = el('div', 'mu-panel');
+    this.el = el('div', 'mu-overlay mu-dim mu-end');
+    const panel = el('div', 'mu-panel ui-frame end-panel');
     this.body = el('div');
     panel.appendChild(this.body);
-    const again = button('Play again', on.again);
+    const row = el('div', 'mu-foot');
+    const again = button('Play again', on.again, 'primary', 'Enter');
+    again.insertAdjacentHTML('afterbegin', glyph('play'));
     again.dataset.action = 'again';
-    panel.append(again, button('Main menu', on.menu));
+    const menu = button('Main menu', on.menu, '', 'Q');
+    menu.insertAdjacentHTML('afterbegin', glyph('home'));
+    row.append(again, menu);
+    panel.appendChild(row);
     this.el.appendChild(panel);
     this.el.style.display = 'none';
     parent.appendChild(this.el);
+    window.addEventListener('keydown', (e) => {
+      if (!this.visible || settingsPanel().visible) return;
+      if (e.key === 'Enter') { e.preventDefault(); on.again(); }
+      else if (e.key === 'q' || e.key === 'Q') on.menu();
+    });
   }
 
   show(match: MatchState, local: number): void {
     const r = match.result;
     const won = r.winner === local;
-    const head = el('div', 'mu-h', r.winner === RESULT_DRAW ? 'Both tribes are gone' : won ? 'Victory' : 'Defeat');
-    head.style.color = won ? '#ffe08a' : r.winner === RESULT_DRAW ? '#ddd' : '#ff9a80';
+    const draw = r.winner === RESULT_DRAW;
+    this.el.classList.toggle('won', won);
+    this.el.classList.toggle('lost', !won && !draw);
+    const banner = el('div', 'end-banner');
+    banner.innerHTML = `${CREST}<div class="mu-h end-h">${draw ? 'Both tribes are gone' : won ? 'Victory' : 'Defeat'}</div>`;
     const loser = match.tribes.find((t) => t.defeated >= 0 && t.id !== local);
     const sub = el('div', 'mu-sub',
-      r.winner === RESULT_DRAW ? 'No one is left standing.'
+      draw ? 'No one is left standing.'
         : won ? `The ${TRIBE_NAMES[loser?.id ?? 1] ?? 'rival'} is no more.` : 'Your people are gone from the land.');
-    const time = el('div', '', `Match time ${formatMatchTime(r.endTick)}`);
-    time.style.marginBottom = '4px';
+    const time = el('div', 'end-time');
+    time.innerHTML = `${glyph('time')} Match time <b>${formatMatchTime(r.endTick)}</b>`;
     const table = el('table', 'mu-stats');
     const hr = el('tr');
     hr.appendChild(el('th'));
     for (const t of match.tribes) {
       const th = el('th', '', TRIBE_NAMES[t.id] ?? `Tribe ${t.id}`);
       th.style.color = TRIBE_CSS[t.id] ?? '#fff';
+      if (t.id === r.winner) th.classList.add('win');
       hr.appendChild(th);
     }
     table.appendChild(hr);
@@ -272,13 +300,16 @@ export class EndScreen {
     // Stage 9: each spell any tribe cast: casts, units killed and buildings wrecked by it.
     for (const sp of SPELL_BAR) {
       if (!match.tribes.some((t) => t.spellCasts[sp]! > 0)) continue;
-      const tr = el('tr');
+      const tr = el('tr', 'spell');
       tr.appendChild(el('td', '', `${SPELLS[sp]!.name}: cast / kills / wrecks`));
       for (const t of match.tribes) tr.appendChild(el('td', '', `${t.spellCasts[sp]} / ${t.spellKills[sp]} / ${t.spellWrecks[sp]}`));
       table.appendChild(tr);
     }
-    this.body.replaceChildren(head, sub, time, table);
-    this.el.style.display = 'flex';
+    const scroll = el('div', 'mu-scroll');
+    scroll.appendChild(table);
+    this.body.replaceChildren(banner, sub, time, scroll);
+    reveal(this.el);
+    sfx.play('ui.open');
   }
   hide(): void { this.el.style.display = 'none'; }
   get visible(): boolean { return this.el.style.display !== 'none'; }
@@ -289,30 +320,40 @@ export function matchOver(match: MatchState): boolean {
   return match.result.winner !== RESULT_NONE;
 }
 
-/** Attack alerts: a banner (click to jump there) and a red flash round the screen edge. */
+/** Alerts: a banner sliding in under the top bar (click to jump there) and, for attacks, a red flash round the screen edge. */
 export class Alerts {
   private banner: HTMLDivElement;
+  private text: HTMLDivElement;
   private flash: HTMLDivElement;
   private hideAt = 0;
   private target: unknown = null;
 
   constructor(parent: HTMLElement, private onJump: (target: unknown) => void) {
     addStyle();
-    this.banner = el('div', 'mu-alert');
-    this.banner.style.display = 'none';
+    this.banner = el('div', 'mu-alert ui-frame');
+    this.text = el('div', 'al-t');
+    const icon = el('div', 'al-i');
+    this.banner.append(icon, this.text);
     this.banner.addEventListener('click', () => { if (this.target) this.onJump(this.target); });
     this.flash = el('div', 'mu-flash');
-    parent.append(this.flash, this.banner);
+    parent.append(this.flash);
+    dock('alerts').appendChild(this.banner);
   }
 
   /** Shows an alert for a few seconds; `target` is handed back on a click. */
   show(text: string, target: unknown, now: number): void {
-    this.banner.innerHTML = '';
-    this.banner.append(document.createTextNode(text), el('small', '', 'click to look'));
-    this.banner.style.display = 'block';
-    this.banner.style.opacity = '1';
+    const spirit = /awaken/i.test(text);
+    this.banner.classList.toggle('spirit', spirit);
+    (this.banner.firstChild as HTMLElement).innerHTML = glyph(spirit ? 'mana' : 'alert');
+    this.text.innerHTML = '';
+    this.text.append(document.createTextNode(text), el('small', '', 'click to look'));
+    this.banner.classList.remove('show');
+    void this.banner.offsetWidth;
+    this.banner.classList.add('show');
     this.target = target;
     this.hideAt = now + 6;
+    sfx.play('ui.alert');
+    if (spirit) return;
     this.flash.style.opacity = '1';
     setTimeout(() => { this.flash.style.opacity = '0'; }, 450);
     setTimeout(() => { this.flash.style.opacity = '0.8'; }, 700);
@@ -320,32 +361,24 @@ export class Alerts {
   }
 
   update(now: number): void {
-    if (this.banner.style.display === 'none') return;
-    if (now > this.hideAt) this.banner.style.display = 'none';
-    else if (now > this.hideAt - 0.5) this.banner.style.opacity = '0';
+    if (!this.banner.classList.contains('show')) return;
+    if (now > this.hideAt - 0.5) this.banner.classList.remove('show');
   }
 
-  clear(): void { this.banner.style.display = 'none'; this.flash.style.opacity = '0'; }
+  clear(): void { this.banner.classList.remove('show'); this.flash.style.opacity = '0'; }
 }
 
-/** The pause and speed buttons (top right, beside the minimap). */
+/** The pause and speed buttons (stage 11: on the top bar). */
 export class MatchControls {
-  private pauseBtn: HTMLButtonElement;
-  private speedBtn: HTMLButtonElement;
   readonly el: HTMLDivElement;
-  constructor(parent: HTMLElement, on: { pause: () => void; speed: () => void }) {
+  constructor(_parent: HTMLElement, on: { pause: () => void; speed: () => void }) {
     addStyle();
-    this.el = el('div', 'mu-ctl');
-    this.pauseBtn = button('II', on.pause, '');
-    this.pauseBtn.title = 'Pause (M)';
-    this.speedBtn = button('1x', on.speed, '');
-    this.speedBtn.title = 'Game speed, 1x or 2x (F)';
-    this.el.append(this.pauseBtn, this.speedBtn);
-    parent.appendChild(this.el);
+    const bar = topBar();
+    bar.onPause = on.pause;
+    bar.onSpeed = on.speed;
+    this.el = bar.el;
   }
   update(speed: number): void {
-    const t = `${speed}x`;
-    if (this.speedBtn.textContent !== t) this.speedBtn.textContent = t;
-    this.speedBtn.classList.toggle('on', speed > 1);
+    topBar().setSpeed(speed);
   }
 }

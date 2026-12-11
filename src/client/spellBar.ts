@@ -11,7 +11,13 @@ import { KIN_DEAD, KIN_DYING } from '../sim/kin';
 import { SPELL_COST, chargesOf } from '../sim/spirit';
 import { SPELLS, SPELL_BAR, SPELL_KEYS, TIER_FOLLOWERS } from '../sim/spells';
 import { followersOf, spellUnlocked } from '../sim/spellbook';
-import { ASSET_BASE } from './assets';
+import { ensureTheme } from './ui/theme';
+import { glyph, setTip, type TipContent } from './ui/kit';
+import { deck } from './ui/deck';
+import { sfx } from './ui/sfx';
+
+/** The spell icons (tools/spell-icons.mjs). */
+export const SPELL_ICON_BASE = `${import.meta.env.BASE_URL}assets/ui/spells/`;
 
 /** How long an awakened spell glows (seconds). */
 const AWAKE_GLOW_S = 2.4;
@@ -27,85 +33,45 @@ interface Slot {
 
 export class SpellBar {
   private el: HTMLDivElement;
-  private tip: HTMLDivElement;
   private slots: Slot[] = [];
-  private hover = -1;
-  private lastTip = '';
+  private match: MatchState | null = null;
 
-  constructor(parent: HTMLElement, pick: (spell: number) => void) {
-    const style = document.createElement('style');
-    style.textContent = `
-      .sbar { position: fixed; left: 50%; bottom: 94px; transform: translateX(-50%); display: flex; gap: 7px; padding: 7px 10px 9px;
-        background: rgba(10, 7, 5, 0.72); border: 1px solid rgba(233, 220, 192, 0.28); border-radius: 34px; z-index: 10;
-        font: 11px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #e9dcc0; user-select: none; }
-      .sbar button { all: unset; cursor: pointer; box-sizing: border-box; }
-      .sbar .s { position: relative; width: 54px; height: 54px; border-radius: 50%; }
-      .sbar .s img { position: absolute; inset: 0; width: 54px; height: 54px; border-radius: 50%; transition: filter .2s; }
-      .sbar .s .fill { position: absolute; inset: -3px; border-radius: 50%; pointer-events: none;
-        -webkit-mask: radial-gradient(circle, transparent 28px, #000 28.5px); mask: radial-gradient(circle, transparent 28px, #000 28.5px); }
-      .sbar .s .key { position: absolute; left: -2px; top: -3px; min-width: 15px; height: 15px; border-radius: 4px; text-align: center;
-        background: #1c130d; border: 1px solid rgba(233,220,192,.55); font-weight: bold; line-height: 15px; color: #f4ead2; }
-      .sbar .s .pips { position: absolute; left: 0; right: 0; bottom: -6px; display: flex; justify-content: center; gap: 3px; }
-      .sbar .s .pips i { width: 6px; height: 6px; border-radius: 50%; background: #2a1d14; border: 1px solid rgba(233,220,192,.5); }
-      .sbar .s .pips i.on { background: #9ffbf0; box-shadow: 0 0 5px #3fe8d8; border-color: #dffffa; }
-      .sbar .s .lock { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; text-align: center;
-        font-weight: bold; color: #f4ead2; text-shadow: 0 1px 2px #000, 0 0 4px #000; line-height: 1.05; }
-      .sbar .s.locked img { filter: grayscale(1) brightness(.38); }
-      .sbar .s.locked .lock { display: flex; }
-      .sbar .s.locked .key { opacity: .45; }
-      .sbar .s.dry img { filter: saturate(.35) brightness(.62); }
-      .sbar .s:hover img { filter: brightness(1.18); }
-      .sbar .s.on { box-shadow: 0 0 0 2px #9ffbf0, 0 0 14px 3px rgba(63,232,216,.7); }
-      .sbar .s.awake { animation: sbar-awake ${AWAKE_GLOW_S}s ease-out; }
-      @keyframes sbar-awake {
-        0% { box-shadow: 0 0 0 3px #fff, 0 0 30px 12px rgba(120,255,240,1); transform: scale(1.18); }
-        40% { box-shadow: 0 0 0 2px #9ffbf0, 0 0 22px 8px rgba(63,232,216,.85); transform: scale(1.06); }
-        100% { box-shadow: 0 0 0 0 transparent; transform: scale(1); }
-      }
-      .sbar-tip { position: fixed; z-index: 11; pointer-events: none; display: none; max-width: 250px; padding: 7px 9px;
-        background: rgba(14, 10, 7, 0.94); border: 1px solid rgba(233, 220, 192, 0.45); border-radius: 7px;
-        font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #e9dcc0; }
-      .sbar-tip b { color: #9ffbf0; font-size: 12px; }
-      .sbar-tip .k { float: right; opacity: .7; }
-      .sbar-tip .d { margin-top: 4px; color: #f4ead2; }
-      .sbar-tip .l { margin-top: 4px; color: #ffb27a; }
-    `;
-    document.head.appendChild(style);
+  constructor(_parent: HTMLElement, pick: (spell: number) => void) {
+    ensureTheme();
     this.el = document.createElement('div');
     this.el.className = 'sbar';
-    this.el.addEventListener('pointerdown', (e) => e.stopPropagation());
-    this.el.addEventListener('wheel', (e) => e.stopPropagation());
-    this.tip = document.createElement('div');
-    this.tip.className = 'sbar-tip';
     SPELL_BAR.forEach((spell, k) => {
       const s = SPELLS[spell]!;
       const b = document.createElement('button');
+      b.type = 'button';
       b.className = 's';
-      b.innerHTML = `<img src="${ASSET_BASE}icons/icon_${s.id}.png" alt="${s.name}">`;
+      b.dataset.spell = s.id;
+      b.innerHTML = `<div class="ring"></div><img src="${SPELL_ICON_BASE}icon_${s.id}.png" alt="${s.name}">`;
       const fill = document.createElement('div');
       fill.className = 'fill';
       const key = document.createElement('div');
-      key.className = 'key';
+      key.className = 'key kc';
       key.textContent = SPELL_KEYS[k]!;
       const pips = document.createElement('div');
       pips.className = 'pips';
       pips.innerHTML = '<i></i>'.repeat(s.charges);
       const lock = document.createElement('div');
       lock.className = 'lock';
-      lock.innerHTML = `${TIER_FOLLOWERS[s.tier]}<br>followers`;
-      b.append(fill, key, pips, lock);
+      lock.innerHTML = `<b>${TIER_FOLLOWERS[s.tier]}</b>${glyph('pop')}`;
+      b.prepend(fill);
+      b.append(key, pips, lock);
       b.addEventListener('click', () => pick(spell));
-      b.addEventListener('pointerenter', () => { this.hover = k; });
-      b.addEventListener('pointerleave', () => { if (this.hover === k) this.hover = -1; });
+      setTip(b, () => this.tipFor(k));
       this.el.appendChild(b);
       this.slots.push({ spell, b, fill, pips, lock, key: SPELL_KEYS[k]! });
     });
-    parent.append(this.el, this.tip);
+    deck().spells.appendChild(this.el);
   }
 
   /** Hides the bar (debug pages). */
   hide(): void {
     this.el.style.display = 'none';
+    deck().root.style.display = 'none';
   }
 
   /** A spell has awakened: a short glow on its button. */
@@ -114,10 +80,13 @@ export class SpellBar {
     if (!s) return;
     s.b.classList.remove('awake');
     void s.b.offsetWidth; // restart the animation
+    s.b.style.animationDuration = `${AWAKE_GLOW_S}s`;
     s.b.classList.add('awake');
+    sfx.play('ui.awaken');
   }
 
   update(match: MatchState, picked: number): void {
+    this.match = match;
     const tribe = match.tribes[0];
     if (!tribe) return;
     const e = match.entities.byId.get(tribe.caller);
@@ -136,34 +105,25 @@ export class SpellBar {
       const cost = SPELL_COST[s.spell]!;
       const toward = !open ? 0 : n >= st.charges ? 1 : (tribe.mana - n * cost) / cost;
       const deg = Math.max(0, Math.min(1, toward)) * 360;
-      s.fill.style.background = open
-        ? `conic-gradient(rgba(159,251,240,.9) ${deg}deg, rgba(40,28,20,.6) ${deg}deg)`
-        : 'rgba(40,28,20,.6)';
+      s.fill.style.setProperty('--deg', `${deg.toFixed(1)}deg`);
+      s.b.classList.toggle('ready', open && n > 0 && !down);
     }
-    this.updateTip(match);
   }
 
-  private updateTip(match: MatchState): void {
-    if (this.hover < 0) {
-      this.tip.style.display = 'none';
-      return;
-    }
-    const slot = this.slots[this.hover]!;
+  /** The tooltip: name, key, cost, range and charges, what it does, and when it awakens. */
+  private tipFor(k: number): TipContent | null {
+    const slot = this.slots[k];
+    const match = this.match;
+    if (!slot || !match) return null;
     const s = SPELLS[slot.spell]!;
     const tribe = match.tribes[0]!;
     const open = spellUnlocked(tribe, slot.spell);
-    const lock = open ? '' : `<div class="l">Awakens at ${TIER_FOLLOWERS[s.tier]} followers (you have ${followersOf(match, 0)})</div>`;
-    const html = `<span class="k">${slot.key}</span><b>${s.name}</b><br>` +
-      `cost ${s.cost} mana · range ${s.range} · ${s.charges} ${s.charges === 1 ? 'charge' : 'charges'}` +
-      `<div class="d">${s.blurb}</div>${lock}`;
-    if (html !== this.lastTip) {
-      this.tip.innerHTML = html;
-      this.lastTip = html;
-    }
-    const r = slot.b.getBoundingClientRect();
-    this.tip.style.display = 'block';
-    const w = this.tip.offsetWidth;
-    this.tip.style.left = `${Math.max(6, Math.min(window.innerWidth - w - 6, r.left + r.width / 2 - w / 2))}px`;
-    this.tip.style.top = `${r.top - this.tip.offsetHeight - 10}px`;
+    return {
+      name: s.name, key: slot.key,
+      cost: `${s.cost} mana`,
+      meta: `range ${s.range} · ${s.charges} ${s.charges === 1 ? 'charge' : 'charges'}`,
+      desc: s.blurb,
+      warn: open ? undefined : `Awakens at ${TIER_FOLLOWERS[s.tier]} followers (you have ${followersOf(match, 0)})`,
+    };
   }
 }

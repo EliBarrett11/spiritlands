@@ -302,7 +302,8 @@ export async function startSpriteDebug(root: HTMLElement): Promise<void> {
   const spellIcons = [...SPELL_BAR.map((sp) => SPELLS[sp]!.id), 'spirit_bolt_v1', 'land_bridge_v1'];
   const gSpell = section(`Spell icons (${SPELL_BAR.length}, made in code; the last two are the stage 5 originals)`);
   for (const id of spellIcons) {
-    const img = await loadImage(`${ASSET_BASE}icons/icon_${id}.png`).catch(() => null);
+    // Stage 11: the spell icons live in assets/ui/spells/ (`npm run art` clears assets/icons/); the stage 5 ones stay there.
+    const img = await loadImage(id.endsWith('_v1') ? `${ASSET_BASE}icons/icon_${id.replace('_v1', '')}.png` : `${ASSET_BASE}ui/spells/icon_${id}.png`).catch(() => null);
     const name = SPELLS.find((sp) => sp.id === id)?.name ?? id;
     const key = SPELL_KEYS[SPELL_BAR.findIndex((sp) => SPELLS[sp]!.id === id)];
     const { ctx, canvas } = makeCard(gSpell, name, key ? `key ${key} · 128x128` : 'kept, not used', 128 / SCALE, 128 / SCALE);

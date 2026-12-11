@@ -11,8 +11,11 @@ import type { MatchState } from '../sim/state';
 import { KIND_KIN, ROLE_CALLER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SPEAR, ROLE_TRUTH, type Kin } from '../sim/entities';
 import { KIN_TOWER } from '../sim/kin';
 import { UNIT_NAMES, unitPlural } from './names';
-import { isActive } from '../sim/spirit';
+import { MAX_HP, isActive } from '../sim/spirit';
 import { ASSET_BASE } from './assets';
+import { h, pressKey, setTip, uiButton } from './ui/kit';
+import { ensureTheme } from './ui/theme';
+import { selectionSlots } from './ui/selectionDock';
 
 /** Two presses of a group key this close together fly the camera to it. */
 export const DOUBLE_PRESS_MS = 350;
@@ -59,29 +62,22 @@ export class GroupTabs {
   readonly el: HTMLDivElement;
   private tabs: HTMLButtonElement[] = [];
 
-  constructor(parent: HTMLElement, onClick: (n: number, ctrl: boolean) => void) {
-    const style = document.createElement('style');
-    style.textContent = `
-      .cg { position: fixed; left: 50%; bottom: 174px; transform: translateX(-50%); display: flex; gap: 4px; z-index: 10;
-        font: 11px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; user-select: none; }
-      .cg button { all: unset; cursor: pointer; min-width: 30px; padding: 4px 5px; border-radius: 6px; text-align: center;
-        background: rgba(6, 10, 18, 0.78); border: 1px solid rgba(255, 200, 120, 0.35); color: #ffe2b0; display: none; }
-      .cg button b { color: #ffb45a; margin-right: 3px; }
-      .cg button.on { border-color: #8fe0d0; color: #bff3ea; background: rgba(20, 60, 60, 0.8); }
-      .cg button:hover { border-color: #ffd28a; }
-    `;
-    document.head.appendChild(style);
+  constructor(_parent: HTMLElement, onClick: (n: number, ctrl: boolean) => void) {
+    ensureTheme();
     this.el = document.createElement('div');
     this.el.className = 'cg';
-    this.el.addEventListener('pointerdown', (e) => e.stopPropagation());
     for (let n = 1; n <= GROUP_COUNT; n++) {
       const b = document.createElement('button');
-      b.title = `Group ${n}: press ${n} to select it (twice to look there), Ctrl+${n} or Ctrl-click to save the selection as it`;
+      b.type = 'button';
+      setTip(b, () => ({
+        name: `Group ${n}`, key: String(n),
+        desc: `Press ${n} to select it (twice to look there). Ctrl+${n} or Ctrl-click saves the selection as group ${n}.`,
+      }));
       b.addEventListener('click', (e) => onClick(n, e.ctrlKey || e.metaKey));
       this.tabs.push(b);
       this.el.appendChild(b);
     }
-    parent.appendChild(this.el);
+    selectionSlots().tabs.appendChild(this.el);
   }
 
   update(groups: ControlGroups, selected: ReadonlySet<number>, show: boolean): void {
@@ -89,7 +85,7 @@ export class GroupTabs {
     groups.groups.forEach((g, k) => {
       const b = this.tabs[k]!;
       b.style.display = g.length > 0 ? 'block' : 'none';
-      const text = `<b>${k + 1}</b>${g.length}`;
+      const text = `<kbd class="kc">${k + 1}</kbd><span>${g.length}</span>`;
       if (b.innerHTML !== text) b.innerHTML = text;
       b.classList.toggle('on', g.length > 0 && g.length === selected.size && g.every((id) => selected.has(id)));
     });
@@ -115,6 +111,11 @@ export class SelectionPanel {
   private patrolBtn!: HTMLButtonElement;
   private standBtn!: HTMLButtonElement;
   private guardBtn!: HTMLButtonElement;
+  private head: HTMLSpanElement;
+  private sub: HTMLSpanElement;
+  private hpBar: HTMLDivElement;
+  private hpFill: HTMLDivElement;
+  private hpText: HTMLDivElement;
   private sig = '';
   /** The highlighted kind (Tab moves it), or -1. */
   focus = -1;
@@ -122,57 +123,35 @@ export class SelectionPanel {
   patrolling = false;
 
   constructor(
-    parent: HTMLElement,
+    _parent: HTMLElement,
     private onPick: (role: number) => void,
     private onExit: () => void,
     /** Stage 10: the order buttons. */
     private orders?: { patrol: () => void; stand: () => void; guard: () => void },
   ) {
-    const style = document.createElement('style');
-    style.textContent = `
-      .sp { position: fixed; right: 14px; bottom: 240px; width: 200px; padding: 7px 8px; display: none; z-index: 10;
-        background: rgba(6, 10, 18, 0.8); border: 1px solid rgba(255, 200, 120, 0.35); border-radius: 10px; color: #ffe2b0;
-        font: 12px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; user-select: none; }
-      .sp .r { display: flex; align-items: center; gap: 7px; padding: 2px 3px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; }
-      .sp .r:hover { background: rgba(255, 210, 140, 0.08); }
-      .sp .r.f { border-color: #8fe0d0; background: rgba(20, 60, 60, 0.55); }
-      .sp img { width: 32px; height: 32px; image-rendering: pixelated; border-radius: 5px; background: rgba(255,255,255,0.06); }
-      .sp .n { flex: 1; }
-      .sp .c { font-weight: bold; color: #ffb45a; }
-      .sp .h { opacity: .6; font-size: 10px; margin-top: 4px; }
-      .sp button { all: unset; cursor: pointer; display: block; margin-top: 6px; padding: 4px 8px; border-radius: 7px;
-        border: 1px solid #8fe0d0; color: #bff3ea; text-align: center; }
-      .sp .o { display: flex; gap: 4px; }
-      .sp .o button { flex: 1; padding: 3px 2px; font-size: 11px; }
-      .sp .o button.on { background: rgba(143, 224, 208, 0.28); color: #fff; }
-    `;
-    document.head.appendChild(style);
+    ensureTheme();
     this.el = document.createElement('div');
     this.el.className = 'sp';
-    this.el.addEventListener('pointerdown', (e) => e.stopPropagation());
-    this.rows = document.createElement('div');
-    const hint = document.createElement('div');
-    hint.className = 'h';
-    hint.textContent = 'Tab: next kind · Enter or click: only these';
-    this.exit = document.createElement('button');
-    this.exit.textContent = 'Exit tower';
-    this.exit.addEventListener('click', () => this.onExit());
-    // Stage 10: Patrol, Stand ground, Guard the Spiritcaller.
-    const row = document.createElement('div');
-    row.className = 'o';
-    const btn = (label: string, title: string, fn?: () => void) => {
-      const b = document.createElement('button');
-      b.textContent = label;
-      b.title = title;
-      b.addEventListener('click', () => fn?.());
-      row.appendChild(b);
-      return b;
-    };
-    this.patrolBtn = btn('Patrol', 'Patrol (Z): click two or more points, then Enter', () => this.orders?.patrol());
-    this.standBtn = btn('Stand', 'Stand ground (S): fight only what comes into reach, never chase', () => this.orders?.stand());
-    this.guardBtn = btn('Guard', 'Guard the Spiritcaller (X): warriors keep near her and fight what comes close', () => this.orders?.guard());
-    this.el.append(this.rows, row, this.exit, hint);
-    parent.appendChild(this.el);
+    const head = h('div', 'ctx-h');
+    this.head = h('span', 'ctx-t');
+    this.sub = h('span', 'ctx-s');
+    head.append(this.head, this.sub);
+    this.rows = h('div', 'sp-tiles');
+    // Stage 11: the selection's health, all together.
+    this.hpBar = h('div', 'ui-bar hp sp-hp');
+    this.hpFill = h('div', 'fill');
+    this.hpText = h('div', 'bar-t');
+    this.hpBar.append(this.hpFill, this.hpText);
+    // Stage 10: Patrol, Stand ground, Guard the Spiritcaller (stage 11: and attack-move, Exit tower).
+    const row = h('div', 'o ctx-orders');
+    this.patrolBtn = uiButton({ icon: 'patrol', label: 'Patrol', key: 'Z', tip: { name: 'Patrol', key: 'Z', desc: 'Click two or more points, then Enter. They walk the loop and fight what they meet.' }, onClick: () => this.orders?.patrol() });
+    this.standBtn = uiButton({ icon: 'stand', label: 'Stand', key: 'S', tip: { name: 'Stand ground', key: 'S', desc: 'Fight only what comes into reach; never chase.' }, onClick: () => this.orders?.stand() });
+    this.guardBtn = uiButton({ icon: 'guard', label: 'Guard', key: 'X', tip: { name: 'Guard the Spiritcaller', key: 'X', desc: 'Warriors keep near her and fight what comes close.' }, onClick: () => this.orders?.guard() });
+    const attack = uiButton({ icon: 'attack', label: 'Attack', key: 'A', tip: { name: 'Attack-move', key: 'A', desc: 'Then right-click where to go: they fight everything on the way.' }, onClick: () => pressKey('a') });
+    this.exit = uiButton({ icon: 'exit', label: 'Exit', tip: { name: 'Exit tower', desc: 'Bring the unit down from the Lookout Tower.' }, onClick: () => this.onExit() });
+    row.append(this.patrolBtn, this.standBtn, this.guardBtn, attack, this.exit);
+    this.el.append(head, this.rows, this.hpBar, row);
+    selectionSlots().ctx.appendChild(this.el);
   }
 
   /** Tab: the highlight moves to the next kind in the selection (Shift: back). */
@@ -188,12 +167,12 @@ export class SelectionPanel {
   update(match: MatchState, ids: ReadonlySet<number>): void {
     const sum = selectionSummary(match, ids);
     if (sum.length === 0) {
-      this.el.style.display = 'none';
+      this.el.classList.remove('on');
       this.focus = -1;
       return;
     }
     if (!sum.some((s) => s.role === this.focus)) this.focus = sum.length > 1 ? sum[0]!.role : -1;
-    let inTower = false, standing = 0, total = 0, warriors = 0;
+    let inTower = false, standing = 0, total = 0, warriors = 0, hp = 0, hpMax = 0;
     for (const id of ids) {
       const e = match.entities.byId.get(id);
       if (e && e.kind === KIND_KIN && (e as Kin).state === KIN_TOWER) inTower = true;
@@ -201,31 +180,35 @@ export class SelectionPanel {
         total++;
         if ((e as Kin).stand === 1) standing++;
         if (e.role >= ROLE_SPEAR) warriors++;
+        hp += Math.max(0, e.hp);
+        hpMax += MAX_HP[e.role] ?? e.hp;
       }
     }
     this.standBtn.classList.toggle('on', total > 0 && standing === total);
-    this.guardBtn.style.visibility = warriors > 0 ? 'visible' : 'hidden';
+    this.guardBtn.classList.toggle('off', warriors === 0);
     this.patrolBtn.classList.toggle('on', !!this.patrolling);
-    this.el.style.display = 'block';
-    this.exit.style.display = inTower ? 'block' : 'none';
+    this.el.classList.add('on');
+    const f = hpMax > 0 ? Math.min(1, hp / hpMax) : 1;
+    this.hpFill.style.width = `${(f * 100).toFixed(1)}%`;
+    this.hpBar.classList.toggle('low', f < 0.35);
+    const hpText = `health ${Math.round(f * 100)}%`;
+    if (this.hpText.textContent !== hpText) this.hpText.textContent = hpText;
+    this.exit.style.display = inTower ? '' : 'none';
     const sig = sum.map((s) => `${s.role}:${s.count}`).join(',') + `|${this.focus}`;
     if (sig === this.sig) return;
     this.sig = sig;
+    const focus = sum.find((s) => s.role === this.focus) ?? (sum.length === 1 ? sum[0]! : null);
+    this.head.textContent = focus
+      ? `${focus.count === 1 ? PANEL_KINDS.find((k) => k.role === focus.role)!.name : unitPlural(focus.role)}`
+      : 'Your army';
+    this.sub.textContent = `${total} selected${sum.length > 1 ? ' · Tab next kind · Enter keep' : ''}`;
     this.rows.replaceChildren(...sum.map((s) => {
       const kind = PANEL_KINDS.find((k) => k.role === s.role)!;
-      const r = document.createElement('div');
+      const r = document.createElement('button');
+      r.type = 'button';
       r.className = `r${s.role === this.focus ? ' f' : ''}`;
-      r.title = `Select only the ${unitPlural(kind.role)}`;
-      const img = document.createElement('img');
-      img.src = `${ASSET_BASE}portraits/${kind.portrait}.png`;
-      img.alt = '';
-      const n = document.createElement('span');
-      n.className = 'n';
-      n.textContent = kind.name;
-      const c = document.createElement('span');
-      c.className = 'c';
-      c.textContent = `×${s.count}`;
-      r.append(img, n, c);
+      setTip(r, { name: kind.name, desc: `Click (or Tab to it, then Enter) to keep only the ${unitPlural(kind.role)}.` });
+      r.innerHTML = `<img src="${ASSET_BASE}portraits/${kind.portrait}.png" alt=""><span class="c">${s.count}</span>`;
       r.addEventListener('click', () => this.onPick(s.role));
       return r;
     }));
