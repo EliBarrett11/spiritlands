@@ -28,8 +28,8 @@ import { G_DUSTRING } from './fx/groundFx';
 import type { DrawnVehicle } from './vehicleView';
 
 /** Wake puffs a second for a canoe at full speed, and how long they last (s). */
-export const WAKE_RATE = 16;
-export const WAKE_LIFE = 1.9;
+export const WAKE_RATE = 22;
+export const WAKE_LIFE = 1.4;
 /** Bubbles a second round a sinking canoe; smoke puffs a second behind a falling balloon. */
 export const BUBBLE_RATE = 20;
 export const SMOKE_RATE = 18;
@@ -113,11 +113,11 @@ export class VehicleFx {
         const s = Math.random() < 0.5 ? 1 : -1;
         _p.copy(d.stern).addScaledVector(d.side, s * cell * 0.12).addScaledVector(up, cell * 0.015);
         _v.copy(d.side).multiplyScalar(s * cell * (0.32 + Math.random() * 0.18)).addScaledVector(d.heading, -cell * 0.18);
-        const sz = cell * (0.1 + Math.random() * 0.06);
+        const sz = cell * (0.05 + Math.random() * 0.04);
         fx.emitAlpha({
-          pos: _p, vel: _v, life: WAKE_LIFE * (0.7 + Math.random() * 0.5), size: sz, size1: sz * 3.2, color: FOAM,
+          pos: _p, vel: _v, life: WAKE_LIFE * (0.7 + Math.random() * 0.5), size: sz, size1: sz * 2.4, color: FOAM,
           ramp: RAMP.STEAM, tile: Math.random() < 0.5 ? TILE.SMOKE : TILE.SMOKE2, rot: Math.random() * 6.3, spin: (Math.random() - 0.5) * 0.4,
-          drag: 0.9, add: 0.15,
+          drag: 0.9, add: 0.05,
         });
       }
       for (let k = fx.count(`bow${d.id}`, 7 * go, dt); k > 0; k--) {
@@ -192,8 +192,8 @@ export class VehicleFx {
       const a = Math.random() * Math.PI * 2;
       _v.copy(_t1).multiplyScalar(Math.cos(a) * size * 2).addScaledVector(_t2, Math.sin(a) * size * 2);
       fx.emitAlpha({
-        pos, vel: _v, life: 1 + Math.random() * 0.6, size: size * 0.4, size1: size * 1.3, color: FOAM, ramp: RAMP.STEAM,
-        tile: TILE.SMOKE, rot: Math.random() * 6, drag: 2.2, add: 0.15,
+        pos, vel: _v, life: 1 + Math.random() * 0.6, size: size * 0.35, size1: size * 0.9, color: FOAM, ramp: RAMP.STEAM,
+        tile: TILE.SMOKE, rot: Math.random() * 6, drag: 2.2, add: 0.05,
       });
     }
   }
@@ -202,11 +202,12 @@ export class VehicleFx {
   private floaters(pos: THREE.Vector3, up: THREE.Vector3, n: number, cell: number): void {
     tangents(up, _t1, _t2);
     for (let k = 0; k < n; k++) {
-      const a = Math.random() * Math.PI * 2;
-      _p.copy(pos).addScaledVector(_t1, Math.cos(a) * cell * 0.3).addScaledVector(_t2, Math.sin(a) * cell * 0.3).addScaledVector(up, cell * 0.02);
-      _v.copy(_t1).multiplyScalar(Math.cos(a) * cell * 0.35).addScaledVector(_t2, Math.sin(a) * cell * 0.35);
+      // Scattered starts and speeds, so they drift off as a loose patch (not a ring).
+      const a = Math.random() * Math.PI * 2, r0 = Math.random() * cell * 0.45, sp = cell * (0.06 + Math.random() * 0.3);
+      _p.copy(pos).addScaledVector(_t1, Math.cos(a) * r0).addScaledVector(_t2, Math.sin(a) * r0).addScaledVector(up, cell * 0.02);
+      _v.copy(_t1).multiplyScalar(Math.cos(a) * sp).addScaledVector(_t2, Math.sin(a) * sp);
       this.fx.emitAlpha({
-        pos: _p, vel: _v, life: 4 + Math.random() * 2, size: cell * (0.06 + Math.random() * 0.05), size1: cell * 0.06,
+        pos: _p, vel: _v, life: 3 + Math.random() * 2, size: cell * (0.06 + Math.random() * 0.05), size1: cell * 0.06,
         color: PLANK, ramp: RAMP.HOLD, tile: Math.random() < 0.5 ? TILE.STREAK : TILE.ROCK, rot: Math.random() * 6.3,
         spin: (Math.random() - 0.5) * 0.6, drag: 0.7, turb: cell * 0.03,
       });

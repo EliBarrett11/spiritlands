@@ -169,7 +169,7 @@ export class VehicleDebug {
     const place = (list: VehicleScene[], base: Spot | null, kind: number) => {
       if (!base) return;
       list.forEach((scene, k) => {
-        const di = (k - (list.length - 1) / 2) * (kind === KIND_CANOE ? 3.2 : 5);
+        const di = (k - (list.length - 1) / 2) * (kind === KIND_CANOE ? 5 : 6);
         const dj = kind === KIND_CANOE ? (k % 2) * 1.2 : (k % 2) * 2;
         const seats = scene === 'rock' ? 0 : kind === KIND_CANOE ? (scene === 'paddle' ? 6 : 4) : 3;
         const v: Vehicle = {

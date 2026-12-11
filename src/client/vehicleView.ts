@@ -626,7 +626,7 @@ export class VehicleView {
     // On the ground: the shadow right under it (smaller and fainter the higher it is), and the rings.
     const hi = Math.min(1, t.alt / BALLOON_CRUISE_KIN);
     const nrm = ev.groundNormal(view, dir, cell * 0.8, new THREE.Vector3());
-    ev.decals.add(groundPt, cell * (0.95 - 0.3 * hi), DECAL_SHADOW, 0.85 - 0.35 * hi, nrm);
+    ev.decals.add(groundPt, cell * (1.35 - 0.35 * hi), DECAL_SHADOW, 1 - 0.3 * hi, nrm);
     if (!wrecked) ev.decals.add(groundPt, cell * 0.35, DECAL_TRIBE + Math.max(0, v.tribe), ev.markerStrength * 0.7, nrm);
     if (selected) ev.decals.add(groundPt, cell * 0.95, DECAL_SELECT, 1, nrm);
     else if (hover) ev.decals.add(groundPt, cell * 0.95, DECAL_HOVER, 1, nrm);
