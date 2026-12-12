@@ -76,7 +76,13 @@
       "pixelBlock": 11.56,
       "blocksPerPixel": 1,
       "smooth": true,
-      "tribePixels": 367
+      "tribePixels": 367,
+      "depth": {
+        "file": "depth/units/kin_idle.png",
+        "cellW": 19,
+        "cellH": 43,
+        "max": 1.2
+      }
     },
     "kin_carry_idle": {
       "file": "sprites/kin_carry_idle.png",
@@ -91,7 +97,13 @@
       "pixelBlock": 9.84,
       "blocksPerPixel": 1,
       "smooth": true,
-      "tribePixels": 542
+      "tribePixels": 542,
+      "depth": {
+        "file": "depth/units/kin_carry_idle.png",
+        "cellW": 22,
+        "cellH": 43,
+        "max": 1.2
+      }
     },
     "spiritcaller_idle": {
       "file": "sprites/spiritcaller_idle.png",
@@ -106,7 +118,13 @@
       "pixelBlock": 11.69,
       "blocksPerPixel": 1,
       "smooth": true,
-      "tribePixels": 614
+      "tribePixels": 614,
+      "depth": {
+        "file": "depth/units/spiritcaller_idle.png",
+        "cellW": 19,
+        "cellH": 43,
+        "max": 1.2
+      }
     },
     "wanderer_idle": {
       "file": "sprites/wanderer_idle.png",
@@ -121,7 +139,13 @@
       "pixelBlock": 11.43,
       "blocksPerPixel": 1,
       "smooth": true,
-      "tribePixels": 0
+      "tribePixels": 0,
+      "depth": {
+        "file": "depth/units/wanderer_idle.png",
+        "cellW": 16,
+        "cellH": 43,
+        "max": 1.2
+      }
     },
     "truthsinger_idle": {
       "file": "sprites/truthsinger_idle.png",
@@ -136,7 +160,13 @@
       "pixelBlock": 11.6,
       "blocksPerPixel": 1,
       "smooth": true,
-      "tribePixels": 481
+      "tribePixels": 481,
+      "depth": {
+        "file": "depth/units/truthsinger_idle.png",
+        "cellW": 19,
+        "cellH": 43,
+        "max": 1.2
+      }
     },
     "shade_idle": {
       "file": "sprites/shade_idle.png",
@@ -151,7 +181,13 @@
       "pixelBlock": 11.35,
       "blocksPerPixel": 1,
       "smooth": true,
-      "tribePixels": 1039
+      "tribePixels": 1039,
+      "depth": {
+        "file": "depth/units/shade_idle.png",
+        "cellW": 18,
+        "cellH": 43,
+        "max": 1.2
+      }
     },
     "tree_spirit": {
       "file": "sprites/tree_spirit.png",
@@ -286,7 +322,13 @@
       "pixelBlock": 11.55,
       "blocksPerPixel": 1,
       "smooth": true,
-      "tribePixels": 326
+      "tribePixels": 326,
+      "depth": {
+        "file": "depth/units/spearbearer_idle.png",
+        "cellW": 24,
+        "cellH": 43,
+        "max": 1.2
+      }
     },
     "emberthrower_idle": {
       "file": "sprites/emberthrower_idle.png",
@@ -301,7 +343,13 @@
       "pixelBlock": 11.52,
       "blocksPerPixel": 1,
       "smooth": true,
-      "tribePixels": 362
+      "tribePixels": 362,
+      "depth": {
+        "file": "depth/units/emberthrower_idle.png",
+        "cellW": 23,
+        "cellH": 43,
+        "max": 1.2
+      }
     }
   },
   "views": {
@@ -2712,6 +2760,12 @@
           "h": 134
         }
       ],
+      "depth": {
+        "file": "depth/units/kin_idle_loop.png",
+        "cellW": 27,
+        "cellH": 45,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/kin_idle_loop_raw.jpg",
         "clean": "anims/debug/kin_idle_loop_clean.png",
@@ -2780,6 +2834,12 @@
           "h": 116
         }
       ],
+      "depth": {
+        "file": "depth/units/kin_walk.png",
+        "cellW": 37,
+        "cellH": 39,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/kin_walk_raw.jpg",
         "clean": "anims/debug/kin_walk_clean.png",
@@ -2848,6 +2908,12 @@
           "h": 120
         }
       ],
+      "depth": {
+        "file": "depth/units/kin_carry_walk.png",
+        "cellW": 30,
+        "cellH": 40,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/kin_carry_walk_raw.jpg",
         "clean": "anims/debug/kin_carry_walk_clean.png",
@@ -2916,6 +2982,12 @@
           "h": 152
         }
       ],
+      "depth": {
+        "file": "depth/units/kin_chop.png",
+        "cellW": 37,
+        "cellH": 51,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/kin_chop_raw.jpg",
         "clean": "anims/debug/kin_chop_clean.png",
@@ -2984,6 +3056,12 @@
           "h": 157
         }
       ],
+      "depth": {
+        "file": "depth/units/kin_build.png",
+        "cellW": 34,
+        "cellH": 52,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/kin_build_raw.jpg",
         "clean": "anims/debug/kin_build_clean.png",
@@ -3064,6 +3142,12 @@
           "h": 124
         }
       ],
+      "depth": {
+        "file": "depth/units/kin_pray.png",
+        "cellW": 28,
+        "cellH": 41,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/kin_pray_raw.jpg",
         "clean": "anims/debug/kin_pray_clean.png",
@@ -3132,6 +3216,12 @@
           "h": 133
         }
       ],
+      "depth": {
+        "file": "depth/units/kin_attack.png",
+        "cellW": 64,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/kin_attack_raw.jpg",
         "clean": "anims/debug/kin_attack_clean.png",
@@ -3200,6 +3290,12 @@
           "h": 132
         }
       ],
+      "depth": {
+        "file": "depth/units/kin_hurt.png",
+        "cellW": 52,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/kin_hurt_raw.jpg",
         "clean": "anims/debug/kin_hurt_clean.png",
@@ -3268,6 +3364,12 @@
           "h": 146
         }
       ],
+      "depth": {
+        "file": "depth/units/kin_jump.png",
+        "cellW": 38,
+        "cellH": 49,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/kin_jump_raw.jpg",
         "clean": "anims/debug/kin_jump_clean.png",
@@ -3336,6 +3438,12 @@
           "h": 134
         }
       ],
+      "depth": {
+        "file": "depth/units/kin_ragdoll.png",
+        "cellW": 43,
+        "cellH": 45,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/kin_ragdoll_raw.jpg",
         "clean": "anims/debug/kin_ragdoll_clean.png",
@@ -3404,6 +3512,12 @@
           "h": 114
         }
       ],
+      "depth": {
+        "file": "depth/units/kin_land.png",
+        "cellW": 58,
+        "cellH": 38,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/kin_land_raw.jpg",
         "clean": "anims/debug/kin_land_clean.png",
@@ -3472,6 +3586,12 @@
           "h": 137
         }
       ],
+      "depth": {
+        "file": "depth/units/kin_dance.png",
+        "cellW": 50,
+        "cellH": 46,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/kin_dance_raw.jpg",
         "clean": "anims/debug/kin_dance_clean.png",
@@ -3540,6 +3660,12 @@
           "h": 132
         }
       ],
+      "depth": {
+        "file": "depth/units/kin_turn.png",
+        "cellW": 29,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/kin_turn_raw.jpg",
         "clean": "anims/debug/kin_turn_clean.png",
@@ -3608,6 +3734,12 @@
           "h": 133
         }
       ],
+      "depth": {
+        "file": "depth/units/kin_die.png",
+        "cellW": 52,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/kin_die_raw.jpg",
         "clean": "anims/debug/kin_die_clean.png",
@@ -3676,6 +3808,12 @@
           "h": 133
         }
       ],
+      "depth": {
+        "file": "depth/units/spiritcaller_idle_loop.png",
+        "cellW": 29,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/spiritcaller_idle_loop_raw.jpg",
         "clean": "anims/debug/spiritcaller_idle_loop_clean.png",
@@ -3744,6 +3882,12 @@
           "h": 125
         }
       ],
+      "depth": {
+        "file": "depth/units/spiritcaller_walk.png",
+        "cellW": 23,
+        "cellH": 42,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/spiritcaller_walk_raw.jpg",
         "clean": "anims/debug/spiritcaller_walk_clean.png",
@@ -3812,6 +3956,12 @@
           "h": 133
         }
       ],
+      "depth": {
+        "file": "depth/units/spiritcaller_turn.png",
+        "cellW": 32,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/spiritcaller_turn_raw.jpg",
         "clean": "anims/debug/spiritcaller_turn_clean.png",
@@ -3880,6 +4030,12 @@
           "h": 127
         }
       ],
+      "depth": {
+        "file": "depth/units/spiritcaller_pray.png",
+        "cellW": 29,
+        "cellH": 42,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/spiritcaller_pray_raw.jpg",
         "clean": "anims/debug/spiritcaller_pray_clean.png",
@@ -3948,6 +4104,12 @@
           "h": 133
         }
       ],
+      "depth": {
+        "file": "depth/units/spiritcaller_attack.png",
+        "cellW": 49,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/spiritcaller_attack_raw.jpg",
         "clean": "anims/debug/spiritcaller_attack_clean.png",
@@ -4016,6 +4178,12 @@
           "h": 133
         }
       ],
+      "depth": {
+        "file": "depth/units/spiritcaller_hurt.png",
+        "cellW": 45,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/spiritcaller_hurt_raw.jpg",
         "clean": "anims/debug/spiritcaller_hurt_clean.png",
@@ -4084,6 +4252,12 @@
           "h": 131
         }
       ],
+      "depth": {
+        "file": "depth/units/spiritcaller_ragdoll.png",
+        "cellW": 46,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/spiritcaller_ragdoll_raw.jpg",
         "clean": "anims/debug/spiritcaller_ragdoll_clean.png",
@@ -4152,6 +4326,12 @@
           "h": 113
         }
       ],
+      "depth": {
+        "file": "depth/units/spiritcaller_land.png",
+        "cellW": 49,
+        "cellH": 38,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/spiritcaller_land_raw.jpg",
         "clean": "anims/debug/spiritcaller_land_clean.png",
@@ -4220,6 +4400,12 @@
           "h": 138
         }
       ],
+      "depth": {
+        "file": "depth/units/spiritcaller_dance.png",
+        "cellW": 44,
+        "cellH": 46,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/spiritcaller_dance_raw.jpg",
         "clean": "anims/debug/spiritcaller_dance_clean.png",
@@ -4288,6 +4474,12 @@
           "h": 132
         }
       ],
+      "depth": {
+        "file": "depth/units/spiritcaller_cast.png",
+        "cellW": 35,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/spiritcaller_cast_raw.jpg",
         "clean": "anims/debug/spiritcaller_cast_clean.png",
@@ -4356,6 +4548,12 @@
           "h": 137
         }
       ],
+      "depth": {
+        "file": "depth/units/spiritcaller_cast_big.png",
+        "cellW": 37,
+        "cellH": 46,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/spiritcaller_cast_big_raw.jpg",
         "clean": "anims/debug/spiritcaller_cast_big_clean.png",
@@ -4424,6 +4622,12 @@
           "h": 133
         }
       ],
+      "depth": {
+        "file": "depth/units/spiritcaller_die.png",
+        "cellW": 60,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/spiritcaller_die_raw.jpg",
         "clean": "anims/debug/spiritcaller_die_clean.png",
@@ -4492,6 +4696,12 @@
           "h": 135
         }
       ],
+      "depth": {
+        "file": "depth/units/spearbearer_idle_loop.png",
+        "cellW": 30,
+        "cellH": 45,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/spearbearer_idle_loop_raw.jpg",
         "clean": "anims/debug/spearbearer_idle_loop_clean.png",
@@ -4560,6 +4770,12 @@
           "h": 122
         }
       ],
+      "depth": {
+        "file": "depth/units/spearbearer_walk.png",
+        "cellW": 34,
+        "cellH": 41,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/spearbearer_walk_raw.jpg",
         "clean": "anims/debug/spearbearer_walk_clean.png",
@@ -4628,6 +4844,12 @@
           "h": 132
         }
       ],
+      "depth": {
+        "file": "depth/units/spearbearer_turn.png",
+        "cellW": 28,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/spearbearer_turn_raw.jpg",
         "clean": "anims/debug/spearbearer_turn_clean.png",
@@ -4696,6 +4918,12 @@
           "h": 133
         }
       ],
+      "depth": {
+        "file": "depth/units/spearbearer_attack.png",
+        "cellW": 55,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/spearbearer_attack_raw.jpg",
         "clean": "anims/debug/spearbearer_attack_clean.png",
@@ -4764,6 +4992,12 @@
           "h": 133
         }
       ],
+      "depth": {
+        "file": "depth/units/spearbearer_hurt.png",
+        "cellW": 50,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/spearbearer_hurt_raw.jpg",
         "clean": "anims/debug/spearbearer_hurt_clean.png",
@@ -4832,6 +5066,12 @@
           "h": 132
         }
       ],
+      "depth": {
+        "file": "depth/units/spearbearer_die.png",
+        "cellW": 62,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/spearbearer_die_raw.jpg",
         "clean": "anims/debug/spearbearer_die_clean.png",
@@ -4900,6 +5140,12 @@
           "h": 134
         }
       ],
+      "depth": {
+        "file": "depth/units/spearbearer_ragdoll.png",
+        "cellW": 45,
+        "cellH": 45,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/spearbearer_ragdoll_raw.jpg",
         "clean": "anims/debug/spearbearer_ragdoll_clean.png",
@@ -4968,6 +5214,12 @@
           "h": 130
         }
       ],
+      "depth": {
+        "file": "depth/units/spearbearer_land.png",
+        "cellW": 46,
+        "cellH": 43,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/spearbearer_land_raw.jpg",
         "clean": "anims/debug/spearbearer_land_clean.png",
@@ -5036,6 +5288,12 @@
           "h": 123
         }
       ],
+      "depth": {
+        "file": "depth/units/spearbearer_pray.png",
+        "cellW": 43,
+        "cellH": 41,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/spearbearer_pray_raw.jpg",
         "clean": "anims/debug/spearbearer_pray_clean.png",
@@ -5104,6 +5362,12 @@
           "h": 139
         }
       ],
+      "depth": {
+        "file": "depth/units/spearbearer_dance.png",
+        "cellW": 48,
+        "cellH": 46,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/spearbearer_dance_raw.jpg",
         "clean": "anims/debug/spearbearer_dance_clean.png",
@@ -5178,6 +5442,12 @@
           "h": 133
         }
       ],
+      "depth": {
+        "file": "depth/units/emberthrower_idle_loop.png",
+        "cellW": 24,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/emberthrower_idle_loop_raw.jpg",
         "clean": "anims/debug/emberthrower_idle_loop_clean.png",
@@ -5246,6 +5516,12 @@
           "h": 127
         }
       ],
+      "depth": {
+        "file": "depth/units/emberthrower_walk.png",
+        "cellW": 33,
+        "cellH": 42,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/emberthrower_walk_raw.jpg",
         "clean": "anims/debug/emberthrower_walk_clean.png",
@@ -5314,6 +5590,12 @@
           "h": 132
         }
       ],
+      "depth": {
+        "file": "depth/units/emberthrower_turn.png",
+        "cellW": 32,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/emberthrower_turn_raw.jpg",
         "clean": "anims/debug/emberthrower_turn_clean.png",
@@ -5382,6 +5664,12 @@
           "h": 132
         }
       ],
+      "depth": {
+        "file": "depth/units/emberthrower_throw.png",
+        "cellW": 44,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/emberthrower_throw_raw.jpg",
         "clean": "anims/debug/emberthrower_throw_clean.png",
@@ -5450,6 +5738,12 @@
           "h": 133
         }
       ],
+      "depth": {
+        "file": "depth/units/emberthrower_hurt.png",
+        "cellW": 46,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/emberthrower_hurt_raw.jpg",
         "clean": "anims/debug/emberthrower_hurt_clean.png",
@@ -5518,6 +5812,12 @@
           "h": 132
         }
       ],
+      "depth": {
+        "file": "depth/units/emberthrower_die.png",
+        "cellW": 49,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/emberthrower_die_raw.jpg",
         "clean": "anims/debug/emberthrower_die_clean.png",
@@ -5586,6 +5886,12 @@
           "h": 137
         }
       ],
+      "depth": {
+        "file": "depth/units/emberthrower_ragdoll.png",
+        "cellW": 46,
+        "cellH": 46,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/emberthrower_ragdoll_raw.jpg",
         "clean": "anims/debug/emberthrower_ragdoll_clean.png",
@@ -5654,6 +5960,12 @@
           "h": 127
         }
       ],
+      "depth": {
+        "file": "depth/units/emberthrower_land.png",
+        "cellW": 41,
+        "cellH": 42,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/emberthrower_land_raw.jpg",
         "clean": "anims/debug/emberthrower_land_clean.png",
@@ -5722,6 +6034,12 @@
           "h": 132
         }
       ],
+      "depth": {
+        "file": "depth/units/emberthrower_pray.png",
+        "cellW": 34,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/emberthrower_pray_raw.jpg",
         "clean": "anims/debug/emberthrower_pray_clean.png",
@@ -5796,6 +6114,12 @@
           "h": 132
         }
       ],
+      "depth": {
+        "file": "depth/units/truthsinger_idle_loop.png",
+        "cellW": 20,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/truthsinger_idle_loop_raw.jpg",
         "clean": "anims/debug/truthsinger_idle_loop_clean.png",
@@ -5864,6 +6188,12 @@
           "h": 133
         }
       ],
+      "depth": {
+        "file": "depth/units/truthsinger_walk.png",
+        "cellW": 31,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/truthsinger_walk_raw.jpg",
         "clean": "anims/debug/truthsinger_walk_clean.png",
@@ -5932,6 +6262,12 @@
           "h": 132
         }
       ],
+      "depth": {
+        "file": "depth/units/truthsinger_turn.png",
+        "cellW": 21,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/truthsinger_turn_raw.jpg",
         "clean": "anims/debug/truthsinger_turn_clean.png",
@@ -6000,6 +6336,12 @@
           "h": 133
         }
       ],
+      "depth": {
+        "file": "depth/units/truthsinger_attack.png",
+        "cellW": 35,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/truthsinger_attack_raw.jpg",
         "clean": "anims/debug/truthsinger_attack_clean.png",
@@ -6068,6 +6410,12 @@
           "h": 132
         }
       ],
+      "depth": {
+        "file": "depth/units/truthsinger_chant.png",
+        "cellW": 25,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/truthsinger_chant_raw.jpg",
         "clean": "anims/debug/truthsinger_chant_clean.png",
@@ -6136,6 +6484,12 @@
           "h": 132
         }
       ],
+      "depth": {
+        "file": "depth/units/truthsinger_hurt.png",
+        "cellW": 33,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/truthsinger_hurt_raw.jpg",
         "clean": "anims/debug/truthsinger_hurt_clean.png",
@@ -6204,6 +6558,12 @@
           "h": 132
         }
       ],
+      "depth": {
+        "file": "depth/units/truthsinger_die.png",
+        "cellW": 52,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/truthsinger_die_raw.jpg",
         "clean": "anims/debug/truthsinger_die_clean.png",
@@ -6272,6 +6632,12 @@
           "h": 135
         }
       ],
+      "depth": {
+        "file": "depth/units/truthsinger_ragdoll.png",
+        "cellW": 43,
+        "cellH": 45,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/truthsinger_ragdoll_raw.jpg",
         "clean": "anims/debug/truthsinger_ragdoll_clean.png",
@@ -6340,6 +6706,12 @@
           "h": 122
         }
       ],
+      "depth": {
+        "file": "depth/units/truthsinger_land.png",
+        "cellW": 53,
+        "cellH": 41,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/truthsinger_land_raw.jpg",
         "clean": "anims/debug/truthsinger_land_clean.png",
@@ -6420,6 +6792,12 @@
           "h": 131
         }
       ],
+      "depth": {
+        "file": "depth/units/truthsinger_pray.png",
+        "cellW": 26,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/truthsinger_pray_raw.jpg",
         "clean": "anims/debug/truthsinger_pray_clean.png",
@@ -6488,6 +6866,12 @@
           "h": 130
         }
       ],
+      "depth": {
+        "file": "depth/units/truthsinger_dance.png",
+        "cellW": 38,
+        "cellH": 43,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/truthsinger_dance_raw.jpg",
         "clean": "anims/debug/truthsinger_dance_clean.png",
@@ -6556,6 +6940,12 @@
           "h": 132
         }
       ],
+      "depth": {
+        "file": "depth/units/shade_hurt.png",
+        "cellW": 41,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/shade_hurt_raw.jpg",
         "clean": "anims/debug/shade_hurt_clean.png",
@@ -6630,6 +7020,12 @@
           "h": 121
         }
       ],
+      "depth": {
+        "file": "depth/units/shade_idle_loop.png",
+        "cellW": 37,
+        "cellH": 40,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/shade_idle_loop_raw.jpg",
         "clean": "anims/debug/shade_idle_loop_clean.png",
@@ -6698,6 +7094,12 @@
           "h": 135
         }
       ],
+      "depth": {
+        "file": "depth/units/shade_walk.png",
+        "cellW": 36,
+        "cellH": 45,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/shade_walk_raw.jpg",
         "clean": "anims/debug/shade_walk_clean.png",
@@ -6766,6 +7168,12 @@
           "h": 122
         }
       ],
+      "depth": {
+        "file": "depth/units/shade_turn.png",
+        "cellW": 47,
+        "cellH": 41,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/shade_turn_raw.jpg",
         "clean": "anims/debug/shade_turn_clean.png",
@@ -6834,6 +7242,12 @@
           "h": 132
         }
       ],
+      "depth": {
+        "file": "depth/units/shade_attack.png",
+        "cellW": 41,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/shade_attack_raw.jpg",
         "clean": "anims/debug/shade_attack_clean.png",
@@ -6902,6 +7316,12 @@
           "h": 132
         }
       ],
+      "depth": {
+        "file": "depth/units/shade_sabotage.png",
+        "cellW": 39,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/shade_sabotage_raw.jpg",
         "clean": "anims/debug/shade_sabotage_clean.png",
@@ -6970,6 +7390,12 @@
           "h": 135
         }
       ],
+      "depth": {
+        "file": "depth/units/shade_die.png",
+        "cellW": 44,
+        "cellH": 45,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/shade_die_raw.jpg",
         "clean": "anims/debug/shade_die_clean.png",
@@ -7038,6 +7464,12 @@
           "h": 134
         }
       ],
+      "depth": {
+        "file": "depth/units/shade_ragdoll.png",
+        "cellW": 50,
+        "cellH": 45,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/shade_ragdoll_raw.jpg",
         "clean": "anims/debug/shade_ragdoll_clean.png",
@@ -7106,6 +7538,12 @@
           "h": 130
         }
       ],
+      "depth": {
+        "file": "depth/units/shade_land.png",
+        "cellW": 52,
+        "cellH": 43,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/shade_land_raw.jpg",
         "clean": "anims/debug/shade_land_clean.png",
@@ -7174,6 +7612,12 @@
           "h": 124
         }
       ],
+      "depth": {
+        "file": "depth/units/shade_pray.png",
+        "cellW": 39,
+        "cellH": 41,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/shade_pray_raw.jpg",
         "clean": "anims/debug/shade_pray_clean.png",
@@ -7242,6 +7686,12 @@
           "h": 139
         }
       ],
+      "depth": {
+        "file": "depth/units/shade_dance.png",
+        "cellW": 41,
+        "cellH": 46,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/shade_dance_raw.jpg",
         "clean": "anims/debug/shade_dance_clean.png",
@@ -7316,6 +7766,12 @@
           "h": 132
         }
       ],
+      "depth": {
+        "file": "depth/units/wanderer_idle_loop.png",
+        "cellW": 21,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/wanderer_idle_loop_raw.jpg",
         "clean": "anims/debug/wanderer_idle_loop_clean.png",
@@ -7384,6 +7840,12 @@
           "h": 129
         }
       ],
+      "depth": {
+        "file": "depth/units/wanderer_walk.png",
+        "cellW": 35,
+        "cellH": 43,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/wanderer_walk_raw.jpg",
         "clean": "anims/debug/wanderer_walk_clean.png",
@@ -7452,6 +7914,12 @@
           "h": 132
         }
       ],
+      "depth": {
+        "file": "depth/units/wanderer_drink.png",
+        "cellW": 28,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/wanderer_drink_raw.jpg",
         "clean": "anims/debug/wanderer_drink_clean.png",
@@ -7520,6 +7988,12 @@
           "h": 132
         }
       ],
+      "depth": {
+        "file": "depth/units/wanderer_ragdoll.png",
+        "cellW": 43,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/wanderer_ragdoll_raw.jpg",
         "clean": "anims/debug/wanderer_ragdoll_clean.png",
@@ -7588,6 +8062,12 @@
           "h": 100
         }
       ],
+      "depth": {
+        "file": "depth/units/wanderer_land.png",
+        "cellW": 58,
+        "cellH": 33,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/wanderer_land_raw.jpg",
         "clean": "anims/debug/wanderer_land_clean.png",
@@ -7656,6 +8136,12 @@
           "h": 132
         }
       ],
+      "depth": {
+        "file": "depth/units/wanderer_die.png",
+        "cellW": 43,
+        "cellH": 44,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/wanderer_die_raw.jpg",
         "clean": "anims/debug/wanderer_die_clean.png",
@@ -7724,6 +8210,12 @@
           "h": 134
         }
       ],
+      "depth": {
+        "file": "depth/units/emberthrower_dance.png",
+        "cellW": 40,
+        "cellH": 45,
+        "max": 1.2
+      },
       "debug": {
         "raw": "anims/debug/emberthrower_dance_raw.jpg",
         "clean": "anims/debug/emberthrower_dance_clean.png",

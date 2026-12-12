@@ -49,7 +49,7 @@ const DESPILL_RAMP = 25;
 const SPECK_FRACTION = 0.00003;
 
 import { processSheet, processStages } from './anim-sheets.mjs';
-import { buildings3d, propDepth } from './art3d.mjs';
+import { buildings3d, propDepth, unitDepthStrip } from './art3d.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -1112,6 +1112,12 @@ export async function processArt({ raw, out, manifest, art }) {
             atlas.portraits[item.id] = { file: pfile, w: PORTRAIT_SIZE, h: PORTRAIT_SIZE };
           }
         }
+        // Stage 11d: a unit still's depth (a one-cell strip), from the colours before tribe marking.
+        let unitDepth;
+        if (cat === 'unit') {
+          const f0 = anim.frames[0];
+          unitDepth = (await unitDepthStrip({ id: item.id, img: f0, fw: f0.w, fh: f0.h, count: 1, rawDir: raw, outDir: out, artDir })).depth;
+        }
         let tribePixels = 0;
         if (item.tribeColour) tribePixels = markTribeColour(anim.frames[0], cat === 'unit', tribeOptions(item)).count;
         else if (cat === 'unit') clearStrayKey(anim.frames[0]);
@@ -1133,13 +1139,14 @@ export async function processArt({ raw, out, manifest, art }) {
           refH: contentHeight(anim.frames[0]), pixelBlock: round2(px.grid.size), blocksPerPixel: px.k,
           smooth: !!item.smooth, tribePixels,
           ...(maps3d ? { maps: maps3d } : {}),
+          ...(unitDepth ? { depth: unitDepth } : {}),
         };
         report.push(`${item.id}: ${cat} sprite ${img.w}x${img.h}, ${item.smooth ? `smooth, ${px.grid.size.toFixed(2)} raw px per px` : `art pixels ${px.grid.size.toFixed(2)} px x${px.k}`} -> ${anim.frameW}x${anim.frameH}${item.tribeColour ? `, ${tribePixels} tribe px` : ''}`);
       } else if (item.kind === 'anim') {
         // Stage 5d: an animation sheet reviewed and rebuilt frame by frame.
         const ref = refs.get(item.ref);
         if (!ref) throw new Error(`reference image ${item.ref} must be processed first`);
-        const res = await processSheet(item, img, ref, out);
+        const res = await processSheet(item, img, ref, out, { rawDir: raw, outDir: out, artDir });
         atlas.animations[item.id] = res.atlasEntry;
         sheetReports.push(res.report);
         report.push(`${item.id}: ${res.report.frames.length}-frame sheet -> ${res.atlasEntry.frames.length} frames of ${res.atlasEntry.frameW}x${res.atlasEntry.frameH}, order ${res.report.order.join(' ')}${res.report.inBetweens ? `, ${res.report.inBetweens} in-betweens` : ''}`);
@@ -1180,6 +1187,10 @@ export async function processArt({ raw, out, manifest, art }) {
         anim.frames.forEach((f, k) => blit(strip, f, k * anim.frameW, 0));
         const file = `anims/${item.id}.png`;
         await savePng(strip, join(out, file));
+        // Stage 11d: unit sheets get a depth strip.
+        const unitDepth = (item.category ?? 'unit') === 'unit'
+          ? (await unitDepthStrip({ id: item.id, img: strip, fw: anim.frameW, fh: anim.frameH, count: anim.frames.length, rawDir: raw, outDir: out, artDir })).depth
+          : null;
         atlas.animations[item.id] = {
           file,
           category: item.category ?? 'unit',
@@ -1191,6 +1202,7 @@ export async function processArt({ raw, out, manifest, art }) {
           pixelBlock: round2(grid.size),
           blocksPerPixel: k,
           frames: anim.frames.map((_, n) => ({ x: n * anim.frameW, y: 0, w: anim.frameW, h: anim.frameH })),
+          ...(unitDepth ? { depth: unitDepth } : {}),
         };
         report.push(`${item.id}: ${frames.length}-frame ${item.mode} sheet ${img.w}x${img.h}, art pixels ${grid.size.toFixed(2)} px x${k} -> ${anim.frameW}x${anim.frameH} per frame`);
       } else {
