@@ -1,13 +1,32 @@
 {
   "id": "campfire",
-  "raw": {
-    "front": {"file": "v5/campfire.png", "w": 1254, "h": 1254, "crop": [183, 253, 1068, 965], "anchorX": 625, "anchorRow": 693, "angleDeg": 55}
-  },
-  "notes": "No back picture: faces that look away take the front turned round.",
+  "version": 6,
+  "views": [
+    {"name":"front","azimuthDeg":0,"pitchDeg":62,"scale":1,"anchor":[328.6,315.4],"groundRow":492,"crop":[71,73,585,525],"atlasRect":[12,12,526,464]},
+    {"name":"right","azimuthDeg":95.49,"pitchDeg":59.56,"scale":1,"anchor":[978.4,308.9],"groundRow":481,"crop":[729,56,1234,518],"atlasRect":[550,12,1055,474]},
+    {"name":"back","azimuthDeg":175.33,"pitchDeg":62,"scale":1,"anchor":[328.1,882.9],"groundRow":1059,"crop":[71,674,583,1099],"atlasRect":[1079,12,1591,437]},
+    {"name":"left","azimuthDeg":-94.8,"pitchDeg":62,"scale":1,"anchor":[970,893.4],"groundRow":1070,"crop":[719,653,1230,1096],"atlasRect":[12,498,523,941]}
+  ],
   "parts": [
-    {"name": "pit floor", "disc": {"r": 420, "rz": 315, "y": 50}},
-    {"name": "stone ring", "cylinder": {"r": 439, "rz": 330, "y0": 0, "y1": 260, "seg": 20, "cap": false}, "double": true},
-    {"name": "logs", "roof": {"base": [220, 170], "top": 0, "y0": 50, "y1": 220}},
-    {"name": "flames", "cylinder": {"r": 160, "r1": 0, "y0": 60, "y1": 770, "seg": 10}}
-  ]
+    {"name":"stones","ring":{"outer":[[254.9,13],[238.9,33.4],[221.6,60]],"inner":[[190,50],[190,0]]},"segments":32},
+    {"name":"floor","lathe":[[200,0],[200,5],[0,5]],"segments":24},
+    {"name":"seat","box":[-120,120,17.5,60,138.8,170]},
+    {"name":"bundles","box":[143,217.5,9.4,28.6,-40,144.2]},
+    {"name":"spit l","beam":{"a":[-110,0,-110],"b":[-110,150,-110],"w":18}},
+    {"name":"spit r","beam":{"a":[110,0,-110],"b":[110,150,-110],"w":18}},
+    {"name":"spit bar","beam":{"a":[-125.5,94.3,-113.3],"b":[117.5,140,-110],"w":14}}
+  ],
+  "cards": [
+    {"name":"fire","pos":[0,0,0],"w":150,"h":250,"views":[{"rect":[195,137,345,254],"sheet":[254,198,404,315],"skyline":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},{"rect":[724,138,874,265],"sheet":[903,182,1053,309],"skyline":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},{"rect":[1261,104,1411,221],"sheet":[253,766,403,883],"skyline":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},{"rect":[188,621,338,738],"sheet":[895,776,1045,893],"skyline":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}]}
+  ],
+  "anchors": {
+    "fires": [[0,5,0]],
+    "pools": [[0,30,0,"warm"]]
+  },
+  "footprint": {"shape":"round","r":261},
+  "flipFacing": false,
+  "extra": {
+    "fit": {"az":[0,90,180,-90],"azRange":12,"fix":["parts.1","cards.0"]},
+    "match": [{"miss":0.014,"spill":0.0349},{"miss":0.0086,"spill":0.0404},{"miss":0.0065,"spill":0.0469},{"miss":0.0101,"spill":0.066}]
+  }
 }

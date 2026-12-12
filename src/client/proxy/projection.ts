@@ -126,3 +126,79 @@ export function paintedRect(raw: RawBlock): { left: number; right: number; top: 
     bottom: (raw.anchorRow - y1) * s,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Stage 11e (B): the four-view camera (docs/notes/stage-11e-contract.md, section 1).
+//
+// Each building has four painted views (0 front, 1 right, 2 back, 3 left).
+// View k is an orthographic camera turned φk round the up axis (positive:
+// the camera moved round towards +x), looking down at θk, at sk sheet pixels
+// per proxy unit, with the proxy origin at (axk, arowk) on the sheet:
+//
+//   x' =  x·cos φ − z·sin φ
+//   z' =  x·sin φ + z·cos φ
+//   screenUp = y·cos θ − z'·sin θ
+//   sheetX   = ax + s·x'
+//   sheetRow = arow − s·screenUp
+//
+// With φ = 0 and s = 1 this is exactly projectRaw above (the 11c camera).
+
+/** One painted view's camera (the proxy file's `views[k]`, contract section 3). */
+export interface ViewCam {
+  azimuthDeg: number;
+  pitchDeg: number;
+  /** Sheet pixels per proxy unit (one shared value per building). */
+  scale: number;
+  /** The proxy origin on the sheet: [sheetX, sheetRow]. */
+  anchor: readonly [number, number];
+}
+
+/** The four views' names, in index order. */
+export const VIEW_NAMES = ['front', 'right', 'back', 'left'] as const;
+
+/** Sheet position [sheetX, sheetRow] of a proxy point seen by view camera `c`. */
+export function projectView(x: number, y: number, z: number, c: ViewCam): [number, number] {
+  const f = (c.azimuthDeg * Math.PI) / 180, t = (c.pitchDeg * Math.PI) / 180;
+  const xr = x * Math.cos(f) - z * Math.sin(f);
+  const zr = x * Math.sin(f) + z * Math.cos(f);
+  const up = y * Math.cos(t) - zr * Math.sin(t);
+  return [c.anchor[0] + c.scale * xr, c.anchor[1] - c.scale * up];
+}
+
+/**
+ * How near a proxy point is to view camera `c` (proxy units along the view
+ * ray, larger is nearer): z'·cos θ + y·sin θ. The depth test uses it.
+ */
+export function viewDepth(x: number, y: number, z: number, c: ViewCam): number {
+  const f = (c.azimuthDeg * Math.PI) / 180, t = (c.pitchDeg * Math.PI) / 180;
+  const zr = x * Math.sin(f) + z * Math.cos(f);
+  return zr * Math.cos(t) + y * Math.sin(t);
+}
+
+/**
+ * The unit direction towards view camera `c` in proxy space: moving a point
+ * along it leaves its sheet position unchanged. A face is turned towards the
+ * camera when n · camDirection > 0 (contract: z'·cos θ + y·sin θ > 0).
+ */
+export function camDirection(c: Pick<ViewCam, 'azimuthDeg' | 'pitchDeg'>): P3 {
+  const f = (c.azimuthDeg * Math.PI) / 180, t = (c.pitchDeg * Math.PI) / 180;
+  return { x: Math.sin(f) * Math.cos(t), y: Math.sin(t), z: Math.cos(f) * Math.cos(t) };
+}
+
+/** A view's crop on the sheet and its place in the building's atlas (A's buildings6 json). */
+export interface ViewRects {
+  crop: readonly [number, number, number, number];
+  atlasRect: readonly [number, number, number, number];
+}
+
+/** Atlas pixel (x, row from the top) of a sheet pixel of view `r` (contract section 2). */
+export function sheetToAtlas(sheetX: number, sheetRow: number, r: ViewRects): [number, number] {
+  return [r.atlasRect[0] + (sheetX - r.crop[0]), r.atlasRect[1] + (sheetRow - r.crop[1])];
+}
+
+/** Atlas UV (v up) of a proxy point seen by view `c`, placed by `r` in an atlas of size w × h. */
+export function viewUv(x: number, y: number, z: number, c: ViewCam, r: ViewRects, w: number, h: number): [number, number] {
+  const [sx, sr] = projectView(x, y, z, c);
+  const [ax, ay] = sheetToAtlas(sx, sr, r);
+  return [ax / w, 1 - ay / h];
+}
