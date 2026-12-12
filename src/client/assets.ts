@@ -5,13 +5,19 @@ import * as THREE from 'three';
 export const ASSET_BASE = `${import.meta.env.BASE_URL}assets/`;
 
 export interface AtlasFrame { x: number; y: number; w: number; h: number }
+/**
+ * Stage 11d: a unit sheet's or still's depth strip (see docs/notes/stage-11d-contract.md):
+ * a greyscale PNG with one cellW x cellH cell per frame, left to right in the
+ * frames' order; the stored value is depth / max (white near), 0 outside the figure.
+ */
+export interface AtlasDepthStrip { file: string; cellW: number; cellH: number; max: number }
 export interface Atlas {
   version: number;
   unitHeight: number;
   treeWidth: number;
   buildingWidth: number;
   textures: Record<string, { file: string; size: number; placeholder?: boolean }>;
-  sprites: Record<string, { file: string; category: string; w: number; h: number; anchor: [number, number] }>;
+  sprites: Record<string, { file: string; category: string; w: number; h: number; anchor: [number, number]; depth?: AtlasDepthStrip }>;
   /**
    * Animation sheets (stage 5d): a strip of cleaned frames, the data file
    * with their timing (see anims.ts), and the debug pictures of the sheet.
@@ -20,6 +26,7 @@ export interface Atlas {
     file: string; category: string; fps: number; frameW: number; frameH: number;
     anchor: [number, number]; frames: AtlasFrame[]; smooth?: boolean;
     data?: string; debug?: { raw: string; clean: string; frames: number };
+    depth?: AtlasDepthStrip;
   }>;
   icons: Record<string, { file: string; w: number; h: number }>;
   /** Building view sets (stage 4c): every view shares one frame size and anchor. */

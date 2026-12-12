@@ -26,6 +26,7 @@ import sharp from 'sharp';
 import {
   makeImage, crop, blit, contentBounds, keyMagenta, removeSpecks, hardenAlpha, savePng, toSharp, markTribeColour, tribeOptions, clearStrayKey,
 } from './process-art.mjs';
+import { unitDepthStrip } from './art3d.mjs';
 
 const round2 = (v) => Math.round(v * 100) / 100;
 const round3 = (v) => Math.round(v * 1000) / 1000;
@@ -502,7 +503,7 @@ export function warpBetween(a, b) {
 /** Each processed sheet's scale (out px per raw px), for sheets sized "like" another (stage 9b). */
 const sheetScales = new Map();
 
-export async function processSheet(item, raw, ref, out) {
+export async function processSheet(item, raw, ref, out, depthCtx = null) {
   const cols = item.cols ?? 4, rows = item.rows ?? 2, count = item.frames ?? cols * rows;
   const report = { id: item.id, sheet: `${raw.w}x${raw.h}`, steps: [], frames: [] };
   const say = (s) => report.steps.push(s);
@@ -820,6 +821,12 @@ export async function processSheet(item, raw, ref, out) {
   // The strip, tribe colour, the data file.
   const stripImg = makeImage(fw * strip.length, fh);
   strip.forEach((f, k) => blit(stripImg, f, k * fw, 0));
+  // Stage 11d: the depth strip, from the colours before tribe marking (which only changes colours, not alpha).
+  let depth = null;
+  if (depthCtx) {
+    const d = await unitDepthStrip({ id: item.id, img: stripImg, fw, fh, count: strip.length, ...depthCtx });
+    depth = d.depth;
+  }
   if (item.tribeColour) report.tribePixels = markTribeColour(stripImg, true, { ...tribeOptions(item), cellW: fw }).count;
   else report.strayKeyCleared = clearStrayKey(stripImg);
   await savePng(stripImg, join(out, `anims/${item.id}.png`));
@@ -837,6 +844,7 @@ export async function processSheet(item, raw, ref, out) {
       file: `anims/${item.id}.png`, data: `anims/${item.id}.json`, category: 'unit', fps: 0,
       frameW: fw, frameH: fh, anchor: anchorOut, smooth: true,
       frames: strip.map((_, k) => ({ x: k * fw, y: 0, w: fw, h: fh })),
+      ...(depth ? { depth } : {}),
       debug: { raw: `anims/debug/${item.id}_raw.jpg`, clean: `anims/debug/${item.id}_clean.png`, frames: n },
     },
     report,

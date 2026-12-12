@@ -814,4 +814,282 @@ export async function propDepth({ id, rawDir, outDir, artDir, frame, raw, rawCon
   return { maps: { depth: `depth/${id}.png` }, hand: !!hand };
 }
 
+// ---------------------------------------------------------------------------
+// Stage 11d: a depth strip for every unit animation sheet and unit still
+// (see docs/notes/stage-11d-contract.md and docs/notes/stage-11d-art.md).
+
+/** The largest stored depth: the strip holds depth / UNIT_DEPTH_MAX in 0..255. */
+export const UNIT_DEPTH_MAX = 1.2;
+/** The bulge's and the detail's weights. */
+export const UNIT_DEPTH_BULGE = 0.9;
+export const UNIT_DEPTH_DETAIL = 0.6;
+/** The detail band-pass: brightness blurred by the fine minus the coarse sigma (frame px). */
+export const UNIT_DETAIL_FINE_PX = 2;
+export const UNIT_DETAIL_COARSE_PX = 10;
+/** The bulge reaches full height at this percentile of the edge distance. */
+export const UNIT_BULGE_PERCENTILE = 0.98;
+/** The strip's cells are the frame's size divided by this (rounded). */
+export const UNIT_DEPTH_CELL_DIV = 3;
+
+/**
+ * Enclosed holes in the main shape up to this many pixels count as inside
+ * for the edge distance only (they stay 0 in the strip): keying leaves a few
+ * pin-holes in painted eyes and gems, and each would dent the bulge.
+ */
+export const UNIT_PINHOLE_PX = 16;
+
+/** The mask with its enclosed holes of at most `maxPx` pixels (4-connected) filled. */
+export function fillPinholes(mask, w, h, maxPx = UNIT_PINHOLE_PX) {
+  const n = w * h;
+  const seen = new Uint8Array(n);
+  const out = Uint8Array.from(mask);
+  const stack = [];
+  for (let s = 0; s < n; s++) {
+    if (mask[s] || seen[s]) continue;
+    const comp = [];
+    let open = false;
+    seen[s] = 1; stack.push(s);
+    while (stack.length) {
+      const i = stack.pop();
+      comp.push(i);
+      const x = i % w, y = (i / w) | 0;
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) open = true;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) {
+        if (j >= 0 && !mask[j] && !seen[j]) { seen[j] = 1; stack.push(j); }
+      }
+    }
+    if (!open && comp.length <= maxPx) for (const i of comp) out[i] = 1;
+  }
+  return out;
+}
+
+/** Cell size of a frame's depth: round(frame / 3), at least 1. */
+export function unitDepthCell(fw, fh) {
+  return [Math.max(1, Math.round(fw / UNIT_DEPTH_CELL_DIV)), Math.max(1, Math.round(fh / UNIT_DEPTH_CELL_DIV))];
+}
+
+/** The largest 8-connected region of alpha >= 128 in an RGBA picture (1 inside, 0 outside). Ties keep the first found. */
+export function largestRegion(img) {
+  const { w, h, data } = img;
+  const n = w * h;
+  const label = new Int32Array(n);
+  const stack = new Int32Array(n);
+  let best = 0, bestSize = 0, next = 0;
+  for (let s = 0; s < n; s++) {
+    if (label[s] || data[s * 4 + 3] < 128) continue;
+    const id = ++next;
+    let top = 0, size = 0;
+    stack[top++] = s;
+    label[s] = id;
+    while (top) {
+      const i = stack[--top];
+      size++;
+      const x = i % w, y = (i / w) | 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        const yy = y + dy;
+        if (yy < 0 || yy >= h) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx;
+          if (xx < 0 || xx >= w) continue;
+          const j = yy * w + xx;
+          if (!label[j] && data[j * 4 + 3] >= 128) { label[j] = id; stack[top++] = j; }
+        }
+      }
+    }
+    if (size > bestSize) { bestSize = size; best = id; }
+  }
+  const m = new Uint8Array(n);
+  if (best) for (let i = 0; i < n; i++) if (label[i] === best) m[i] = 1;
+  return m;
+}
+
+/** 1D squared distance transform (Felzenszwalb and Huttenlocher) of f into d. */
+function edt1d(f, n, d, v, z) {
+  let k = 0;
+  v[0] = 0; z[0] = -Infinity; z[1] = Infinity;
+  for (let q = 1; q < n; q++) {
+    let p = v[k];
+    let s = ((f[q] + q * q) - (f[p] + p * p)) / (2 * q - 2 * p);
+    while (s <= z[k]) {
+      k--;
+      p = v[k];
+      s = ((f[q] + q * q) - (f[p] + p * p)) / (2 * q - 2 * p);
+    }
+    k++;
+    v[k] = q; z[k] = s; z[k + 1] = Infinity;
+  }
+  k = 0;
+  for (let q = 0; q < n; q++) {
+    while (z[k + 1] < q) k++;
+    const p = v[k];
+    d[q] = (q - p) * (q - p) + f[p];
+  }
+}
+
+/**
+ * Euclidean distance, in pixels, from every inside pixel (mask 1) to the
+ * centre of the nearest outside pixel; the image's border counts as outside
+ * (the picture is padded by one transparent pixel). Outside pixels are 0.
+ */
+export function euclideanDistance(mask, w, h) {
+  const W = w + 2, H = h + 2, BIG = 1e10;
+  const g = new Float64Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const inside = x > 0 && y > 0 && x <= w && y <= h && mask[(y - 1) * w + (x - 1)];
+    g[y * W + x] = inside ? BIG : 0;
+  }
+  const len = Math.max(W, H);
+  const f = new Float64Array(len), d = new Float64Array(len), v = new Int32Array(len), z = new Float64Array(len + 1);
+  for (let x = 0; x < W; x++) {
+    for (let y = 0; y < H; y++) f[y] = g[y * W + x];
+    edt1d(f, H, d, v, z);
+    for (let y = 0; y < H; y++) g[y * W + x] = d[y];
+  }
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) f[x] = g[y * W + x];
+    edt1d(f, W, d, v, z);
+    for (let x = 0; x < W; x++) g[y * W + x] = d[x];
+  }
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[y * w + x] = Math.sqrt(g[(y + 1) * W + x + 1]);
+  return out;
+}
+
+/**
+ * Area-weighted resampling of a float field from w x h to W x H (every
+ * source pixel counts by how much of it falls in the target pixel), with an
+ * optional weight field: then each target pixel is the weighted mean.
+ */
+export function areaResample(field, w, h, W, H, weight = null) {
+  const axis = (n, N) => {
+    // For each target index, the source indices and their overlaps.
+    const s = n / N, out = [];
+    for (let t = 0; t < N; t++) {
+      const a = t * s, b = (t + 1) * s, list = [];
+      for (let i = Math.floor(a); i < Math.min(n, Math.ceil(b)); i++) {
+        const o = Math.min(b, i + 1) - Math.max(a, i);
+        if (o > 1e-9) list.push([i, o]);
+      }
+      out.push(list);
+    }
+    return out;
+  };
+  const ax = axis(w, W), ay = axis(h, H);
+  const num = new Float64Array(W * H), den = new Float64Array(W * H);
+  for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
+    let sn = 0, sd = 0;
+    for (const [y, oy] of ay[Y]) for (const [x, ox] of ax[X]) {
+      const i = y * w + x, k = ox * oy * (weight ? weight[i] : 1);
+      sn += field[i] * k; sd += k;
+    }
+    num[Y * W + X] = sn; den[Y * W + X] = sd;
+  }
+  const out = new Float32Array(W * H);
+  for (let i = 0; i < out.length; i++) out[i] = den[i] > 1e-12 ? num[i] / den[i] : 0;
+  return out;
+}
+
+/** A frame's alpha (0..255) scaled to its depth cell, area-weighted. */
+export function cellAlpha(img, cw, ch) {
+  const a = new Float32Array(img.w * img.h);
+  for (let i = 0; i < a.length; i++) a[i] = img.data[i * 4 + 3];
+  return areaResample(a, img.w, img.h, cw, ch);
+}
+
+/**
+ * The depth of one normalised unit frame, at full size (Float32, 0..1.2,
+ * 0 outside the main shape), and the main shape's mask. The prompt's
+ * Part 1 formula; see docs/notes/stage-11d-contract.md.
+ */
+export function unitDepthFull(img) {
+  const { w, h } = img;
+  const n = w * h;
+  const M = largestRegion(img);
+  const d = euclideanDistance(fillPinholes(M, w, h), w, h);
+  const inside = [];
+  for (let i = 0; i < n; i++) if (M[i]) inside.push(d[i]);
+  const p98 = Math.max(1, percentile(inside, UNIT_BULGE_PERCENTILE));
+  const L = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const p = i * 4;
+    L[i] = (0.299 * img.data[p] + 0.587 * img.data[p + 1] + 0.114 * img.data[p + 2]) / 255;
+  }
+  // Blurred inside the main shape only, so the transparent surround doesn't darken the edges.
+  const fine = maskedBlur(L, M, w, h, UNIT_DETAIL_FINE_PX);
+  const coarse = maskedBlur(L, M, w, h, UNIT_DETAIL_COARSE_PX);
+  const v = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    if (!M[i]) continue;
+    const bulge = Math.sqrt(Math.min(1, d[i] / p98));
+    const detail = fine[i] - coarse[i];
+    v[i] = Math.max(0, Math.min(UNIT_DEPTH_MAX, UNIT_DEPTH_BULGE * bulge + UNIT_DEPTH_DETAIL * detail));
+  }
+  const sm = blur(v, w, h, Math.max(1, h / 120));
+  for (let i = 0; i < n; i++) if (!M[i]) sm[i] = 0;
+  return { depth: sm, mask: M };
+}
+
+/**
+ * One frame's depth cell (Uint8, depth / 1.2 in 0..255): the full-size
+ * depth averaged over the main shape into the cell, then 0 wherever the
+ * frame's alpha or the main shape, each scaled to the cell, is under 128.
+ * Inside pixels are at least 1, so 0 means "outside".
+ */
+export function unitDepthCellPixels(img, cw, ch) {
+  const { depth, mask } = unitDepthFull(img);
+  const mf = Float32Array.from(mask);
+  const dc = areaResample(depth, img.w, img.h, cw, ch, mf);
+  const mc = areaResample(mf, img.w, img.h, cw, ch);
+  const ac = cellAlpha(img, cw, ch);
+  const out = new Uint8Array(cw * ch);
+  for (let i = 0; i < out.length; i++) {
+    if (ac[i] < 128 || mc[i] * 255 < 128) continue;
+    out[i] = Math.max(1, Math.min(255, Math.round((dc[i] / UNIT_DEPTH_MAX) * 255)));
+  }
+  return out;
+}
+
+/**
+ * The depth strip of a unit sheet or still: `img` is the strip of `count`
+ * frames of fw x fh, side by side (the colours before tribe marking; alpha
+ * as shipped). A hand-made art/raw/depth/units/<id>.png (white near) is
+ * scaled to the strip and used instead, still masked to the frames' alpha.
+ * Writes depth/units/<id>.png under the assets and art folders and returns
+ * the atlas `depth` entry.
+ */
+export async function unitDepthStrip({ id, img, fw, fh, count, rawDir, outDir, artDir }) {
+  const [cw, ch] = unitDepthCell(fw, fh);
+  const W = cw * count;
+  const grey = new Uint8Array(W * ch);
+  const handPath = join(rawDir, 'depth', 'units', `${id}.png`);
+  let hand = null;
+  if (existsSync(handPath)) {
+    const { data } = await sharp(handPath).greyscale().resize(W, ch, { fit: 'fill' }).extractChannel(0).raw().toBuffer({ resolveWithObject: true });
+    hand = data;
+  }
+  for (let k = 0; k < count; k++) {
+    const frame = { w: fw, h: fh, data: new Uint8ClampedArray(fw * fh * 4) };
+    for (let y = 0; y < fh; y++) {
+      const src = (y * img.w + k * fw) * 4;
+      frame.data.set(img.data.subarray(src, src + fw * 4), y * fw * 4);
+    }
+    let cell;
+    if (hand) {
+      cell = new Uint8Array(cw * ch);
+      const ac = cellAlpha(frame, cw, ch);
+      for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+        const i = y * cw + x;
+        if (ac[i] >= 128) cell[i] = Math.max(1, hand[y * W + k * cw + x]);
+      }
+    } else {
+      cell = unitDepthCellPixels(frame, cw, ch);
+    }
+    for (let y = 0; y < ch; y++) grey.set(cell.subarray(y * cw, (y + 1) * cw), y * W + k * cw);
+  }
+  const file = `depth/units/${id}.png`;
+  await saveGrey(grey, W, ch, join(outDir, file));
+  await saveGrey(grey, W, ch, join(artDir, file));
+  return { depth: { file, cellW: cw, cellH: ch, max: UNIT_DEPTH_MAX }, hand: !!hand };
+}
+
 export { deg };
