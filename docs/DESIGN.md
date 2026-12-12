@@ -469,6 +469,48 @@ Client only; the sim does not know about any of this. Everything comes from Elli
   - `?debug=perf3d&look=…` builds the 61-building, 400-tree test village; `node scripts/perf3d.cjs` times it.
   - Match scores, frame times and the hard buildings are in BUILD_LOG stage 11c.
 
+## Solid buildings (stage 11f)
+
+Client only. Stage 11f replaces 11e's per-camera view blending with a picture baked onto each building once. Where this section and the 11e one below disagree, this one holds.
+
+- **Bake** (`tools/bake11f.mjs`, run by `npm run art` after `tools/proxy6.mjs`):
+  - Each proxy is UV-unwrapped into per-part charts, packed into a 2048² atlas with 4 px padding, plus a 1024² Low copy.
+  - **Choosing a painting:** each texel takes the painting that sees its surface most squarely. A view counts only if it passes a depth test; the score is n·v, ×0.85 for corner views.
+  - **Seams and gaps:** where the chosen painting changes, two paintings blend across a fixed band of about 3% of the building's width. "Keep together" areas (doors, banners, emblems, from the glow and cloth maps) take one painting whole. Texels no painting sees are filled from their neighbours.
+  - **Every map baked the same way:** bump, glow, cloth and the tribe mask come from the same choice, so they stay put too.
+- **Output** (`public/assets/baked6/<id>.*`):
+  - the colour atlas as WebP, with alpha as the tribe mask;
+  - the maps atlas as lossless WebP;
+  - the mesh with UVs;
+  - a small game json, plus a `.debug.json` that only tests and `?debug=shapes6` read;
+  - about 1.6–2.3 MB per building on High and 0.6–0.85 MB on Low.
+- **Shader:** a plain lit, textured material with no camera weights, so a building's picture never changes as the camera turns or zooms.
+  - Mipmaps; anisotropy 4 on High, off on Low.
+  - Kept from 11e: relief, bump, light mix, night glow, tribe recolour, rise, burn, char and collapse.
+  - The Spirit Circle's relief is ×1.5.
+- **No cards** (`art/proxies/*.json`):
+  - Feather crowns, plumes, flames and the totem headdress are three crossed quads rooted in the roof or pole.
+  - Lanterns are cylinders on arm beams.
+  - The tower pennant is a quad fixed to its pole; `swayEdge` marks the fixed edge.
+  - The War Lodge crest is smaller, standing in the ridge.
+  - Every part touches its building (`touchGaps`, tested).
+- **One camera per building:** each proxy has one pitch (50–60°) shared by all four views. Azimuths stay within 20° of 0, ±45 and 180, or ±90 for the round Lodge, Truth Lodge and Campfire. The outline miss is at most 3% per view.
+- **No Follow mode:** every building keeps its sim facing. The Campfire no longer faces the camera.
+- **Smaller buildings** (`src/client/buildingScale.ts`): every building is drawn at `BUILDING_DRAW_SCALE` = 0.75 of its old size inside its unchanged sim footprint, in all three looks.
+  - That makes a Lodge about 2.5 Kin tall with its door just under a Kin.
+  - Its sites, shadows, picking, health bars, effects and the waiting spots for the Tower's unit, canoe and balloon follow the same scale.
+  - `?bscale=` overrides it for one visit.
+- **Spirit Circle** (`rules6.spiritCircleScale`): sized from the art to about 1.3 times the Lodge's width (stones at 1.7 steps × the draw scale). Its stones stand about 0.9 and the totem about 1.5 times the Lodge's wall-and-roof height. Praying units keep the sim's ring (2.6–3.6 steps) on a thin worn path outside the stones.
+- **Ground:**
+  - No foundations under finished or charred buildings in Shapes and Relief; Flat keeps them.
+  - The contact shadow is stronger (0.9) and ends at the footprint plus 5%.
+  - Sites keep their scaffold ground.
+- **Checks:**
+  - `node scripts/stable11f.cjs <port>`: the stability test.
+  - `node scripts/turn11e.cjs <port>`: holes and magenta.
+  - `PORT=<port> node scripts/shots11f.cjs <outdir>`: the screenshots and stability strips.
+  - Notes per part: `docs/notes/stage-11f-{contract,proxies,renderer,rules,scale}.md`.
+
 ## Four-view buildings (stage 11e)
 
 Client only; the sim is unchanged. Stage 11e replaces the 11c proxies and v5 pictures with Elliott's v6 four-view sheets (`art/raw/v6/<id>_4v.png` and `<id>_4v_depth.png`: front, right, back and left on a 2×2 magenta sheet). The 11c description above still holds for the three looks, settings and debug pages, with these changes:

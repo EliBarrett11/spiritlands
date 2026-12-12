@@ -2521,3 +2521,240 @@ Before (11c Shapes with v5 pictures) and after (v6 four-view):
 - A manned Tower's tribe marker and selection ring stay on the ground under it.
 - A waiting canoe or balloon is moved only in the drawing. Boarding uses the sim's place, up to a few cells away.
 - `public/assets/buildings6/` is 35 MB. Atlases load lazily, one building type at a time.
+
+## Stage 11f: solid buildings (2026-12-12)
+
+Prompt: [`prompts/stage-11f-solid-buildings.md`](prompts/stage-11f-solid-buildings.md). Client only: `src/sim/` is unchanged (`git diff` against the stage start is empty). No new art.
+
+**What Elliott reported:** buildings morphed when turning or zooming, a brown pad sat under them, the Spirit Circle was too big and too flat, and pieces floated above roofs. Players also reported that **all buildings were too large** for the units and the planet; that was folded into this stage.
+
+I wrote a contract first ([`notes/stage-11f-contract.md`](notes/stage-11f-contract.md)), then five helper agents worked side by side:
+- **S:** the before and after screenshots, including the stability strips (`scripts/shots11f.cjs`).
+- **P:** proxies (one camera per building, no cards, the touch rule, the Spirit Circle rebuilt); see [`notes/stage-11f-proxies.md`](notes/stage-11f-proxies.md).
+- **K:** the bake and renderer; see [`notes/stage-11f-renderer.md`](notes/stage-11f-renderer.md).
+- **R:** rules (Spirit Circle size, prayer path, no foundations, contact shadow); see [`notes/stage-11f-rules.md`](notes/stage-11f-rules.md).
+- **Z:** smaller buildings; see [`notes/stage-11f-scale.md`](notes/stage-11f-scale.md).
+
+### The bake (`tools/bake11f.mjs`, part of `npm run art`)
+
+- **UV unwrap:**
+  - one chart per box face, lathe band, roof facet and quad;
+  - skyline-packed into 2048², with 4 px padding, plus a 1024² Low copy;
+  - density 1.48–1.99 texels per proxy unit.
+- **Choosing a painting:** each texel takes the painting that sees its surface most squarely. A view counts only if a CPU depth test against the proxy passes. The score is n·v, ×0.85 for corner views.
+- **Seams and keep-together areas:** where the painting changes, two views blend across a fixed band of 3% of the building's width. Keep-together areas (connected glow and cloth regions) take one view whole.
+- **Gaps:** texels no view sees are grown outwards and lightly blurred.
+- **Same choice for every map:** bump, glow, cloth and the tribe mask use it too.
+- **Deterministic:** two bakes give byte-identical files. The bake takes 102–114 s; the full `npm run art` takes about 3.5 min.
+- **Files:**
+  - the colour atlas as WebP at quality 90, with its alpha (the tribe mask) lossless;
+  - the maps atlas as lossless WebP;
+  - the mesh bin;
+  - a 0.7 KB game json, plus a debug json that only tests and the debug page read.
+- **Download per building:** 1.63–2.25 MB on High and 0.61–0.85 MB on Low. `public/assets/baked6` is 26.7 MB; the first PNG bake was 120 MB.
+
+| Building | charts | seams | keep areas | filled (no view sees) | where the seams fell |
+| --- | --- | --- | --- | --- | --- |
+| Lodge | 55 | 127 | 68 | 19.8% | roof 54%, walls 14%, crown 16% |
+| Truth Lodge | 20 | 28 | 25 | 15.7% | roof 61%, walls 38% |
+| Ember Lodge | 51 | 186 | 146 | 41.1% | roof 48%, pit 19%, corner posts |
+| War Lodge | 87 | 307 | 163 | 38.2% | back roof 32%, left roof 15%, back wing 14% |
+| Shade Lodge | 38 | 185 | 10 | 27.7% | roof 40%, crown 44% |
+| Tower | 120 | 240 | 102 | 51.2% | platform 27%, legs 25%, ladder 13% |
+| Dock | 76 | 182 | 55 | 46.3% | deck 61%, roof 22% |
+| Balloon Lodge | 104 | 289 | 144 | 33.3% | deck 34%, balloon 21%, hut 19% |
+| Spirit Circle | 100 | 342 | 163 | 26.4% | floor 31%, stone outlines, altar |
+| Campfire | 46 | 379 | 149 | 12.2% | stones 42%, floor 39% |
+
+- **On boxy buildings** (Shade, War Lodge, Ember, the Tower platform, the Dock walls), view changes fall on box corners and ridges.
+- **On curved surfaces** (round roofs and walls, the balloon, the Dock deck), there is no edge to hide them on. They are vertical blends halfway between two cameras.
+
+### Stability (`scripts/stable11f.cjs`), the heart of the stage
+
+- **Setup:**
+  - every building, 0–360° every 5°, plus three zooms at 0°, 45° and 135°;
+  - neutral light;
+  - 200 fixed surface points per building, found by their baked UV.
+- **Measure:** the change is Σ|ΔRGB| from each point's median, out of 765, counting pixels that cover at most 4 texels.
+- **High:** 95th percentile 2–6 (about one step per channel); 98.3–100% of sightings within 12.
+- **Low:** 95th percentile 2–6; 97.9–100% within 12.
+- **Single worst values** (42–50) are at part outlines: the Truth Lodge crown and the Tower plume.
+- **11e had no such stability:** its picture slid between paintings as you turned, which the before strips show.
+
+### Colour match from the four painted cameras
+
+The baked building is drawn unlit from each painted camera and compared with that painting, both blurred 5×5. A pixel counts as off if Σ|ΔRGB| > 60.
+
+| Building | front | right | back | left |
+| --- | --- | --- | --- | --- |
+| Lodge | 35.8% | 54.4% | 28.1% | 52.7% |
+| Truth Lodge | 34.3% | 47.6% | 32.6% | 49.8% |
+| Ember Lodge | 42.9% | 40.6% | 50.0% | 42.5% |
+| War Lodge | 41.7% | 46.6% | 46.0% | 47.4% |
+| Shade Lodge | 42.8% | 55.8% | 41.4% | 54.8% |
+| Tower | 43.1% | 37.1% | 18.2% | 41.5% |
+| Dock | 51.0% | 53.9% | 51.8% | 45.4% |
+| Balloon Lodge | 35.9% | 53.5% | 20.5% | 58.0% |
+| Spirit Circle | 26.5% | 52.6% | 22.8% | 58.0% |
+| Campfire | 27.7% | 52.1% | 43.2% | 51.6% |
+
+**This misses the prompt's 4%, and the cause is not seams.**
+- **Same view:** where a texel took that view, only 0.5–2.5% are off away from seams (the Dock 2.9–4.3%).
+- **Other views:** nearly all the rest are texels that took a different painting, and the four paintings disagree with each other in colour, light and where details sit.
+- **One fixed picture can't match all four.** I kept the prompt's weighting (front and back win ties; no extra front weight), because a steady building was the goal. The per-view breakdown is in the renderer notes.
+
+### One camera per building (Part 5)
+
+Each building now has one pitch: Lodge 60, Truth Lodge 50, Ember 51.9, War Lodge 52.7, Shade 51.5, Tower 50.8, Dock 60, Balloon 56.5, Spirit Circle 55, Campfire 59.6. The azimuths are within 20° of their nominal angles.
+
+Worst outline miss per building, 11e → 11f (limit 3%):
+
+| Building | 11e | 11f |
+| --- | --- | --- |
+| Lodge | 1.72 | 1.57 |
+| Truth Lodge | 1.00 | 0.89 |
+| Ember Lodge | 1.72 | 2.36 |
+| War Lodge | 1.66 | 1.47 |
+| Shade Lodge | 1.69 | 2.27 |
+| Tower | 2.30 | 2.28 |
+| Dock | 1.80 | 2.22 |
+| Balloon Lodge | 1.77 | 2.17 |
+| Spirit Circle | 1.58 | 2.91 |
+| Campfire | 1.40 | 1.97 |
+
+The full camera table is in the proxies notes. For the turntable before and after, compare `screenshots/stage-11e/renderer/turn-*` with `screenshots/stage-11f/renderer/day-*`.
+
+### Floating parts fixed (Part 2)
+
+- **Cards removed:** every camera-facing card is gone.
+  - Feather crowns, plumes, flames and the totem headdress are now three crossed quads rooted in the roof or pole.
+  - Lanterns are cylinders on arm beams.
+  - The Tower pennant is a quad fixed to its pole, and it still sways.
+  - The War Lodge crest is smaller and stands in its ridge.
+  - The War Lodge spears and torches are beams and cylinders.
+- **11e parts that floated** (gap in proxy units), all fixed:
+  - **Lodge:** roof 72, crown card 28, lantern card 126.
+  - **War Lodge:** crown card 110, spears 88, torches 145 and 92.
+  - **Shade Lodge:** crown card 112, smoke card 125.
+  - **Tower:** railing 38, legs up to 37, pennant 116.
+  - **Dock:** deck 31, crown 227, lantern 257.
+  - **Balloon Lodge:** crown 122.
+  - **Spirit Circle:** headdress 155, lantern 94, flame 101.
+  - Plus smaller gaps under walls and posts.
+- **Touch test** (`tests/tools/touch11f.test.ts`): every part is within 2 units of what is below it, and nothing rises more than 3% above the painted top (every building is at most 2.5%). Turntables checked every 15° show nothing floating.
+
+### Spirit Circle (Part 3)
+
+- **Rebuilt at pitch 55:**
+  - a floor of radius 262;
+  - 6 stones on a 200 ring, 245 tall;
+  - the totem with a kite headdress, plus the altar, posts, lanterns and steps;
+  - footprint = the floor.
+- **Height:** in game the stones stand 0.89 and the totem 1.53 times the Lodge's wall-and-roof height (targets 0.9 and 1.6). The totem is held 5% short by the rule against rising above the painted top.
+- **Size:** about 1.3 times the Lodge's width, set by `rules6.spiritCircleScale`.
+  - **Change from the prompt:** with every building now drawn at 0.75 (below), its stones reach 1.7 × 0.75 ≈ 1.3 steps from the centre, not 1.7, so that the circle keeps its size next to the Lodge.
+  - Its relief is ×1.5.
+- **Praying units:** they keep the sim's ring (2.6–3.6 steps), on a thin pale worn path. A test checks that no prayer spot falls inside a stone.
+
+### Smaller buildings (new player feedback)
+
+- **The constant:** `BUILDING_DRAW_SCALE` = 0.75 (`src/client/buildingScale.ts`; `?bscale=` for one visit). Every building in every look is drawn at three quarters of its old size, inside its unchanged sim footprint.
+
+| Lodge | 11e | 11f (0.75) |
+| --- | --- | --- |
+| walls and roof | 3.27 Kin tall | 2.46 Kin |
+| door | 1.24 Kin | 0.93 Kin |
+| gap from wall to the nearest place a Kin stands | 0.76 cell | 1.07 cell |
+
+- **Why 0.75:** 0.7 also met the 2.2–2.5 Kin target, but 0.75 keeps the gap round the walls smaller.
+- **What scales with it:** sites, shadows, picking, health bars, effects, and the Tower's, canoe's and balloon's spots.
+- **Still outside the footprint:**
+  - War Lodge: 1.8 cells deep on a 1-cell footprint; it was 2.4.
+  - Balloon Lodge: 2.0 cells deep on a 1-cell footprint; it was 2.7.
+  - Both stay within the walkway ring.
+
+### No brown earth (Part 4)
+
+- **Foundations:** none under finished or charred buildings in Shapes and Relief; Flat keeps them. Sites keep their scaffold ground.
+- **Contact shadow:** strength 0.75 → 0.9, ending at the footprint plus 5%.
+
+### Shader, settings and frame times
+
+- **Shader:** one colour read and one maps read, mipmaps, anisotropy 4 on High and off on Low. The camera weights, the second-view branch and the cards are deleted.
+- **Settings:** Follow mode is removed and everything is Fixed. The Campfire is baked like the rest and no longer faces the camera.
+
+`perf3d 40 10 --looks=shapes` (61 buildings, 400 trees, software renderer), 11e and 11f back to back:
+
+| | 11e | 11f |
+| --- | --- | --- |
+| High, median frame | 4216.5 ms | **3499.9 ms** (17% faster) |
+| Low, median frame | 2516.5 ms | **1966.6 ms** (22% faster) |
+| High draw calls / triangles | 235 / 2.65 M | 217 / 2.99 M |
+
+These are from the software renderer; there are no real-hardware frame times.
+
+### Tests and checks
+
+- **New tests:**
+  - `tests/tools/bake11f.test.ts`:
+    - charts don't overlap;
+    - no seam runs through a keep-together area;
+    - no magenta or empty texel on High or Low;
+    - size limits;
+    - no debug data in game files.
+  - `tests/tools/touch11f.test.ts`: the floating-parts rule.
+  - `tests/client/rules11f.test.ts`:
+    - Spirit Circle stones within 1.6–1.8 steps × the draw scale;
+    - no prayer spot inside a stone;
+    - height ratios within ±15%;
+    - no foundations in Shapes or Relief;
+    - the contact shadow.
+  - `tests/client/scale11f.test.ts`: Lodge height and door against a Kin, footprints, and the Tower stand point.
+- **Removed:** the camera-weight and Follow tests.
+- **Results:**
+  - `npx tsc --noEmit` OK.
+  - `npm test`: 815 passed in 67 s. The one skipped test only runs when the Spirit Circle height data is missing.
+  - `npm run test:full`: 840 passed in 273 s. Determinism, replay and rivalry are unchanged.
+  - `npm run build` OK.
+- **Turning test** (`turn11e.cjs`): no holes and no magenta at any angle. Black is at most 0.06% (the Tower's painted leg shadow).
+
+### Screenshots
+
+| | Before (11e) | After (11f) |
+| --- | --- | --- |
+| Village 0° | ![](screenshots/stage-11f/before/village-000.jpg) | ![](screenshots/stage-11f/after/village-000.jpg) |
+| Village 45° | ![](screenshots/stage-11f/before/village-045.jpg) | ![](screenshots/stage-11f/after/village-045.jpg) |
+| Village 90° | ![](screenshots/stage-11f/before/village-090.jpg) | ![](screenshots/stage-11f/after/village-090.jpg) |
+| Village 180° | ![](screenshots/stage-11f/before/village-180.jpg) | ![](screenshots/stage-11f/after/village-180.jpg) |
+| Spirit Circle and Lodge | ![](screenshots/stage-11f/before/circle-lodge.jpg) | ![](screenshots/stage-11f/after/circle-lodge.jpg) |
+| War Lodge | ![](screenshots/stage-11f/before/warlodge-close.jpg) | ![](screenshots/stage-11f/after/warlodge-close.jpg) |
+| Balloon Lodge | ![](screenshots/stage-11f/before/balloonlodge-close.jpg) | ![](screenshots/stage-11f/after/balloonlodge-close.jpg) |
+
+**Stability strips.** Each has 13 frames turning 0°→60°, then 6 frames zooming from closest to farthest. At the two closest zooms the tall buildings' tops leave the screen, so those tiles have a black band.
+
+| | Before (11e) | After (11f) |
+| --- | --- | --- |
+| Lodge | ![](screenshots/stage-11f/before/strip-lodge.jpg) | ![](screenshots/stage-11f/after/strip-lodge.jpg) |
+| War Lodge | ![](screenshots/stage-11f/before/strip-warlodge.jpg) | ![](screenshots/stage-11f/after/strip-warlodge.jpg) |
+| Spirit Circle | ![](screenshots/stage-11f/before/strip-circle.jpg) | ![](screenshots/stage-11f/after/strip-circle.jpg) |
+| Tower | ![](screenshots/stage-11f/before/strip-tower.jpg) | ![](screenshots/stage-11f/after/strip-tower.jpg) |
+
+Other screenshots:
+- **Turntables:** `screenshots/stage-11f/renderer/` (day 0–180°, night, dusk, Low, each building's atlas with seams).
+- **Proxies:** `screenshots/stage-11f/proxies/`.
+- **Rules:** `screenshots/stage-11f/rules/` (prayer ring, no pads, site).
+- **Scale:** `screenshots/stage-11f/scale/` (before and after the draw scale, zoomed out, Lodge with Kin, manned Tower).
+
+### Known issues and the art that would help
+
+- **Colour match:** the four paintings disagree, so each building is a blend of them. Paintings made from one shared 3D layout, or one turnaround sheet with the same light, would fix it.
+- **Hidden surfaces:**
+  - 41–51% of the Tower's, Dock's and Ember Lodge's chart area is surfaces no painting sees, filled from neighbours.
+  - Under the Tower's platform this shows as a smear.
+  - An underside or ¾-from-below view, or charts that shrink hidden parts, would help.
+- **Thin parts seen edge-on** (crowns, plumes, the Dock's clutter): at 90° and 270° they look busy.
+- **Round buildings:** their seams sit on curved roofs. True ±45° corner paintings for the Lodge, Truth Lodge and Campfire would make them softer.
+- **The Spirit Circle totem** is 5% short of its target.
+- **The Dock's lantern post** stands up as a long pole.
+- **Buildings beyond their footprint:** the War Lodge and Balloon Lodge still reach past theirs. Units now stop about 1 cell from a Lodge's wall.
+- **Sizes:** a waiting balloon is now bigger than the painted one it replaces, and building sites (flat pictures) look a little larger than the finished 3D Lodge.
