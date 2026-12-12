@@ -13,8 +13,8 @@
 //
 // Turning: a relief faces its painted view, and turns about its up axis
 // only as far as it must to stay within FOLLOW_MAX_DEG of the camera (the
-// "Follow" rule). A building's painted view is its door side; a tree's is
-// where the camera stands at its first, unturned heading (paintedTreeDir).
+// "Follow" rule). A building's painted view is its door side. A tree has no
+// front, so it always faces the camera (paintedTreeDir is kept for tests).
 // stats: trees = props drawn as relief (some fading), treesFlat = props
 // past TREE_RELIEF_FAR left wholly to the flat sprite, buildings = claimed.
 
@@ -217,12 +217,10 @@ export class ReliefView {
     _cam.addScaledVector(up, -_cam.dot(up));
     if (_cam.lengthSq() < 1e-10) _cam.copy(this.camUp).addScaledVector(up, -this.camUp.dot(up)).negate();
     _cam.normalize();
-    // Its painted direction: toward where the camera stands at its first,
-    // unturned heading (south of the look-at point: the planet's +y is the
-    // camera's north), so from the default camera every tree is its sprite.
-    // Turned to within reach of the camera (less as it fades to flat, so the two meet).
-    paintedTreeDir(up, _p);
-    followFacing(_p, _cam, up, THREE.MathUtils.degToRad(FOLLOW_MAX_DEG) * share, _g);
+    // A tree has no front: it faces the camera from every heading, as its
+    // flat sprite does (a 35-degree Follow limit, as buildings have, turned
+    // trees edge-on into thin sticks when the camera was turned 90 degrees).
+    _g.copy(_cam);
     // The tall axis leans toward the screen's up exactly as the flat sprite's
     // does (so near the painted view the relief is the sprite); the picture
     // plane then faces its own (turned) direction about that axis.

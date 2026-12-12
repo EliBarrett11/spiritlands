@@ -438,6 +438,37 @@ Units aboard (`KIN_ABOARD`) can't act, be ordered, be targeted, heal or see.
 - The Shieldbearer has a new sword strike, timed to the hit.
 - The War Lodge is drawn from the new picture.
 
+## 3D buildings from the sprites (stage 11c, a trial)
+
+Client only; the sim does not know about any of this. Everything comes from Elliott's own pictures: the v5 fronts and `art/raw/v5/<id>_back.png`.
+
+- **Three looks:** Settings > Buildings, `?buildings3d=flat|relief|shapes` for one visit, or Shift+B (`src/client/buildings3d.ts`, remembered in `spiritlands.client`). Flat is the stage 11 look, unchanged.
+- **Relief** (`src/client/relief/`): a picture is a grid pushed toward the viewer by its depth map (40×40 for buildings, 32×32 for trees).
+  - Buildings stand on a soft contact shadow and keep within 35° of their painted view.
+  - Trees, stumps and wood piles get relief in both 3D looks and always face the camera. Past `TREE_RELIEF_FAR` (95 units) they go back to flat sprites, through a 12-unit dithered fade.
+- **Shapes** (`src/client/proxy/`): each building is a low-poly proxy (`art/proxies/<id>.json`: boxes, prisms, cylinders and quads in raw picture pixels). Its pictures are projected onto it from the painted camera, so from the default view it is the painting. A face takes the front picture, the back picture, or the nearer one turned 90° for a side nobody painted.
+  - It is lit half by the ground's light and half by its own faces' (`BUILDING_LIGHT_MIX` 0.5).
+  - It casts and takes sun shadows from one 2048² map round the camera's look-at point (`src/client/sunShadow.ts`), writes depth, and is picked through its box.
+  - There is one instanced mesh per type.
+  - **Turning** (Settings > Building turning):
+    - **Fixed:** a building keeps its facing, and from behind you see its back picture.
+    - **Follow:** a building turns so the camera is never more than 35° off its painting.
+  - The Campfire and Spirit Circle are round and have no back, so they always face the camera. The Spirit Circle stays flat in game (`SHAPES_FLAT_IN_GAME`).
+- **Upgrades** (debug HUD toggles):
+  - back pictures;
+  - relief on the shape's faces;
+  - bump from the relief map;
+  - living layers: cloth cut out of the picture and swayed, chimney smoke, and doorways and charms glowing from dusk;
+  - contact shadows.
+- **Art pipeline** (`tools/art3d.mjs`, run by `npm run art`):
+  - The atlas gains `raw` blocks (anchor and painted angle) and `back` blocks.
+  - Each picture gets depth, cloth and glow maps (`public/assets/depth/`, copies in `art/depth/`).
+  - A hand-painted `art/raw/depth/<id>.png` at the raw picture's size replaces the computed depth map.
+- **Debug pages:**
+  - `?debug=proxies` shows each proxy against its picture, with the match score, a difference image, a wireframe and a turntable.
+  - `?debug=perf3d&look=…` builds the 61-building, 400-tree test village; `node scripts/perf3d.cjs` times it.
+  - Match scores, frame times and the hard buildings are in BUILD_LOG stage 11c.
+
 ## Art and rendering
 
 The client only; none of this touches the sim or its determinism.

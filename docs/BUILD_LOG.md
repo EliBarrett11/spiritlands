@@ -2080,3 +2080,129 @@ In these seeds the two homes start on separate landmasses. `tests/full/islands.t
   - **Truthsinger:** a converting-a-crowd sheet, such as a raised book.
   - **Shade:** a reveal.
   - **War Lodge:** a painted ground mask, and its own site, frame and charred pictures.
+
+## Stage 11c: 3D buildings from Elliott's own sprites (trial) (2026-12-12)
+
+Prompt: [`prompts/stage-11c-3d-buildings-from-sprites.md`](prompts/stage-11c-3d-buildings-from-sprites.md). Client only: `src/sim/` is unchanged (`git diff` against the stage start is empty), so determinism and the recorded seeds are untouched.
+
+I wrote a shared contract first ([`notes/stage-11c-contract.md`](notes/stage-11c-contract.md)): the atlas blocks, the proxy file format, the drawer registry and the settings. Three helper agents then built against it side by side:
+- **A, the art pipeline:** back pictures, angles, depth, cloth and glow maps, and the living points.
+- **B, Shapes:** the projection, the proxies, sun shadows and the upgrades.
+- **C, Relief:** depth relief for trees and buildings, contact shadows, smoke and doorway pools, and the frame-time measurements.
+
+I merged the three in that order. Their fuller notes are [`notes/stage-11c-art.md`](notes/stage-11c-art.md), [`notes/stage-11c-shapes.md`](notes/stage-11c-shapes.md) and [`notes/stage-11c-relief.md`](notes/stage-11c-relief.md).
+
+### The three looks
+
+Settings, then Buildings, or `?buildings3d=flat|relief|shapes` for one visit; Shift+B cycles them.
+- **Flat:** the stage 11 sprites, unchanged.
+- **Relief:** each building picture is pushed out into 3D by its depth map and stands on a soft contact shadow. Trees and stumps get relief in every 3D look.
+- **Shapes:** each building is a low-poly shape with Elliott's picture projected onto it from the angle it was painted at. It takes sun and moon light (mixed half and half with the ground's light, `BUILDING_LIGHT_MIX` 0.5), casts and receives real sun shadows, and hides units behind it.
+  - From the default camera it is the painting.
+  - **Turning** (Settings, Building turning):
+    - **Fixed** keeps each building's facing; from behind you see its back picture.
+    - **Follow** turns a building so the camera is never more than 35° off its painted view.
+  - The five upgrades (back views, relief on the shapes, bump, living layers, contact shadow) are toggles on the debug HUD.
+
+### Fitting the shapes
+
+Each proxy (`art/proxies/<id>.json`) is a few boxes, prisms, cylinders and quads, measured in the raw picture's pixels. Their sizes were fitted offline by coordinate descent on the front and back outlines. Every face takes the picture its painted camera sees: the front, the back, both (the shader picks by the camera's side), or, for side faces, the nearer picture turned 90°.
+
+Match scores: the share of picture pixels that differ, seen from the painted camera, on the `?debug=proxies` page. The limit is 2%.
+
+| Building | Front | Back |
+| --- | --- | --- |
+| Lodge | 0.07% | 0.70% |
+| War Lodge | 1.06% | 1.35% |
+| Ember Lodge | 0.16% | 0.24% |
+| Truth Lodge | 0.33% | 0.45% |
+| Shade Lodge | 1.05% | 1.31% |
+| Lookout Tower | 0.06% | 0.06% |
+| Campfire | 1.75% | (no back) |
+| Dock | 0.65% | 89.6% (see below) |
+| Balloon Lodge | 1.38% | 1.53% |
+| Spirit Circle | 0.49% | (no back) |
+
+`tests/client/proxyMatch.test.ts` checks the same outlines on the CPU in under a second.
+
+### Hard buildings
+
+- **Dock:** its back picture is painted at another angle and hull length than the front, so no single shape fits both. The back faces are pinned to the back picture instead: right from behind, poor from the side.
+- **Spirit Circle:** drawn flat even in Shapes (`SHAPES_FLAT_IN_GAME`). Eight thin stones seen more steeply than they were painted came out as a jumble of slabs. Its shape is fine on the turntable.
+- **Campfire and Spirit Circle** are round and have no back, so they always face the camera.
+- **Sides in Fixed:** no picture was painted from the side. A side face borrows the nearer picture turned 90°, which smears the War Lodge, Truth Lodge, Shade Lodge, Dock and Balloon Lodge at 90°. The Lodge, Ember Lodge and Tower hold up from every side.
+
+### Follow or Fixed
+
+- **Fixed** looks best from the front and from behind, and feels solid: buildings stay put as you turn, and the back pictures pay off. At 90° the side smear is the weak spot.
+- **Follow** never shows a side smear. It shows each building at most 35° off its painting, so it always looks like the art. But buildings visibly swivel as you orbit, and the War Lodge's open yard looks odd at the 35° limit.
+
+### Fix at merge: relief trees face the camera
+
+The after shots showed relief trees seen edge-on, as thin sticks, when the camera was turned 90°. They had used the buildings' 35° Follow rule against a fixed "painted" direction. A tree has no front, so relief trees now face the camera from every heading, as the flat sprite does (`prop()` in `src/client/relief/reliefView.ts`). The after shots were taken again with the fix.
+
+### Frame times (part 5)
+
+`?debug=perf3d&look=…` builds a village of 61 buildings and 400 trees; `node scripts/perf3d.cjs` measures each look at High and Low. These numbers are **measured** in this container: headless Chromium on SwiftShader (a CPU renderer, no GPU), 1280×800, 40 frames each. Only the ratios between rows mean anything.
+
+| Look | Quality | Frame (ms) | Draw calls | Triangles |
+| --- | --- | --- | --- | --- |
+| Flat | High | 2504 | 193 | 0.80 M |
+| Flat | Low | 1348 | 176 | 0.74 M |
+| Relief | High | 3306 | 196 | 1.61 M |
+| Relief | Low | 2116 | 179 | 1.55 M |
+| Shapes | High | 4370 | 213 | 3.64 M |
+| Shapes | Low | 3094 | 196 | 3.59 M |
+
+The next figures are **estimated**, not measured. On an Iris Xe-class laptop, Relief should cost about 1–2 ms a frame and Shapes about 3–5 ms over Flat. So Relief should keep 60 fps wherever Flat has a little to spare. Shapes is the look most at risk on integrated graphics; its proxies with relief are 10k–39k triangles each.
+
+Nothing had to give yet. If it does, the cuts are, in order:
+1. The tree relief grid, 32 to 20.
+2. `TREE_RELIEF_FAR`, 95 to 70.
+3. Shapes relief off on Low, then a lower-detail proxy far away.
+4. A coarser proxy for the shadow pass.
+
+### Before and after (`screenshots/stage-11c/`)
+
+`before/` holds the stage 11b look. `after/flat`, `after/relief`, `after/shapes-fixed` and `after/shapes-follow` hold the same views in each look.
+
+| View | Before | Relief | Shapes, Fixed | Shapes, Follow |
+| --- | --- | --- | --- | --- |
+| Village, default camera | ![](screenshots/stage-11c/before/village-0.png) | ![](screenshots/stage-11c/after/relief/village-0.png) | ![](screenshots/stage-11c/after/shapes-fixed/village-0.png) | ![](screenshots/stage-11c/after/shapes-follow/village-0.png) |
+| Turned 45° | ![](screenshots/stage-11c/before/village-45.png) | ![](screenshots/stage-11c/after/relief/village-45.png) | ![](screenshots/stage-11c/after/shapes-fixed/village-45.png) | ![](screenshots/stage-11c/after/shapes-follow/village-45.png) |
+| Turned 90° | ![](screenshots/stage-11c/before/village-90.png) | ![](screenshots/stage-11c/after/relief/village-90.png) | ![](screenshots/stage-11c/after/shapes-fixed/village-90.png) | ![](screenshots/stage-11c/after/shapes-follow/village-90.png) |
+| Tilted low (40°) | ![](screenshots/stage-11c/before/village-tilt40.png) | ![](screenshots/stage-11c/after/relief/village-tilt40.png) | ![](screenshots/stage-11c/after/shapes-fixed/village-tilt40.png) | ![](screenshots/stage-11c/after/shapes-follow/village-tilt40.png) |
+| Tilted low, turned 90° | ![](screenshots/stage-11c/before/village-tilt40-90.png) | ![](screenshots/stage-11c/after/relief/village-tilt40-90.png) | ![](screenshots/stage-11c/after/shapes-fixed/village-tilt40-90.png) | ![](screenshots/stage-11c/after/shapes-follow/village-tilt40-90.png) |
+| Forest up close | ![](screenshots/stage-11c/before/forest-close.png) | ![](screenshots/stage-11c/after/relief/forest-close.png) | ![](screenshots/stage-11c/after/shapes-fixed/forest-close.png) | ![](screenshots/stage-11c/after/shapes-follow/forest-close.png) |
+| Units behind the Spirit Circle | ![](screenshots/stage-11c/before/circle-behind.png) | ![](screenshots/stage-11c/after/relief/circle-behind.png) | ![](screenshots/stage-11c/after/shapes-fixed/circle-behind.png) | ![](screenshots/stage-11c/after/shapes-follow/circle-behind.png) |
+| Units behind the War Lodge | ![](screenshots/stage-11c/before/warlodge-behind.png) | ![](screenshots/stage-11c/after/relief/warlodge-behind.png) | ![](screenshots/stage-11c/after/shapes-fixed/warlodge-behind.png) | ![](screenshots/stage-11c/after/shapes-follow/warlodge-behind.png) |
+
+Other shots:
+- **Turntables** at 0, 45, 90, 135 and 180° for every building: `shapes/turntable-000.png` … `turntable-180.png`.
+- **The Lodge at noon, dusk and night**, all upgrades on and each one off:
+  - `shapes/lodge-<time>-all-on.png`, and `-back-off`, `-relief-off`, `-bump-off`, `-living-off`;
+  - for the contact shadow, `relief/contact_on_noon.png` and `contact_off_noon.png`;
+  - for the living layers at dusk and night, `relief/living_dusk.png` and `living_night.png`.
+- **The village** in each look at two turns: `shapes/village-*.png`.
+- **The forest** in Flat and Relief: `relief/forest_*.png`.
+
+### Tests
+
+- **`npm test`:** 580 tests in 54 files, all passing, in about 70 s (the limit is 90 s).
+  - New: `tests/tools/art11c.test.ts` (every building has its maps, every tree a depth map), `tests/client/shapes.test.ts` (every proxy loads; projection, Follow, picking and settings), `tests/client/proxyMatch.test.ts` and `tests/client/relief.test.ts`.
+- **`npm run test:full`:** 605 tests in 65 files, all passing, in 238 s.
+- `npx tsc` is clean and `npm run build` works. `npm run art` rebuilds all 116 pictures with no changes.
+
+### Known issues
+
+- Fixed side views smear for the buildings listed above.
+- The Dock reads poorly from the side, in both turning rules.
+- Smoke can be cut off with a hard edge behind a relief building.
+- The old stage 11 contact-shadow blob still draws under buildings in all looks, under the new contact shadow.
+- The Spirit Circle stays flat in Shapes.
+
+### Art that would help
+
+- **Side views** (a 90° picture) of the War Lodge, Truth Lodge, Shade Lodge, Dock and Balloon Lodge. This would remove the Fixed side smear.
+- **A Dock back** painted from the same angle and hull length as its front.
+- A hand-painted depth map can replace any generated one: `art/raw/depth/<id>.png` wins over the generated map.
