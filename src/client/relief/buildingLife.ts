@@ -61,9 +61,9 @@ export interface Living {
 interface RawBlock { w: number; h: number; crop: [number, number, number, number]; anchorX: number; anchorRow: number; angleDeg?: number }
 
 /** Smoke: puffs a second per point at rate 1, life (s), size at birth and at death (cells), rise and wind drift (cells a second). */
-export const SMOKE = { rate: 1.3, life: 5.5, size0: 0.09, size1: 0.42, rise: 0.32, wind: 0.22, turb: 0.05, nightDark: 0.55 } as const;
+export const SMOKE = { rate: 2, life: 5.5, size0: 0.22, size1: 1.05, rise: 0.32, wind: 0.22, turb: 0.05, nightDark: 0.55 } as const;
 /** Doorway pools: brightness at full night, reach (cells), flicker, and when they rise (sun height at which they start and are full). */
-export const DOOR_POOL = { intensity: 0.5, radiusCells: 2.3, flicker: 0.12, duskStart: 0.22, duskFull: -0.06, liftCells: 0.25 } as const;
+export const DOOR_POOL = { intensity: 1.6, radiusCells: 3, flicker: 0.12, duskStart: 0.22, duskFull: -0.06, liftCells: 0.25 } as const;
 const WARM = new THREE.Color(1.0, 0.6, 0.26);
 const SPIRIT = new THREE.Color(0.35, 1.0, 0.9);
 /** The wind's direction in world space (projected onto the ground wherever it blows); it veers slowly. */

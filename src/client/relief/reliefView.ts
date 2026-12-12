@@ -14,7 +14,9 @@
 // Turning: a relief faces its painted view, and turns about its up axis
 // only as far as it must to stay within FOLLOW_MAX_DEG of the camera (the
 // "Follow" rule). A building's painted view is its door side; a tree's is
-// a fixed direction of its own, picked from its id.
+// where the camera stands at its first, unturned heading (paintedTreeDir).
+// stats: trees = props drawn as relief (some fading), treesFlat = props
+// past TREE_RELIEF_FAR left wholly to the flat sprite, buildings = claimed.
 
 import * as THREE from 'three';
 import type { Atlas } from '../assets';

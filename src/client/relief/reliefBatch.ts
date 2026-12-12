@@ -46,6 +46,31 @@ export function reliefGrid(n: number): { corners: Float32Array; index: number[] 
   return { corners, index };
 }
 
+/**
+ * The vertex shader's placement on the CPU (kept in step with it, for tests
+ * and tools): a grid corner's atlas uv (never touched by the push) and its
+ * world position for a depth sampler `depth(u, v)` (0..1, white near).
+ */
+export function reliefVertex(
+  cx: number, cy: number,
+  r: { base: THREE.Vector3; right: THREE.Vector3; tall: THREE.Vector3; toward: THREE.Vector3; width: number; height: number; amp: number; uv: readonly [number, number, number, number]; anchorX: number; anchorY: number; flip?: boolean; shear?: number },
+  depth: (u: number, v: number) => number,
+  out: THREE.Vector3,
+): { u: number; v: number; pos: THREE.Vector3; push: number } {
+  const anchor = r.flip ? 1 - r.anchorX : r.anchorX;
+  const uu = r.flip ? 1 - cx : cx;
+  const u = r.uv[0] + (r.uv[2] - r.uv[0]) * uu;
+  const v = r.uv[1] + (r.uv[3] - r.uv[1]) * cy;
+  let lx = (cx - anchor) * r.width;
+  const ly = (cy - r.anchorY) * r.height;
+  lx += (r.shear ?? 0) * Math.max(ly, 0);
+  const t = THREE.MathUtils.clamp((cy - r.anchorY) / RELIEF_PLANT, 0, 1);
+  const plant = t * t * (3 - 2 * t);
+  const push = depth(u, v) * r.amp * plant;
+  out.copy(r.base).addScaledVector(r.right, lx).addScaledVector(r.tall, ly).addScaledVector(r.toward, push);
+  return { u, v, pos: out, push };
+}
+
 /** One relief's placement and look (all vectors in world space). */
 export interface ReliefInstance {
   /** The anchor point (the picture's base on the ground). */
@@ -400,3 +425,4 @@ export class ReliefBatch {
     (this.uniforms.uProj!.value as THREE.Matrix4).copy(camera.projectionMatrix);
   }
 }
+export { vertex as RELIEF_VERTEX_SHADER };
