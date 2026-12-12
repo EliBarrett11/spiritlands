@@ -3,17 +3,27 @@
 // magenta or empty texel in any baked atlas, and meshes whose UVs land in
 // their charts.
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { BAKED_STRIDE, type Baked6Info, parseBaked } from '../../src/client/proxy/v6';
+import { BAKED_STRIDE, type Baked6Debug, type Baked6Info, parseBaked } from '../../src/client/proxy/v6';
 import { IDS6 } from '../../src/client/proxy/library';
 
 const ROOT = join(__dirname, '../..');
 const PUB = join(ROOT, 'public/assets');
 const PAD = 4;
-const infoOf = (id: string) => JSON.parse(readFileSync(join(PUB, `baked6/${id}.json`), 'utf8')) as Baked6Info;
+const gameOf = (id: string) => JSON.parse(readFileSync(join(PUB, `baked6/${id}.json`), 'utf8')) as Baked6Info;
+const infoOf = (id: string) => {
+  const g = gameOf(id);
+  return { ...g, ...(JSON.parse(readFileSync(join(PUB, g.debug!), 'utf8')) as Baked6Debug) };
+};
+/** Bytes a quality downloads for one building: its json, mesh and two atlases. */
+const download = (id: string, lod: 'high' | 'low') => {
+  const g = gameOf(id);
+  const files = [`baked6/${id}.json`, g.meshes[lod], lod === 'high' ? g.textures.colour : g.textures.colourLow, lod === 'high' ? g.textures.maps : g.textures.mapsLow];
+  return files.reduce((n, f) => n + statSync(join(PUB, f)).size, 0);
+};
 const raw = async (file: string) => {
   const { data, info } = await sharp(join(PUB, file)).raw().toBuffer({ resolveWithObject: true });
   return { w: info.width, h: info.height, ch: info.channels, d: new Uint8Array(data.buffer, data.byteOffset, data.byteLength) };
@@ -26,6 +36,19 @@ const binOf = (file: string) => {
 describe('stage 11f bake: every building', () => {
   it('is baked', () => {
     for (const id of IDS6) expect(existsSync(join(PUB, `baked6/${id}.json`)), id).toBe(true);
+  });
+
+  it('downloads at most 3 MB on High and 1 MB on Low, and the game json holds no debug data', () => {
+    for (const id of IDS6) {
+      expect(download(id, 'high'), `${id} high`).toBeLessThanOrEqual(3e6);
+      expect(download(id, 'low'), `${id} low`).toBeLessThanOrEqual(1e6);
+      const g = gameOf(id) as unknown as Record<string, unknown>;
+      for (const k of ['charts', 'seams', 'keep', 'match', 'samples', 'stats', 'label']) expect(k in g, `${id}.json has ${k}`).toBe(false);
+      expect(JSON.stringify(g)).not.toContain('_label');
+    }
+    // The game's loader reads the json, the meshes and the four atlases only (never the debug json or labels).
+    const lib = readFileSync(join(ROOT, 'src/client/proxy/library.ts'), 'utf8');
+    expect(lib).not.toMatch(/_label|\.debug/);
   });
 
   for (const id of IDS6) {
@@ -52,7 +75,7 @@ describe('stage 11f bake: every building', () => {
 
       it('no seam passes through a keep-together area', async () => {
         // The label map: R the view + 1 (0: no view), G the keep-together area (id % 255 + 1), B the chart.
-        const lab = await raw(info.textures.label!);
+        const lab = await raw(info.label);
         expect(lab.w).toBe(S);
         let through = 0, areaTexels = 0;
         for (let y = 0; y < S; y++) {
