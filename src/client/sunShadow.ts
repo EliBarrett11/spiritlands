@@ -1,4 +1,5 @@
-// Stage 11c: the sun's shadow map for the Shapes buildings.
+// Stage 11c: the sun's shadow map for the Shapes buildings (and, stage 11d,
+// the relief units).
 //
 // An orthographic camera looks along the sun at the patch of planet round
 // the camera's view (snapped to whole texels, so shadows don't crawl as the
@@ -86,13 +87,17 @@ export class SunShadow {
     return (this.on = true);
   }
 
-  /** Draws the casters (already switched to their depth materials by the caller) into the map. */
-  render(renderer: THREE.WebGLRenderer, casters: THREE.Object3D): void {
+  /**
+   * Draws the casters (already switched to their depth materials by the
+   * caller) into the map. `clear` false (stage 11d) adds to what an earlier
+   * call this frame drew (the relief units after the shapes).
+   */
+  render(renderer: THREE.WebGLRenderer, casters: THREE.Object3D, clear = true): void {
     const was = renderer.getRenderTarget();
     const auto = renderer.autoClear;
     renderer.setRenderTarget(this.target);
-    renderer.autoClear = true;
-    renderer.clear(true, true, false);
+    renderer.autoClear = false;
+    if (clear) renderer.clear(true, true, false);
     renderer.render(casters, this.camera);
     renderer.autoClear = auto;
     renderer.setRenderTarget(was);
