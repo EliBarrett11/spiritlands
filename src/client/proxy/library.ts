@@ -1,83 +1,138 @@
-// Stage 11c (Shapes): loads each building's proxy and its pictures, and
-// makes its geometry.
+// Stage 11e (C): loads the v6 four-view buildings for the Shapes look.
 //
-// The front picture is the building's frame in the packed atlas (the very
-// pixels the flat sprite shows). The back picture, relief and glow maps,
-// cloth pieces and the holed front come from the atlas entry's `back`,
-// `maps` and `cloth` (the art pipeline, contract section 1). Missing ones:
-// no back (faces that look away take the front turned round), relief worked
-// out here from the picture's brightness, no glow, no cloth. In a dev build
-// with no processed back picture, the raw back painting is keyed and used
-// (so the back can be checked before the pipeline makes it).
+// At start only the small JSON files are read: A's art description
+// (`buildings6/<id>.json`) and B's proxy (`proxies/<id>.json`, version 6).
+// The heavy parts load lazily, the first time a building of that type is
+// drawn (ensureType): the baked mesh for the quality in use
+// (`<id>.v6.high.bin` or `.low.bin`), the colour atlas (sRGB, mipmapped,
+// anisotropic) and one packed "maps" texture in the same layout:
+//
+//   R: bump (A's blurred depth plus a little brightness)
+//   G: cloth sway weight (0 at a hanging edge, 1 at the hem)
+//   B: warm glow (windows, lanterns, braziers, fire)
+//   A: cyan glow (spirit flames)
+//
+// The relief map never goes to the GPU: it is sampled once per vertex on the
+// CPU (mixed over the vertex's two views, times its edge fade) and baked
+// into the positions, so the shadow pass and the picking use the same shape.
+//
+// Two 2048² textures with mipmaps are about 45 MB of GPU memory a building
+// type, so only the types that exist in the world are loaded.
+//
+// `?proxydir=proxies-standin` (dev) reads the stand-in bake of
+// scripts/standin6.mjs instead of B's files.
 
 import * as THREE from 'three';
-import { ASSET_BASE, type AtlasViewSet } from '../assets';
-import { bleedColours, type PackedAtlas, type SpriteFrame } from '../spriteAtlas';
-import { type RawBlock, DEFAULT_VIEW_ANGLE_DEG } from './projection';
+import { ASSET_BASE } from '../assets';
 import {
-  type Face, type ProxyArrays, type ProxyFile, type UvMode, buildProxyArrays, proxyFaces, validateProxy,
-} from './proxyFile';
+  BIN_STRIDE, type Building6, type Mesh6, type Proxy6, VIEW_NAMES, parseMesh6, uvOf, validateProxy6, viewDir, viewUvRows,
+} from './v6';
 
-/** Every building with a proxy. */
-export const PROXY_IDS = [
-  'lodge', 'spear_lodge', 'ember_lodge', 'truth_lodge', 'shade_lodge', 'tower', 'campfire', 'dock', 'balloon_lodge', 'spirit_circle',
+/** Every v6 building. */
+export const IDS6 = [
+  'lodge', 'truth_lodge', 'ember_lodge', 'spear_lodge', 'shade_lodge', 'tower', 'dock', 'balloon_lodge', 'spirit_circle', 'campfire',
 ] as const;
 
-/** Relief amplitude: raw pixels the faces move along the painted view at full relief (relief map ±1). */
-export const RELIEF_AMPLITUDE_PX = 30;
+/** Relief: proxy units (front sheet px) a vertex moves along its normal at full relief (±1) and full edge. */
+export const BUILDING_RELIEF_V6 = 5;
+/** Anisotropic filtering: never more than this (nor the renderer's maximum). */
+export const MAX_ANISOTROPY = 8;
+/**
+ * The anisotropy the colour atlas gets by default. 1 (trilinear mipmaps only):
+ * on the SwiftShader benchmark 8 cost +35% and 2 +21% frame time at High, past
+ * the 15% budget. `?aniso=N` (dev) asks for more, up to MAX_ANISOTROPY.
+ */
+export const ANISOTROPY_DEFAULT = 1;
 
-/** The atlas entry's stage 11c additions (contract section 1); all optional until the pipeline writes them. */
-export interface ViewSet3D extends AtlasViewSet {
-  raw?: RawBlock;
-  back?: { file: string; w: number; h: number; raw: RawBlock };
-  maps?: { depth?: string; relief?: string; backRelief?: string; glow?: string; backGlow?: string; holed?: string };
-  cloth?: { file: string; w: number; h: number; rect: [number, number, number, number]; frameRect: [number, number, number, number] }[];
-}
+export type Lod = 'high' | 'low';
 
-/** A grey map on the CPU (relief: -1..1), with its size. */
-export interface GreyMap { w: number; h: number; data: Float32Array }
-
-export interface ClothPiece {
-  /** Frame pixels (from the top-left) of the piece in the front picture. */
-  frameRect: [number, number, number, number];
-}
-
-export interface ProxyType {
+export interface Type6 {
   id: string;
-  file: ProxyFile;
-  faces: Face[];
-  /** The front picture's raw block (crop from the atlas when it has one). */
-  front: RawBlock;
-  back?: RawBlock;
-  /** The front frame in the packed atlas, and the atlas. */
-  frame: SpriteFrame;
-  atlasTex: THREE.Texture;
-  /** The back picture, if there is one. */
-  backTex?: THREE.Texture;
-  /** The back came from the raw painting (dev only): no tribe colour key. */
-  backIsRaw?: boolean;
-  /** The back picture's pixels (RGBA, rows from the top), for the debug page's match. */
-  backPixels?: { w: number; h: number; rgba: Uint8ClampedArray };
-  /** Relief maps (front, back) on the CPU and as textures (128 = 0). */
-  relief: [GreyMap | null, GreyMap | null];
-  reliefTex: [THREE.Texture | null, THREE.Texture | null];
-  glowTex: [THREE.Texture | null, THREE.Texture | null];
-  holedTex: THREE.Texture | null;
-  cloth: ClothPiece[];
-  /** Every cloth piece at its place in a frame-sized picture (living layers), or null. */
-  clothTex: THREE.Texture | null;
-  /** Processed frame size (pixels). */
-  frameW: number;
-  frameH: number;
-  /** The view set (structPx etc). */
-  vs: ViewSet3D;
-  /** Geometry by mode and relief. */
-  geos: Map<string, THREE.BufferGeometry>;
-  /** Plain arrays by the same key (tests, picking). */
-  arrays: Map<string, ProxyArrays>;
+  proxy: Proxy6;
+  b6: Building6;
+  /** Per view, proxy space to atlas UV (top-down): u = U·(x,y,z,1), v = V·(x,y,z,1). */
+  uv: { U: [number, number, number, number]; V: [number, number, number, number] }[];
+  /** Part index by name. */
+  parts: Map<string, number>;
+  /** Sheet px per flat-picture px (the flat look's frame), and the flat picture's sheet crop. */
+  flatRawPerPx: number;
+  flatCrop: [number, number, number, number];
+  colour: THREE.Texture | null;
+  maps: THREE.DataTexture | null;
+  /** The relief map on the CPU (0..255, 128 = 0), atlas layout, rows from the top. */
+  relief: Uint8Array | null;
+  meshes: Partial<Record<Lod, Mesh6>>;
+  /** B's vis bits per vertex (bit k: view k sees it), if the file is there. */
+  vis: Partial<Record<Lod, Uint8Array>>;
+  geos: Partial<Record<Lod, THREE.BufferGeometry>>;
+  /** The relief amount each geometry was baked with. */
+  geoRelief: Partial<Record<Lod, number>>;
+  state: Partial<Record<Lod, 'loading' | 'ready' | 'failed'>>;
+  /** Highest point of the shape (proxy units). */
+  topY: number;
+  /** Cached picture points (front-view rays onto the shape). */
+  picks: Map<string, [number, number, number]>;
 }
 
-export type ProxyLibrary = Map<string, ProxyType>;
+export type Library6 = Map<string, Type6>;
+
+let maxAniso = 1;
+/** The renderer's maximum anisotropy (call once with renderer.capabilities.getMaxAnisotropy()). */
+export function setMaxAnisotropy(n: number, search = typeof location !== 'undefined' ? location.search : ''): void {
+  const asked = Number(new URLSearchParams(search).get('aniso') ?? ANISOTROPY_DEFAULT) || 1;
+  maxAniso = Math.max(1, Math.min(MAX_ANISOTROPY, n, asked));
+}
+
+/** The folder the proxies come from (`?proxydir=` in dev). */
+export function proxyDir(search = typeof location !== 'undefined' ? location.search : ''): string {
+  const d = new URLSearchParams(search).get('proxydir');
+  return d && /^[a-z0-9_-]+$/i.test(d) ? d : 'proxies';
+}
+
+async function json<T>(url: string): Promise<T | null> {
+  try {
+    const r = await fetch(url, { cache: 'no-cache' });
+    return r.ok ? ((await r.json()) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Reads the small files of every v6 building (the ones missing or not version 6 are left out). */
+export async function loadLibrary6(dir = proxyDir()): Promise<Library6> {
+  const lib: Library6 = new Map();
+  await Promise.all(IDS6.map(async (id) => {
+    const [proxy, b6] = await Promise.all([json<Proxy6>(`${ASSET_BASE}${dir}/${id}.json`), json<Building6>(`${ASSET_BASE}buildings6/${id}.json`)]);
+    if (!proxy || !b6 || proxy.version !== 6) return;
+    const errs = validateProxy6(proxy);
+    if (errs.length) {
+      console.warn(`proxy6 ${id}: ${errs.join('; ')}`);
+      return;
+    }
+    lib.set(id, makeType6(id, proxy, b6, dir));
+  }));
+  return lib;
+}
+
+const dirs = new WeakMap<Type6, string>();
+
+export function makeType6(id: string, proxy: Proxy6, b6: Building6, dir = 'proxies'): Type6 {
+  const parts = new Map<string, number>();
+  proxy.parts.forEach((p, k) => { if (p.name) parts.set(p.name, k); });
+  const fi = b6.flatInfo;
+  const front = b6.views[0]!;
+  const t: Type6 = {
+    id, proxy, b6,
+    uv: proxy.views.map((cam, k) => viewUvRows(b6, cam, k)),
+    parts,
+    flatRawPerPx: fi?.rawPerPx ?? (front.crop[2] - front.crop[0]) / 320,
+    flatCrop: fi?.sheetCrop ?? front.crop,
+    colour: null, maps: null, relief: null,
+    meshes: {}, vis: {}, geos: {}, geoRelief: {}, state: {}, topY: 0, picks: new Map(),
+  };
+  dirs.set(t, dir);
+  return t;
+}
 
 function loadImage(url: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -88,292 +143,205 @@ function loadImage(url: string): Promise<HTMLImageElement | null> {
   });
 }
 
-function imageData(img: CanvasImageSource & { width: number; height: number }): { g: CanvasRenderingContext2D; w: number; h: number } {
+function pixels(img: HTMLImageElement | null, w: number, h: number): Uint8ClampedArray | null {
+  if (!img) return null;
   const c = document.createElement('canvas');
-  c.width = img.width;
-  c.height = img.height;
+  c.width = w;
+  c.height = h;
   const g = c.getContext('2d', { willReadFrequently: true })!;
-  g.drawImage(img, 0, 0);
-  return { g, w: c.width, h: c.height };
+  g.drawImage(img, 0, 0, w, h);
+  return g.getImageData(0, 0, w, h).data;
 }
 
-/** A picture as a texture like the atlas's: colour bled into the clear texels, crisp up close, mipmapped far. */
-function pictureTexture(g: CanvasRenderingContext2D, w: number, h: number): THREE.DataTexture {
-  const tex = new THREE.DataTexture(bleedColours(g, w, h), w, h);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.magFilter = THREE.NearestFilter;
+function filtered<T extends THREE.Texture>(tex: T): T {
+  tex.flipY = false; // top-down UVs, as the atlas rects are
+  tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.generateMipmaps = true;
+  tex.anisotropy = maxAniso;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.needsUpdate = true;
   return tex;
 }
 
-/** A grey map (8-bit, 128 = 0) read into -1..1, rows from the top. */
-function greyFromImage(img: HTMLImageElement): GreyMap {
-  const { g, w, h } = imageData(img);
-  const d = g.getImageData(0, 0, w, h).data;
-  const out = new Float32Array(w * h);
-  for (let i = 0; i < w * h; i++) out[i] = (d[i * 4]! - 128) / 127;
-  return { w, h, data: out };
+/** The textures of a type (shared by both LODs). */
+async function loadTextures(t: Type6): Promise<boolean> {
+  if (t.colour) return true;
+  const { w, h } = t.b6.atlas;
+  const tx = t.b6.textures;
+  const [colour, relief, bump, glow, cloth] = await Promise.all([
+    loadImage(`${ASSET_BASE}${tx.colour}`), loadImage(`${ASSET_BASE}${tx.relief}`), loadImage(`${ASSET_BASE}${tx.bump}`),
+    loadImage(`${ASSET_BASE}${tx.glow}`), loadImage(`${ASSET_BASE}${tx.cloth}`),
+  ]);
+  if (!colour) return false;
+  const ct = new THREE.Texture(colour);
+  ct.colorSpace = THREE.SRGBColorSpace;
+  t.colour = filtered(ct);
+  const rp = pixels(relief, w, h), bp = pixels(bump, w, h), gp = pixels(glow, w, h), cp = pixels(cloth, w, h);
+  const maps = new Uint8Array(w * h * 4);
+  t.relief = new Uint8Array(w * h).fill(128);
+  for (let i = 0; i < w * h; i++) {
+    const o = i * 4;
+    maps[o] = bp ? bp[o]! : 128;
+    maps[o + 1] = cp ? cp[o]! : 0;
+    if (gp) {
+      const r = gp[o]!, g = gp[o + 1]!;
+      // A's glow is either warm (255, 138, 48) or spirit cyan (56, 236, 214), scaled.
+      if (g > r) maps[o + 3] = Math.min(255, Math.round((g * 255) / 236));
+      else maps[o + 2] = r;
+    }
+    if (rp) t.relief[i] = rp[o]!;
+  }
+  t.maps = filtered(new THREE.DataTexture(maps, w, h));
+  t.maps.anisotropy = 1; // bump, cloth and glow don't need it (and it costs)
+  return true;
 }
 
-function boxBlur(src: Float32Array, w: number, h: number, r: number): Float32Array {
-  if (r < 1) return src.slice();
-  const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
-  for (let y = 0; y < h; y++) {
-    let acc = 0;
-    for (let x = -r; x <= r; x++) acc += src[y * w + Math.min(w - 1, Math.max(0, x))]!;
-    for (let x = 0; x < w; x++) {
-      tmp[y * w + x] = acc / (2 * r + 1);
-      acc += src[y * w + Math.min(w - 1, x + r + 1)]! - src[y * w + Math.max(0, x - r)]!;
-    }
+/** Starts loading a type's LOD (and its textures); true once it is ready to draw. */
+export function ensureType(t: Type6, lod: Lod, relief = BUILDING_RELIEF_V6): boolean {
+  const st = t.state[lod];
+  if (st === 'ready') {
+    if (t.geoRelief[lod] !== relief) bakeGeometry(t, lod, relief);
+    return true;
   }
-  for (let x = 0; x < w; x++) {
-    let acc = 0;
-    for (let y = -r; y <= r; y++) acc += tmp[Math.min(h - 1, Math.max(0, y)) * w + x]!;
-    for (let y = 0; y < h; y++) {
-      out[y * w + x] = acc / (2 * r + 1);
-      acc += tmp[Math.min(h - 1, y + r + 1) * w + x]! - tmp[Math.max(0, y - r) * w + x]!;
+  if (st) return false;
+  t.state[lod] = 'loading';
+  void (async () => {
+    try {
+      const dir = dirs.get(t) ?? 'proxies';
+      const [buf, vis, ok] = await Promise.all([
+        fetch(`${ASSET_BASE}${dir}/${t.id}.v6.${lod}.bin`).then((r) => (r.ok ? r.arrayBuffer() : null)),
+        fetch(`${ASSET_BASE}${dir}/${t.id}.v6.${lod}.vis.bin`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null),
+        loadTextures(t),
+      ]);
+      if (!buf || !ok) throw new Error('missing files');
+      t.meshes[lod] = parseMesh6(buf);
+      if (vis && vis.byteLength === t.meshes[lod]!.vertexCount) t.vis[lod] = new Uint8Array(vis);
+      bakeGeometry(t, lod, relief);
+      t.state[lod] = 'ready';
+    } catch (err) {
+      console.warn(`proxy6 ${t.id} ${lod}: ${String(err)}`);
+      t.state[lod] = 'failed';
     }
+  })();
+  return false;
+}
+
+/** Bilinear read of the relief map (−1..1) at an atlas UV. */
+export function reliefAt(t: Type6, u: number, v: number): number {
+  const r = t.relief;
+  if (!r) return 0;
+  const { w, h } = t.b6.atlas;
+  const x = Math.min(w - 1, Math.max(0, u * w - 0.5)), y = Math.min(h - 1, Math.max(0, v * h - 0.5));
+  const x0 = Math.floor(x), y0 = Math.floor(y), x1 = Math.min(w - 1, x0 + 1), y1 = Math.min(h - 1, y0 + 1);
+  const fx = x - x0, fy = y - y0;
+  const a = r[y0 * w + x0]! * (1 - fx) + r[y0 * w + x1]! * fx;
+  const b = r[y1 * w + x0]! * (1 - fx) + r[y1 * w + x1]! * fx;
+  return ((a * (1 - fy) + b * fy) - 128) / 127;
+}
+
+/**
+ * The geometry of a type's LOD: the baked mesh with the relief pushed along
+ * each normal (mixed relief × edge × relief amount). Attributes: position
+ * (moved), normal, aLocal (unmoved: the shader projects it, so the picture
+ * stays where it was painted), aW (the vertex's baked weights over the four
+ * views), aVis (B's vis bits: which views see it), aMisc (edge, part).
+ */
+export function bakeGeometry(t: Type6, lod: Lod, relief: number): THREE.BufferGeometry {
+  const m = t.meshes[lod]!;
+  const n = m.vertexCount, d = m.data;
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), loc = new Float32Array(n * 3);
+  const w4 = new Float32Array(n * 4), misc = new Float32Array(n * 2), vis4 = new Float32Array(n * 4);
+  const vis = t.vis[lod];
+  let top = 0;
+  for (let i = 0; i < n; i++) {
+    const o = i * BIN_STRIDE;
+    const x = d[o]!, y = d[o + 1]!, z = d[o + 2]!, nx = d[o + 3]!, ny = d[o + 4]!, nz = d[o + 5]!;
+    const a = Math.round(d[o + 6]!) & 3, b = Math.round(d[o + 7]!) & 3, wb = Math.min(1, Math.max(0, d[o + 8]!));
+    const edge = d[o + 9]!;
+    let r = 0;
+    if (relief > 0 && edge > 0) {
+      const [ua, va] = uvOf(t.uv[a]!, x, y, z);
+      r = reliefAt(t, ua, va) * (1 - wb);
+      if (wb > 0) {
+        const [ub, vb] = uvOf(t.uv[b]!, x, y, z);
+        r += reliefAt(t, ub, vb) * wb;
+      }
+    }
+    const k = r * edge * relief;
+    pos[i * 3] = x + nx * k; pos[i * 3 + 1] = y + ny * k; pos[i * 3 + 2] = z + nz * k;
+    nor[i * 3] = nx; nor[i * 3 + 1] = ny; nor[i * 3 + 2] = nz;
+    loc[i * 3] = x; loc[i * 3 + 1] = y; loc[i * 3 + 2] = z;
+    w4[i * 4 + a] += 1 - wb;
+    w4[i * 4 + b] += wb;
+    if (vis) for (let j = 0; j < 4; j++) vis4[i * 4 + j] = (vis[i]! >> j) & 1;
+    misc[i * 2] = edge;
+    misc[i * 2 + 1] = d[o + 10]!;
+    top = Math.max(top, y);
+  }
+  for (const c of t.proxy.cards ?? []) top = Math.max(top, c.pos[1] + c.h);
+  t.topY = top;
+  const g = t.geos[lod] ?? new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('aLocal', new THREE.BufferAttribute(loc, 3));
+  g.setAttribute('aW', new THREE.BufferAttribute(w4, 4));
+  g.setAttribute('aMisc', new THREE.BufferAttribute(misc, 2));
+  g.setAttribute('aVis', new THREE.BufferAttribute(vis4, 4));
+  g.setIndex(new THREE.BufferAttribute(m.index, 1));
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+  t.geos[lod] = g;
+  t.geoRelief[lod] = relief;
+  return g;
+}
+
+/**
+ * A point of the flat picture (front frame fractions from the top-left) on
+ * the shape, proxy space: the front camera's ray through it meets the baked
+ * mesh. A miss lies on the plane through the middle. Cached per point.
+ */
+export function pictureToProxy(t: Type6, fx: number, fy: number): [number, number, number] {
+  const key = `${fx.toFixed(4)},${fy.toFixed(4)}`;
+  const hit = t.picks.get(key);
+  if (hit) return hit;
+  const cam = t.proxy.views[0]!;
+  const [x0, y0, x1, y1] = t.flatCrop;
+  const sx = x0 + fx * (x1 - x0), sr = y0 + fy * (y1 - y0);
+  const p = (cam.azimuthDeg * Math.PI) / 180, th = (cam.pitchDeg * Math.PI) / 180;
+  const xr = (sx - cam.anchor[0]) / cam.scale, up = (cam.anchor[1] - sr) / cam.scale;
+  // On the plane z' = 0 of the view: y = up / cos θ.
+  const px = xr * Math.cos(p), py = up / Math.cos(th), pz = -xr * Math.sin(p);
+  const [dx, dy, dz] = viewDir(cam);
+  let out: [number, number, number] = [px, py, pz];
+  const m = t.meshes.high ?? t.meshes.low;
+  if (m) {
+    const ox = px + dx * 1e4, oy = py + dy * 1e4, oz = pz + dz * 1e4;
+    let best = Infinity;
+    const d = m.data, idx = m.index;
+    for (let i = 0; i < idx.length; i += 3) {
+      const a = idx[i]! * BIN_STRIDE, b = idx[i + 1]! * BIN_STRIDE, c = idx[i + 2]! * BIN_STRIDE;
+      const e1x = d[b]! - d[a]!, e1y = d[b + 1]! - d[a + 1]!, e1z = d[b + 2]! - d[a + 2]!;
+      const e2x = d[c]! - d[a]!, e2y = d[c + 1]! - d[a + 1]!, e2z = d[c + 2]! - d[a + 2]!;
+      // Ray direction −d.
+      const qx = -dy * e2z + dz * e2y, qy = -dz * e2x + dx * e2z, qz = -dx * e2y + dy * e2x;
+      const det = e1x * qx + e1y * qy + e1z * qz;
+      if (Math.abs(det) < 1e-9) continue;
+      const inv = 1 / det;
+      const tx = ox - d[a]!, ty = oy - d[a + 1]!, tz = oz - d[a + 2]!;
+      const u = (tx * qx + ty * qy + tz * qz) * inv;
+      if (u < 0 || u > 1) continue;
+      const rx = ty * e1z - tz * e1y, ry = tz * e1x - tx * e1z, rz = tx * e1y - ty * e1x;
+      const v = (-dx * rx - dy * ry - dz * rz) * inv;
+      if (v < 0 || u + v > 1) continue;
+      const s = (e2x * rx + e2y * ry + e2z * rz) * inv;
+      if (s > 0 && s < best) best = s;
+    }
+    if (best < Infinity) out = [ox - dx * best, oy - dy * best, oz - dz * best];
+    t.picks.set(key, out);
   }
   return out;
 }
 
-/**
- * Relief worked out from a picture when the pipeline has none: brightness,
- * a fine blur minus a coarse one (light parts stand out, dark gaps sink),
- * normalised to about -1..1, zero where the picture is clear.
- */
-export function reliefFromPixels(rgba: Uint8ClampedArray | Uint8Array, w: number, h: number, rawPerPx: number): GreyMap {
-  const lum = new Float32Array(w * h);
-  const alpha = new Float32Array(w * h);
-  let mean = 0, n = 0;
-  for (let i = 0; i < w * h; i++) {
-    const a = rgba[i * 4 + 3]! / 255;
-    alpha[i] = a;
-    if (a > 0.5) {
-      lum[i] = (rgba[i * 4]! * 0.3 + rgba[i * 4 + 1]! * 0.55 + rgba[i * 4 + 2]! * 0.15) / 255;
-      mean += lum[i]!;
-      n++;
-    }
-  }
-  mean = n ? mean / n : 0.5;
-  for (let i = 0; i < w * h; i++) if (alpha[i]! <= 0.5) lum[i] = mean;
-  const fine = boxBlur(lum, w, h, Math.max(1, Math.round(2.5 / rawPerPx)));
-  const coarse = boxBlur(lum, w, h, Math.max(2, Math.round(16 / rawPerPx)));
-  const out = new Float32Array(w * h);
-  let peak = 1e-6;
-  for (let i = 0; i < w * h; i++) {
-    out[i] = alpha[i]! > 0.5 ? fine[i]! - coarse[i]! : 0;
-    peak = Math.max(peak, Math.abs(out[i]!));
-  }
-  // Normalise on a high percentile, not the single brightest spot.
-  const sorted = Array.from(out.filter((_, i) => alpha[i]! > 0.5), Math.abs).sort((a, b) => a - b);
-  const p = sorted.length ? sorted[Math.floor(sorted.length * 0.98)]! : peak;
-  const k = 1 / Math.max(1e-4, p);
-  for (let i = 0; i < w * h; i++) out[i] = Math.max(-1, Math.min(1, out[i]! * k));
-  return { w, h, data: out };
-}
-
-/** Bilinear sample of a grey map at a frame UV (v up). */
-export function sampleGrey(m: GreyMap | null, u: number, v: number): number {
-  if (!m) return 0;
-  const x = Math.min(m.w - 1, Math.max(0, u * m.w - 0.5));
-  const y = Math.min(m.h - 1, Math.max(0, (1 - v) * m.h - 0.5));
-  const x0 = Math.floor(x), y0 = Math.floor(y), x1 = Math.min(m.w - 1, x0 + 1), y1 = Math.min(m.h - 1, y0 + 1);
-  const fx = x - x0, fy = y - y0;
-  const d = m.data;
-  return (d[y0 * m.w + x0]! * (1 - fx) + d[y0 * m.w + x1]! * fx) * (1 - fy) + (d[y1 * m.w + x0]! * (1 - fx) + d[y1 * m.w + x1]! * fx) * fy;
-}
-
-function greyTexture(m: GreyMap): THREE.DataTexture {
-  const px = new Uint8Array(m.w * m.h * 4);
-  for (let y = 0; y < m.h; y++) {
-    for (let x = 0; x < m.w; x++) {
-      const v = Math.round(128 + 127 * m.data[y * m.w + x]!);
-      const o = ((m.h - 1 - y) * m.w + x) * 4; // rows flipped: v goes up
-      px[o] = px[o + 1] = px[o + 2] = v;
-      px[o + 3] = 255;
-    }
-  }
-  const tex = new THREE.DataTexture(px, m.w, m.h);
-  tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearFilter;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-async function loadTexture(file: string | undefined, keep?: (w: number, h: number, rgba: Uint8ClampedArray) => void): Promise<THREE.Texture | null> {
-  if (!file) return null;
-  const img = await loadImage(`${ASSET_BASE}${file}`);
-  if (!img) return null;
-  const { g, w, h } = imageData(img);
-  keep?.(w, h, g.getImageData(0, 0, w, h).data);
-  return pictureTexture(g, w, h);
-}
-
-/** The raw painting keyed (magenta out), as a picture; dev builds only. */
-async function rawPicture(file: string): Promise<{ tex: THREE.Texture; w: number; h: number; rgba: Uint8ClampedArray } | null> {
-  const img = await loadImage(`${import.meta.env.BASE_URL}art/raw/${file}`);
-  if (!img) return null;
-  const { g, w, h } = imageData(img);
-  const id = g.getImageData(0, 0, w, h);
-  const d = id.data;
-  for (let i = 0; i < w * h; i++) {
-    const r = d[i * 4]!, gg = d[i * 4 + 1]!, b = d[i * 4 + 2]!;
-    // Magenta, and the pink fringe round the painting.
-    const mag = Math.min(r, b) - gg;
-    if (mag > 90) d[i * 4 + 3] = 0;
-  }
-  g.putImageData(id, 0, 0);
-  return { tex: pictureTexture(g, w, h), w, h, rgba: d };
-}
-
-/** The raw block a picture uses: the atlas's when it has one (its crop), anchors from the proxy file's measure. */
-export function block(atlasRaw: RawBlock | undefined, own: RawBlock | undefined, angle: number): RawBlock | undefined {
-  if (!atlasRaw && !own) return undefined;
-  const a = atlasRaw ?? own!;
-  const o = own ?? atlasRaw!;
-  return {
-    file: a.file ?? o.file,
-    w: a.w ?? o.w,
-    h: a.h ?? o.h,
-    crop: [...a.crop] as [number, number, number, number],
-    anchorX: o.anchorX,
-    anchorRow: o.anchorRow,
-    angleDeg: o.angleDeg ?? a.angleDeg ?? angle,
-    // The proxy was fitted with its own anchors, angle and scale: they go together.
-    scale: own ? own.scale ?? 1 : a.scale,
-  };
-}
-
-/** Loads one proxy. */
-async function loadOne(atlas: PackedAtlas, id: string, opts: { rawBacks: boolean }): Promise<ProxyType | null> {
-  let file: ProxyFile;
-  try {
-    const res = await fetch(`${ASSET_BASE}proxies/${id}.json`, { cache: 'no-cache' });
-    if (!res.ok) return null;
-    file = (await res.json()) as ProxyFile;
-  } catch {
-    return null;
-  }
-  const errs = validateProxy(file);
-  if (errs.length) {
-    console.warn(`proxy ${id}: ${errs.join('; ')}`);
-    return null;
-  }
-  const vs = atlas.viewSets.get(id) as ViewSet3D | undefined;
-  if (!vs || !atlas.has(`${id}.front`)) return null;
-  const angle = file.angleDeg ?? DEFAULT_VIEW_ANGLE_DEG;
-  const front = block(vs.raw, file.raw?.front, angle);
-  if (!front) return null;
-  let back = vs.back ? block(vs.back.raw, file.raw?.back, angle) : undefined;
-  const frame = atlas.get(`${id}.front`).frames[0]!;
-  const t: ProxyType = {
-    id, file, faces: proxyFaces(file), front, back, frame, atlasTex: atlas.texture,
-    relief: [null, null], reliefTex: [null, null], glowTex: [null, null], holedTex: null, cloth: [], clothTex: null,
-    frameW: vs.w, frameH: vs.h, vs, geos: new Map(), arrays: new Map(),
-  };
-  const maps = vs.maps ?? {};
-  const rawPerPx = (front.crop[2] - front.crop[0]) / vs.w;
-  const [backTex, reliefImg, backReliefImg, glow, backGlow, holed, frontImg] = await Promise.all([
-    vs.back ? loadTexture(vs.back.file, (w, h, rgba) => { t.backPixels = { w, h, rgba }; }) : Promise.resolve(null),
-    maps.relief ? loadImage(`${ASSET_BASE}${maps.relief}`) : Promise.resolve(null),
-    maps.backRelief ? loadImage(`${ASSET_BASE}${maps.backRelief}`) : Promise.resolve(null),
-    loadTexture(maps.glow),
-    loadTexture(maps.backGlow),
-    loadTexture(maps.holed),
-    maps.relief ? Promise.resolve(null) : loadImage(`${ASSET_BASE}${vs.views.front?.file ?? ''}`),
-  ]);
-  if (backTex && back) t.backTex = backTex;
-  else back = undefined;
-  // Dev: the raw back painting, until the pipeline makes the processed one.
-  if (!t.backTex && opts.rawBacks && file.raw?.back) {
-    const own = file.raw.back;
-    const rp = own.file ? await rawPicture(own.file) : null;
-    if (rp) {
-      back = { ...own, crop: [0, 0, rp.w, rp.h] };
-      t.backTex = rp.tex;
-      t.backIsRaw = true;
-      t.backPixels = { w: rp.w, h: rp.h, rgba: rp.rgba };
-      t.relief[1] = reliefFromPixels(rp.rgba, rp.w, rp.h, 1);
-    }
-  }
-  t.back = back;
-  if (reliefImg) t.relief[0] = greyFromImage(reliefImg);
-  else if (frontImg) {
-    const { g, w, h } = imageData(frontImg);
-    t.relief[0] = reliefFromPixels(g.getImageData(0, 0, w, h).data, w, h, rawPerPx);
-  }
-  if (backReliefImg) t.relief[1] = greyFromImage(backReliefImg);
-  else if (!t.relief[1] && t.backPixels) t.relief[1] = reliefFromPixels(t.backPixels.rgba, t.backPixels.w, t.backPixels.h, rawPerPx);
-  t.reliefTex = [t.relief[0] ? greyTexture(t.relief[0]) : null, t.relief[1] ? greyTexture(t.relief[1]) : null];
-  t.glowTex = [glow, backGlow];
-  t.holedTex = holed;
-  if (vs.cloth?.length) {
-    // The pieces, and all of them drawn where they hang in one frame-sized picture.
-    const c = document.createElement('canvas');
-    c.width = t.frameW;
-    c.height = t.frameH;
-    const g = c.getContext('2d', { willReadFrequently: true })!;
-    for (const piece of vs.cloth) {
-      const img = await loadImage(`${ASSET_BASE}${piece.file}`);
-      if (!img) continue;
-      const [x0, y0, x1, y1] = piece.frameRect;
-      g.drawImage(img, x0, y0, x1 - x0, y1 - y0);
-      t.cloth.push({ frameRect: piece.frameRect });
-    }
-    if (t.cloth.length) t.clothTex = pictureTexture(g, t.frameW, t.frameH);
-  }
-  return t;
-}
-
-/** Loads every proxy that has a picture in the atlas (missing ones are left out: those buildings stay flat). */
-export async function loadProxyLibrary(atlas: PackedAtlas, opts: { rawBacks?: boolean } = {}): Promise<ProxyLibrary> {
-  const lib: ProxyLibrary = new Map();
-  const rawBacks = opts.rawBacks ?? (import.meta.env.DEV && new URLSearchParams(location.search).get('rawbacks') !== '0');
-  const all = await Promise.all(PROXY_IDS.map((id) => loadOne(atlas, id, { rawBacks })));
-  for (const t of all) if (t) lib.set(t.id, t);
-  return lib;
-}
-
-/** The arrays and geometry for a proxy in a mode, with or without relief (cached). */
-export function proxyGeometry(t: ProxyType, mode: UvMode, relief: boolean, useBack = true): THREE.BufferGeometry {
-  const hasBack = useBack && !!t.back;
-  const key = `${mode}|${relief ? 1 : 0}|${hasBack ? 1 : 0}`;
-  let g = t.geos.get(key);
-  if (g) return g;
-  const a = buildProxyArrays(t.faces, { front: t.front, back: hasBack ? t.back : undefined }, {
-    mode, hasBack,
-    relief: relief ? { amplitude: RELIEF_AMPLITUDE_PX, sample: (pic, u, v) => sampleGrey(t.relief[pic], u, v) } : undefined,
-  });
-  t.arrays.set(key, a);
-  g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(a.position, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(a.normal, 3));
-  g.setAttribute('uv', new THREE.BufferAttribute(a.uv, 2));
-  g.setAttribute('uvB', new THREE.BufferAttribute(a.uv2, 2));
-  g.setAttribute('aTex', new THREE.BufferAttribute(a.tex, 1));
-  g.setIndex(new THREE.BufferAttribute(a.index, 1));
-  g.computeBoundingSphere();
-  g.computeBoundingBox();
-  t.geos.set(key, g);
-  return g;
-}
-
-/** Raw pixels per processed pixel of the front picture. */
-export function rawPerFramePx(t: ProxyType): number {
-  return (t.front.crop[2] - t.front.crop[0]) / t.frameW;
-}
-
-/**
- * How far (raw px, along the proxy's +z) the proxy's origin sits from the
- * point the flat picture treats as the footprint's middle (its bottom edge
- * minus frontPx): so the shape and the picture line up exactly.
- */
-export function originShiftRaw(t: ProxyType, frontPx: number): number {
-  const th = ((t.front.angleDeg ?? DEFAULT_VIEW_ANGLE_DEG) * Math.PI) / 180;
-  const zBottom = (t.front.crop[3] - t.front.anchorRow) / Math.sin(th);
-  return frontPx * rawPerFramePx(t) - zBottom;
-}
+/** The view names, for labels. */
+export const VIEWS6 = VIEW_NAMES;

@@ -20,6 +20,14 @@
 //   - Relief: the point's pixel on the relief's picture plane (the painted
 //     projection of the contract: screen up = y cos(a) - z sin(a)), so the
 //     smoke leaves the chimney the relief shows.
+//
+// Stage 11e (C): in Shapes the v6 buildings (proxy/shapesView.ts) bring their
+// own points, from B's proxy `anchors` (proxy units, the same frame):
+// `smoke` (Ember pit, Shade vent, lodge smoke holes), `pools` (lanterns and
+// doorways: warm, or cyan at the Spirit Circle) and `fires` (the Ember pit
+// and vents, braziers, the War Lodge's gate torches: small stage 11 flames
+// with a flickering pool). The contact shadow takes the proxy's footprint
+// (round, rect, U or long; contactShadow.ts contactShadowSize6).
 
 import * as THREE from 'three';
 import type { MatchState } from '../../sim/state';
@@ -39,7 +47,7 @@ import {
   BUILDING_ART, CIRCLE_SPLIT_FAMILY, buildingDir, familyOf, type BuildingFamily, type EntityView,
 } from '../entityView';
 import { UPGRADES, getLook, getTurning } from '../buildings3d';
-import { CONTACT_SHADOW, ContactShadows, contactShadowSize } from './contactShadow';
+import { CONTACT_SHADOW, ContactShadows, contactShadowSize, contactShadowSize6 } from './contactShadow';
 import { FOLLOW_MAX_DEG, followFacing, placementAt, type ReliefView } from './reliefView';
 import { SHAPES_FLAT_IN_GAME, type ShapePlacement, type ShapesView } from '../proxy/shapesView';
 
@@ -58,6 +66,8 @@ export interface LivingPoint {
 export interface Living {
   smoke: LivingPoint[];
   glowLights: LivingPoint[];
+  /** Stage 11e: small flames (v6 shapes only). */
+  fires?: LivingPoint[];
 }
 
 /** The raw block of an atlas building entry (stage 11c contract section 1), if the pipeline wrote it. */
@@ -67,6 +77,8 @@ interface RawBlock { w: number; h: number; crop: [number, number, number, number
 export const SMOKE = { rate: 1.1, life: 5.5, size0: 0.2, size1: 0.85, rise: 0.32, wind: 0.22, turb: 0.05, nightDark: 0.55, wispGrey: 0.22, wispSize: 0.45 } as const;
 /** Doorway pools: brightness at full night, reach (cells), flicker, when they rise (sun height at which they start and are full), and how many (the nearest, within maxDist world units of the camera). */
 export const DOOR_POOL = { intensity: 2.2, radiusCells: 3, flicker: 0.12, duskStart: 0.22, duskFull: -0.06, liftCells: 0.25, max: 10, maxDist: 70 } as const;
+/** Stage 11e: the small fires (tongues a second, size and life, cells/seconds; the pool under them, which burns by day too, dimmer). */
+export const FIRE6 = { rate: 7, size: 0.1, life: 0.5, spread: 0.04, pool: 1.6, poolDay: 0.35, radiusCells: 2.2, maxDist: 60 } as const;
 const WARM = new THREE.Color(1.0, 0.6, 0.26);
 const SPIRIT = new THREE.Color(0.35, 1.0, 0.9);
 /** The wind's direction in world space (projected onto the ground wherever it blows); it veers slowly. */
@@ -156,9 +168,10 @@ export class BuildingLife {
   private pools: { pos: THREE.Vector3; colour: THREE.Color; intensity: number; d2: number }[] = [];
   private poolCount = 0;
   private living = new Map<string, Living>();
+  private living6 = new Map<string, Living>();
   private frames = new Map<string, PictureFrame>();
   /** Counts last frame, for the perf page. */
-  readonly stats = { contact: 0, smokePoints: 0, pools: 0 };
+  readonly stats = { contact: 0, smokePoints: 0, pools: 0, fires: 0 };
 
   constructor(private atlas: Atlas | null) {}
 
@@ -189,6 +202,22 @@ export class BuildingLife {
     return l;
   }
 
+  /** Stage 11e: a v6 shape's living points, from B's proxy anchors. */
+  living6For(t: NonNullable<ReturnType<ShapesView['type']>>): Living {
+    let l = this.living6.get(t.id);
+    if (!l) {
+      const a = t.proxy.anchors ?? {};
+      const pt = (q: readonly unknown[]) => ({ x: q[0] as number, y: q[1] as number, z: q[2] as number });
+      l = {
+        smoke: (a.smoke ?? []).map((q) => ({ ...pt(q), rate: 1, what: t.id === 'shade_lodge' ? 'dark wisp' : undefined })),
+        glowLights: (a.pools ?? []).map((q) => ({ ...pt(q), colour: q[3] === 'cyan' ? 'spirit' : 'warm' })),
+        fires: (a.fires ?? []).map(pt),
+      };
+      this.living6.set(t.id, l);
+    }
+    return l;
+  }
+
   /**
    * Once a frame, after EntityView (and the relief) drew the buildings and
    * before the effects are drawn: contact shadows, smoke and doorway pools.
@@ -201,6 +230,7 @@ export class BuildingLife {
     this.stats.contact = 0;
     this.stats.smokePoints = 0;
     this.stats.pools = 0;
+    this.stats.fires = 0;
     const look = getLook();
     const contactOn = look !== 'flat' && CONTACT_SHADOW && UPGRADES.contact;
     const livingOn = look !== 'flat' && UPGRADES.living;
@@ -227,7 +257,8 @@ export class BuildingLife {
       _up.copy(_c).normalize();
       const placed = look === 'relief' ? relief?.placed.get(e.id) : undefined;
       // Shapes: the proxy's own placement (B's ShapesView), so smoke and lights sit on the shape as drawn.
-      const t = look === 'shapes' && this.shapes && !SHAPES_FLAT_IN_GAME.includes(fam.finished) ? this.shapes.lib.get(fam.finished) : undefined;
+      const t = look === 'shapes' && this.shapes && !SHAPES_FLAT_IN_GAME.includes(fam.finished) && this.shapes.ready(fam.finished)
+        ? this.shapes.lib.get(fam.finished) : undefined;
       const art = BUILDING_ART[fam.finished];
       const shaped = t && art
         ? this.shapes!.placement(t, _c, _n, facingVector(e.face, facing, _up, _f), camera, (fam.cells * cell) / art.structPx, art.frontPx, 1, 1, this.shapePlace)
@@ -247,13 +278,13 @@ export class BuildingLife {
       _f.addScaledVector(_n, -_f.dot(_n)).normalize();
       _r.crossVectors(_n, _f).normalize();
       if (contactOn) {
-        this.contact.add(_c, _n, _r, contactShadowSize(fam, cell));
+        this.contact.add(_c, _n, _r, shaped && t ? contactShadowSize6(t.proxy.footprint, shaped.scale, fam, cell) : contactShadowSize(fam, cell));
         this.stats.contact++;
       }
-      if (!livingOn || e.kind !== KIND_LODGE) continue;
-      const lit = e.occupants > 0 || e.queue > 0 || e.btype !== BT_HUT;
+      if (!livingOn || (e.kind !== KIND_LODGE && !shaped)) continue;
+      const lit = e.kind !== KIND_LODGE || e.occupants > 0 || e.queue > 0 || e.btype !== BT_HUT;
       if (!lit) continue;
-      const liv = this.livingFor(fam);
+      const liv = shaped && t ? this.living6For(t) : this.livingFor(fam);
       const f = this.frameOf(fam);
       if (!f) continue;
       const perRaw = (fam.cells * cell) / (BUILDING_ART[fam.finished]?.structPx ?? f.w) / f.rawPerPx;
@@ -286,6 +317,22 @@ export class BuildingLife {
         let c = this.pools[this.poolCount];
         if (!c) this.pools.push((c = { pos: new THREE.Vector3(), colour: WARM, intensity: 0, d2: 0 }));
         c.pos.copy(_p); c.colour = p.colour === 'spirit' ? SPIRIT : WARM; c.intensity = DOOR_POOL.intensity * night * fl; c.d2 = d2;
+        this.poolCount++;
+      });
+      // Stage 11e: small flames at the pits, vents, braziers and torches, each with a flickering pool.
+      liv.fires?.forEach((p, k) => {
+        place(p, _p);
+        const d2 = _p.distanceToSquared(camera.position);
+        if (d2 > FIRE6.maxDist * FIRE6.maxDist) return;
+        this.stats.fires++;
+        for (let m = fx.count(`${e.id}:f${k}`, FIRE6.rate, dt); m > 0; m--) {
+          fx.flames(_p, _up, 1, FIRE6.size * cell, FIRE6.life, FIRE6.spread * cell, 1, 1.2);
+        }
+        const fl = 0.75 + 0.15 * Math.sin(time * 11.3 + k * 2.1 + e.id) + 0.1 * Math.sin(time * 27.1 + k);
+        let c = this.pools[this.poolCount];
+        if (!c) this.pools.push((c = { pos: new THREE.Vector3(), colour: WARM, intensity: 0, d2: 0 }));
+        c.pos.copy(_p).addScaledVector(_up, cell * 0.15); c.colour = WARM;
+        c.intensity = FIRE6.pool * (FIRE6.poolDay + (1 - FIRE6.poolDay) * night) * fl; c.d2 = d2;
         this.poolCount++;
       });
     }

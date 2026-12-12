@@ -6,6 +6,9 @@ if (params.get('debug') === 'sprites') {
 } else if (params.get('debug') === 'proxies') {
   // Stage 11c: the Shapes proxies against their pictures.
   import('./proxyDebug').then((m) => m.startProxyDebug(app));
+} else if (params.get('debug') === 'shapes6') {
+  // 11e(C): the v6 four-view buildings on a turntable, and the turning check.
+  import('./proxy/turntable6').then((m) => m.startTurntable6(app));
 } else {
   import('./game').then((m) => m.startGame(app)).catch((err) => {
     console.error(err);
