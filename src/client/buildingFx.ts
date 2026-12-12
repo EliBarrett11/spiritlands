@@ -102,7 +102,7 @@ export class BuildingFx {
   private spawned = 0;
   private statT = 0;
   private carry = new Map<string, number>();
-  /** Stage 11c (relief): the 3D looks' living layers own the hut's and Ember Lodge's smoke and the doorway pools (relief/buildingLife.ts). */
+  /** Stage 11c (relief): the 3D looks' living layers own the buildings' chimney smoke (hut, Ember roof and vents, Shade wisp, Campfire) and the doorway pools (relief/buildingLife.ts). */
   living = false;
 
   constructor(private dust: DustPuffs, private glow: Glow) {}
@@ -208,7 +208,7 @@ export class BuildingFx {
           if (s.glows) fx.light(_p.copy(roof).addScaledVector(_up, cell * 0.3), FIRE_LIGHT, 1.1 * flick(0) * s.glow, cell * 3);
         }
         if (s.smoke && !this.living && this.chance(1.4, dt)) this.puff(_p.copy(roof).addScaledVector(_up, cell * 0.25), _up, 1, 4, 0.35);
-        if (s.smoke && this.chance(1.6, dt)) {
+        if (s.smoke && !this.living && this.chance(1.6, dt)) {
           const v = P.emberVents[Math.floor(Math.random() * P.emberVents.length)]!;
           this.puff(b.at(v[0], v[1], _p), _up, 1, 6, 0.2);
         }
@@ -221,7 +221,7 @@ export class BuildingFx {
         if (s.glows) fx.light(_q.copy(gem).addScaledVector(_up, cell * 0.2), SPIRIT, 0.5 * flick(3) * s.glow, cell * 2);
         if (s.smoke && this.chance(0.8, dt)) this.spark(gem, _v.copy(_up).multiplyScalar(0.35), SPIRIT, 0.06, 1.3, -0.1);
       } else if (b.btype === BT_SHADE && s.smoke) {
-        if (this.chance(0.9, dt)) this.puff(b.at(P.shadeKnot[0], P.shadeKnot[1], _p), _up, 1, 4, 0.2);
+        if (!this.living && this.chance(0.9, dt)) this.puff(b.at(P.shadeKnot[0], P.shadeKnot[1], _p), _up, 1, 4, 0.2);
       } else if (b.btype === BT_CAMPFIRE_FX && s.fire) {
         // The Campfire burns live: layered flames over the painted fire, sparks
         // and embers, smoke, and a warm pool of light that grows at night.
@@ -232,7 +232,7 @@ export class BuildingFx {
           this.spawned++;
         }
         for (let k = this.n(`cfe${b.id}`, 7, dt); k > 0; k--) { fx.embers(heart, _up, 1, cell * 1.1, 1.8, cell * 0.025); this.spawned++; }
-        if (s.smoke && this.chance(1.2, dt)) this.puff(b.at(P.campfireTop[0], P.campfireTop[1], _p), _up, 1, 4, 0.3);
+        if (s.smoke && !this.living && this.chance(1.2, dt)) this.puff(b.at(P.campfireTop[0], P.campfireTop[1], _p), _up, 1, 4, 0.3);
         this.hold(heart, FIRE, (0.3 + 0.2 * nt) * flick(4), dt);
         if (s.glows) fx.light(_p.copy(heart).addScaledVector(_up, cell * 0.3), FIRE_LIGHT, (1.2 + 0.4 * nt) * flick(5) * s.glow, cell * 4);
         if (dt > 0 && Math.random() < dt * 2) fx.heat(b.at(P.campfireTop[0], P.campfireTop[1], _p), b.width * 0.15, 0.35, 1, cell * 0.8);

@@ -14,6 +14,7 @@ import { TREE_RELIEF_FADE, TREE_RELIEF_FAR, followFacing, treeReliefShare } from
 import { CONTACT, contactAlpha, contactShadowSize } from '../../src/client/relief/contactShadow';
 import { CIRCLE_SPLIT_FAMILY, FAMILIES } from '../../src/client/entityView';
 import type { Atlas } from '../../src/client/assets';
+import { livingToFrame, type LivingPoint } from '../../src/client/relief/buildingLife';
 
 const root = join(__dirname, '..', '..');
 const atlas = JSON.parse(readFileSync(join(root, 'public/assets/atlas.json'), 'utf8')) as Atlas;
@@ -162,5 +163,25 @@ describe('contact shadows', () => {
       const a = contactAlpha(d, b);
       if (d > 0) { expect(a).toBeLessThanOrEqual(last + 1e-9); last = a; }
     }
+  });
+});
+
+describe('living points', () => {
+  it("land on the raw picture pixel the art pipeline measured them at", () => {
+    let n = 0;
+    for (const [id, v] of Object.entries(atlas.views as Record<string, any>)) {
+      const raw = v.raw, living = v.living;
+      if (!raw || !living) continue;
+      const f = { w: v.w, h: v.h, anchor: v.anchor, rawPerPx: v.rawPerPx, angle: THREE.MathUtils.degToRad(raw.angleDeg ?? 55), frontPx: 0, raw };
+      for (const p of [...living.smoke, ...living.glowLights] as (LivingPoint & { raw?: [number, number] })[]) {
+        if (!p.raw) continue;
+        const o = livingToFrame(p, f, { fx: 0, fy: 0 });
+        const [x0, y0, x1, y1] = raw.crop;
+        expect(x0 + o.fx * (x1 - x0), id).toBeCloseTo(p.raw[0], 0);
+        expect(y0 + o.fy * (y1 - y0), id).toBeCloseTo(p.raw[1], 0);
+        n++;
+      }
+    }
+    expect(n).toBeGreaterThan(5);
   });
 });

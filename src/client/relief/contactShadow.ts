@@ -17,7 +17,7 @@ import type { BuildingFamily } from '../entityView';
 export const CONTACT_SHADOW = true;
 /** How they look: darkness at the footprint's edge, the blur outside it (cells), and how dark the middle stays (share). */
 export const CONTACT = {
-  strength: 0.62,
+  strength: 0.75,
   blurCells: 0.42,
   inner: 0.55,
   /** The band's edge, as a share of the footprint (a little inside it: walls stand inside the plot's edge). */

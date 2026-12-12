@@ -24,7 +24,7 @@
 import * as THREE from 'three';
 import type { MatchState } from '../../sim/state';
 import { KIND_CIRCLE, KIND_LODGE } from '../../sim/entities';
-import { BT_HUT, BT_EMBER } from '../../sim/buildings';
+import { BT_HUT } from '../../sim/buildings';
 import type { Atlas } from '../assets';
 import type { PlanetView } from '../planetMesh';
 import { PLANET_RADIUS } from '../planetMesh';
@@ -49,6 +49,8 @@ export interface LivingPoint {
   z: number;
   /** Smoke: puffs a second scale (1 = SMOKE.rate). */
   rate?: number;
+  /** What it is (from the manifest); a 'dark' one (the Shade Lodge's wisp) puffs dark smoke. */
+  what?: string;
   /** Light: 'warm' (doorways) or 'spirit' (turquoise). */
   colour?: string;
 }
@@ -60,10 +62,10 @@ export interface Living {
 /** The raw block of an atlas building entry (stage 11c contract section 1), if the pipeline wrote it. */
 interface RawBlock { w: number; h: number; crop: [number, number, number, number]; anchorX: number; anchorRow: number; angleDeg?: number }
 
-/** Smoke: puffs a second per point at rate 1, life (s), size at birth and at death (cells), rise and wind drift (cells a second). */
-export const SMOKE = { rate: 2, life: 5.5, size0: 0.22, size1: 1.05, rise: 0.32, wind: 0.22, turb: 0.05, nightDark: 0.55 } as const;
-/** Doorway pools: brightness at full night, reach (cells), flicker, and when they rise (sun height at which they start and are full). */
-export const DOOR_POOL = { intensity: 1.6, radiusCells: 3, flicker: 0.12, duskStart: 0.22, duskFull: -0.06, liftCells: 0.25 } as const;
+/** Smoke: puffs a second per point at rate 1, life (s), size at birth and at death (cells), rise and wind drift (cells a second); a 'dark' point (the Shade Lodge's wisp) puffs smaller, dark grey smoke. */
+export const SMOKE = { rate: 1.1, life: 5.5, size0: 0.2, size1: 0.85, rise: 0.32, wind: 0.22, turb: 0.05, nightDark: 0.55, wispGrey: 0.22, wispSize: 0.45 } as const;
+/** Doorway pools: brightness at full night, reach (cells), flicker, when they rise (sun height at which they start and are full), and how many (the nearest, within maxDist world units of the camera). */
+export const DOOR_POOL = { intensity: 2.2, radiusCells: 3, flicker: 0.12, duskStart: 0.22, duskFull: -0.06, liftCells: 0.25, max: 10, maxDist: 70 } as const;
 const WARM = new THREE.Color(1.0, 0.6, 0.26);
 const SPIRIT = new THREE.Color(0.35, 1.0, 0.9);
 /** The wind's direction in world space (projected onto the ground wherever it blows); it veers slowly. */
@@ -147,6 +149,8 @@ const _frac = { fx: 0, fy: 0 };
 
 export class BuildingLife {
   readonly contact = new ContactShadows();
+  private pools: { pos: THREE.Vector3; colour: THREE.Color; intensity: number; d2: number }[] = [];
+  private poolCount = 0;
   private living = new Map<string, Living>();
   private frames = new Map<string, PictureFrame>();
   /** Counts last frame, for the perf page. */
@@ -252,33 +256,47 @@ export class BuildingLife {
       liv.smoke.forEach((p, k) => {
         this.stats.smokePoints++;
         const key = `${e.id}:${k}`;
-        for (let m = fx.count(key, SMOKE.rate * (p.rate ?? 1) * (e.btype === BT_EMBER ? 1.2 : 1), dt); m > 0; m--) {
-          this.puff(fx, place(p, _p), _up, cell, time, night);
+        for (let m = fx.count(key, SMOKE.rate * (p.rate ?? 1), dt); m > 0; m--) {
+          this.puff(fx, place(p, _p), _up, cell, time, night, p.what?.includes('dark') ?? false);
         }
       });
       liv.glowLights.forEach((p, k) => {
         if (night <= 0.01) return;
-        this.stats.pools++;
         const fl = 1 - DOOR_POOL.flicker + DOOR_POOL.flicker * (0.55 + 0.3 * Math.sin(time * 9.1 + e.id * 1.7 + k) + 0.15 * Math.sin(time * 23.3 + k));
         place(p, _p).addScaledVector(_up, cell * DOOR_POOL.liftCells);
-        fx.light(_p, p.colour === 'spirit' ? SPIRIT : WARM, DOOR_POOL.intensity * night * fl, cell * DOOR_POOL.radiusCells);
+        const d2 = _p.distanceToSquared(camera.position);
+        if (d2 > DOOR_POOL.maxDist * DOOR_POOL.maxDist) return;
+        let c = this.pools[this.poolCount];
+        if (!c) this.pools.push((c = { pos: new THREE.Vector3(), colour: WARM, intensity: 0, d2: 0 }));
+        c.pos.copy(_p); c.colour = p.colour === 'spirit' ? SPIRIT : WARM; c.intensity = DOOR_POOL.intensity * night * fl; c.d2 = d2;
+        this.poolCount++;
       });
     }
+    // The nearest pools only: the light pool merges and fakes the rest, and
+    // a crowd of far doorway lights would swamp it.
+    const pools = this.pools.slice(0, this.poolCount).sort((a, b) => a.d2 - b.d2);
+    for (let k = 0; k < Math.min(pools.length, DOOR_POOL.max); k++) {
+      const c = pools[k]!;
+      fx.light(c.pos, c.colour, c.intensity, cell * DOOR_POOL.radiusCells);
+    }
+    this.stats.pools = Math.min(pools.length, DOOR_POOL.max);
+    this.poolCount = 0;
     this.contact.end();
   }
 
   /** One soft, slow puff of chimney smoke at `at`, drifting with the wind; darker at night. */
-  private puff(fx: FxEngine, at: THREE.Vector3, up: THREE.Vector3, cell: number, time: number, night: number): void {
+  private puff(fx: FxEngine, at: THREE.Vector3, up: THREE.Vector3, cell: number, time: number, night: number, wisp: boolean): void {
     // The wind along the ground here, veering slowly with time.
     _w.copy(WIND_DIR).applyAxisAngle(up, Math.sin(time * 0.05) * 0.6);
     _w.addScaledVector(up, -_w.dot(up));
     if (_w.lengthSq() > 1e-8) _w.normalize();
     const gust = 0.75 + 0.25 * Math.sin(time * 0.7 + at.x);
     _v.copy(up).multiplyScalar(SMOKE.rise * cell * (0.8 + Math.random() * 0.4)).addScaledVector(_w, SMOKE.wind * cell * gust);
-    const dark = 1 - SMOKE.nightDark * night;
+    const dark = wisp ? SMOKE.wispGrey : 1 - SMOKE.nightDark * night;
+    const sz = wisp ? SMOKE.wispSize : 1;
     fx.emitAlpha({
       pos: at, vel: _v, life: SMOKE.life * (0.8 + Math.random() * 0.4),
-      size: SMOKE.size0 * cell * (0.8 + Math.random() * 0.4), size1: SMOKE.size1 * cell * (0.8 + Math.random() * 0.5),
+      size: SMOKE.size0 * sz * cell * (0.8 + Math.random() * 0.4), size1: SMOKE.size1 * sz * cell * (0.8 + Math.random() * 0.5),
       color: new THREE.Color(dark, dark, dark), ramp: RAMP.SMOKE_PALE, tile: Math.random() < 0.5 ? TILE.SMOKE : TILE.SMOKE2,
       rot: Math.random() * 6.28, spin: (Math.random() - 0.5) * 0.25, drag: 0.15, grav: 0, turb: SMOKE.turb * cell,
       ground: PLANET_RADIUS * 0.9,
