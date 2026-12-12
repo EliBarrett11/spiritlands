@@ -7,7 +7,7 @@
 // bottom-left panel; the rival's numbers to a plaque in the top-right corner.
 
 import { settings, type Quality } from './settings';
-import { cycleLook, getLook, getTurning, LOOK_NAMES, lookStatus, onLookChange, setTurning, UPGRADES, type UpgradeName } from './buildings3d';
+import { cycleLook, getLook, LOOK_NAMES, lookStatus, onLookChange, UPGRADES, type UpgradeName } from './buildings3d'; // 11f(K): no turning button
 import { dock } from './ui/layout';
 import { unitReliefSwitch } from './relief/unitReliefSetting';
 import { UNIT_RELIEF } from './relief/unitBatch';
@@ -99,8 +99,7 @@ export class DebugHud {
     // Stage 11c: the building look and the Shapes upgrades, live.
     const looks = h('div', 'dbg-row');
     this.lookBtn = uiButton({ cls: 'small', key: 'Shift+B', onClick: () => { cycleLook(); this.syncLook(); } });
-    this.turnBtn = uiButton({ cls: 'small', onClick: () => { setTurning(getTurning() === 'fixed' ? 'follow' : 'fixed'); this.syncLook(); } });
-    looks.append(this.lookBtn, this.turnBtn);
+    looks.append(this.lookBtn);
     const ups = h('div', 'dbg-row');
     for (const name of Object.keys(UPGRADES) as UpgradeName[]) {
       const b = uiButton({ cls: 'small', onClick: () => { UPGRADES[name] = !UPGRADES[name]; this.syncLook(); } });
@@ -150,13 +149,11 @@ export class DebugHud {
   }
 
   private lookBtn: HTMLButtonElement;
-  private turnBtn: HTMLButtonElement;
   private upgradeBtns = new Map<UpgradeName, HTMLButtonElement>();
 
   private syncLook(): void {
     this.lookBtn.querySelector('.lb')?.remove();
     this.lookBtn.insertAdjacentHTML('afterbegin', `<span class="lb">Buildings: ${LOOK_NAMES[getLook()]}</span>`);
-    this.turnBtn.innerHTML = `<span class="lb">Shapes turn: ${getTurning()}</span>`;
     for (const [name, b] of this.upgradeBtns) b.innerHTML = `<span class="lb">${name}: ${UPGRADES[name] ? 'on' : 'off'}</span>`;
   }
 

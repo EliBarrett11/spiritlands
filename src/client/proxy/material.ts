@@ -1,38 +1,31 @@
-// Stage 11c, rewritten in stage 11e (C): the buildings' material: four painted views wrapped onto
-// the fitted shape, and the cards.
+// Stage 11c, rewritten in stage 11e (C) and again in stage 11f (K): the buildings' material.
 //
-// Shape (createShape6Material): each vertex carries its weights over the
-// four views (aW, from B's viewA/viewB/weightB) and its unmoved position
-// (aLocal). The vertex shader projects aLocal through all four painted
-// cameras (contract section 1, as uniforms: v6.ts viewUvRows) to atlas UVs;
-// the projection is affine, so the interpolated UVs are exact. The fragment
-// shader takes the two heaviest views of the interpolated weights, samples
-// the atlas and the packed maps at both and mixes them (premultiplied).
-// Because the weights, not the view numbers, are interpolated, a triangle
-// between two views blends smoothly instead of streaking.
+// Every building is an ordinary textured model now: tools/bake11f.mjs baked
+// the four paintings onto it once, offline, by its surface (which painting
+// sees each point best), so the picture on it never changes as the camera
+// turns or zooms; only the light does. Per fragment: one read of the packed
+// maps (bump, cloth, warm and cyan glow) and one of the colour atlas (sRGB,
+// its alpha the tribe mask), both at the vertex's fixed atlas UV. Nothing in
+// the texture lookup depends on the camera (tests/client/shapes6.test.ts
+// checks the shader source for it).
 //
-// Then, as the 11c material: tribe colour, the light mix (BUILDING_LIGHT_MIX),
-// night look, moon, spell flashes and point lights, bump (from the maps' R),
-// glow from dusk (B warm with a flicker, A cyan with a slow pulse), cloth
-// sway (G: the picture is read from a little upwind, more towards the hem),
-// highlight, grey (remembered), haze, burning and charred. And the stage 11e
-// per-building looks for part D (iFx2): rise (clip from the ground up), burn
-// (towards charcoal with glowing cracks; charred sinks the roof) and the
-// Balloon Lodge's painted balloon hidden.
+// Then, as the 11c/11e material: tribe colour (from the baked mask), the
+// light mix (BUILDING_LIGHT_MIX), night look, moon, spell flashes and point
+// lights, bump (from the maps' R), glow from dusk (B warm with a flicker, A
+// cyan with a slow pulse), cloth sway (G: the colour is read from a little
+// upwind along the chart, more towards the hem; pennant quads with a
+// `swayEdge` swing as geometry), highlight, grey (remembered), haze, burning
+// and charred; and the stage 11e per-building looks for part D (iFx2): rise
+// (clip from the ground up), burn (towards charcoal with glowing cracks;
+// charred sinks the roof) and the Balloon Lodge's balloon hidden (its parts
+// fold away).
 //
-// Edges: the atlas is mipmapped and anisotropic; the alpha is sharpened by
-// its screen derivative and drawn with alpha-to-coverage (the game draws
-// with 4× MSAA), so edges neither shimmer nor go soft.
-//
-// Cards (createCard6Material): an upright quad per card per building,
-// turned about the building's up axis to face the camera (in the shadow pass
-// the "camera" is the sun, so it casts its outline), showing the view nearest
-// the camera's heading with a 15° cross-fade (v6.ts cardViews).
+// The shape is opaque (the bake fills every texel), so there is no alpha
+// test and no alpha-to-coverage; the game's 4× MSAA smooths the outline.
 
 import * as THREE from 'three';
 import { COMMON, lighting } from '../shaders';
 import { TRIBE_RGB } from '../spriteBatch';
-import { CARD_FADE_DEG } from './v6';
 
 /** How much of a shape's light comes from its own faces (0: lit flat like the sprite, 1: fully by its faces). */
 export const BUILDING_LIGHT_MIX = 0.5;
@@ -61,12 +54,12 @@ export const TRIBE_LINEAR = TRIBE_RGB.map(([r, g, b]) => srgb(r, g, b));
 export const BUMP_V6 = 6;
 /** Glow brightness at full night. */
 export const GLOW_V6 = 1.4;
-/** Cloth: the most the hem swings (sheet px). */
+/** Cloth: the most the hem swings (atlas texels at High; painted banners). */
 export const CLOTH_SWAY_V6 = 3.5;
+/** Pennant quads (`swayEdge`): the most the free edge swings, proxy units. */
+export const PENNANT_SWAY_V6 = 9;
 /** A little of the bump's brightness folded back in (the concept's look). */
 export const BUMP_BRIGHT = 0.12;
-/** Most cards a building type has. */
-export const MAX_CARDS6 = 8;
 /** Charred: how much of the roof (above this share of the height) sinks, and by how much. */
 export const CHAR_SINK = { from: 0.5, amount: 0.3 } as const;
 
@@ -150,7 +143,6 @@ const INSTANCE_DECL = /* glsl */ `
   attribute vec4 iFx;     // highlight, opacity, char (past 1 the ruin breaks up), grey
   attribute vec4 iGround; // ground normal, top of the shape (local y)
   attribute vec4 iFx2;    // rise (1 standing), burn level, charred (1), balloon hidden (1)
-  uniform vec3 uCamUp;
   uniform float uCharSink;
   uniform float uTime;
   varying vec3 vWorld;
@@ -165,11 +157,9 @@ const INSTANCE_DECL = /* glsl */ `
   void passInstance(mat4 m, vec4 wp, vec3 nLocal, float localY) {
     vWorld = wp.xyz;
     vNormalW = normalize(mat3(m) * nLocal);
-    vec3 fwd = normalize((m * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
+    // The flat part of the light (as the sprite) is lit along the building's own front, not the camera's (11f).
+    vFacing = normalize((m * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
     vec3 up = normalize(wp.xyz);
-    vec3 away = uCamUp - up * dot(uCamUp, up);
-    float al = length(away);
-    vFacing = al > 1e-3 ? -away / al : fwd;
     vGroundN = dot(iGround.xyz, iGround.xyz) > 0.25 ? normalize(iGround.xyz) : up;
     vTint = iTint;
     vFx = iFx;
@@ -205,33 +195,24 @@ const FRAG_DECL = /* glsl */ `
   varying float vLocalY;
   const float BUMP_BRIGHT_V = ${BUMP_BRIGHT.toFixed(3)};
   const float GLOW_V = ${GLOW_V6.toFixed(3)};
-  vec3 tribe(vec3 c) {
-    if (vTint.w > 0.5 && c.g < 0.0005 && c.b < 0.0005 && c.r > 0.0) return vTint.rgb * (c.r / uTribeKey);
-    return c;
+  // The tribe colour, from the baked mask (the keyed texels are stored grey, their brightness the key's).
+  vec3 tribe(vec3 c, float mask) {
+    if (mask < 0.002) return c;
+    vec3 tint = vTint.w > 0.5 ? vTint.rgb : vec3(uTribeKey, 0.0, 0.0);
+    return mix(c, tint * (dot(c, vec3(1.0 / 3.0)) / uTribeKey), mask);
   }`;
 
 // ---------------------------------------------------------------------------
 // The shape
 
 const shapeVertex = /* glsl */ `
-  attribute vec3 aLocal;
-  attribute vec4 aW;
-  attribute vec4 aVis;    // B's vis bits: view k sees this vertex (1) or not (0); all 0 without a vis file
-  attribute vec2 aMisc;   // edge, part
-  uniform vec4 uViewU[4];
-  uniform vec4 uViewAzS;  // each view's azimuth (radians)
-  uniform vec4 uSigma;    // each view's blend width (radians)
-  uniform float uByCamera;
-  uniform vec4 uViewV[4];
+  attribute vec3 aMisc;   // edge, part, sway (pennant quads: 0 at the fixed edge, 1 at the free one)
   uniform vec2 uBalloonPart; // the balloon's and basket's part indices (-1: none)
   uniform vec3 uBalloonC;
   uniform float uBalloonLife;
-  varying vec4 vUv01;
-  varying vec4 vUv23;
-  varying vec4 vW;
-  varying vec4 vVis;
+  uniform float uSwayV;   // pennant swing (proxy units at the free edge), 0 off
+  varying vec2 vUv;
   ${INSTANCE_DECL}
-  vec2 proj(int k, vec4 p) { return vec2(dot(uViewU[k], p), dot(uViewV[k], p)); }
   void main() {
     mat4 m = modelMatrix * instanceMatrix;
     vec3 p = position;
@@ -247,149 +228,55 @@ const shapeVertex = /* glsl */ `
         p = uBalloonC + q;
       }
     }
+    // Pennants swing from their fixed edge, along their normal.
+    if (aMisc.z > 0.0) {
+      float gust = 0.6 + 0.4 * sin(uTime * 0.37 + aMisc.y * 2.3);
+      p += nl * (sin(uTime * 2.1 + aMisc.y * 1.7 + aMisc.z * 2.6) + 0.35 * sin(uTime * 5.3 + aMisc.z * 6.0)) * pow(aMisc.z, 1.4) * gust * uSwayV;
+    }
     p.y = sinkY(p.y);
     vec4 wp = m * vec4(p, 1.0);
-    vec4 lp = vec4(aLocal, 1.0);
-    vUv01 = vec4(proj(0, lp), proj(1, lp));
-    vUv23 = vec4(proj(2, lp), proj(3, lp));
-    // Blend by the camera's heading (B's recommendation, proxyDebug.ts cameraWeights): the views
-    // that see this point, weighted by how near the camera is to each; the baked weights where none does.
-    vW = aW;
-    vVis = aVis;
-    if (uByCamera > 0.5) {
-      vec3 o = (m * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-      vec3 rt = normalize((m * vec4(1.0, 0.0, 0.0, 0.0)).xyz), fw = normalize((m * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
-      vec3 d = cameraPosition - o;
-      float camAz = atan(dot(d, rt), dot(d, fw));
-      vec4 dd = abs(mod(uViewAzS - camAz + 3.14159265, 6.2831853) - 3.14159265) / uSigma;
-      vec4 wc = aVis * (exp(-dd * dd) + 1e-3);
-      float ws = wc.x + wc.y + wc.z + wc.w;
-      if (ws > 0.02) vW = wc / ws;
-    }
-    passInstance(m, wp, nl, aLocal.y);
+    vUv = uv;
+    passInstance(m, wp, nl, position.y);
     gl_Position = projectionMatrix * viewMatrix * wp;
   }`;
 
 const shapeFragment = /* glsl */ `
   ${COMMON}
   ${FRAG_DECL}
-  uniform vec4 uViewRect[4]; // each view's rect in the atlas (uv: u0 v0 u1 v1), inset half a texel
-  uniform vec4 uBalloonRect[4];
   uniform float uClothPx;
-  uniform float uForceView; // debug: every face from this view (-1: off)
-  uniform float uFill;      // fill holes from the other views (1)
-  varying vec4 vUv01;
-  varying vec4 vUv23;
-  varying vec4 vW;
-  varying vec4 vVis;
+  varying vec2 vUv;
   ${SHADE_GLSL}
-  vec2 uvOfView(int k) { return k == 0 ? vUv01.xy : k == 1 ? vUv01.zw : k == 2 ? vUv23.xy : vUv23.zw; }
-  vec4 rectOf(int k) { return k == 0 ? uViewRect[0] : k == 1 ? uViewRect[1] : k == 2 ? uViewRect[2] : uViewRect[3]; }
-  vec4 balloonOf(int k) { return k == 0 ? uBalloonRect[0] : k == 1 ? uBalloonRect[1] : k == 2 ? uBalloonRect[2] : uBalloonRect[3]; }
-  vec4 gDx01, gDy01, gDx23, gDy23;
-  // One view's colour (premultiplied) and maps; cloth sways by reading from upwind.
-  vec4 sampleView(int k, out vec4 maps) {
-    vec2 uv = uvOfView(k);
-    vec4 r = rectOf(k);
-    // A point outside the view's own crop takes nothing from it.
-    float inside = step(r.x, uv.x) * step(uv.x, r.z) * step(r.y, uv.y) * step(uv.y, r.w);
-    uv = clamp(uv, r.xy, r.zw);
-    // Screen derivatives taken up front in main (sampleView is called in branches).
-    vec2 dx = k == 0 ? gDx01.xy : k == 1 ? gDx01.zw : k == 2 ? gDx23.xy : gDx23.zw;
-    vec2 dy = k == 0 ? gDy01.xy : k == 1 ? gDy01.zw : k == 2 ? gDy23.xy : gDy23.zw;
-    // One maps read (bump, cloth, glow) at the point itself; the colour is read from upwind on cloth.
-    maps = textureGrad(uMaps, uv, dx, dy);
-    float cloth = maps.g;
-    float fk = float(k);
-    float gust = 0.6 + 0.4 * sin(uTime * 0.37 + fk * 2.3);
-    float sway = (sin(uTime * 2.1 + fk * 1.7 + cloth * 2.6) + 0.35 * sin(uTime * 5.3 + cloth * 6.0)) * pow(cloth, 1.4) * gust * uClothPx * uSway;
-    uv.x = clamp(uv.x - sway / uAtlasSize.x, r.x, r.z);
-    vec4 c = textureGrad(uColour, uv, dx, dy);
-    vec4 b = balloonOf(k);
-    if (vFx2.w > 0.5 && b.z > b.x && uv.x > b.x && uv.x < b.z && uv.y > b.y && uv.y < b.w) c.a = 0.0;
-    c.a *= inside;
-    c.rgb = tribe(c.rgb) * c.a;
-    return c;
-  }
-  // The shadow pass: only the alpha of the heaviest view.
-  float alphaOf(int k) {
-    vec2 uv = uvOfView(k);
-    vec4 r = rectOf(k);
-    float inside = step(r.x, uv.x) * step(uv.x, r.z) * step(r.y, uv.y) * step(uv.y, r.w);
-    return texture2D(uColour, clamp(uv, r.xy, r.zw)).a * inside;
-  }
   void main() {
-    gDx01 = dFdx(vUv01); gDy01 = dFdy(vUv01); gDx23 = dFdx(vUv23); gDy23 = dFdy(vUv23);
-    // The two heaviest views of the interpolated weights.
-    vec4 w = vW;
-    if (uForceView >= 0.0) w = vec4(equal(vec4(0.0, 1.0, 2.0, 3.0), vec4(uForceView)));
-    int a = 0; float wa = w.x;
-    if (w.y > wa) { a = 1; wa = w.y; }
-    if (w.z > wa) { a = 2; wa = w.z; }
-    if (w.w > wa) { a = 3; wa = w.w; }
-    int b = a; float wb = 0.0;
-    for (int k = 0; k < 4; k++) {
-      float wk = k == 0 ? w.x : k == 1 ? w.y : k == 2 ? w.z : w.w;
-      if (k != a && wk > wb) { b = k; wb = wk; }
-    }
-    float t = wb / max(1e-5, wa + wb);
-    #ifdef DEPTH_ONLY
-      if (vFx2.x < 0.999 && vHeight > vFx2.x) discard;
-      if (mix(alphaOf(a), alphaOf(b), t) < 0.5) discard;
-      gl_FragColor = vec4(1.0);
-      return;
-    #endif
-    vec4 mA, mB = vec4(0.0);
-    vec4 cA = sampleView(a, mA);
-    vec4 cB = vec4(0.0);
-    // (textureGrad: the branch is safe.)
-    if (t > 0.004) cB = sampleView(b, mB); else { cB = cA; mB = mA; }
-    vec4 c = mix(cA, cB, t);
-    vec4 maps = mix(mA, mB, t);
-    // Never a hole: where the blended views show nothing on the shape, the
-    // next view that sees the point (B's vis bits; any without them) fills in.
-    if (c.a < 0.5 && uFill > 0.5) {
-      bool anyVis = dot(vVis, vec4(1.0)) > 0.5;
-      for (int k = 0; k < 4; k++) {
-        float vk = k == 0 ? vVis.x : k == 1 ? vVis.y : k == 2 ? vVis.z : vVis.w;
-        if (k == a || k == b || (anyVis && vk < 0.5)) continue;
-        vec4 mk;
-        vec4 ck = sampleView(k, mk);
-        if (ck.a > c.a) { c = ck; maps = mk; }
-        if (c.a >= 0.5) break;
-      }
-    }
-    // Sharpened alpha (alpha-to-coverage smooths it over the samples).
-    float alpha = (c.a - 0.5) / max(fwidth(c.a), 1e-4) + 0.5;
-    if (uUnlit > 2.5) { gl_FragColor = vec4(1.0); return; } // the turning check: where the shape is
-    if (alpha <= 0.02) discard;
     // Rise: clipped from the ground up.
     if (vFx2.x < 0.999 && vHeight > vFx2.x) discard;
     if (vFx.y < 0.999 && bayer4(gl_FragCoord.xy) + 1.0 / 32.0 > vFx.y) discard;
+    vec2 texPx = vUv * uAtlasSize;
     float holes = max(vFx.z - 1.0, 0.0);
-    vec2 texPx = mix(uvOfView(a), uvOfView(b), t) * uAtlasSize;
     if (holes > 0.001) {
       float nn = vnoise2(texPx / 26.0) * 0.65 + vnoise2(texPx / 9.0) * 0.35;
       if (nn < holes * (0.3 + 0.55 * vHeight)) discard;
     }
     #ifdef DEPTH_ONLY
-      if (alpha < 0.5) discard;
       gl_FragColor = vec4(1.0);
       return;
     #else
-    vec3 rgb = c.rgb / max(c.a, 1e-4);
     if (uUnlit > 1.5) {
-      // The turning check: how stretched the picture is here (texels per pixel along the two screen axes).
-      vec2 uvp = mix(uvOfView(a), uvOfView(b), t) * uAtlasSize;
-      vec2 jx = dFdx(uvp), jy = dFdy(uvp);
-      float aa = dot(jx, jx), bb = dot(jx, jy), cc = dot(jy, jy);
-      float tr = aa + cc, dt = sqrt(max(0.0, (aa - cc) * (aa - cc) + 4.0 * bb * bb));
-      float s1 = sqrt(max(0.0, 0.5 * (tr + dt))), s2 = sqrt(max(0.0, 0.5 * (tr - dt)));
-      // A streak: one texel smeared over many pixels one way while the other way is not.
-      float streak = s2 < 0.25 && s1 > s2 * 8.0 ? 1.0 : 0.0;
-      gl_FragColor = vec4(rgb, streak > 0.5 ? 0.5 : 1.0);
+      // The stability test: the atlas UV, 16 bits each (R.G = u, B.A = v).
+      vec2 q = clamp(vUv, 0.0, 1.0) * 65535.0;
+      gl_FragColor = vec4(floor(q.x / 256.0), mod(q.x, 256.0), floor(q.y / 256.0), mod(q.y, 256.0)) / 255.0;
       return;
     }
+    // One maps read, one colour read (from a little upwind on painted cloth).
+    vec4 maps = texture2D(uMaps, vUv);
+    vec2 uv = vUv;
+    float cloth = maps.g;
+    if (cloth > 0.004 && uSway > 0.0) {
+      float gust = 0.6 + 0.4 * sin(uTime * 0.37);
+      float sway = (sin(uTime * 2.1 + cloth * 2.6) + 0.35 * sin(uTime * 5.3 + cloth * 6.0)) * pow(cloth, 1.4) * gust * uClothPx;
+      uv.x -= sway / uAtlasSize.x;
+    }
+    vec4 c = texture2D(uColour, uv);
+    vec3 rgb = tribe(c.rgb, c.a);
     if (uUnlit > 0.5) {
       gl_FragColor = vec4(rgb, 1.0);
       #include <colorspace_fragment>
@@ -400,119 +287,7 @@ const shapeFragment = /* glsl */ `
     vec3 lit = shade(rgb, maps, texPx, n, maps.r);
     // The dusty band at the rising cut.
     if (vFx2.x < 0.999) lit = mix(lit, vec3(0.55, 0.47, 0.36) * length(lit), 0.6 * (1.0 - smoothstep(0.0, 0.03, vFx2.x - vHeight)));
-    gl_FragColor = vec4(lit, clamp(alpha, 0.0, 1.0));
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-    #endif
-  }`;
-
-// ---------------------------------------------------------------------------
-// The cards
-
-const cardVertex = /* glsl */ `
-  attribute vec2 corner;  // -0.5..0.5
-  attribute vec4 iCard;   // pos (proxy), card index
-  attribute vec4 iCardSize; // w, h, sway, seed
-  uniform vec4 uViewAz;   // each view's azimuth (radians)
-  uniform vec4 uCardRect[${MAX_CARDS6 * 4}]; // card k, view j at k*4+j: atlas uv u0 v0 u1 v1
-  uniform float uFade;    // the cross-fade width (radians)
-  uniform float uSway;
-  varying vec2 vUvA;
-  varying vec2 vUvB;
-  varying float vT;
-  varying vec4 vRectA;
-  varying vec4 vRectB;
-  varying vec4 vViewA;    // view A's and B's own atlas rects (uv): the card samples only inside them
-  varying vec4 vViewB;
-  varying vec3 vSky;      // skyline rows of view A and B, and the card's x (0..1)
-  uniform vec4 uViewRect[4];
-  ${INSTANCE_DECL}
-  float adiff(float a, float b) { float d = mod(b - a + 3.14159265, 6.2831853) - 3.14159265; return abs(d); }
-  void main() {
-    mat4 m = modelMatrix * instanceMatrix;
-    vec3 cp = iCard.xyz;
-    cp.y = sinkY(cp.y);
-    vec3 c = (m * vec4(cp, 1.0)).xyz;
-    vec3 ax = (m * vec4(1.0, 0.0, 0.0, 0.0)).xyz, ay = (m * vec4(0.0, 1.0, 0.0, 0.0)).xyz, az = (m * vec4(0.0, 0.0, 1.0, 0.0)).xyz;
-    float sx = length(ax), sy = length(ay);
-    vec3 up = ay / sy, rt = ax / sx, fw = normalize(az);
-    vec3 d = cameraPosition - c;
-    // The camera's heading in the building's frame (positive towards +x).
-    float camAz = atan(dot(d, rt), dot(d, fw));
-    vec3 h = d - up * dot(d, up);
-    vec3 right = length(h) > 1e-6 ? normalize(cross(up, h)) : rt;
-    // The nearest view and the next, cross-faded within uFade of the half-way line.
-    int a = 0, b = 0; float da = 1e9, db = 1e9;
-    for (int k = 0; k < 4; k++) {
-      float dk = adiff(camAz, uViewAz[k]);
-      if (dk < da) { b = a; db = da; a = k; da = dk; } else if (dk < db) { b = k; db = dk; }
-    }
-    float past = (db - da) * 0.5;
-    vT = 0.5 * (1.0 - smoothstep(0.0, uFade * 0.5, past));
-    int ci = int(iCard.w + 0.5) * 4;
-    vRectA = uCardRect[ci + a];
-    vRectB = uCardRect[ci + b];
-    vec2 q = corner + 0.5; // 0..1, y up
-    vUvA = vec2(mix(vRectA.x, vRectA.z, q.x), mix(vRectA.w, vRectA.y, q.y));
-    vUvB = vec2(mix(vRectB.x, vRectB.z, q.x), mix(vRectB.w, vRectB.y, q.y));
-    // Feathers and pennants sway from their foot.
-    float sw = iCardSize.z * uSway * (sin(uTime * 1.7 + iCardSize.w * 6.0) * 0.7 + sin(uTime * 4.1 + iCardSize.w * 3.0) * 0.3) * 0.06;
-    vViewA = uViewRect[a];
-    vViewB = uViewRect[b];
-    vSky = vec3(float(ci + a), float(ci + b), q.x);
-    // pos is the card's bottom middle.
-    vec3 wp = c + right * (corner.x + sw * q.y) * iCardSize.x * sx + up * q.y * iCardSize.y * sy;
-    passInstance(m, vec4(wp, 1.0), normalize(h + up * 0.2), cp.y + q.y * iCardSize.y);
-    gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
-  }`;
-
-const cardFragment = /* glsl */ `
-  ${COMMON}
-  ${FRAG_DECL}
-  varying vec2 vUvA;
-  varying vec2 vUvB;
-  varying float vT;
-  varying vec4 vRectA;
-  varying vec4 vRectB;
-  varying vec4 vViewA;
-  varying vec4 vViewB;
-  varying vec3 vSky;
-  uniform sampler2D uSky;   // per card and view (rows), 16 columns: the share of the height from the top below which the proxy covers the card
-  ${SHADE_GLSL}
-  float cardIn(vec2 uv, vec4 rect, vec4 view, float row) {
-    float inside = step(view.x, uv.x) * step(uv.x, view.z) * step(view.y, uv.y) * step(uv.y, view.w);
-    float sky = texture2D(uSky, vec2((floor(clamp(vSky.z, 0.0, 0.999) * 16.0) + 0.5) / 16.0, (row + 0.5) / ${MAX_CARDS6 * 4}.0)).r;
-    float fromTop = (uv.y - rect.y) / max(1e-6, rect.w - rect.y);
-    return inside * step(fromTop, sky + 0.002);
-  }
-  void main() {
-    vec4 cA = texture2D(uColour, clamp(vUvA, vViewA.xy, vViewA.zw));
-    vec4 cB = texture2D(uColour, clamp(vUvB, vViewB.xy, vViewB.zw));
-    cA.a *= cardIn(vUvA, vRectA, vViewA, vSky.x);
-    cB.a *= cardIn(vUvB, vRectB, vViewB, vSky.y);
-    vec4 mA = texture2D(uMaps, vUvA), mB = texture2D(uMaps, vUvB);
-    cA.rgb = tribe(cA.rgb) * cA.a;
-    cB.rgb = tribe(cB.rgb) * cB.a;
-    vec4 c = mix(cA, cB, vT);
-    vec4 maps = mix(mA, mB, vT);
-    float alpha = (c.a - 0.5) / max(fwidth(c.a), 1e-4) + 0.5;
-    if (alpha <= 0.02) discard;
-    if (vFx2.x < 0.999 && vHeight > vFx2.x) discard;
-    if (vFx.y < 0.999 && bayer4(gl_FragCoord.xy) + 1.0 / 32.0 > vFx.y) discard;
-    #ifdef DEPTH_ONLY
-      if (alpha < 0.5) discard;
-      gl_FragColor = vec4(1.0);
-      return;
-    #else
-    vec3 rgb = c.rgb / max(c.a, 1e-4);
-    if (uUnlit > 0.5) {
-      gl_FragColor = vec4(rgb, 1.0);
-      #include <colorspace_fragment>
-      return;
-    }
-    vec2 texPx = mix(vUvA, vUvB, vT) * uAtlasSize;
-    vec3 lit = shade(rgb, maps, texPx, normalize(vNormalW), maps.r);
-    gl_FragColor = vec4(lit, clamp(alpha, 0.0, 1.0));
+    gl_FragColor = vec4(lit, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     #endif
@@ -521,123 +296,42 @@ const cardFragment = /* glsl */ `
 const BLACK = new THREE.DataTexture(new Uint8Array([128, 0, 0, 0]), 1, 1);
 BLACK.needsUpdate = true;
 
-function commonUniforms(o: Shape6MaterialInput): Record<string, THREE.IUniform> {
-  return {
-    ...lighting,
-    uColour: { value: o.colour },
-    uMaps: { value: o.maps ?? BLACK },
-    uAtlasSize: { value: new THREE.Vector2(o.atlasW, o.atlasH) },
-    uBump: { value: 0 },
-    uGlow: { value: 0 },
-    uSway: { value: 1 },
-    uTribeKey: { value: srgb(214, 0, 0).r },
-    uLightMix: { value: BUILDING_LIGHT_MIX },
-    uUnlit: { value: 0 },
-    uCamUp: { value: new THREE.Vector3(0, 1, 0) },
-    uCharSink: { value: 1 },
-  };
-}
-
 export interface Shape6MaterialInput {
   colour: THREE.Texture;
   maps: THREE.Texture | null;
+  /** The atlas size in texels (for the cloth sway and the burn noise). */
   atlasW: number;
   atlasH: number;
-  /** Per view, proxy space to atlas uv (top-down). */
-  uv: { U: readonly number[]; V: readonly number[] }[];
-  /** Per view, its rect in the atlas (atlas px, end-exclusive). */
-  rects: readonly (readonly [number, number, number, number])[];
-  /** Per view, the painted balloon's rect (atlas px), if any. */
-  balloon?: readonly (readonly [number, number, number, number])[];
   balloonParts?: readonly number[];
   balloonCentre?: [number, number, number];
-  /** Per view azimuth (degrees), for the cards. */
-  azimuthDeg?: readonly number[];
-  /** Cards: per card, per view, B's skyline (16 shares of the height from the top; 1 = the whole card shows). */
-  cardSkylines?: readonly (readonly (readonly number[] | undefined)[])[];
-  /** Cards: per card, per view rect (atlas px). */
-  cardRects?: readonly (readonly (readonly [number, number, number, number])[])[];
-}
-
-function azVec(az: readonly number[] = [0, 45, 180, -45]): THREE.Vector4 {
-  return new THREE.Vector4(...az.map((d) => (d * Math.PI) / 180));
-}
-
-/** Each view's blend width: 0.4 x the gap to its nearest neighbour, 8 to 20 degrees (B's cameraWeights). */
-export function sigmaDeg(az: readonly number[]): number[] {
-  return az.map((a, k) => {
-    const gap = Math.min(...az.filter((_, j) => j !== k).map((b) => Math.abs(((b - a + 540) % 360) - 180)));
-    return Math.min(20, Math.max(8, 0.4 * gap));
-  });
-}
-
-function sigmaVec(az: readonly number[] = [0, 45, 180, -45]): THREE.Vector4 {
-  return new THREE.Vector4(...sigmaDeg(az).map((d) => (d * Math.PI) / 180));
-}
-
-function skyTexture(sky: Shape6MaterialInput['cardSkylines']): THREE.DataTexture {
-  const px = new Uint8Array(16 * MAX_CARDS6 * 4 * 4).fill(255);
-  sky?.slice(0, MAX_CARDS6).forEach((views, ci) => views.forEach((line, j) => {
-    if (!line) return;
-    for (let x = 0; x < 16; x++) px[((ci * 4 + j) * 16 + x) * 4] = Math.round(255 * Math.min(1, Math.max(0, line[x] ?? 1)));
-  }));
-  const t = new THREE.DataTexture(px, 16, MAX_CARDS6 * 4);
-  t.needsUpdate = true;
-  return t;
-}
-
-function rectUv(r: readonly number[] | undefined, w: number, h: number, inset = 0.5): THREE.Vector4 {
-  if (!r) return new THREE.Vector4();
-  return new THREE.Vector4((r[0]! + inset) / w, (r[1]! + inset) / h, (r[2]! - inset) / w, (r[3]! - inset) / h);
 }
 
 export function createShape6Material(o: Shape6MaterialInput, depthOnly = false): THREE.ShaderMaterial {
-  const W = o.atlasW, H = o.atlasH;
-  const mat = new THREE.ShaderMaterial({
+  return new THREE.ShaderMaterial({
     uniforms: {
-      ...commonUniforms(o),
-      uViewU: { value: o.uv.map((r) => new THREE.Vector4(...(r.U as [number, number, number, number]))) },
-      uViewV: { value: o.uv.map((r) => new THREE.Vector4(...(r.V as [number, number, number, number]))) },
-      uViewRect: { value: [0, 1, 2, 3].map((k) => rectUv(o.rects[k], W, H)) },
-      uBalloonRect: { value: [0, 1, 2, 3].map((k) => rectUv(o.balloon?.[k], W, H, 0)) },
+      ...lighting,
+      uColour: { value: o.colour },
+      uMaps: { value: o.maps ?? BLACK },
+      uAtlasSize: { value: new THREE.Vector2(o.atlasW, o.atlasH) },
+      uBump: { value: 0 },
+      uGlow: { value: 0 },
+      uSway: { value: 1 },
+      uSwayV: { value: PENNANT_SWAY_V6 },
+      uTribeKey: { value: srgb(214, 0, 0).r },
+      uLightMix: { value: BUILDING_LIGHT_MIX },
+      uUnlit: { value: 0 },
+      uCharSink: { value: 1 },
       uBalloonPart: { value: new THREE.Vector2(o.balloonParts?.[0] ?? -1, o.balloonParts?.[1] ?? o.balloonParts?.[0] ?? -1) },
-      uViewAzS: { value: azVec(o.azimuthDeg) },
-      uSigma: { value: sigmaVec(o.azimuthDeg) },
-      uByCamera: { value: 1 },
       uBalloonC: { value: new THREE.Vector3(...(o.balloonCentre ?? [0, 0, 0])) },
       uBalloonLife: { value: 1 },
-      uClothPx: { value: CLOTH_SWAY_V6 },
-      uForceView: { value: -1 },
-      uFill: { value: 1 },
+      uClothPx: { value: CLOTH_SWAY_V6 * (o.atlasW / 2048) },
     },
     vertexShader: shapeVertex,
     fragmentShader: shapeFragment,
     defines: depthOnly ? { DEPTH_ONLY: 1 } : {},
     side: depthOnly ? THREE.DoubleSide : THREE.FrontSide,
   });
-  if (!depthOnly) mat.alphaToCoverage = true;
-  return mat;
 }
 
-export function createCard6Material(o: Shape6MaterialInput, depthOnly = false): THREE.ShaderMaterial {
-  const W = o.atlasW, H = o.atlasH;
-  const rects: THREE.Vector4[] = [];
-  for (let k = 0; k < MAX_CARDS6; k++) for (let j = 0; j < 4; j++) rects.push(rectUv(o.cardRects?.[k]?.[j], W, H));
-  const az = o.azimuthDeg ?? [0, 45, 180, -45];
-  const mat = new THREE.ShaderMaterial({
-    uniforms: {
-      ...commonUniforms(o),
-      uViewAz: { value: new THREE.Vector4(...az.map((d) => (d * Math.PI) / 180)) },
-      uCardRect: { value: rects },
-      uFade: { value: (CARD_FADE_DEG * Math.PI) / 180 },
-      uViewRect: { value: [0, 1, 2, 3].map((k) => rectUv(o.rects[k], W, H)) },
-      uSky: { value: skyTexture(o.cardSkylines) },
-    },
-    vertexShader: cardVertex,
-    fragmentShader: cardFragment,
-    defines: depthOnly ? { DEPTH_ONLY: 1 } : {},
-    side: THREE.DoubleSide,
-  });
-  if (!depthOnly) mat.alphaToCoverage = true;
-  return mat;
-}
+/** The shader sources (for the tests: nothing in the texture lookup may depend on the camera). */
+export const SHAPE6_SHADERS = { vertex: shapeVertex, fragment: shapeFragment };

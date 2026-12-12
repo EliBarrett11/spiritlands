@@ -46,9 +46,9 @@ import { GROUNDED_LEAN_DEG } from '../spriteBatch';
 import {
   BUILDING_ART, CIRCLE_SPLIT_FAMILY, buildingDir, familyOf, type BuildingFamily, type EntityView,
 } from '../entityView';
-import { UPGRADES, getLook, getTurning } from '../buildings3d';
+import { UPGRADES, getLook } from '../buildings3d'; // 11f(K): getTurning gone (Follow removed)
 import { CONTACT_SHADOW, ContactShadows, contactShadowSize, contactShadowSize6 } from './contactShadow';
-import { FOLLOW_MAX_DEG, followFacing, placementAt, type ReliefView } from './reliefView';
+import { placementAt, type ReliefView } from './reliefView'; // 11f(K): followFacing no longer needed here
 import { SHAPES_FLAT_IN_GAME, type ShapePlacement, type ShapesView } from '../proxy/shapesView';
 
 /** One living point, proxy-local raw pixels. */
@@ -153,7 +153,6 @@ const _n = new THREE.Vector3();
 const _f = new THREE.Vector3();
 const _r = new THREE.Vector3();
 const _up = new THREE.Vector3();
-const _cam = new THREE.Vector3();
 const _p = new THREE.Vector3();
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
@@ -236,7 +235,6 @@ export class BuildingLife {
     const livingOn = look !== 'flat' && UPGRADES.living;
     if (!contactOn && !livingOn) { this.contact.end(); return; }
     const cell = ev.cell;
-    const camUp = _cam.setFromMatrixColumn(camera.matrixWorld, 1);
     const n = match.planet.n;
     for (const e of match.entities.list) {
       let fam: BuildingFamily;
@@ -268,11 +266,7 @@ export class BuildingLife {
       } else if (shaped) {
         _f.copy(shaped.fwd);
       } else {
-        facingVector(e.face, facing, _up, _f);
-        if (getTurning() === 'follow') {
-          _v.copy(camUp).addScaledVector(_up, -camUp.dot(_up)).negate();
-          if (_v.lengthSq() > 1e-10) followFacing(_f.clone(), _v.normalize(), _up, THREE.MathUtils.degToRad(FOLLOW_MAX_DEG), _f);
-        }
+        facingVector(e.face, facing, _up, _f); // 11f(K): no Follow turning
       }
       // Onto the slope: the facing along the ground, and the side axis.
       _f.addScaledVector(_n, -_f.dot(_n)).normalize();

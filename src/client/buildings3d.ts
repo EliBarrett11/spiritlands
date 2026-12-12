@@ -3,20 +3,19 @@
 //   Flat:   the painted pictures, as before (spriteBatch.ts).
 //   Relief: the pictures pushed out by their depth (drawn by the Relief
 //           part, which registers its drawer here).
-//   Shapes: each building a simple 3D proxy painted from its pictures
-//           (proxy/shapesView.ts), turning with the camera (Follow) or
-//           keeping its facing on the ground (Fixed).
+//   Shapes: each building a simple 3D proxy with its pictures baked onto
+//           it (proxy/shapesView.ts), keeping its facing on the ground.
+//           Stage 11f: the Follow turning is gone; every shape is Fixed.
 //
-// The look and the turning are client settings (settings.ts, remembered);
+// The look is a client setting (settings.ts, remembered);
 // `?buildings3d=flat|relief|shapes` sets the starting look for one visit,
 // and Shift+B cycles the looks. UPGRADES are the live toggles for the parts
 // of the Shapes look (the debug panel, F3, switches them).
 
 import type * as THREE from 'three';
-import { settings, type BuildingLook, type BuildingTurning } from './settings';
+import { settings, type BuildingLook } from './settings';
 
 export type Look3D = BuildingLook;
-export type Turning = BuildingTurning;
 
 export const LOOKS: readonly Look3D[] = ['flat', 'relief', 'shapes'];
 export const LOOK_NAMES: Record<Look3D, string> = { flat: 'Flat', relief: 'Relief', shapes: 'Shapes' };
@@ -43,7 +42,7 @@ export const UPGRADES = {
 };
 export type UpgradeName = keyof typeof UPGRADES;
 
-type Listener = (look: Look3D, turning: Turning) => void;
+type Listener = (look: Look3D) => void;
 const listeners = new Set<Listener>();
 /** A look for this visit only (?buildings3d=), until the player picks one. */
 let visitLook: Look3D | null = null;
@@ -81,29 +80,20 @@ export function cycleLook(): Look3D {
   return next;
 }
 
-export function getTurning(): Turning {
-  return settings.buildingTurning;
-}
-
-export function setTurning(t: Turning): void {
-  if (settings.buildingTurning === t) return;
-  settings.set({ buildingTurning: t });
-}
-
-/** Calls `cb` when the look or the turning changes; returns a function that stops it. */
+/** Calls `cb` when the look changes; returns a function that stops it. */
 export function onLookChange(cb: Listener): () => void {
   listeners.add(cb);
   return () => { listeners.delete(cb); };
 }
 
 function notify(): void {
-  for (const cb of [...listeners]) cb(getLook(), getTurning());
+  for (const cb of [...listeners]) cb(getLook());
 }
 
 // Changes made elsewhere (the settings panel) reach the listeners too.
 settings.subscribe((_s, changed) => {
-  if (changed.includes('buildingLook') || changed.includes('buildingTurning')) {
-    if (changed.includes('buildingLook')) visitLook = null;
+  if (changed.includes('buildingLook')) {
+    visitLook = null;
     notify();
   }
 });
@@ -112,7 +102,7 @@ settings.subscribe((_s, changed) => {
 export function lookStatus(): string {
   const l = getLook();
   const on = (Object.keys(UPGRADES) as UpgradeName[]).filter((k) => UPGRADES[k]).join(' ');
-  return `${LOOK_NAMES[l]}${l === 'shapes' ? ` ${getTurning()}` : ''} [${on}]`;
+  return `${LOOK_NAMES[l]} [${on}]`;
 }
 
 // ---------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 // The planet view: fixed-tick simulation loop plus rendering at display rate.
 
-import { cycleLook, getLook, lookFromUrl, LOOK_NAMES, setLook, setTurning } from './buildings3d';
+import { cycleLook, getLook, lookFromUrl, LOOK_NAMES, setLook } from './buildings3d'; // 11f(K): setTurning gone (Follow removed)
 import { loadLibrary6, setMaxAnisotropy } from './proxy/library'; // 11e(C): the v6 four-view buildings
 import { ShapesView } from './proxy/shapesView';
 import { SunShadow, SUN_SHADOW_MAX, SUN_SHADOW_MIN, SUN_SHADOW_REACH } from './sunShadow';
@@ -376,7 +376,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   shapes.shadow = sunShadow;
   (window as unknown as { shapes?: ShapesView }).shapes = shapes;
   life.shapes = shapes; // stage 11c (relief): smoke and doorway pools on the proxies
-  (window as unknown as { looks?: object }).looks = { setLook, setTurning };
+  (window as unknown as { looks?: object }).looks = { setLook }; // 11f(K)
   const issue = (cmd: CommandPayload) => {
     // Stage 7: once the match is over, no more orders (the world keeps animating).
     if (matchOver(match)) return;

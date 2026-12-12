@@ -7,10 +7,10 @@
 // for every v6 building, every `step` degrees round a full turn, draws it
 // unlit with no anti-aliasing and counts inside its outline (the pixels the
 // background can't reach from the border): empty pixels (holes), magenta
-// (unkeyed sheet) and streaks (one texel smeared over 4+ px one way while
-// the other way is not: the shader's stretch test). Prints a JSON line per
-// building and a table; exits 1 if any turn has a hole or magenta share
-// over --max (default 0.2%) or streaks over --maxStreak (default 5%).
+// (unkeyed sheet) and pure black (unfilled atlas texels). 11f(K): the baked
+// atlas has no view blending, so the old streak test is gone; black replaces
+// it. Prints a JSON line per building and a table; exits 1 if any turn has a
+// hole, magenta or black share over --max (default 0.2%).
 // A hole counts only where the shape itself is drawn (openings between parts,
 // such as the Tower's legs, are not holes).
 let chromium;
@@ -24,7 +24,6 @@ const size = Number(opt('size', 256));
 const only = opt('only', '');
 const dir = opt('proxydir', '');
 const max = Number(opt('max', 0.002));
-const maxStreak = Number(opt('maxStreak', 0.05));
 
 (async () => {
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -45,14 +44,14 @@ const maxStreak = Number(opt('maxStreak', 0.05));
   for (const [id, rs] of Object.entries(rows)) {
     const share = (k) => rs.map((r) => (r.inside ? r[k] / r.inside : 0));
     const worst = (k) => { const s = share(k); const m = Math.max(...s); return { max: m, at: rs[s.indexOf(m)].yaw }; };
-    const h = worst('holes'), mg = worst('magenta'), st = worst('streak');
-    const fail = h.max > max || mg.max > max || st.max > maxStreak || rs.some((r) => r.inside === 0);
+    const h = worst('holes'), mg = worst('magenta'), bk = worst('black');
+    const fail = h.max > max || mg.max > max || bk.max > max || rs.some((r) => r.inside === 0);
     if (fail) bad++;
-    const line = { id, turns: rs.length, holes: h, magenta: mg, streak: st, empty: rs.filter((r) => r.inside === 0).map((r) => r.yaw), ok: !fail };
+    const line = { id, turns: rs.length, holes: h, magenta: mg, black: bk, empty: rs.filter((r) => r.inside === 0).map((r) => r.yaw), ok: !fail };
     console.log(JSON.stringify(line));
-    table.push(`| ${id} | ${(h.max * 100).toFixed(2)}% (${h.at}°) | ${(mg.max * 100).toFixed(2)}% (${mg.at}°) | ${(st.max * 100).toFixed(2)}% (${st.at}°) | ${fail ? 'FAIL' : 'ok'} |`);
+    table.push(`| ${id} | ${(h.max * 100).toFixed(2)}% (${h.at}°) | ${(mg.max * 100).toFixed(2)}% (${mg.at}°) | ${(bk.max * 100).toFixed(2)}% (${bk.at}°) | ${fail ? 'FAIL' : 'ok'} |`);
   }
-  console.log(`\n| Building | Worst holes | Worst magenta | Worst streaks | |\n| --- | --- | --- | --- | --- |\n${table.join('\n')}`);
+  console.log(`\n| Building | Worst holes | Worst magenta | Worst black | |\n| --- | --- | --- | --- | --- |\n${table.join('\n')}`);
   if (errors.length) console.log('page errors:', errors.slice(0, 5));
   await browser.close();
   process.exit(bad ? 1 : 0);

@@ -1,20 +1,29 @@
-// Stage 11e (C): the v6 renderer's CPU side: the shader's view projection
-// against the contract's, the cards' view choice, the mesh format, the
-// contact shadow's footprints, and part D's section 6 state.
+// Stage 11e (C), reworked in stage 11f (K): the v6 renderer's CPU side: the
+// painted cameras' projection (which the bake uses) against the contract's,
+// the baked mesh format, a material whose texture lookup cannot depend on
+// the camera, the contact shadow's footprints, settings (no Follow) and part
+// D's section 6 state. The camera-weights, card and Follow tests are gone
+// with what they tested.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  BIN_STRIDE, type Building6, type Proxy6, type ViewCam, angleDiff, cardViews, parseMesh6, projectView, sheetToAtlas, uvOf,
-  validateProxy6, viewFaces, viewUvRows, viewWeights4, writeMesh6,
+  BAKED_STRIDE, BIN_STRIDE, type Building6, type Proxy6, type ViewCam, parseBaked, parseMesh6, projectView, sheetToAtlas, uvOf,
+  validateProxy6, viewFaces, viewUvRows, writeBaked,
 } from '../../src/client/proxy/v6';
 import { projectRaw, viewUv as viewUvB } from '../../src/client/proxy/projection';
 import { contactDistance, contactShadowSize6 } from '../../src/client/relief/contactShadow';
+import * as shapesView from '../../src/client/proxy/shapesView';
 import {
-  CAMERA_FACING, FOLLOW_MAX_DEG, SHAPES_FLAT_IN_GAME, ShapesView, activeShapes, setBalloonHidden, setBurn, setRise, worldAnchor,
+  SHAPES_FLAT_IN_GAME, ShapesView, activeShapes, setBalloonHidden, setBurn, setRise, worldAnchor,
 } from '../../src/client/proxy/shapesView';
-import { IDS6, makeType6 } from '../../src/client/proxy/library';
-import { getTurning, getLook } from '../../src/client/buildings3d';
+import { IDS6, SPIRIT_CIRCLE_RELIEF, makeType6, reliefFor } from '../../src/client/proxy/library';
+import { SHAPE6_SHADERS } from '../../src/client/proxy/material';
+import { COMMON } from '../../src/client/shaders';
+import { spiritCircleScale, stepOfCell, stoneRadius } from '../../src/client/rules6';
+import * as buildings3d from '../../src/client/buildings3d';
+import { getLook } from '../../src/client/buildings3d';
+import { settings } from '../../src/client/settings';
 import { FAMILIES } from '../../src/client/entityView';
 
 const ROOT = join(__dirname, '../..');
@@ -79,41 +88,31 @@ describe('stage 11e renderer: the four painted cameras', () => {
     for (const c of cams) expect(viewFaces(c, 0, 1, 0)).toBeGreaterThan(0); // roofs: all four
   });
 
-  it("the vertex weights over four views sum to 1, and a single view is 1 on its own", () => {
-    for (const [a, b, w] of [[0, 1, 0.3], [2, 2, 0], [3, 0, 0.5], [1, 3, 0.01]] as const) {
-      const v = viewWeights4(a, b, w);
-      expect(v.reduce((s, x) => s + x, 0)).toBeCloseTo(1, 9);
-    }
-    expect(viewWeights4(2, 2, 0)).toEqual([0, 0, 1, 0]);
-  });
 });
 
-describe('stage 11e renderer: cards', () => {
-  const az = [0, 45, 180, -45];
-  it('shows the view the camera is at, alone', () => {
-    for (let k = 0; k < 4; k++) expect(cardViews(az, az[k]!)).toEqual([k, k, 0]);
-  });
-  it('cross-fades half and half on the line between two views, within 15 degrees', () => {
-    const [a, b, w] = cardViews(az, 22.5);
-    expect(new Set([a, b])).toEqual(new Set([0, 1]));
-    expect(w).toBeCloseTo(0.5, 6);
-    expect(cardViews(az, 22.5 - 7.6)[2]).toBe(0);
-    expect(cardViews(az, 22.5 - 3)[2]).toBeGreaterThan(0);
-    // Between the right corner and the back (45 to 180): the line is at 112.5.
-    const m = cardViews(az, 112.5);
-    expect(new Set([m[0], m[1]])).toEqual(new Set([1, 2]));
-    expect(angleDiff(170, -170)).toBeCloseTo(20, 9);
-  });
-});
-
-describe('stage 11e renderer: the baked mesh and proxy files', () => {
-  it('reads back what it writes (contract section 4 layout)', () => {
-    const data = new Float32Array(BIN_STRIDE * 3).map((_, i) => i * 0.5);
+describe('stage 11f renderer: the baked mesh and proxy files', () => {
+  it('reads back what it writes (the baked layout: 16-byte header, 12 floats a vertex)', () => {
+    const data = new Float32Array(BAKED_STRIDE * 3).map((_, i) => i * 0.5);
     const index = new Uint32Array([0, 1, 2]);
-    const m = parseMesh6(writeMesh6({ data, index }));
+    const m = parseBaked(writeBaked({ data, index }));
     expect(m.vertexCount).toBe(3);
     expect(Array.from(m.data)).toEqual(Array.from(data));
     expect(Array.from(m.index)).toEqual([0, 1, 2]);
+  });
+
+  it("every building's baked meshes read, with UVs in the atlas", () => {
+    for (const id of IDS6) {
+      for (const lod of ['high', 'low']) {
+        const f = join(ROOT, `public/assets/baked6/${id}.${lod}.bin`);
+        expect(existsSync(f), `${id} ${lod}`).toBe(true);
+        const buf = readFileSync(f);
+        const m = parseBaked(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+        for (let i = 0; i < m.vertexCount; i++) {
+          const u = m.data[i * BAKED_STRIDE + 6]!, v = m.data[i * BAKED_STRIDE + 7]!;
+          expect(u >= 0 && u <= 1 && v >= 0 && v <= 1, `${id} ${lod} vertex ${i}`).toBe(true);
+        }
+      }
+    }
   });
 
   it("checks B's v6 proxies where they exist (version 6, four views, sane weights)", () => {
@@ -128,13 +127,7 @@ describe('stage 11e renderer: the baked mesh and proxy files', () => {
         expect(existsSync(bin), `${id} ${lod} bin`).toBe(true);
         const buf = readFileSync(bin);
         const m = parseMesh6(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
-        for (let i = 0; i < m.vertexCount; i++) {
-          const o = i * BIN_STRIDE;
-          expect([0, 1, 2, 3]).toContain(m.data[o + 6]);
-          expect([0, 1, 2, 3]).toContain(m.data[o + 7]);
-          expect(m.data[o + 8]!).toBeGreaterThanOrEqual(0);
-          expect(m.data[o + 8]!).toBeLessThanOrEqual(1);
-        }
+        expect(m.data.length).toBe(m.vertexCount * BIN_STRIDE);
         for (const q of m.index) expect(q).toBeLessThan(m.vertexCount);
       }
     }
@@ -160,13 +153,53 @@ describe('stage 11e renderer: contact shadows fitted to the footprint', () => {
   });
 });
 
-describe('stage 11e renderer: settings and section 6', () => {
-  it('Shapes and Fixed are the defaults; Follow reaches 60 degrees; nothing is flat in game', () => {
+describe('stage 11f renderer: the picture never depends on the camera', () => {
+  // The shared lighting chunk (shaders.ts COMMON) holds the aerial haze, which fades with the camera's distance: light, not picture.
+  const { vertex } = SHAPE6_SHADERS;
+  const fragment = SHAPE6_SHADERS.fragment.replace(COMMON, '');
+  it('no camera in either shader (no camera position, no camera up, no view-chosen weights)', () => {
+    expect(SHAPE6_SHADERS.fragment).toContain(COMMON);
+    for (const src of [vertex, fragment]) {
+      expect(src).not.toMatch(/cameraPosition|uCamUp|uViewU|uViewV|uViewAz|uSigma|uByCamera|uForceView/);
+    }
+    // The view matrix only places the vertex on screen.
+    const uses = vertex.split('\n').filter((l) => /viewMatrix|projectionMatrix/.test(l));
+    expect(uses.every((l) => /gl_Position\s*=/.test(l)), uses.join('\n')).toBe(true);
+  });
+  it('the atlas UV is the vertex attribute, and every texture read is at it (or a time-only cloth sway of it)', () => {
+    expect(vertex).toMatch(/vUv\s*=\s*uv\s*;/);
+    expect((vertex.match(/vUv\s*=/g) ?? []).length).toBe(1);
+    const reads = [...fragment.matchAll(/texture2D\(\s*(\w+)\s*,\s*(\w+)\s*\)/g)].map((m) => `${m[1]}@${m[2]}`);
+    expect(reads.sort()).toEqual(['uColour@uv', 'uMaps@vUv']);
+    expect(fragment).not.toMatch(/texture2DGradEXT|textureGrad|dFdx\(vUv|gl_FragCoord[^;]*uv/);
+    // uv is vUv, shifted by the cloth sway (time and the baked cloth weight only).
+    const uvLines = fragment.split('\n').filter((l) => /\buv(\.x)?\s*[-+]?=/.test(l));
+    expect(uvLines.map((l) => l.trim())).toEqual(['vec2 uv = vUv;', 'uv.x -= sway / uAtlasSize.x;']);
+    const sway = fragment.split('\n').find((l) => /float sway =/.test(l))!;
+    expect(sway).not.toMatch(/World|Normal|Facing|gl_/);
+  });
+});
+
+describe('stage 11f renderer: settings and section 6', () => {
+  it('Shapes is the default; Follow is gone (every shape is Fixed); nothing is flat in game', () => {
     expect(getLook()).toBe('shapes');
-    expect(getTurning()).toBe('fixed');
-    expect(FOLLOW_MAX_DEG).toBe(60);
+    expect('getTurning' in buildings3d).toBe(false);
+    expect('setTurning' in buildings3d).toBe(false);
+    expect('buildingTurning' in settings).toBe(false);
+    expect('FOLLOW_MAX_DEG' in shapesView).toBe(false);
+    expect('CAMERA_FACING' in shapesView).toBe(false);
     expect(SHAPES_FLAT_IN_GAME).not.toContain('spirit_circle');
-    expect(CAMERA_FACING.has('spirit_circle')).toBe(false);
+  });
+
+  it("the Spirit Circle: stones about 1.7 steps from the centre, relief x 1.5", () => {
+    const proxy = JSON.parse(readFileSync(join(ROOT, 'public/assets/proxies/spirit_circle.json'), 'utf8')) as Proxy6;
+    const cell = 0.37;
+    const view = new ShapesView(new Map());
+    view.cell = cell;
+    expect(view.scaleOf({ id: 'spirit_circle', proxy } as unknown as Parameters<ShapesView['scaleOf']>[0], 1)).toBeCloseTo(spiritCircleScale(proxy, cell), 12);
+    expect((spiritCircleScale(proxy, cell) * stoneRadius(proxy)) / stepOfCell(cell)).toBeCloseTo(1.7, 6);
+    expect(reliefFor('spirit_circle', 5)).toBeCloseTo(5 * SPIRIT_CIRCLE_RELIEF, 9);
+    expect(reliefFor('lodge', 5)).toBe(5);
   });
 
   it('setRise, setBurn and setBalloonHidden reach the active view; worldAnchor needs a drawn building', () => {
