@@ -76,7 +76,9 @@
    "offStrict": 0.4767,
    "missing": 0.0712,
    "offAtSeams": 0.0247,
-   "otherView": 0.4755
+   "otherView": 0.4755,
+   "ownOff": 0.024,
+   "ownOffAwayFromSeams": 0.0054
   },
   {
    "view": "right",
@@ -85,7 +87,9 @@
    "offStrict": 0.488,
    "missing": 0.0249,
    "offAtSeams": 0.0314,
-   "otherView": 0.5205
+   "otherView": 0.5205,
+   "ownOff": 0.0248,
+   "ownOffAwayFromSeams": 0.0066
   },
   {
    "view": "back",
@@ -94,7 +98,9 @@
    "offStrict": 0.4223,
    "missing": 0.0393,
    "offAtSeams": 0.0233,
-   "otherView": 0.4414
+   "otherView": 0.4414,
+   "ownOff": 0.0181,
+   "ownOffAwayFromSeams": 0.0064
   },
   {
    "view": "left",
@@ -103,7 +109,9 @@
    "offStrict": 0.5291,
    "missing": 0.0169,
    "offAtSeams": 0.0344,
-   "otherView": 0.5755
+   "otherView": 0.5755,
+   "ownOff": 0.0237,
+   "ownOffAwayFromSeams": 0.0073
   }
  ],
  "charts": [

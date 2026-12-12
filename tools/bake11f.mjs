@@ -1160,22 +1160,25 @@ function colourMatch(mesh, cam, vw, img, baked, S, near, lab, viewIndex, dbg = n
     return out;
   };
   const picB = box(pic, pm), renB = box(ren, rm);
-  let n = 0, bad = 0, look = 0, missing = 0, atSeam = 0, other = 0;
+  let n = 0, bad = 0, look = 0, missing = 0, atSeam = 0, other = 0, own = 0, ownOff = 0, ownOffFree = 0;
   for (let k = 0; k < w * h; k++) {
     if (!pm[k]) continue;
     n++;
     if (!rm[k]) { bad++; look++; missing++; continue; }
     const t = tex[k];
-    if (lab[t] !== viewIndex) other++;
+    const mine = lab[t] === viewIndex;
+    if (mine) own++; else other++;
     const e = Math.abs(ren[k * 3] - pic[k * 3]) + Math.abs(ren[k * 3 + 1] - pic[k * 3 + 1]) + Math.abs(ren[k * 3 + 2] - pic[k * 3 + 2]);
     if (e > DIFF_RGB) bad++;
     const eb = Math.abs(renB[k * 3] - picB[k * 3]) + Math.abs(renB[k * 3 + 1] - picB[k * 3 + 1]) + Math.abs(renB[k * 3 + 2] - picB[k * 3 + 2]);
-    if (eb > DIFF_RGB) { look++; if (near[t]) atSeam++; }
+    if (eb > DIFF_RGB) { look++; if (near[t]) atSeam++; if (mine) { ownOff++; if (!near[t]) ownOffFree++; } }
     if (dbg) dbg.push([k % w, (k / w) | 0, ren[k * 3], ren[k * 3 + 1], ren[k * 3 + 2], eb > DIFF_RGB, lab[t]]);
   }
   if (dbg) dbg.size = [w, h];
   const f = (q) => r3(q / Math.max(1, n), 4);
-  return { pixels: n, off: f(look), offStrict: f(bad), missing: f(missing), offAtSeams: f(atSeam), otherView: f(other) };
+  return { pixels: n, off: f(look), offStrict: f(bad), missing: f(missing), offAtSeams: f(atSeam), otherView: f(other),
+    // Of the pixels whose texels took this view: off at all, and off away from any seam's band.
+    ownOff: r3(ownOff / Math.max(1, own), 4), ownOffAwayFromSeams: r3(ownOffFree / Math.max(1, own), 4) };
 }
 
 /** Up to SAMPLES texels for the stability test: painted, not keyed, smooth round about, away from seams and chart borders. */
