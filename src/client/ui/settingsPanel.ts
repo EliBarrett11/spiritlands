@@ -1,6 +1,6 @@
 // Stage 11: the settings panel, opened from the title screen and the pause
 // menu. Graphics quality, Night brightness (dark .. bright, the middle is the
-// designed look), camera shake, the building look (stage 11c), the sound volumes (placeholders until the
+// designed look), camera shake, the building look (stage 11c), unit relief (stage 11d), the sound volumes (placeholders until the
 // sound stage) and the list of keys. Everything is saved at once by the
 // settings store (src/client/settings.ts); Esc or Done closes it.
 
@@ -8,6 +8,7 @@ import { DEFAULT_SETTINGS, settings, type ClientSettings } from '../settings';
 import { KEY_HELP } from '../hud';
 import { getLook, getTurning, LOOK_NAMES, LOOKS, setLook, setTurning } from '../buildings3d';
 import { glyph, h, keycap, uiButton } from './kit';
+import { unitReliefSwitch } from '../relief/unitReliefSetting';
 import { ensureTheme } from './theme';
 import { sfx } from './sfx';
 
@@ -142,6 +143,8 @@ export class SettingsPanel {
         'Flat pictures, pictures with relief, or solid shapes with the pictures on them. (Shift+B)'),
       this.row('Building turning', this.bind(segmented(['fixed', 'follow'] as const, ['Fixed', 'Follow'], getTurning, setTurning)),
         'Shapes: buildings keep their facing and show their backs (Fixed), or turn a little with the camera (Follow).'),
+      this.row('Unit relief', this.bind(segmented(['on', 'off'] as const, ['On', 'Off'], () => (unitReliefSwitch.get() ? 'on' : 'off'), (v) => unitReliefSwitch.set(v === 'on'))),
+        'Units drawn softly rounded and lit from the side the light is on, casting their real shadows. Off: the flat pictures.'),
     );
     const icons = p.querySelector('.ui-slider');
     if (icons) {

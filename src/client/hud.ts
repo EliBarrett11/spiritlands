@@ -9,12 +9,16 @@
 import { settings, type Quality } from './settings';
 import { cycleLook, getLook, getTurning, LOOK_NAMES, lookStatus, onLookChange, setTurning, UPGRADES, type UpgradeName } from './buildings3d';
 import { dock } from './ui/layout';
+import { unitReliefSwitch } from './relief/unitReliefSetting';
+import { UNIT_RELIEF } from './relief/unitBatch';
 import { glyph, h, keycap, pressKey, setTip, uiButton } from './ui/kit';
 import { ensureTheme } from './ui/theme';
 import { topBar } from './ui/topBar';
 import { selectionSlots } from './ui/selectionDock';
 
 export interface HudInfo {
+  /** Stage 11d: relief units drawn this frame per distance step. */
+  unitRelief?: { near: number; mid: number; far: number };
   tick: number;
   checksum: string;
   seed: number;
@@ -103,7 +107,23 @@ export class DebugHud {
       this.upgradeBtns.set(name, b);
       ups.append(b);
     }
-    this.panel.append(this.text, row, looks, ups);
+    // Stage 11d: Unit relief on/off, and the relief amount (UNIT_RELIEF) as a slider.
+    const units = h('div', 'dbg-row');
+    this.unitBtn = uiButton({ cls: 'small', onClick: () => { unitReliefSwitch.set(!unitReliefSwitch.get()); this.syncUnits(); } });
+    const amt = document.createElement('input');
+    amt.type = 'range';
+    amt.min = '0';
+    amt.max = '0.5';
+    amt.step = '0.01';
+    amt.value = String(UNIT_RELIEF);
+    amt.title = 'Unit relief amount (UNIT_RELIEF, share of the frame height)';
+    amt.addEventListener('input', () => { this.unitAmount?.set(Number(amt.value)); this.syncUnits(); });
+    amt.addEventListener('keydown', (e) => e.stopPropagation());
+    this.unitAmountLabel = h('span', 'dbg-amt');
+    units.append(this.unitBtn, amt, this.unitAmountLabel);
+    this.panel.append(this.text, row, looks, ups, units);
+    this.syncUnits();
+    unitReliefSwitch.onChange(() => this.syncUnits());
     this.syncLook();
     onLookChange(() => this.syncLook());
     this.panel.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -140,6 +160,16 @@ export class DebugHud {
     for (const [name, b] of this.upgradeBtns) b.innerHTML = `<span class="lb">${name}: ${UPGRADES[name] ? 'on' : 'off'}</span>`;
   }
 
+  /** Stage 11d: the relief amount, read and set by the debug slider (the game fills this in). */
+  unitAmount: { get(): number; set(v: number): void } | null = null;
+  private unitBtn: HTMLButtonElement;
+  private unitAmountLabel: HTMLSpanElement;
+
+  private syncUnits(): void {
+    this.unitBtn.innerHTML = `<span class="lb">Unit relief: ${unitReliefSwitch.get() ? 'on' : 'off'}</span>`;
+    this.unitAmountLabel.textContent = ` amount ${(this.unitAmount?.get() ?? UNIT_RELIEF).toFixed(2)}`;
+  }
+
   private syncShake(): void {
     this.shakeBtn.innerHTML = `<span class="lb">Camera shake: ${this.shake ? 'on' : 'off'}</span>`;
   }
@@ -171,7 +201,8 @@ export class DebugHud {
       `selected ${info.selected}${info.showPaths ? '  (paths shown)' : ''}\n` +
       `speed    x${info.speed}\n` +
       `wanderers ${info.wanderers} left\n` +
-      `buildings ${lookStatus()}\n\n` +
+      `buildings ${lookStatus()}\n` +
+      `units    relief ${unitReliefSwitch.get() ? 'on' : 'off'}, amount ${(this.unitAmount?.get() ?? UNIT_RELIEF).toFixed(2)}${info.unitRelief ? `  (near ${info.unitRelief.near}, mid ${info.unitRelief.mid}, far ${info.unitRelief.far})` : ''}\n\n` +
       KEY_HELP.map(([k, v]) => `${k.padEnd(18)} ${v}`).join('\n');
   }
 }

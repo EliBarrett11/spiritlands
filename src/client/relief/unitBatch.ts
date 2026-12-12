@@ -14,11 +14,12 @@
 // fragment shader, so every distance step lights alike), and the unit is lit
 // with the 11c buildings' light (proxy/material.ts lightOn: sun, moon,
 // hemisphere ambient) and the stage 11 effect light pools:
-//   lit = flat sprite's colour x mix(1, light on the relief / light on the plane, UNIT_LIGHT_MIX)
-// so a flat part of the picture keeps exactly its flat colour, and the
-// bulges brighten on the light's side and darken on the other. With the
-// mix at 0 the relief is lit exactly like the flat sprite. The stage 11
-// moonlit rim stays.
+//   lit = flat sprite's colour + picture x (light on the relief - light on the plane) x UNIT_LIGHT_MIX
+// (the picture's painted shading stays in charge: a part of the picture
+// facing straight out keeps exactly its flat colour, and the bulges
+// brighten on the light's side and darken on the other). With the mix at 0
+// the relief is lit exactly like the flat sprite. The stage 11 moonlit rim
+// stays.
 //
 // Depth: as the flat sprite, every pixel takes the depth of the ground at
 // the unit's feet (stage 11), so buildings hide units exactly as before and
@@ -290,11 +291,11 @@ const fragment = /* glsl */ `
     vec3 ty = vEy + vOut * (dDv * vDuv.y * vDuv.z);
     vec3 nRel = normalize(cross(tx, ty));
     if (dot(nRel, vOut) < 0.0) nRel = -nRel;
-    // lit = picture x mix(1, light on the relief / light on the flat picture, UNIT_LIGHT_MIX).
+    // The relief's light: the flat sprite's, plus UNIT_LIGHT_MIX of the change
+    // the relief's own normal makes (light on the relief - light on the flat picture).
     vec3 lr = lightOn(nRel, vUp, 1.0);
     vec3 lp = lightOn(vOut, vUp, 1.0);
-    vec3 ratio = clamp(lr / max(lp, vec3(0.02)), 0.0, 2.5);
-    lit *= mix(vec3(1.0), ratio, uLightMix);
+    lit = max(lit + nightGrade(rgb, vUp) * (lr - lp) * uLightMix, vec3(0.0));
     // Stage 11: a faint cool rim of moonlight round the silhouette at night, stronger toward the top.
     float nt = nightness(vUp);
     if (nt > 0.01) {

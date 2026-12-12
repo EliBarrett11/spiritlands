@@ -41,6 +41,7 @@ import * as looks3d from './buildings3d';
 import { buildUnitDepth } from './relief/unitDepth';
 import { UNIT_BLOB_SHADOWED, UnitRelief } from './relief/unitRelief';
 import { unitReliefSwitch } from './relief/unitReliefSetting';
+import { runUnitMatch } from './relief/unitMatch';
 import { PERF_UNITS, buildUnitBattle, buildUnitCloseup, hideShades } from './relief/unitScene';
 import { SelectionControl } from './selection';
 import { FloatingText } from './floatText';
@@ -667,6 +668,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   window.addEventListener('pointermove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
 
   const hud = new DebugHud(document.body);
+  hud.unitAmount = { get: () => unitRelief.amount, set: (v: number) => { unitRelief.amount = v; } }; // stage 11d
   // The scale page shows only the row of things being compared.
   if (scaleDebug || animsDebug || fxDebug) hud.el.style.display = 'none';
   const tribeHud = new TribeHud(document.body);
@@ -1210,6 +1212,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
       showPaths: selection!.showPaths,
       speed,
       wanderers: wandererCount(match),
+      unitRelief: unitRelief.stats, // stage 11d
     });
     const counts = EntityView.kinCounts(match);
     let lodges = 0, building = 0;
@@ -1278,6 +1281,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
         get lightMix() { return unitRelief.lightMix; },
         get stats() { return { ...unitRelief.stats, drawn: unitRelief.drawn, triangles: unitRelief.triangles }; },
         view: unitRelief, depth: unitDepth,
+        /** The match check (scripts/unitmatch.cjs): each id's first frame, relief vs flat, straight on, light neutral. */
+        match: (ids: string[], fovs?: number[], images?: boolean) => runUnitMatch(renderer, packed, unitDepth, ids, fovs, images),
       },
       spells, spellFx, unitFx, vehicles, vehicleDebug, dust, groups, saveGroup, recallGroup, focusCaller, composer, goHome, startMatch, toMenu, title, endScreen, alerts, raiseAlert,
       get rivalAI() { return rivalAI; },
