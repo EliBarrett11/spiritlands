@@ -1,5 +1,9 @@
 // The planet view: fixed-tick simulation loop plus rendering at display rate.
 
+import { cycleLook, getLook, lookFromUrl, LOOK_NAMES } from './buildings3d';
+import { loadProxyLibrary } from './proxy/library';
+import { ShapesView } from './proxy/shapesView';
+import { SunShadow, SUN_SHADOW_MAX, SUN_SHADOW_MIN, SUN_SHADOW_REACH } from './sunShadow';
 import * as THREE from 'three';
 import { setFxNightBoost, FX_NIGHT_BOOST } from './fx/lights';
 import { createMatch, step, checksumState, TICK_MS, DAY_TICKS, type MatchState } from '../sim/state';
@@ -334,6 +338,14 @@ export async function startGame(container: HTMLElement): Promise<void> {
   entityView = new EntityView(packed, match!.planet.n, anims);
   entityView.fog = fog;
   scene.add(entityView.sprites.mesh, entityView.silhouettes.mesh, entityView.decals.mesh);
+  // Stage 11c: the Shapes look: each building a 3D proxy painted from its pictures, with real sun shadows.
+  lookFromUrl(location.search);
+  const shapes = new ShapesView(await loadProxyLibrary(packed));
+  shapes.register();
+  scene.add(shapes.group);
+  const sunShadow = new SunShadow();
+  shapes.shadow = sunShadow;
+  (window as unknown as { shapes?: ShapesView }).shapes = shapes;
   const issue = (cmd: CommandPayload) => {
     // Stage 7: once the match is over, no more orders (the world keeps animating).
     if (matchOver(match)) return;
@@ -689,6 +701,12 @@ export async function startGame(container: HTMLElement): Promise<void> {
       case 'z': case 'Z': armPatrol(); break;
       case 's': case 'S': toggleStand(); break;
       case 'b': case 'B':
+        // Stage 11c: Shift+B cycles the building look (flat, relief, shapes).
+        if (e.shiftKey) {
+          const l = cycleLook();
+          build.showNote(`Buildings: ${LOOK_NAMES[l]}`);
+          break;
+        }
         sculpt!.setTool(null);
         spells!.set(0);
         build.toggle();
@@ -1008,6 +1026,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     // Stage 10: with our Spiritcaller selected, her guards show a shield.
     const ourCaller = caller();
     entityView!.guardIcon = !!ourCaller && selection!.selected.has(ourCaller.id);
+    shapes.begin();
     entityView!.update(match, view, camera, alpha, (now - startTime) / 1000, w, h, {
       selected: selection!.selected, hoverId: selection!.hoverId, targetTree: selection!.targetTree,
       hoverEnemy: selection!.hoverEnemy,
@@ -1054,6 +1073,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     groupTabs.update(groups, selection!.selected, !menuUp);
     selection!.update(dt, alpha);
     entityView!.finish();
+    shapes.end(camera);
     vehicles!.finish(camera); // stage 11b
     entityView!.sprites.setCamera(camera);
     entityView!.silhouettes.setCamera(camera);
@@ -1089,6 +1109,16 @@ export async function startGame(container: HTMLElement): Promise<void> {
     moonDirection(sunDir, lighting.uMoonDir.value);
     moon.position.copy(lighting.uMoonDir.value).multiplyScalar(1500).add(camera.position);
 
+    // Stage 11c: the sun's shadow map of the Shapes buildings, round the camera's view (none at night or in other looks).
+    if (getLook() === 'shapes' && shapes.drawn > 0 && SUN_SHADOWS) {
+      const half = THREE.MathUtils.clamp(controls!.dist * SUN_SHADOW_REACH, SUN_SHADOW_MIN, SUN_SHADOW_MAX);
+      const target = _shadowTarget.copy(camera.position).normalize().multiplyScalar(PLANET_RADIUS);
+      camera.getWorldDirection(_shadowLook);
+      const hit = rayPlanet(camera.position, _shadowLook, PLANET_RADIUS);
+      if (hit !== null) target.copy(camera.position).addScaledVector(_shadowLook, hit);
+      if (sunShadow.fit(target, sunDir, half)) shapes.renderShadow(renderer, sunShadow);
+    } else sunShadow.on = false;
+    sunShadow.setSampling(sunShadow.on);
     spellFx!.beforeRender(renderer, camera, paused || pauseMenu.visible ? 0 : dt); // stage 11 fx: lights, trails, depth, distortion
     if (quality === 'high') composer.render(dt);
     else renderer.render(scene, camera);
@@ -1197,4 +1227,17 @@ export async function startGame(container: HTMLElement): Promise<void> {
       },
     },
   });
+}
+
+/** Stage 11c: the sun's shadow map for the Shapes buildings (off: the flat blob shadows stay). */
+const SUN_SHADOWS = true;
+const _shadowTarget = new THREE.Vector3();
+const _shadowLook = new THREE.Vector3();
+/** Distance along a ray to a sphere of radius r round the origin (nearest hit in front), or null. */
+function rayPlanet(o: THREE.Vector3, d: THREE.Vector3, r: number): number | null {
+  const b = o.dot(d), c = o.lengthSq() - r * r;
+  const disc = b * b - c;
+  if (disc < 0) return null;
+  const t = -b - Math.sqrt(disc);
+  return t > 0 ? t : null;
 }

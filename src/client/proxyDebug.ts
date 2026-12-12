@@ -27,7 +27,7 @@ import { setTurning, UPGRADES } from './buildings3d';
 const DIFF_RGB = 60;
 const SCALE = 2;
 
-interface Score { front: number; back: number | null; frontPx: number; backPx: number }
+interface Score { front: number; back: number | null; frontPx: number; backPx: number; backShift?: [number, number, number] }
 
 const params = new URLSearchParams(location.search);
 
@@ -60,7 +60,9 @@ const SUNS: Record<string, THREE.Vector3> = {
 
 export async function startProxyDebug(app: HTMLElement): Promise<void> {
   document.body.style.background = '#1d2027';
-  app.style.cssText = 'overflow:auto;position:absolute;inset:0;padding:8px';
+  app.style.cssText = 'position:static;padding:8px';
+  document.documentElement.style.overflow = document.body.style.overflow = 'auto';
+  document.documentElement.style.height = document.body.style.height = 'auto';
   const head = document.createElement('div');
   head.style.cssText = 'font:13px monospace;color:#dde;margin:4px';
   head.textContent = 'loading proxies...';
@@ -186,7 +188,9 @@ export async function startProxyDebug(app: HTMLElement): Promise<void> {
   UPGRADES.living = false;
   view.forceRelief = false;
   head.textContent = 'Shapes match: picture | proxy from the painted camera | difference | wireframe   (score: share of the picture\'s pixels that differ)';
+  const onlyIds = params.get('only')?.split(',');
   for (const t of lib.values()) {
+    if (onlyIds && !onlyIds.includes(t.id)) continue;
     const row = document.createElement('div');
     row.style.cssText = 'margin:6px 0;border-top:1px solid #444';
     app.append(row);
@@ -221,7 +225,7 @@ export async function startProxyDebug(app: HTMLElement): Promise<void> {
     // Back: from the back camera against the back picture (relief and living off).
     if (t.back && t.backPixels) {
       const bw0 = t.backPixels.w, bh0 = t.backPixels.h;
-      const shrink = Math.min(1, 420 / Math.max(bw0, bh0));
+      const shrink = t.backIsRaw ? Math.min(1, 420 / Math.max(bw0, bh0)) : 1; // processed backs at 1:1 (exact)
       const bw = Math.round(bw0 * shrink), bh = Math.round(bh0 * shrink);
       const bp = canvas(bw, bh, 'back picture');
       const tmp = document.createElement('canvas');
@@ -271,6 +275,21 @@ export async function startProxyDebug(app: HTMLElement): Promise<void> {
       row.append(row2);
       row2.append(bp.box, bpx.box, bdf.box, bwf.box);
       sc.back = br.score;
+      // Diagnosis: the best whole-pixel shift of the render against the picture.
+      let best: [number, number, number] = [0, 0, br.score];
+      for (let dy = -3; dy <= 3; dy++) {
+        for (let dx = -3; dx <= 3; dx++) {
+          const sh = new Uint8ClampedArray(bgot.length);
+          for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+            const sx = x - dx, sy = y - dy;
+            if (sx < 0 || sy < 0 || sx >= bw || sy >= bh) continue;
+            for (let c = 0; c < 4; c++) sh[(y * bw + x) * 4 + c] = bgot[(sy * bw + sx) * 4 + c]!;
+          }
+          const r = compare(bref, sh, bw, bh, bdf.g.createImageData(bw, bh), ignore);
+          if (r.score < best[2]) best = [dx, dy, r.score];
+        }
+      }
+      sc.backShift = best;
       sc.backPx = br.px;
     }
     scores[t.id] = sc;

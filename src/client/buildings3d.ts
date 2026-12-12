@@ -69,8 +69,9 @@ export function getLook(): Look3D {
 export function setLook(look: Look3D): void {
   const was = getLook();
   visitLook = null;
+  // A change of the stored look tells the listeners (below); only the visit's look going away needs telling here.
   if (settings.buildingLook !== look) settings.set({ buildingLook: look });
-  if (getLook() !== was) notify();
+  else if (getLook() !== was) notify();
 }
 
 /** The next look in turn (the hotkey). */
@@ -87,7 +88,6 @@ export function getTurning(): Turning {
 export function setTurning(t: Turning): void {
   if (settings.buildingTurning === t) return;
   settings.set({ buildingTurning: t });
-  notify();
 }
 
 /** Calls `cb` when the look or the turning changes; returns a function that stops it. */

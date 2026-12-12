@@ -2,8 +2,9 @@
   "id": "dock",
   "raw": {
     "front": {"file": "v5/dock.png", "w": 1086, "h": 1448, "crop": [91, 20, 1052, 1429], "anchorX": 555, "anchorRow": 770, "angleDeg": 55},
-    "back": {"file": "v5/dock_back.png", "w": 1087, "h": 1447, "crop": [27, 23, 1055, 1359], "anchorX": 540, "anchorRow": 700, "angleDeg": 55}
+    "back": {"file": "v5/dock_back.png", "w": 1087, "h": 1447, "crop": [27, 23, 1055, 1359], "anchorX": 502, "anchorRow": 1033, "angleDeg": 55, "scale": 1.044}
   },
+  "notes": "Painted askew: the front and back paintings don't agree on one shape. Measured corner by corner on the front; each quad's backRaw pins its corners to the back painting (back UVs don't follow the projection there). The back block (anchor, scale) only frames the back camera.",
   "parts": [
     {"name": "open roof", "quad": [[-445, 860, 248], [245, 860, 364], [470, 860, -222], [45, 860, -307]], "backRaw": [[821, 364], [479, 307], [164, 914], [607, 957]]},
     {"name": "front wall", "quad": [[-445, 0, 248], [245, 0, 364], [245, 860, 364], [-445, 860, 248]], "backRaw": [[900, 900], [330, 700], [479, 307], [821, 364]]},

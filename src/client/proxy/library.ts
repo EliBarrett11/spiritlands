@@ -242,7 +242,8 @@ function block(atlasRaw: RawBlock | undefined, own: RawBlock | undefined, angle:
     anchorX: o.anchorX,
     anchorRow: o.anchorRow,
     angleDeg: o.angleDeg ?? a.angleDeg ?? angle,
-    scale: o.scale ?? a.scale,
+    // The proxy was fitted with its own anchors, angle and scale: they go together.
+    scale: own ? own.scale ?? 1 : a.scale,
   };
 }
 
@@ -305,6 +306,7 @@ async function loadOne(atlas: PackedAtlas, id: string, opts: { rawBacks: boolean
     t.relief[0] = reliefFromPixels(g.getImageData(0, 0, w, h).data, w, h, rawPerPx);
   }
   if (backReliefImg) t.relief[1] = greyFromImage(backReliefImg);
+  else if (!t.relief[1] && t.backPixels) t.relief[1] = reliefFromPixels(t.backPixels.rgba, t.backPixels.w, t.backPixels.h, rawPerPx);
   t.reliefTex = [t.relief[0] ? greyTexture(t.relief[0]) : null, t.relief[1] ? greyTexture(t.relief[1]) : null];
   t.glowTex = [glow, backGlow];
   t.holedTex = holed;

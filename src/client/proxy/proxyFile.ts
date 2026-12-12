@@ -359,7 +359,7 @@ function mul2(a: readonly number[], b: readonly number[]): [number, number, numb
  * How much a face must look toward a painted camera (n · view) to take that
  * picture straight; flatter to both (upright side walls) it borrows a turned one.
  */
-export const FACE_SEEN = 0.06;
+export const FACE_SEEN = 0.005;
 
 export function pickProjection(f: Face, mode: UvMode, hasBack: boolean, angleDeg = DEFAULT_VIEW_ANGLE_DEG): FaceProjection {
   const cls = classify(f.n);
@@ -371,14 +371,16 @@ export function pickProjection(f: Face, mode: UvMode, hasBack: boolean, angleDeg
   if (f.tex === 'front') return { pic: 0, m: IDENT, ...base };
   if (f.tex === 'back' && hasBack) return { pic: 1, m: IDENT, ...base };
   if (cls === 'top') return { pic: 0, m: IDENT, ...base, dual: useBack };
-  // What each painted camera sees of the face: the front picture wherever
-  // the front camera saw it best (so the painted view is exact), the back
-  // picture where the back camera did, and upright sides neither saw borrow
-  // a picture turned to face them.
+  // What each painted camera saw of the face: the front picture where only
+  // the front camera saw it, the back picture where only the back camera
+  // did, both (by the side the camera is on, like a flat top) where both
+  // saw it (roof slopes), so each painted view is exact; upright sides
+  // neither saw borrow a picture turned to face them.
   const t = (angleDeg * Math.PI) / 180;
   const vf = f.n.y * Math.sin(t) + f.n.z * Math.cos(t);
   const vb = f.n.y * Math.sin(t) - f.n.z * Math.cos(t);
-  if (vf > FACE_SEEN && vf >= vb) return { pic: 0, m: IDENT, ...base };
+  if (vf > FACE_SEEN && vb > FACE_SEEN) return { pic: 0, m: IDENT, ...base, dual: useBack };
+  if (vf > FACE_SEEN) return { pic: 0, m: IDENT, ...base };
   if (vb > FACE_SEEN) return useBack ? { pic: 1, m: IDENT, ...base } : { pic: 0, m: turnMap(f, 180), ...base };
   const target = useBack ? 180 : 0;
   const beta = target - CLASS_DEG[cls]!;

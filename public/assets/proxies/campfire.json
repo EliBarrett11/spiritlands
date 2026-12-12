@@ -3,6 +3,7 @@
   "raw": {
     "front": {"file": "v5/campfire.png", "w": 1254, "h": 1254, "crop": [183, 253, 1068, 965], "anchorX": 625, "anchorRow": 693, "angleDeg": 55}
   },
+  "notes": "No back picture: faces that look away take the front turned round.",
   "parts": [
     {"name": "pit floor", "disc": {"r": 420, "rz": 315, "y": 50}},
     {"name": "stone ring", "cylinder": {"r": 439, "rz": 330, "y0": 0, "y1": 260, "seg": 20, "cap": false}, "double": true},

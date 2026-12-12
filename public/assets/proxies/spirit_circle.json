@@ -3,6 +3,7 @@
   "raw": {
     "front": {"file": "v5/spirit_circle.png", "w": 1254, "h": 1254, "crop": [94, 62, 1160, 1182], "anchorX": 618, "anchorRow": 706, "angleDeg": 50}
   },
+  "notes": "No back picture. Fitted at 50 degrees (the art pipeline measured 61 from the ring; the proxy keeps its own fit).",
   "parts": [
     {"name": "ground", "disc": {"r": 560, "rz": 640, "y": 2, "seg": 24}},
     {"name": "altar", "cylinder": {"z": -60, "r": 211, "y0": 0, "y1": 85, "seg": 16}},
