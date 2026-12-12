@@ -44,13 +44,13 @@ export interface Building6 {
 /** A card: an upright quad that turns about its up axis to face the camera (contract section 3). */
 export interface Card6 {
   name: string;
-  /** Proxy space; the quad's centre. */
+  /** Proxy space; the quad's bottom middle (B's notes). */
   pos: [number, number, number];
   /** Proxy units. */
   w: number;
   h: number;
   /** Per view, the card's picture in the atlas (atlas px, end-exclusive). */
-  views: { rect: [number, number, number, number] }[];
+  views: { rect: [number, number, number, number]; sheet?: [number, number, number, number]; skyline?: number[] }[];
   /** Optional: sways in the wind (feathers, pennants); 0..1. */
   sway?: number;
 }
@@ -68,13 +68,15 @@ export interface Proxy6 {
     stand?: [number, number, number];
     slipEnd?: [number, number, number];
     door?: [number, number, number];
-    balloon?: { rect: [number, number, number, number][] };
+    balloon?: { rect: [number, number, number, number][]; parts?: number[] };
     smoke?: [number, number, number][];
     fires?: [number, number, number][];
     pools?: [number, number, number, ('warm' | 'cyan')?][];
   };
   footprint?: { shape: FootprintShape; r?: number; w?: number; d?: number };
   flipFacing?: boolean;
+  /** B's extras; the Spirit Circle's `prayerRing.stepsPerUnit` sets its scale. */
+  extra?: { prayerRing?: { stepsPerUnit?: number } };
 }
 
 /** Floats per vertex in the baked mesh (contract section 4). */

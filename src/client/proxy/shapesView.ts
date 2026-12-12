@@ -25,8 +25,8 @@ import {
 } from '../buildings3d';
 import {
   BUILDING_RELIEF_V6, type Library6, type Lod, type Type6, ensureType, pictureToProxy,
-} from './library6';
-import { BUMP_V6, MAX_CARDS6, createCard6Material, createShape6Material, type Shape6MaterialInput } from './material6';
+} from './library';
+import { BUMP_V6, MAX_CARDS6, createCard6Material, createShape6Material, type Shape6MaterialInput } from './material';
 import { TRIBE_LINEAR } from './material';
 import type { SunShadow } from '../sunShadow';
 
@@ -41,8 +41,12 @@ export const FOLLOW_MAX_DEG = 60;
 export const CAMERA_FACING = new Set(['campfire']);
 /** Buildings drawn flat in the game even in Shapes (none in 11e: the Spirit Circle is 3D now). */
 export const SHAPES_FLAT_IN_GAME: readonly string[] = [];
-/** Line the shape's front edge up with the flat picture's bottom edge (as 11c did). */
-export const ORIGIN_LINEUP = true;
+/**
+ * Line the shape's front edge up with the flat picture's bottom edge, as 11c
+ * did. Off in 11e: B fits each proxy's origin to the footprint centre, which
+ * is where the sim's footprint (and the Spirit Circle's prayer ring) is.
+ */
+export const ORIGIN_LINEUP = false;
 
 /** A shape placed in the world: origin and unit axes, world units per proxy unit, collapse. */
 export interface ShapePlacement {
@@ -211,8 +215,18 @@ export class ShapesView implements BuildingDrawer {
     return getTurning() === 'fixed' && !CAMERA_FACING.has(t.id);
   }
 
-  /** World units per proxy unit for a flat-picture scale (world units per frame px). */
+  /** World units per sim step (the grid cell), if the game set it: for scales B gives in steps. */
+  cell = 0;
+
+  /**
+   * World units per proxy unit for a flat-picture scale (world units per
+   * frame px). B's `extra.prayerRing.stepsPerUnit` (the Spirit Circle) wins
+   * when the cell size is known, so the sim's prayer ring falls just outside
+   * the stones.
+   */
   scaleOf(t: Type6, perPx: number): number {
+    const spu = t.proxy.extra?.prayerRing?.stepsPerUnit;
+    if (spu && this.cell > 0) return spu * this.cell;
     return (perPx / t.flatRawPerPx) * (t.proxy.views[0]!.scale || 1);
   }
 
@@ -272,7 +286,8 @@ export class ShapesView implements BuildingDrawer {
     const geo = t.geos[lod];
     if (!geo || !t.colour) return null;
     const b6 = t.b6;
-    const balloonPart = t.parts.get('balloon') ?? -1;
+    const balloonParts = t.proxy.anchors?.balloon?.parts ?? (t.parts.has('balloon') ? [t.parts.get('balloon')!] : []);
+    const balloonPart = balloonParts[0] ?? -1;
     let balloonCentre: [number, number, number] = [0, 0, 0];
     if (balloonPart >= 0) {
       const m = t.meshes[lod]!;
@@ -289,9 +304,10 @@ export class ShapesView implements BuildingDrawer {
       colour: t.colour, maps: t.maps, atlasW: b6.atlas.w, atlasH: b6.atlas.h, uv: t.uv,
       rects: b6.views.map((v) => v.atlasRect),
       balloon: t.proxy.anchors?.balloon?.rect,
-      balloonPart, balloonCentre,
+      balloonParts, balloonCentre,
       azimuthDeg: t.proxy.views.map((v) => v.azimuthDeg),
       cardRects: cards.map((c) => c.views.map((v) => v.rect)),
+      cardSkylines: cards.map((c) => c.views.map((v) => v.skyline)),
     };
     const mat = createShape6Material(opts);
     const depthMat = createShape6Material(opts, true);

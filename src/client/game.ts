@@ -1,7 +1,7 @@
 // The planet view: fixed-tick simulation loop plus rendering at display rate.
 
 import { cycleLook, getLook, lookFromUrl, LOOK_NAMES, setLook, setTurning } from './buildings3d';
-import { loadLibrary6, setMaxAnisotropy } from './proxy/library6'; // 11e(C): the v6 four-view buildings
+import { loadLibrary6, setMaxAnisotropy } from './proxy/library'; // 11e(C): the v6 four-view buildings
 import { ShapesView } from './proxy/shapesView';
 import { SunShadow, SUN_SHADOW_MAX, SUN_SHADOW_MIN, SUN_SHADOW_REACH } from './sunShadow';
 import * as THREE from 'three';
@@ -370,6 +370,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy()); // 11e(C)
   const shapes = new ShapesView(await loadLibrary6()); // 11e(C): v6 proxies (the files load lazily per type)
   shapes.register();
+  shapes.cell = entityView.cell; // 11e(C): the Spirit Circle's scale is given in steps (B's extra.prayerRing)
   scene.add(shapes.group);
   const sunShadow = new SunShadow();
   shapes.shadow = sunShadow;

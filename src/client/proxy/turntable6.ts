@@ -20,7 +20,7 @@ import * as THREE from 'three';
 import { lighting, moonDirection } from '../shaders';
 import { PLANET_RADIUS } from '../planetMesh';
 import { setTurning, UPGRADES } from '../buildings3d';
-import { loadLibrary6, ensureType, setMaxAnisotropy, type Type6 } from './library6';
+import { loadLibrary6, ensureType, setMaxAnisotropy, type Type6 } from './library';
 import { ShapesView, setBalloonHidden, setBurn, setRise, type ShapePlacement } from './shapesView';
 
 const SUNS: Record<string, THREE.Vector3> = {
@@ -131,7 +131,7 @@ export async function startTurntable6(app: HTMLElement): Promise<void> {
     const b = t.geos[view.lod]?.boundingBox ?? new THREE.Box3(new THREE.Vector3(-400, 0, -400), new THREE.Vector3(400, 600, 400));
     const half = b.max.clone().sub(b.min).length() * 0.5 * p.scale;
     const pitch = (pitchDeg * Math.PI) / 180;
-    const dist = (half / Math.tan((15 * Math.PI) / 180)) * 1.05;
+    const dist = (half / Math.tan((15 * Math.PI) / 180)) * 1.2;
     const centre = p.origin.clone().addScaledVector(p.up, ((b.min.y + b.max.y) / 2) * p.scale);
     persp.position.set(0, Math.sin(pitch) * dist, Math.cos(pitch) * dist).add(centre);
     persp.up.set(0, 1, 0);

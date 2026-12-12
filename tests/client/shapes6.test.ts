@@ -13,7 +13,7 @@ import { contactDistance, contactShadowSize6 } from '../../src/client/relief/con
 import {
   CAMERA_FACING, FOLLOW_MAX_DEG, SHAPES_FLAT_IN_GAME, ShapesView, activeShapes, setBalloonHidden, setBurn, setRise, worldAnchor,
 } from '../../src/client/proxy/shapesView';
-import { IDS6, makeType6 } from '../../src/client/proxy/library6';
+import { IDS6, makeType6 } from '../../src/client/proxy/library';
 import { getTurning, getLook } from '../../src/client/buildings3d';
 import { FAMILIES } from '../../src/client/entityView';
 

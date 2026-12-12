@@ -10,7 +10,7 @@
     "test": "vitest run",
     "test:full": "vitest run --config vitest.full.config.ts",
     "balance": "node tools/balance/balance.mjs",
-    "art": "node tools/process-art.mjs"
+    "art": "node tools/process-art.mjs && node tools/proxy6.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"
