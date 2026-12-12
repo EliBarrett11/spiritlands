@@ -35,8 +35,14 @@ export const IDS6 = [
 
 /** Relief: proxy units (front sheet px) a vertex moves along its normal at full relief (±1) and full edge. */
 export const BUILDING_RELIEF_V6 = 5;
-/** Anisotropic filtering: the renderer's maximum, capped at this. */
+/** Anisotropic filtering: never more than this (nor the renderer's maximum). */
 export const MAX_ANISOTROPY = 8;
+/**
+ * The anisotropy the colour atlas gets by default. 1 (trilinear mipmaps only):
+ * on the SwiftShader benchmark 8 cost +35% and 2 +21% frame time at High, past
+ * the 15% budget. `?aniso=N` (dev) asks for more, up to MAX_ANISOTROPY.
+ */
+export const ANISOTROPY_DEFAULT = 1;
 
 export type Lod = 'high' | 'low';
 
@@ -72,8 +78,9 @@ export type Library6 = Map<string, Type6>;
 
 let maxAniso = 1;
 /** The renderer's maximum anisotropy (call once with renderer.capabilities.getMaxAnisotropy()). */
-export function setMaxAnisotropy(n: number): void {
-  maxAniso = Math.max(1, Math.min(MAX_ANISOTROPY, n));
+export function setMaxAnisotropy(n: number, search = typeof location !== 'undefined' ? location.search : ''): void {
+  const asked = Number(new URLSearchParams(search).get('aniso') ?? ANISOTROPY_DEFAULT) || 1;
+  maxAniso = Math.max(1, Math.min(MAX_ANISOTROPY, n, asked));
 }
 
 /** The folder the proxies come from (`?proxydir=` in dev). */
@@ -186,6 +193,7 @@ async function loadTextures(t: Type6): Promise<boolean> {
     if (rp) t.relief[i] = rp[o]!;
   }
   t.maps = filtered(new THREE.DataTexture(maps, w, h));
+  t.maps.anisotropy = 1; // bump, cloth and glow don't need it (and it costs)
   return true;
 }
 

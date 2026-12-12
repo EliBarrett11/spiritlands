@@ -8,7 +8,7 @@ import {
   BIN_STRIDE, type Building6, type Proxy6, type ViewCam, angleDiff, cardViews, parseMesh6, projectView, sheetToAtlas, uvOf,
   validateProxy6, viewFaces, viewUvRows, viewWeights4, writeMesh6,
 } from '../../src/client/proxy/v6';
-import { projectRaw } from '../../src/client/proxy/projection';
+import { projectRaw, viewUv as viewUvB } from '../../src/client/proxy/projection';
 import { contactDistance, contactShadowSize6 } from '../../src/client/relief/contactShadow';
 import {
   CAMERA_FACING, FOLLOW_MAX_DEG, SHAPES_FLAT_IN_GAME, ShapesView, activeShapes, setBalloonHidden, setBurn, setRise, worldAnchor,
@@ -49,6 +49,23 @@ describe('stage 11e renderer: the four painted cameras', () => {
           const [u, v] = uvOf(rows, x, y, z);
           expect(u * b6.atlas.w).toBeCloseTo(ax, 6);
           expect(v * b6.atlas.h).toBeCloseTo(ay, 6);
+        }
+      });
+    }
+  });
+
+  it("the shader's UV rows match part B's projection.ts viewUv (with B's real cameras where baked)", () => {
+    for (const id of IDS6) {
+      const b6 = b6Of(id);
+      const pf = join(ROOT, `public/assets/proxies/${id}.v6.json`);
+      const real = existsSync(pf) ? (JSON.parse(readFileSync(pf, 'utf8')) as Proxy6).views : cams;
+      real.forEach((cam, k) => {
+        const rows = viewUvRows(b6, cam, k);
+        for (const [x, y, z] of [[0, 0, 0], [140, 260, -90], [-210, 30, 150], [33, 480, 12]] as const) {
+          const [u, v] = uvOf(rows, x, y, z);
+          const [ub, vb] = viewUvB(x, y, z, cam, b6.views[k]!, b6.atlas.w, b6.atlas.h);
+          expect(u).toBeCloseTo(ub, 6);
+          expect(1 - v).toBeCloseTo(vb, 6); // B's v is up, the shader's rows are top-down (flipY off)
         }
       });
     }

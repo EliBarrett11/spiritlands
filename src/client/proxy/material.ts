@@ -286,6 +286,7 @@ const shapeFragment = /* glsl */ `
   vec2 uvOfView(int k) { return k == 0 ? vUv01.xy : k == 1 ? vUv01.zw : k == 2 ? vUv23.xy : vUv23.zw; }
   vec4 rectOf(int k) { return k == 0 ? uViewRect[0] : k == 1 ? uViewRect[1] : k == 2 ? uViewRect[2] : uViewRect[3]; }
   vec4 balloonOf(int k) { return k == 0 ? uBalloonRect[0] : k == 1 ? uBalloonRect[1] : k == 2 ? uBalloonRect[2] : uBalloonRect[3]; }
+  vec4 gDx01, gDy01, gDx23, gDy23;
   // One view's colour (premultiplied) and maps; cloth sways by reading from upwind.
   vec4 sampleView(int k, out vec4 maps) {
     vec2 uv = uvOfView(k);
@@ -293,21 +294,32 @@ const shapeFragment = /* glsl */ `
     // A point outside the view's own crop takes nothing from it.
     float inside = step(r.x, uv.x) * step(uv.x, r.z) * step(r.y, uv.y) * step(uv.y, r.w);
     uv = clamp(uv, r.xy, r.zw);
-    vec2 dx = dFdx(uv), dy = dFdy(uv);
-    float cloth = textureGrad(uMaps, uv, dx, dy).g;
+    // Screen derivatives taken up front in main (sampleView is called in branches).
+    vec2 dx = k == 0 ? gDx01.xy : k == 1 ? gDx01.zw : k == 2 ? gDx23.xy : gDx23.zw;
+    vec2 dy = k == 0 ? gDy01.xy : k == 1 ? gDy01.zw : k == 2 ? gDy23.xy : gDy23.zw;
+    // One maps read (bump, cloth, glow) at the point itself; the colour is read from upwind on cloth.
+    maps = textureGrad(uMaps, uv, dx, dy);
+    float cloth = maps.g;
     float fk = float(k);
     float gust = 0.6 + 0.4 * sin(uTime * 0.37 + fk * 2.3);
     float sway = (sin(uTime * 2.1 + fk * 1.7 + cloth * 2.6) + 0.35 * sin(uTime * 5.3 + cloth * 6.0)) * pow(cloth, 1.4) * gust * uClothPx * uSway;
     uv.x = clamp(uv.x - sway / uAtlasSize.x, r.x, r.z);
     vec4 c = textureGrad(uColour, uv, dx, dy);
-    maps = textureGrad(uMaps, uv, dx, dy);
     vec4 b = balloonOf(k);
     if (vFx2.w > 0.5 && b.z > b.x && uv.x > b.x && uv.x < b.z && uv.y > b.y && uv.y < b.w) c.a = 0.0;
     c.a *= inside;
     c.rgb = tribe(c.rgb) * c.a;
     return c;
   }
+  // The shadow pass: only the alpha of the heaviest view.
+  float alphaOf(int k) {
+    vec2 uv = uvOfView(k);
+    vec4 r = rectOf(k);
+    float inside = step(r.x, uv.x) * step(uv.x, r.z) * step(r.y, uv.y) * step(uv.y, r.w);
+    return texture2D(uColour, clamp(uv, r.xy, r.zw)).a * inside;
+  }
   void main() {
+    gDx01 = dFdx(vUv01); gDy01 = dFdy(vUv01); gDx23 = dFdx(vUv23); gDy23 = dFdy(vUv23);
     // The two heaviest views of the interpolated weights.
     vec4 w = vW;
     if (uForceView >= 0.0) w = vec4(equal(vec4(0.0, 1.0, 2.0, 3.0), vec4(uForceView)));
@@ -321,9 +333,17 @@ const shapeFragment = /* glsl */ `
       if (k != a && wk > wb) { b = k; wb = wk; }
     }
     float t = wb / max(1e-5, wa + wb);
-    vec4 mA, mB;
+    #ifdef DEPTH_ONLY
+      if (vFx2.x < 0.999 && vHeight > vFx2.x) discard;
+      if (mix(alphaOf(a), alphaOf(b), t) < 0.5) discard;
+      gl_FragColor = vec4(1.0);
+      return;
+    #endif
+    vec4 mA, mB = vec4(0.0);
     vec4 cA = sampleView(a, mA);
-    vec4 cB = sampleView(b, mB);
+    vec4 cB = vec4(0.0);
+    // (textureGrad: the branch is safe.)
+    if (t > 0.004) cB = sampleView(b, mB); else { cB = cA; mB = mA; }
     vec4 c = mix(cA, cB, t);
     vec4 maps = mix(mA, mB, t);
     // Never a hole: where the blended views show nothing on the shape, the
