@@ -2196,6 +2196,8 @@ Other shots:
 ### Known issues
 
 - Fixed side views smear for the buildings listed above.
+- Relief buildings are pushed-out pictures, not shapes. Seen from the side (turned 90°, and worst tilted low), they read as leaning cards. Relief is at its best within about 45° of the painted view.
+- Tilted low (40° pitch, at heading 0), every 3D look shows the buildings from lower than they were painted. Shapes copes best: walls show and roofs shrink, as they should. Relief buildings stretch and lean.
 - The Dock reads poorly from the side, in both turning rules.
 - Smoke can be cut off with a hard edge behind a relief building.
 - The old stage 11 contact-shadow blob still draws under buildings in all looks, under the new contact shadow.
