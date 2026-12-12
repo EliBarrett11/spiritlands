@@ -24,7 +24,7 @@
 //    (both sides of a double patch are two). A grid patch's chart is its
 //    (u, v) grid laid out by arc length, so the high and low meshes share it;
 //    a long lathe band is cut into pieces at its segment lines. Charts are
-//    shelf-packed into a 2048² atlas with PAD px round each, at the largest
+//    skyline-packed into a 2048² atlas with PAD px round each, at the largest
 //    texel density that fits (at most MAX_DENSITY texels per proxy unit).
 // 2. Per texel (rasterised from the high mesh): its 3D point and normal. A
 //    view counts if the point faces its camera, passes a depth test against
@@ -218,18 +218,47 @@ function chartsAt(plans, D) {
   return charts;
 }
 
-/** Shelf packing (tallest first); returns false if it doesn't fit in S × S. Sets chart.x, chart.y (the chart's rect, inside its padding). */
+/**
+ * Skyline packing (tallest first, each chart where its top ends lowest, then
+ * leftmost); returns false if it doesn't fit in S × S. Sets chart.x, chart.y
+ * (the chart's rect, inside its padding).
+ */
 function pack(charts, S) {
   const order = charts.map((c, i) => i).sort((a, b) => charts[b].H - charts[a].H || charts[b].W - charts[a].W || a - b);
-  let x = 0, y = 0, shelf = 0;
+  /** The skyline: segments [x, w, y] left to right, covering 0..S. */
+  let sky = [[0, S, 0]];
   for (const i of order) {
     const c = charts[i];
     const w = c.W + 2 * PAD, h = c.H + 2 * PAD;
     if (w > S) return false;
-    if (x + w > S) { x = 0; y += shelf; shelf = 0; }
-    if (y + h > S) return false;
-    c.x = x + PAD; c.y = y + PAD;
-    x += w; shelf = Math.max(shelf, h);
+    let best = null;
+    for (let k = 0; k < sky.length; k++) {
+      const x = sky[k][0];
+      if (x + w > S) break;
+      let y = 0;
+      for (let q = k; q < sky.length && sky[q][0] < x + w; q++) y = Math.max(y, sky[q][2]);
+      if (y + h > S) continue;
+      if (!best || y + h < best.y + best.h || (y + h === best.y + best.h && x < best.x)) best = { x, y, h };
+    }
+    if (!best) return false;
+    c.x = best.x + PAD; c.y = best.y + PAD;
+    // Raise the skyline over [x, x + w) to y + h.
+    const x0 = best.x, x1 = best.x + w, top = best.y + h;
+    const next = [];
+    for (const [sx, sw, sy] of sky) {
+      const e = sx + sw;
+      if (e <= x0 || sx >= x1) { next.push([sx, sw, sy]); continue; }
+      if (sx < x0) next.push([sx, x0 - sx, sy]);
+      if (e > x1) next.push([x1, e - x1, sy]);
+    }
+    next.push([x0, w, top]);
+    next.sort((m, n) => m[0] - n[0]);
+    sky = [];
+    for (const g of next) {
+      const l = sky[sky.length - 1];
+      if (l && l[2] === g[2] && l[0] + l[1] === g[0]) l[1] += g[1];
+      else sky.push(g);
+    }
   }
   return true;
 }
@@ -245,10 +274,12 @@ function layout(plans, S) {
     if (pack(c, S)) { lo = mid; best = { D: mid, charts: c }; } else hi = mid;
   }
   if (!best) throw new Error('charts do not fit even at the lowest density');
-  const D = Math.floor(best.D * 100) / 100;
-  const charts = chartsAt(plans, D);
-  if (!pack(charts, S)) throw new Error('packing failed');
-  return { D, charts };
+  // Packing isn't monotone in the density: round down to 1%, then step down until it packs.
+  for (let D = Math.floor(best.D * 100) / 100; D > 0.04; D = Math.round((D - 0.01) * 100) / 100) {
+    const charts = chartsAt(plans, D);
+    if (pack(charts, S)) return { D, charts };
+  }
+  throw new Error('packing failed');
 }
 
 /**
