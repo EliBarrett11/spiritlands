@@ -24,6 +24,11 @@ export const GLOW_STRENGTH = 1.3;
 
 const srgb = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 
+/** Living layers: the most a cloth piece's bottom edge swings, in frame pixels. */
+export const CLOTH_SWAY_PX = 2.5;
+/** The most cloth pieces a building has (the War Lodge has five). */
+export const MAX_CLOTH = 6;
+
 const vertex = /* glsl */ `
   attribute vec2 uvB;
   attribute float aTex;
@@ -31,7 +36,6 @@ const vertex = /* glsl */ `
   attribute vec4 iFx;     // highlight, opacity, char (0..1, past 1 the ruin breaks up), grey (remembered)
   attribute vec4 iGround; // ground normal under the building, top of the proxy (local y)
   uniform vec3 uCamUp;
-  uniform float uSwayTime;
   varying vec2 vUv;
   varying vec2 vUvB;
   varying float vTex;
@@ -71,6 +75,9 @@ const fragment = /* glsl */ `
   uniform vec2 uAtlasSize;
   uniform sampler2D uHoled;  // the front with its cloth cut out (living layers)
   uniform float uUseHoled;
+  uniform sampler2D uCloth;  // the cloth pieces where they hang, frame-sized
+  uniform vec4 uClothRect[${MAX_CLOTH}]; // each piece: u0, v top, u1, v bottom (frame uv); unused: zero
+  uniform float uClothCount;
   uniform sampler2D uBack;
   uniform vec2 uBackSize;
   uniform float uBackTribe;  // the back picture carries the tribe key (1), or is the raw painting (0)
@@ -127,8 +134,25 @@ const fragment = /* glsl */ `
     } else {
       vec2 h = 0.5 / uAtlasSize;
       vec2 a = clamp(mix(uFrontRect.xy, uFrontRect.zw, uv), uFrontRect.xy + h, uFrontRect.zw - h);
-      c = uUseHoled > 0.5 ? texture2D(uHoled, clamp(uv, 0.5 / uFrameSize, 1.0 - 0.5 / uFrameSize)) : texture2D(uAtlas, a);
+      vec2 hf = 0.5 / uFrameSize;
+      c = uUseHoled > 0.5 ? texture2D(uHoled, clamp(uv, hf, 1.0 - hf)) : texture2D(uAtlas, a);
       texPx = uv * uFrameSize;
+      // Living layers: each cloth piece hangs from its top edge and sways in the wind.
+      if (uUseHoled > 0.5) {
+        for (int i = 0; i < ${MAX_CLOTH}; i++) {
+          if (float(i) >= uClothCount) break;
+          vec4 r = uClothRect[i];
+          float hang = clamp((r.y - uv.y) / max(r.y - r.w, 1e-4), 0.0, 1.0);
+          float fi = float(i);
+          float gust = 0.6 + 0.4 * sin(uTime * 0.37 + fi * 2.3);
+          float sway = (sin(uTime * 2.1 + fi * 1.7 + hang * 2.6) + 0.35 * sin(uTime * 5.3 + fi * 0.9 + hang * 6.0))
+            * pow(hang, 1.4) * gust * ${CLOTH_SWAY_PX.toFixed(2)} / uFrameSize.x;
+          vec2 q = vec2(uv.x - sway, uv.y + abs(sway) * 0.15);
+          if (q.x < r.x || q.x > r.z || q.y > r.y || q.y < r.w) continue;
+          vec4 cl = texture2D(uCloth, clamp(q, hf, 1.0 - hf));
+          if (cl.a > 0.5) c = cl;
+        }
+      }
     }
     if (c.a < 0.5) discard;
     #ifdef DEPTH_ONLY
@@ -220,6 +244,19 @@ export interface ProxyMaterialInput {
   relief?: [THREE.Texture | null, THREE.Texture | null];
   glow?: [THREE.Texture | null, THREE.Texture | null];
   holed?: THREE.Texture | null;
+  cloth?: THREE.Texture | null;
+  /** The cloth pieces' frame pixels (from the top-left). */
+  clothRects?: [number, number, number, number][];
+}
+
+function clothRects(o: ProxyMaterialInput): THREE.Vector4[] {
+  const [w, h] = o.frameSize;
+  const out: THREE.Vector4[] = [];
+  for (let i = 0; i < MAX_CLOTH; i++) {
+    const r = o.clothRects?.[i];
+    out.push(r ? new THREE.Vector4(r[0] / w, 1 - r[1] / h, r[2] / w, 1 - r[3] / h) : new THREE.Vector4());
+  }
+  return out;
 }
 
 /** The colour (linear) the tribe key turns into, per tribe. */
@@ -235,6 +272,9 @@ export function createProxyMaterial(o: ProxyMaterialInput, depthOnly = false): T
       uFrameSize: { value: new THREE.Vector2(...o.frameSize) },
       uHoled: { value: o.holed ?? BLANK },
       uUseHoled: { value: 0 },
+      uCloth: { value: o.cloth ?? BLANK },
+      uClothRect: { value: clothRects(o) },
+      uClothCount: { value: Math.min(MAX_CLOTH, o.clothRects?.length ?? 0) },
       uBack: { value: o.back ?? BLANK },
       uBackSize: { value: new THREE.Vector2(...(o.backSize ?? [1, 1])) },
       uBackTribe: { value: o.backTribe === false ? 0 : 1 },
@@ -248,7 +288,6 @@ export function createProxyMaterial(o: ProxyMaterialInput, depthOnly = false): T
       uLightMix: { value: BUILDING_LIGHT_MIX },
       uUnlit: { value: 0 },
       uCamUp: { value: new THREE.Vector3(0, 1, 0) },
-      uSwayTime: { value: 0 },
     },
     vertexShader: vertex,
     fragmentShader: fragment,

@@ -96,6 +96,8 @@ export class ShapesView implements BuildingDrawer {
         relief: t.reliefTex,
         glow: t.glowTex,
         holed: t.holedTex,
+        cloth: t.clothTex,
+        clothRects: t.cloth.map((c) => c.frameRect),
       };
       const mat = createProxyMaterial(opts);
       const depthMat = createProxyMaterial(opts, true);
@@ -300,7 +302,7 @@ export class ShapesView implements BuildingDrawer {
       const living = UPGRADES.living;
       u.uBump!.value = UPGRADES.bump && tm.t.reliefTex[0] ? BUMP_STRENGTH * RELIEF_AMPLITUDE_PX * tm.scale * 0.5 : 0;
       u.uGlow!.value = living && (tm.t.glowTex[0] || tm.t.glowTex[1]) ? 1 : 0;
-      u.uUseHoled!.value = living && tm.t.holedTex && tm.t.cloth.length ? 1 : 0;
+      u.uUseHoled!.value = living && tm.t.holedTex && tm.t.clothTex ? 1 : 0;
     }
   }
 

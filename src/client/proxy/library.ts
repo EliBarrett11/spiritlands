@@ -38,7 +38,6 @@ export interface ViewSet3D extends AtlasViewSet {
 export interface GreyMap { w: number; h: number; data: Float32Array }
 
 export interface ClothPiece {
-  tex: THREE.Texture;
   /** Frame pixels (from the top-left) of the piece in the front picture. */
   frameRect: [number, number, number, number];
 }
@@ -65,6 +64,8 @@ export interface ProxyType {
   glowTex: [THREE.Texture | null, THREE.Texture | null];
   holedTex: THREE.Texture | null;
   cloth: ClothPiece[];
+  /** Every cloth piece at its place in a frame-sized picture (living layers), or null. */
+  clothTex: THREE.Texture | null;
   /** Processed frame size (pixels). */
   frameW: number;
   frameH: number;
@@ -230,7 +231,7 @@ async function rawPicture(file: string): Promise<{ tex: THREE.Texture; w: number
 }
 
 /** The raw block a picture uses: the atlas's when it has one (its crop), anchors from the proxy file's measure. */
-function block(atlasRaw: RawBlock | undefined, own: RawBlock | undefined, angle: number): RawBlock | undefined {
+export function block(atlasRaw: RawBlock | undefined, own: RawBlock | undefined, angle: number): RawBlock | undefined {
   if (!atlasRaw && !own) return undefined;
   const a = atlasRaw ?? own!;
   const o = own ?? atlasRaw!;
@@ -271,7 +272,7 @@ async function loadOne(atlas: PackedAtlas, id: string, opts: { rawBacks: boolean
   const frame = atlas.get(`${id}.front`).frames[0]!;
   const t: ProxyType = {
     id, file, faces: proxyFaces(file), front, back, frame, atlasTex: atlas.texture,
-    relief: [null, null], reliefTex: [null, null], glowTex: [null, null], holedTex: null, cloth: [],
+    relief: [null, null], reliefTex: [null, null], glowTex: [null, null], holedTex: null, cloth: [], clothTex: null,
     frameW: vs.w, frameH: vs.h, vs, geos: new Map(), arrays: new Map(),
   };
   const maps = vs.maps ?? {};
@@ -311,8 +312,19 @@ async function loadOne(atlas: PackedAtlas, id: string, opts: { rawBacks: boolean
   t.glowTex = [glow, backGlow];
   t.holedTex = holed;
   if (vs.cloth?.length) {
-    const pieces = await Promise.all(vs.cloth.map(async (c) => ({ tex: await loadTexture(c.file), frameRect: c.frameRect })));
-    t.cloth = pieces.filter((p): p is ClothPiece => !!p.tex);
+    // The pieces, and all of them drawn where they hang in one frame-sized picture.
+    const c = document.createElement('canvas');
+    c.width = t.frameW;
+    c.height = t.frameH;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    for (const piece of vs.cloth) {
+      const img = await loadImage(`${ASSET_BASE}${piece.file}`);
+      if (!img) continue;
+      const [x0, y0, x1, y1] = piece.frameRect;
+      g.drawImage(img, x0, y0, x1 - x0, y1 - y0);
+      t.cloth.push({ frameRect: piece.frameRect });
+    }
+    if (t.cloth.length) t.clothTex = pictureTexture(g, t.frameW, t.frameH);
   }
   return t;
 }
