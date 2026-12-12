@@ -66,11 +66,95 @@ export interface QuadPart extends PartCommon { quad: readonly (readonly [number,
 export interface DiscPart extends PartCommon { disc: { x?: number; z?: number; r: number; rz?: number; y: number; seg?: number } }
 /** A wall round any footprint (x, z corners), y0 to y1, with a flat top unless `cap` is false. */
 export interface PrismPart extends PartCommon { prism: { pts: readonly (readonly [number, number])[]; y0: number; y1: number; cap?: boolean } }
-export type Part = BoxPart | RoofPart | CylinderPart | QuadPart | DiscPart | PrismPart;
+/** Stage 11e: the common fields of the round parts (lathe, ring). */
+export interface RoundCommon {
+  /** Steps round the up axis (default 24). */
+  segments?: number;
+  /** The axis's place on the ground (default 0, 0). */
+  x?: number;
+  z?: number;
+  /** Squash along z (an oval: z radius = r · sz; default 1). */
+  sz?: number;
+  /** Only part of the way round: [from, to] in degrees from +z towards +x (a horseshoe); default the whole way. */
+  arc?: readonly [number, number];
+}
+/**
+ * Stage 11e: (radius, height) points turned round the up axis, listed from the
+ * outside bottom upwards and inwards, so the surface faces outwards and up
+ * (round walls, cone and dome roofs, decks). A corner sharper than
+ * LATHE_CREASE_DEG in the profile is a crease (two surfaces); the rest is smooth.
+ */
+export interface LathePart extends PartCommon, RoundCommon { lathe: readonly (readonly [number, number])[] }
+/** Stage 11e: a lathe with a hole: the outer profile faces out, the inner one in, a flat top joins them (railings, pits, stone rings). */
+export interface RingPart extends PartCommon, RoundCommon {
+  ring: { outer: readonly (readonly [number, number])[]; inner: readonly (readonly [number, number])[] };
+}
+/** Stage 11e: a thin box from a to b, w across (horizontal) and d deep (legs, braces, masts, poles). */
+export interface BeamPart extends PartCommon {
+  beam: { a: readonly [number, number, number]; b: readonly [number, number, number]; w: number; d?: number };
+}
+export type Part = BoxPart | RoofPart | CylinderPart | QuadPart | DiscPart | PrismPart | LathePart | RingPart | BeamPart;
+
+/** The part kinds, one key each. */
+export const PART_KINDS = ['box', 'roof', 'cylinder', 'quad', 'disc', 'prism', 'lathe', 'ring', 'beam'] as const;
+
+/** Stage 11e: one painted view of a version 6 proxy (contract section 3). */
+export interface ProxyView {
+  name: 'front' | 'right' | 'back' | 'left';
+  azimuthDeg: number;
+  pitchDeg: number;
+  scale: number;
+  anchor: [number, number];
+  /** Sheet row of the lowest ground contact (the proxy's lowest ground point in this view). */
+  groundRow: number;
+  /** Sheet px: this view's crop (A's, or the fallback split's). */
+  crop: [number, number, number, number];
+  /** Atlas px: where the crop sits in the building's atlas (A's), for reference. */
+  atlasRect?: [number, number, number, number];
+}
+
+/** Stage 11e: a thin sticking-out bit drawn as an upright card facing the camera (contract section 3). */
+export interface ProxyCard {
+  name: string;
+  /** The card's bottom middle, proxy space. It stands up from here. */
+  pos: [number, number, number];
+  /** Width and height, proxy units. */
+  w: number;
+  h: number;
+  /**
+   * Per view (4): `rect`, atlas px [x0, y0, x1, y1] of the card seen from
+   * that camera (the quad's projection: s·w wide, s·h·cos θ tall);
+   * `sheet`, the same on the sheet; `skyline`, for 16 columns across the
+   * rect, the share of the rect's height (from the top) below which the
+   * proxy itself covers the picture (1: it never does). Pixels below the
+   * skyline are the proxy's own; the card may drop them.
+   */
+  views: { rect: [number, number, number, number]; sheet: [number, number, number, number]; skyline: number[] }[];
+}
+
+/** Stage 11e: places the client puts things at (proxy space; contract section 3). */
+export interface ProxyAnchors {
+  stand?: [number, number, number];
+  slipEnd?: [number, number, number];
+  door?: [number, number, number];
+  balloon?: { rect: [number, number, number, number][]; parts?: number[] };
+  smoke?: [number, number, number][];
+  fires?: [number, number, number][];
+  pools?: [number, number, number, 'warm' | 'cyan'][];
+}
 
 /** A cloth piece hung in front of a wall (living layers); filled in from the atlas. */
 export interface ProxyFile {
   id: string;
+  /** 6 for the four-view proxies of stage 11e (absent: an 11c proxy). */
+  version?: number;
+  views?: ProxyView[];
+  cards?: ProxyCard[];
+  anchors?: ProxyAnchors;
+  footprint?: { shape: 'round' | 'rect' | 'u' | 'long'; r?: number; w?: number; d?: number };
+  flipFacing?: boolean;
+  /** Anything else the fit tool or the client wants to keep (constraints, scale hints). */
+  extra?: Record<string, unknown>;
   /** The painted look-down angle, if the atlas has none (default 55). */
   angleDeg?: number;
   /**
@@ -128,17 +212,32 @@ export function validateProxy(p: unknown): string[] {
   if (!f || typeof f !== 'object') return ['not an object'];
   if (typeof f.id !== 'string') errs.push('no id');
   if (!Array.isArray(f.parts)) return [...errs, 'no parts'];
-  if (f.parts.length < 1 || f.parts.length > 16) errs.push(`${f.parts.length} parts (3 to 12 wanted)`);
+  if (f.parts.length < 1 || f.parts.length > 16) errs.push(`${f.parts.length} parts (1 to 16 wanted)`);
+  const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+  const profile = (v: unknown) => Array.isArray(v) && v.length >= 2 && v.every((q) => Array.isArray(q) && q.length === 2 && q.every(num));
   f.parts.forEach((part, k) => {
-    const kinds = ['box', 'roof', 'cylinder', 'quad', 'disc', 'prism'].filter((key) => key in (part as object));
-    if (kinds.length !== 1) errs.push(`part ${k}: needs exactly one of box, roof, cylinder, quad, disc, prism`);
-    const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+    const kinds = PART_KINDS.filter((key) => key in (part as object));
+    if (kinds.length !== 1) errs.push(`part ${k}: needs exactly one of ${PART_KINDS.join(', ')}`);
+    if ('lathe' in part && !profile(part.lathe)) errs.push(`part ${k}: lathe needs 2 or more [r, y] points`);
+    if ('ring' in part && !(profile(part.ring?.outer) && profile(part.ring?.inner))) errs.push(`part ${k}: ring needs outer and inner profiles`);
+    if ('beam' in part && !(Array.isArray(part.beam?.a) && Array.isArray(part.beam?.b) && num(part.beam.w))) errs.push(`part ${k}: beam needs a, b, w`);
     if ('box' in part && !(Array.isArray(part.box) && part.box.length === 6 && part.box.every(num))) errs.push(`part ${k}: box needs 6 numbers`);
     if ('quad' in part && !(Array.isArray(part.quad) && part.quad.length >= 3 && part.quad.length <= 4)) errs.push(`part ${k}: quad needs 3 or 4 points`);
     if ('cylinder' in part && !(num(part.cylinder.r) && num(part.cylinder.y0) && num(part.cylinder.y1))) errs.push(`part ${k}: cylinder needs r, y0, y1`);
     if ('roof' in part && !(num(part.roof.y0) && num(part.roof.y1))) errs.push(`part ${k}: roof needs y0, y1`);
     if ('disc' in part && !(num(part.disc.r) && num(part.disc.y))) errs.push(`part ${k}: disc needs r, y`);
   });
+  if (f.version === 6) {
+    if (!Array.isArray(f.views) || f.views.length !== 4) errs.push('a version 6 proxy needs four views');
+    else f.views.forEach((v, k) => {
+      if (![v.azimuthDeg, v.pitchDeg, v.scale, v.anchor?.[0], v.anchor?.[1], v.groundRow].every(num)) errs.push(`view ${k}: needs azimuthDeg, pitchDeg, scale, anchor, groundRow`);
+      if (!Array.isArray(v.crop) || v.crop.length !== 4) errs.push(`view ${k}: needs a crop`);
+    });
+    for (const c of f.cards ?? []) {
+      if (!(Array.isArray(c.pos) && c.pos.length === 3 && num(c.w) && num(c.h) && c.views?.length === 4)) errs.push(`card ${c.name}: needs pos, w, h and four views`);
+    }
+    if (!f.footprint) errs.push('a version 6 proxy needs a footprint');
+  }
   return errs;
 }
 
@@ -283,6 +382,21 @@ export function partFaces(part: Part, index: number): Face[] {
       add([v3(a.x, pr.y0, a.z), v3(b.x, pr.y0, b.z), v3(b.x, pr.y1, b.z), v3(a.x, pr.y1, a.z)], cx, cz, hx, hz);
     }
     if (pr.cap !== false) addFan(pts.map((q) => v3(q.x, pr.y1, q.z)), v3(cx, pr.y1, cz), true, add, cx, cz, hx, hz);
+  } else if ('lathe' in part || 'ring' in part || 'beam' in part) {
+    // Stage 11e: the cells of the part's patches, as flat faces with smooth normals.
+    const b = roundBounds(part);
+    for (const pa of rawPatches(part)) {
+      if (pa.tri) { add([...pa.tri], b.cx, b.cz, b.hx, b.hz, pa.triN ? [...pa.triN] : undefined); continue; }
+      for (let j = 0; j + 1 < pa.rows; j++) {
+        for (let i = 0; i + 1 < pa.cols; i++) {
+          const c = [pa.at(i, j), pa.at(i + 1, j), pa.at(i + 1, j + 1), pa.at(i, j + 1)];
+          const keep: number[] = [];
+          for (let k = 0; k < 4; k++) if (!keep.some((m) => dist3(c[m]!.p, c[k]!.p) < 1e-6)) keep.push(k);
+          if (keep.length < 3) continue;
+          add(keep.map((k) => c[k]!.p), b.cx, b.cz, b.hx, b.hz, keep.map((k) => c[k]!.n));
+        }
+      }
+    }
   } else if ('quad' in part) {
     const pts = part.quad.map(([x, y, z]) => v3(x, y, z));
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -291,6 +405,232 @@ export function partFaces(part: Part, index: number): Face[] {
     add(pts, (x0 + x1) / 2, (z0 + z1) / 2, hm, hm);
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Stage 11e: patches (smooth surfaces for subdividing and baking, tools/proxy6.mjs)
+
+/**
+ * A surface piece to subdivide: a grid of `rows` × `cols` control points
+ * (u across, v up the profile) read through `at` at any (u, v) in between
+ * (a lathe gives points on the true circle), or a triangle. Its borders
+ * are outlines (relief fades to 0 there) except u's when `wrapU` (a whole
+ * revolution, where the two ends meet).
+ */
+export interface Patch {
+  part: number;
+  rows: number;
+  cols: number;
+  at(u: number, v: number): { p: P3; n: P3 };
+  wrapU?: boolean;
+  /** A triangular patch: its corners and corner normals (rows, cols and at unused). */
+  tri?: [P3, P3, P3];
+  triN?: [P3, P3, P3];
+  /** Draw both sides. */
+  double?: boolean;
+}
+
+/** A lathe of this many sides or fewer is a polygon (flat facets), not a smoothed circle. */
+export const LATHE_FACETED_MAX = 8;
+/** A lathe profile corner sharper than this (degrees) is a crease: two surfaces with their own normals. */
+export const LATHE_CREASE_DEG = 40;
+
+function roundBounds(part: Part): { cx: number; cz: number; hx: number; hz: number } {
+  if ('beam' in part) {
+    const { a, b } = part.beam;
+    return { cx: (a[0] + b[0]) / 2, cz: (a[2] + b[2]) / 2, hx: Math.max(1, Math.abs(b[0] - a[0]) / 2), hz: Math.max(1, Math.abs(b[2] - a[2]) / 2) };
+  }
+  const r = part as LathePart | RingPart;
+  const prof = 'lathe' in r ? r.lathe : r.ring.outer;
+  const rm = Math.max(1, ...prof.map((q) => Math.abs(q[0])));
+  return { cx: r.x ?? 0, cz: r.z ?? 0, hx: rm, hz: rm * (r.sz ?? 1) };
+}
+
+/** Splits a profile into smooth runs at its creases (and drops repeated points). */
+function profileRuns(prof: readonly (readonly [number, number])[]): [number, number][][] {
+  const pts: [number, number][] = [];
+  for (const q of prof) {
+    const last = pts[pts.length - 1];
+    if (!last || Math.hypot(q[0] - last[0], q[1] - last[1]) > 1e-6) pts.push([q[0], q[1]]);
+  }
+  const runs: [number, number][][] = [];
+  let run: [number, number][] = [pts[0]!];
+  const cosCrease = Math.cos((LATHE_CREASE_DEG * Math.PI) / 180);
+  for (let i = 1; i < pts.length; i++) {
+    run.push(pts[i]!);
+    if (i + 1 < pts.length) {
+      const a = pts[i - 1]!, b = pts[i]!, c = pts[i + 1]!;
+      const ux = b[0] - a[0], uy = b[1] - a[1], vx = c[0] - b[0], vy = c[1] - b[1];
+      const cs = (ux * vx + uy * vy) / Math.max(1e-9, Math.hypot(ux, uy) * Math.hypot(vx, vy));
+      if (cs < cosCrease) { runs.push(run); run = [pts[i]!]; }
+    }
+  }
+  if (run.length >= 2) runs.push(run);
+  return runs;
+}
+
+/** Profile normals (nr, ny) at each point of a smooth run: (dy, −dr) of the segments, averaged inside. */
+function runNormals(run: readonly [number, number][]): [number, number][] {
+  const seg = (i: number): [number, number] => {
+    const a = run[i]!, b = run[i + 1]!;
+    const dr = b[0] - a[0], dy = b[1] - a[1], l = Math.max(1e-9, Math.hypot(dr, dy));
+    return [dy / l, -dr / l];
+  };
+  return run.map((_, i) => {
+    const s0 = i > 0 ? seg(i - 1) : seg(0), s1 = i + 1 < run.length ? seg(i) : seg(run.length - 2);
+    const x = s0[0] + s1[0], y = s0[1] + s1[1], l = Math.max(1e-9, Math.hypot(x, y));
+    return [x / l, y / l];
+  });
+}
+
+/** The patches of a lathe, ring or beam, before the part's own turn (`rot`). */
+function rawPatches(part: Part): Omit<Patch, 'part'>[] {
+  const out: Omit<Patch, 'part'>[] = [];
+  if ('beam' in part) {
+    const { a, b, w } = part.beam;
+    const d = part.beam.d ?? w;
+    const A = v3(a[0], a[1], a[2]), B = v3(b[0], b[1], b[2]);
+    const ax = norm3(v3(B.x - A.x, B.y - A.y, B.z - A.z));
+    // Across: horizontal and square to the beam (x for an upright one); deep: square to both.
+    let s1 = v3(ax.z, 0, -ax.x);
+    if (Math.hypot(s1.x, s1.z) < 1e-6) s1 = v3(1, 0, 0);
+    s1 = norm3(s1);
+    const s2 = norm3(v3(ax.y * s1.z - ax.z * s1.y, ax.z * s1.x - ax.x * s1.z, ax.x * s1.y - ax.y * s1.x));
+    const c = (P: P3, i: number, j: number) => v3(P.x + s1.x * i * w / 2 + s2.x * j * d / 2, P.y + s1.y * i * w / 2 + s2.y * j * d / 2, P.z + s1.z * i * w / 2 + s2.z * j * d / 2);
+    const corners: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    const quad = (q: P3[]) => {
+      const n = polygonNormal(q);
+      out.push({ rows: 2, cols: 2, at: (u, v) => ({ p: lerp3(lerp3(q[0]!, q[1]!, u), lerp3(q[3]!, q[2]!, u), v), n }) });
+    };
+    for (let k = 0; k < 4; k++) {
+      const [i0, j0] = corners[k]!, [i1, j1] = corners[(k + 1) % 4]!;
+      let q = [c(A, i0, j0), c(A, i1, j1), c(B, i1, j1), c(B, i0, j0)];
+      const n = polygonNormal(q);
+      const mid = v3((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2);
+      const fc = v3((q[0]!.x + q[2]!.x) / 2, (q[0]!.y + q[2]!.y) / 2, (q[0]!.z + q[2]!.z) / 2);
+      if ((fc.x - mid.x) * n.x + (fc.y - mid.y) * n.y + (fc.z - mid.z) * n.z < 0) q = q.reverse();
+      quad(q);
+    }
+    const ends = (P: P3, sign: number) => {
+      let q = corners.map(([i, j]) => c(P, i, j));
+      const n = polygonNormal(q);
+      if ((n.x * ax.x + n.y * ax.y + n.z * ax.z) * sign < 0) q = q.reverse();
+      if (polygonNormal(q).y < -FLAT_TOP_Y && !part.bottom) return;
+      quad(q);
+    };
+    ends(B, 1);
+    ends(A, -1);
+    return out;
+  }
+  const r = part as LathePart | RingPart;
+  const prof = 'lathe' in r ? r.lathe : [...r.ring.outer, ...[...r.ring.inner].reverse()];
+  const seg = Math.max(3, r.segments ?? 24);
+  const cx = r.x ?? 0, cz = r.z ?? 0, sz = r.sz ?? 1;
+  const full = !r.arc;
+  const a0 = full ? (0.5 / seg) * 360 : r.arc![0], a1 = full ? a0 + 360 : r.arc![1];
+  const ang = (u: number) => ((a0 + ((a1 - a0) * u) / seg) * Math.PI) / 180;
+  const point = (a: number, rr: number, y: number) => v3(cx + Math.sin(a) * rr, y, cz + Math.cos(a) * rr * sz);
+  const normal = (a: number, nr: number, ny: number) => {
+    const hx = Math.sin(a) * sz, hz = Math.cos(a), hl = Math.max(1e-9, Math.hypot(hx, hz));
+    return norm3(v3((hx / hl) * nr, ny, (hz / hl) * nr));
+  };
+  const faceted = seg <= LATHE_FACETED_MAX;
+  for (const run of profileRuns(prof)) {
+    const nrm = runNormals(run);
+    const along = (v: number) => {
+      const i = Math.min(run.length - 2, Math.max(0, Math.floor(v))), t = v - i;
+      return {
+        rr: run[i]![0] + (run[i + 1]![0] - run[i]![0]) * t, y: run[i]![1] + (run[i + 1]![1] - run[i]![1]) * t,
+        nr: nrm[i]![0] + (nrm[i + 1]![0] - nrm[i]![0]) * t, ny: nrm[i]![1] + (nrm[i + 1]![1] - nrm[i]![1]) * t,
+      };
+    };
+    if (faceted) {
+      // A few sides (a square railing): flat facets, each its own patch, corners on the polygon.
+      for (let j = 0; j < seg; j++) {
+        out.push({
+          rows: run.length, cols: 2, double: !!part.double,
+          at: (u, v) => {
+            const q = along(v);
+            const p0 = point(ang(j), q.rr, q.y), p1 = point(ang(j + 1), q.rr, q.y);
+            return { p: lerp3(p0, p1, u), n: normal(ang(j + 0.5), q.nr, q.ny) };
+          },
+        });
+      }
+      continue;
+    }
+    out.push({
+      rows: run.length, cols: seg + 1, wrapU: full, double: !!part.double,
+      at: (u, v) => {
+        const a = ang(u);
+        const i = Math.min(run.length - 2, Math.max(0, Math.floor(v))), t = v - i;
+        const rr = run[i]![0] + (run[i + 1]![0] - run[i]![0]) * t, y = run[i]![1] + (run[i + 1]![1] - run[i]![1]) * t;
+        const nr = nrm[i]![0] + (nrm[i + 1]![0] - nrm[i]![0]) * t, ny = nrm[i]![1] + (nrm[i + 1]![1] - nrm[i]![1]) * t;
+        return { p: point(a, rr, y), n: normal(a, nr, ny) };
+      },
+    });
+  }
+  // A ring cut short (a horseshoe): close its two ends.
+  if (!full && 'ring' in r) {
+    let mr = 0, my = 0;
+    for (const q of prof) { mr += q[0]; my += q[1]; }
+    mr /= prof.length; my /= prof.length;
+    for (const [u, sign] of [[0, -1], [seg, 1]] as const) {
+      const a = ang(u);
+      const n = norm3(v3(Math.cos(a) * sign, 0, -Math.sin(a) * sz * sign));
+      const c = point(a, mr, my);
+      for (let k = 0; k < prof.length; k++) {
+        const p = point(a, prof[k]![0], prof[k]![1]), q = point(a, prof[(k + 1) % prof.length]![0], prof[(k + 1) % prof.length]![1]);
+        let tri: [P3, P3, P3] = [c, p, q];
+        const tn = polygonNormal(tri);
+        if (tn.x * n.x + tn.y * n.y + tn.z * n.z < 0) tri = [c, q, p];
+        if (triArea2(tri[0], tri[1], tri[2]) > 1e-6) out.push({ rows: 0, cols: 0, at: () => ({ p: c, n }), tri, triN: [n, n, n] });
+      }
+    }
+  }
+  return out;
+}
+
+/** A face (from partFaces) as a patch. */
+function facePatch(f: Face, dbl: boolean): Patch {
+  const n = f.n;
+  if (f.pts.length === 3) {
+    const vn = f.vn ?? [n, n, n];
+    return { part: f.part, rows: 0, cols: 0, at: () => ({ p: f.pts[0]!, n }), tri: [f.pts[0]!, f.pts[1]!, f.pts[2]!], triN: [vn[0]!, vn[1]!, vn[2]!], double: dbl };
+  }
+  const [a, b, c, d] = f.pts as [P3, P3, P3, P3];
+  const vn = f.vn;
+  return {
+    part: f.part, rows: 2, cols: 2, double: dbl,
+    at: (u, v) => ({
+      p: lerp3(lerp3(a, b, u), lerp3(d, c, u), v),
+      n: vn ? norm3(lerp3(lerp3(vn[0]!, vn[1]!, u), lerp3(vn[3]!, vn[2]!, u), v)) : n,
+    }),
+  };
+}
+
+/**
+ * Stage 11e: the surface patches of one part. Lathes and rings give one
+ * smooth patch per run of their profile (on the true circle); beams and the
+ * 11c parts give one patch per face (both sides of a `double` part are
+ * already faces there).
+ */
+export function partPatches(part: Part, index: number): Patch[] {
+  if (!('lathe' in part || 'ring' in part)) return partFaces(part, index).map((f) => facePatch(f, false));
+  const rot = ((part.rot ?? 0) * Math.PI) / 180;
+  const b = roundBounds(part);
+  const c = Math.cos(rot), sn = Math.sin(rot);
+  const turnP = (q: P3) => (rot ? v3(b.cx + (q.x - b.cx) * c + (q.z - b.cz) * sn, q.y, b.cz - (q.x - b.cx) * sn + (q.z - b.cz) * c) : q);
+  const turnN = (q: P3) => (rot ? v3(q.x * c + q.z * sn, q.y, -q.x * sn + q.z * c) : q);
+  return rawPatches(part).map((pa) => ({
+    ...pa, part: index,
+    at: (u: number, v: number) => { const r = pa.at(u, v); return { p: turnP(r.p), n: turnN(r.n) }; },
+    tri: pa.tri ? (pa.tri.map(turnP) as [P3, P3, P3]) : undefined,
+    triN: pa.triN ? (pa.triN.map(turnN) as [P3, P3, P3]) : undefined,
+  }));
+}
+
+export function proxyPatches(p: ProxyFile): Patch[] {
+  return p.parts.flatMap((part, k) => partPatches(part, k));
 }
 
 /** A flat ring as a fan of triangles about `c`, facing up (or down). */

@@ -1,13 +1,28 @@
 {
   "id": "truth_lodge",
-  "raw": {
-    "front": {"file": "v5/truth_lodge.png", "w": 1254, "h": 1254, "crop": [81, 32, 1173, 1183], "anchorX": 627, "anchorRow": 790, "angleDeg": 55},
-    "back": {"file": "v5/truth_lodge_back.png", "w": 1254, "h": 1254, "crop": [80, 30, 1175, 1178], "anchorX": 628, "anchorRow": 785, "angleDeg": 55}
-  },
-  "notes": "Walls and roof are ovals (rz): the painting is wider than deep.",
+  "version": 6,
+  "views": [
+    {"name":"front","azimuthDeg":0,"pitchDeg":45.71,"scale":1,"anchor":[327.3,344],"groundRow":559,"crop":[35,25,621,525],"atlasRect":[35,25,621,525]},
+    {"name":"right","azimuthDeg":89.77,"pitchDeg":48.69,"scale":1,"anchor":[978.4,341.8],"groundRow":411,"crop":[676,24,1275,536],"atlasRect":[676,24,1275,536]},
+    {"name":"back","azimuthDeg":186.37,"pitchDeg":45,"scale":1,"anchor":[327,925.8],"groundRow":772,"crop":[35,605,621,1108],"atlasRect":[35,605,621,1108]},
+    {"name":"left","azimuthDeg":-90.61,"pitchDeg":47.62,"scale":1,"anchor":[975.9,925.4],"groundRow":995,"crop":[680,604,1280,1113],"atlasRect":[680,604,1280,1113]}
+  ],
   "parts": [
-    {"name": "walls", "cylinder": {"r": 538, "rz": 655, "y0": 0, "y1": 500, "seg": 20}},
-    {"name": "roof", "cylinder": {"r": 548, "rz": 500, "r1": 200, "y0": 475, "y1": 700, "seg": 20}},
-    {"name": "cap", "cylinder": {"r": 200, "rz": 176, "r1": 90, "y0": 700, "y1": 790, "seg": 16}}
-  ]
+    {"name":"walls","lathe":[[291.7,13.4],[255,140],[1,140]],"segments":32},
+    {"name":"roof","lathe":[[293.9,119.2],[274.1,159.9],[232.8,222.9],[163.7,294.3],[80,355],[1,362]],"segments":32},
+    {"name":"door","box":[-97.2,91.1,0,134.3,230,300.7]}
+  ],
+  "cards": [
+  ],
+  "anchors": {
+    "door": [-3.1,0,300.7],
+    "smoke": [],
+    "pools": [[-3.1,40,315.7,"warm"]]
+  },
+  "footprint": {"shape":"round","r":316},
+  "flipFacing": false,
+  "extra": {
+    "fit": {"az":[0,90,180,-90],"azRange":12},
+    "match": [{"miss":0.0026,"spill":0.0409},{"miss":0.0093,"spill":0.0362},{"miss":0.0026,"spill":0.0264},{"miss":0.0084,"spill":0.0287}]
+  }
 }

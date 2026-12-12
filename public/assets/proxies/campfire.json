@@ -1,13 +1,32 @@
 {
   "id": "campfire",
-  "raw": {
-    "front": {"file": "v5/campfire.png", "w": 1254, "h": 1254, "crop": [183, 253, 1068, 965], "anchorX": 625, "anchorRow": 693, "angleDeg": 55}
-  },
-  "notes": "No back picture: faces that look away take the front turned round.",
+  "version": 6,
+  "views": [
+    {"name":"front","azimuthDeg":0,"pitchDeg":54.09,"scale":1,"anchor":[327,316.1],"groundRow":478,"crop":[71,72,586,526],"atlasRect":[71,72,586,526]},
+    {"name":"right","azimuthDeg":85.12,"pitchDeg":51.2,"scale":1,"anchor":[975.8,315.2],"groundRow":493,"crop":[729,56,1234,519],"atlasRect":[729,56,1234,519]},
+    {"name":"back","azimuthDeg":177.09,"pitchDeg":50.46,"scale":1,"anchor":[325.6,895.7],"groundRow":1050,"crop":[71,674,583,1100],"atlasRect":[71,674,583,1100]},
+    {"name":"left","azimuthDeg":-90.99,"pitchDeg":49.93,"scale":1,"anchor":[972.9,896.8],"groundRow":1050,"crop":[719,653,1230,1097],"atlasRect":[719,653,1230,1097]}
+  ],
   "parts": [
-    {"name": "pit floor", "disc": {"r": 420, "rz": 315, "y": 50}},
-    {"name": "stone ring", "cylinder": {"r": 439, "rz": 330, "y0": 0, "y1": 260, "seg": 20, "cap": false}, "double": true},
-    {"name": "logs", "roof": {"base": [220, 170], "top": 0, "y0": 50, "y1": 220}},
-    {"name": "flames", "cylinder": {"r": 160, "r1": 0, "y0": 60, "y1": 770, "seg": 10}}
-  ]
+    {"name":"stones","ring":{"outer":[[263.4,5.1],[256.7,39.6],[225,60]],"inner":[[190,50],[190,0]]},"segments":32},
+    {"name":"floor","lathe":[[200,0],[200,5],[1,9]],"segments":24},
+    {"name":"seat","box":[-120,120,0,60,110,170]},
+    {"name":"bundles","box":[100,217.3,0,77.3,-40,132.4]},
+    {"name":"spit l","beam":{"a":[-110,0,-110],"b":[-110,150,-110],"w":18}},
+    {"name":"spit r","beam":{"a":[110,0,-110],"b":[110,150,-110],"w":18}},
+    {"name":"spit bar","beam":{"a":[-125,140,-110],"b":[125,140,-110],"w":14}}
+  ],
+  "cards": [
+    {"name":"fire","pos":[1,5,0],"w":120,"h":150,"views":[{"rect":[268,225,388,313],"sheet":[268,225,388,313],"skyline":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},{"rect":[916,219,1036,313],"sheet":[916,219,1036,313],"skyline":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},{"rect":[265,797,385,893],"sheet":[265,797,385,893],"skyline":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},{"rect":[913,796,1033,893],"sheet":[913,796,1033,893],"skyline":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}]}
+  ],
+  "anchors": {
+    "fires": [[0,5,0]],
+    "pools": [[0,30,0,"warm"]]
+  },
+  "footprint": {"shape":"round","r":263},
+  "flipFacing": false,
+  "extra": {
+    "fit": {"az":[0,90,180,-90],"azRange":12},
+    "match": [{"miss":0.0092,"spill":0.0434},{"miss":0.0123,"spill":0.0397},{"miss":0.0071,"spill":0.0317},{"miss":0.0126,"spill":0.0414}]
+  }
 }

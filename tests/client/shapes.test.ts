@@ -1,10 +1,13 @@
 // Stage 11c (Shapes): the projection, the proxy files, the geometry and the look settings.
+// Stage 11e: the proxies in art/proxies/ are four-view (version 6) now; the 11c
+// face-picture, relief and picking tests run on the 11c Lodge proxy kept as a
+// fixture (tests/client/fixtures/lodge_v5.json), as that code path still serves it.
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { projectRaw, projectUv, rawToUv, toBackSpace, viewDirection, type RawBlock } from '../../src/client/proxy/projection';
 import {
-  buildProxyArrays, classify, pickProjection, pointOnShape, proxyFaces, validateProxy, type ProxyFile,
+  buildProxyArrays, classify, pickProjection, pointOnShape, proxyFaces, proxyPatches, validateProxy, type ProxyFile,
 } from '../../src/client/proxy/proxyFile';
 import {
   cycleLook, drawsBuilding, getLook, getTurning, lookFromUrl, onLookChange, registerBuildingDrawer, setLook, setTurning, UPGRADES,
@@ -17,6 +20,8 @@ const BACK: RawBlock = { w: 1254, h: 1254, crop: [178, 134, 1076, 1122], anchorX
 
 const ids = readdirSync('art/proxies').filter((f) => f.endsWith('.json')).map((f) => f.replace('.json', ''));
 const load = (id: string) => JSON.parse(readFileSync(`art/proxies/${id}.json`, 'utf8')) as ProxyFile;
+/** The 11c Lodge proxy (front and back pictures), for the 11c geometry tests. */
+const loadV5 = () => JSON.parse(readFileSync('tests/client/fixtures/lodge_v5.json', 'utf8')) as ProxyFile;
 
 describe('projection', () => {
   it('maps the anchor (proxy origin) to the anchor pixel', () => {
@@ -56,21 +61,33 @@ describe('proxy files', () => {
     expect(validateProxy(p)).toEqual([]);
     expect(p.id).toBe(id);
     expect(p.parts.length).toBeGreaterThanOrEqual(3);
-    expect(p.parts.length).toBeLessThanOrEqual(13);
+    expect(p.parts.length).toBeLessThanOrEqual(16);
     expect(readFileSync(`public/assets/proxies/${id}.json`, 'utf8')).toBe(readFileSync(`art/proxies/${id}.json`, 'utf8'));
     const faces = proxyFaces(p);
     expect(faces.length).toBeGreaterThan(3);
     for (const f of faces) expect(Math.hypot(f.n.x, f.n.y, f.n.z)).toBeCloseTo(1, 6);
-    const a = buildProxyArrays(faces, { front: p.raw!.front!, back: p.raw!.back }, { mode: 'turned', hasBack: !!p.raw!.back });
+    // The 11c geometry path still takes the v6 parts (lathe, ring, beam) through a front camera.
+    const front: RawBlock = { w: 1312, h: 1199, crop: p.views![0]!.crop, anchorX: p.views![0]!.anchor[0], anchorRow: p.views![0]!.anchor[1], angleDeg: p.views![0]!.pitchDeg };
+    const a = buildProxyArrays(faces, { front }, { mode: 'turned', hasBack: false });
     expect(a.index.length % 3).toBe(0);
     expect(a.position.every(Number.isFinite)).toBe(true);
+    expect(a.uv.every(Number.isFinite)).toBe(true);
+    for (const pa of proxyPatches(p)) {
+      const q = pa.tri ? pa.tri[0] : pa.at(0, 0).p;
+      expect(Number.isFinite(q.x + q.y + q.z)).toBe(true);
+    }
+  });
+  it('keeps the 11c Lodge proxy valid (fixture)', () => {
+    const p = loadV5();
+    expect(validateProxy(p)).toEqual([]);
+    const a = buildProxyArrays(proxyFaces(p), { front: p.raw!.front!, back: p.raw!.back }, { mode: 'turned', hasBack: true });
     expect(a.uv.every(Number.isFinite)).toBe(true);
   });
 });
 
 describe('face pictures', () => {
   it('takes the front picture for what the painted camera saw, the back for the rest', () => {
-    const p = load('lodge');
+    const p = loadV5();
     const faces = proxyFaces(p);
     for (const f of faces) {
       const fp = pickProjection(f, 'turned', true, 55);
@@ -86,7 +103,7 @@ describe('face pictures', () => {
 });
 
 describe('relief', () => {
-  const p = load('lodge');
+  const p = loadV5();
   const faces = proxyFaces(p);
   const pics = { front: p.raw!.front!, back: p.raw!.back };
   const bumpy = (pic: number, u: number, v: number) => Math.sin(u * 40 + pic) * Math.cos(v * 33);
@@ -124,7 +141,7 @@ describe('relief', () => {
 
 describe('picking points on the shape', () => {
   it('finds a point on the lodge wall under its door', () => {
-    const p = load('lodge');
+    const p = loadV5();
     const q = pointOnShape(proxyFaces(p), p.raw!.front!, 627, 1000);
     // Projects back to the same pixel, on the front wall.
     const [x, row] = projectRaw(q.x, q.y, q.z, p.raw!.front!);
