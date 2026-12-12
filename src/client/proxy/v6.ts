@@ -8,6 +8,10 @@
 //     rects are end-exclusive, see docs/notes/stage-11e-art.md);
 //   section 3, B's `public/assets/proxies/<id>.json` with version 6;
 //   section 4, B's baked mesh `public/assets/proxies/<id>.v6.<lod>.bin`.
+//
+// Stage 11f (K): the buildings are drawn from the bake of tools/bake11f.mjs
+// (`public/assets/baked6/<id>.*`, read with parseBaked below); the camera
+// projection here is what the bake uses and what the tests check it against.
 
 /** View order everywhere: 0 front, 1 right (front-right corner), 2 back, 3 left (front-left corner). */
 export const VIEW_NAMES = ['front', 'right', 'back', 'left'] as const;
@@ -41,7 +45,7 @@ export interface Building6 {
   reliefScale?: number;
 }
 
-/** A card: an upright quad that turns about its up axis to face the camera (contract section 3). */
+/** A card (11e; empty from stage 11f, where every card is fixed geometry in `parts`). */
 export interface Card6 {
   name: string;
   /** Proxy space; the quad's bottom middle (B's notes). */
@@ -62,7 +66,7 @@ export interface Proxy6 {
   id: string;
   version: 6;
   views: ViewCam[];
-  parts: { name?: string }[];
+  parts: { name?: string; quad?: number[][]; swayEdge?: number | number[] }[];
   cards?: Card6[];
   anchors?: {
     stand?: [number, number, number];
@@ -75,8 +79,8 @@ export interface Proxy6 {
   };
   footprint?: { shape: FootprintShape; r?: number; w?: number; d?: number };
   flipFacing?: boolean;
-  /** B's extras; the Spirit Circle's `prayerRing.stepsPerUnit` sets its scale. */
-  extra?: { prayerRing?: { stepsPerUnit?: number } };
+  /** B's extras: the Spirit Circle's stone radius (11e `prayerRing.stoneOuterR`, 11f `stoneRadius`). */
+  extra?: { prayerRing?: { stepsPerUnit?: number; stoneOuterR?: number }; stoneRadius?: number };
 }
 
 /** Floats per vertex in the baked mesh (contract section 4). */
@@ -195,36 +199,66 @@ export function angleDiff(a: number, b: number): number {
   return d;
 }
 
-/** Cards: the cross-fade width between two views (degrees). */
-export const CARD_FADE_DEG = 15;
+// ---------------------------------------------------------------------------
+// Stage 11f (K): the baked buildings (tools/bake11f.mjs; layout in docs/notes/stage-11f-renderer.md)
 
-/**
- * Which views a card shows for a camera at azimuth `camDeg` (degrees, proxy
- * space, positive towards +x): the nearest view, and within CARD_FADE_DEG/2
- * of the half-way line to the next nearest, a cross-fade into it. Returns
- * [view A, view B, weight of B]. The shader does the same (material.ts).
- */
-export function cardViews(az: readonly number[], camDeg: number, fade = CARD_FADE_DEG): [number, number, number] {
-  let a = 0, b = 0, da = Infinity, db = Infinity;
-  for (let k = 0; k < az.length; k++) {
-    const d = Math.abs(angleDiff(camDeg, az[k]!));
-    if (d < da) { b = a; db = da; a = k; da = d; } else if (d < db) { b = k; db = d; }
-  }
-  // Half-way between the two: (db − da)/2 is the distance past the line.
-  const past = (db - da) / 2;
-  const w = 0.5 * (1 - smoothstep(0, fade / 2, past));
-  return w > 1e-4 ? [a, b, w] : [a, a, 0];
+/** Floats per vertex in a baked mesh: px py pz nx ny nz u v edge part relief sway. */
+export const BAKED_STRIDE = 12;
+/** The baked mesh's header: u32 vertexCount, u32 indexCount, u32 stride, u32 version. */
+export const BAKED_HEADER = 16;
+export const BAKED_VERSION = 1;
+
+/** A baked mesh, read from `baked6/<id>.<lod>.bin`. */
+export interface Baked6Mesh {
+  vertexCount: number;
+  /** BAKED_STRIDE floats per vertex. */
+  data: Float32Array;
+  index: Uint32Array;
 }
 
-export function smoothstep(e0: number, e1: number, x: number): number {
-  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
-  return t * t * (3 - 2 * t);
+export function parseBaked(buf: ArrayBuffer): Baked6Mesh {
+  const dv = new DataView(buf);
+  const vertexCount = dv.getUint32(0, true), indexCount = dv.getUint32(4, true);
+  const stride = dv.getUint32(8, true), version = dv.getUint32(12, true);
+  if (stride !== BAKED_STRIDE || version !== BAKED_VERSION) throw new Error(`baked mesh: stride ${stride}, version ${version}`);
+  const need = BAKED_HEADER + vertexCount * stride * 4 + indexCount * 4;
+  if (buf.byteLength < need) throw new Error(`baked mesh too short: ${buf.byteLength} < ${need}`);
+  const data = new Float32Array(vertexCount * stride);
+  for (let i = 0; i < data.length; i++) data[i] = dv.getFloat32(BAKED_HEADER + i * 4, true);
+  const index = new Uint32Array(indexCount);
+  const io = BAKED_HEADER + vertexCount * stride * 4;
+  for (let i = 0; i < indexCount; i++) index[i] = dv.getUint32(io + i * 4, true);
+  return { vertexCount, data, index };
 }
 
-/** A vertex's weights over the four views (vec4 the shader interpolates): view A gets 1 − weightB, view B weightB. */
-export function viewWeights4(viewA: number, viewB: number, weightB: number): [number, number, number, number] {
-  const w: [number, number, number, number] = [0, 0, 0, 0];
-  w[viewA] = (w[viewA] ?? 0) + 1 - weightB;
-  w[viewB] = (w[viewB] ?? 0) + weightB;
-  return w;
+export function writeBaked(m: { data: Float32Array | number[]; index: Uint32Array | number[] }): ArrayBuffer {
+  const vc = m.data.length / BAKED_STRIDE;
+  const buf = new ArrayBuffer(BAKED_HEADER + m.data.length * 4 + m.index.length * 4);
+  const dv = new DataView(buf);
+  dv.setUint32(0, vc, true);
+  dv.setUint32(4, m.index.length, true);
+  dv.setUint32(8, BAKED_STRIDE, true);
+  dv.setUint32(12, BAKED_VERSION, true);
+  for (let i = 0; i < m.data.length; i++) dv.setFloat32(BAKED_HEADER + i * 4, m.data[i]!, true);
+  const io = BAKED_HEADER + m.data.length * 4;
+  for (let i = 0; i < m.index.length; i++) dv.setUint32(io + i * 4, m.index[i]!, true);
+  return buf;
+}
+
+/** The bake's description (`baked6/<id>.json`). */
+export interface Baked6Info {
+  id: string;
+  version: number;
+  atlas: { size: number; low: number; pad: number; texelsPerUnit: number };
+  textures: { colour: string; maps: string; colourLow: string; mapsLow: string; label?: string };
+  meshes: { high: string; low: string };
+  width: number;
+  height: number;
+  band: number;
+  charts: { part: number; name: string | null; kind: string; rect: [number, number, number, number] }[];
+  seams: { chart: number; part: string; views: number[]; rect: [number, number, number, number]; texels: number; pos: [number, number, number] }[];
+  keep: { view: number; texels: number; chart: number; rect: [number, number, number, number]; pos: [number, number, number] | null }[];
+  match: { view: string; pixels: number; off: number; offStrict: number; missing: number; offAtSeams: number; otherView: number }[];
+  samples: { uv: [number, number]; pos: [number, number, number]; n: [number, number, number]; rgb: [number, number, number] }[];
+  stats: Record<string, unknown>;
 }

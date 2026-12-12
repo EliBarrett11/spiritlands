@@ -10,7 +10,7 @@ import {
   buildProxyArrays, classify, pickProjection, pointOnShape, proxyFaces, proxyPatches, validateProxy, type ProxyFile,
 } from '../../src/client/proxy/proxyFile';
 import {
-  cycleLook, drawsBuilding, getLook, getTurning, lookFromUrl, onLookChange, registerBuildingDrawer, setLook, setTurning, UPGRADES,
+  cycleLook, drawsBuilding, getLook, lookFromUrl, onLookChange, registerBuildingDrawer, setLook, UPGRADES, // 11f(K): no turning (Follow removed)
 } from '../../src/client/buildings3d';
 import { KEY_HELP } from '../../src/client/hud';
 import { settings } from '../../src/client/settings';
@@ -152,13 +152,12 @@ describe('picking points on the shape', () => {
 });
 
 describe('building looks', () => {
-  it('defaults to Shapes, Fixed', () => {
+  it('defaults to Shapes', () => {
     expect(getLook()).toBe('shapes');
-    expect(getTurning()).toBe('fixed');
   });
   it('switches by setting, URL and hotkey, and tells listeners', () => {
     const seen: string[] = [];
-    const stop = onLookChange((l, t) => seen.push(`${l}/${t}`));
+    const stop = onLookChange((l) => { seen.push(l); }); // 11f(K)
     setLook('flat');
     expect(getLook()).toBe('flat');
     expect(settings.buildingLook).toBe('flat');
@@ -167,13 +166,10 @@ describe('building looks', () => {
     expect(settings.buildingLook).toBe('flat'); // for this visit only
     expect(cycleLook()).toBe('shapes'); // the hotkey (Shift+B)
     expect(settings.buildingLook).toBe('shapes');
-    setTurning('follow');
-    expect(getTurning()).toBe('follow');
-    setTurning('fixed');
     lookFromUrl('?buildings3d=nonsense');
     expect(getLook()).toBe('shapes');
     stop();
-    expect(seen).toEqual(['flat/fixed', 'relief/fixed', 'shapes/fixed', 'shapes/follow', 'shapes/fixed']);
+    expect(seen).toEqual(['flat', 'relief', 'shapes']); // 11f(K)
     expect(KEY_HELP.some(([k, v]) => k.includes('Shift+B') && /look/i.test(v))).toBe(true);
   });
   it('asks the drawer for the current look', () => {

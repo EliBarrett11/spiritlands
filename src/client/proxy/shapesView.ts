@@ -1,19 +1,18 @@
-// Stage 11e (C): draws the v6 four-view buildings in the Shapes look, and
-// registers itself as that look's drawer (buildings3d.ts).
+// Stage 11e (C), reworked in stage 11f (K): draws the baked v6 buildings in
+// the Shapes look, and registers itself as that look's drawer (buildings3d.ts).
 //
-// One InstancedMesh per building type and quality (High: B's `high` bin,
-// Low: the coarser `low` bin), plus one for each type's cards. A type's
-// files load the first time one of its buildings is drawn (library6.ts);
-// until then the flat picture shows.
+// One InstancedMesh per building type and quality (High: the baked `high`
+// mesh and 2048² atlas, Low: the `low` mesh and 1024² atlas). A type's files
+// load the first time one of its buildings is drawn (library.ts); until then
+// the flat picture shows.
 //
 // Placement (placement()): the proxy origin (the footprint centre) on the
 // lowest ground under the footprint, standing along the ground normal, as
 // big as the flat picture (world per proxy unit = perPx / the flat picture's
-// sheet px per frame px × the front view's scale), lined up with the flat
-// picture as 11c did (originShift). Fixed (the default) keeps the building's
-// own facing; Follow turns it with the camera once the camera is more than
-// FOLLOW_MAX_DEG off its front. The Dock may turn 180° (`flipFacing`). The
-// Campfire faces the camera square on (CAMERA_FACING).
+// sheet px per frame px × the front view's scale), keeping the building's own
+// facing (the Dock may turn 180°, `flipFacing`). Stage 11f: every building is
+// Fixed (Follow and the camera-facing Campfire are gone): the picture is
+// baked onto the shape, so nothing depends on the camera.
 //
 // Section 6 of the stage 11e contract (for part D): worldAnchor, setRise,
 // setBurn and setBalloonHidden, exported at the bottom; they act on the view
@@ -21,25 +20,16 @@
 
 import * as THREE from 'three';
 import {
-  type BuildingDraw, type BuildingDrawer, type PicturePoint, getTurning, registerBuildingDrawer, UPGRADES,
+  type BuildingDraw, type BuildingDrawer, type PicturePoint, registerBuildingDrawer, UPGRADES,
 } from '../buildings3d';
 import {
   BUILDING_RELIEF_V6, type Library6, type Lod, type Type6, ensureType, pictureToProxy,
 } from './library';
-import { BUMP_V6, MAX_CARDS6, createCard6Material, createShape6Material, type Shape6MaterialInput } from './material';
-import { TRIBE_LINEAR } from './material';
+import { BUMP_V6, PENNANT_SWAY_V6, TRIBE_LINEAR, createShape6Material } from './material';
+import type { Proxy6 } from './v6';
 import type { SunShadow } from '../sunShadow';
 
-/** Follow: the most the camera may see a building off its front before it turns with the camera (the corners are painted). */
-export const FOLLOW_MAX_DEG = 60;
-/**
- * Buildings that always face the camera square on, whatever the turning.
- * The Campfire: on the turntable its four views are near copies of one
- * another (a ring of stones round a fire), and facing the camera keeps the
- * front painting, which is the best of the four, with no cross-fades.
- */
-export const CAMERA_FACING = new Set(['campfire']);
-/** Buildings drawn flat in the game even in Shapes (none in 11e: the Spirit Circle is 3D now). */
+/** Buildings drawn flat in the game even in Shapes (none: the Spirit Circle is 3D). */
 export const SHAPES_FLAT_IN_GAME: readonly string[] = [];
 /**
  * Line the shape's front edge up with the flat picture's bottom edge, as 11c
@@ -47,6 +37,17 @@ export const SHAPES_FLAT_IN_GAME: readonly string[] = [];
  * is where the sim's footprint (and the Spirit Circle's prayer ring) is.
  */
 export const ORIGIN_LINEUP = false;
+
+// 11f(K): stand-in for part R's rules6.spiritCircleScale(proxy, cell); swap on merge.
+/** The Spirit Circle's stones reach this many typical steps from its centre (Part 3). */
+export const SPIRIT_STONES_STEPS = 1.7;
+/** A typical step in cells at n = 64 (11e D's typicalStep). */
+export const STEP_CELLS = 1.02;
+/** World units per proxy unit for the Spirit Circle: its stones at SPIRIT_STONES_STEPS from the centre. */
+export function spiritCircleScaleStandIn(proxy: Proxy6, cell: number): number {
+  const r = proxy.extra?.stoneRadius ?? proxy.extra?.prayerRing?.stoneOuterR ?? 261;
+  return (SPIRIT_STONES_STEPS * STEP_CELLS * cell) / r;
+}
 
 /** A shape placed in the world: origin and unit axes, world units per proxy unit, collapse. */
 export interface ShapePlacement {
@@ -87,12 +88,6 @@ interface Slot {
   count: number;
   /** Per instance, 4 floats each. */
   attrs: Record<string, Float32Array>;
-  cards: THREE.InstancedMesh | null;
-  cardMat: THREE.ShaderMaterial | null;
-  cardDepthMat: THREE.ShaderMaterial | null;
-  cardCap: number;
-  cardCount: number;
-  cardAttrs: Record<string, Float32Array>;
 }
 
 interface TypeMesh {
@@ -103,21 +98,12 @@ interface TypeMesh {
 }
 
 const INST = ['iTint', 'iFx', 'iGround', 'iFx2'] as const;
-const CARD_INST = [...INST, 'iCard', 'iCardSize'] as const;
 
 const _m = new THREE.Matrix4();
 const _r = new THREE.Vector3();
 const _u = new THREE.Vector3();
 const _f = new THREE.Vector3();
 const _g = new THREE.Vector3();
-
-function cardGeometry(): THREE.BufferGeometry {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
-  g.setAttribute('corner', new THREE.Float32BufferAttribute([-0.5, -0.5, 0.5, -0.5, 0.5, 0.5, -0.5, 0.5], 2));
-  g.setIndex([0, 1, 2, 0, 2, 3]);
-  return g;
-}
 
 function growArray(a: Float32Array | undefined, n: number): Float32Array {
   const b = new Float32Array(n);
@@ -134,10 +120,8 @@ export class ShapesView implements BuildingDrawer {
   enabled = true;
   /** Debug: the relief amount (null: BUILDING_RELIEF_V6, or 0 with the relief upgrade off). */
   forceRelief: number | null = null;
-  /** Debug: the picture as painted (no light, no tribe colour). */
-  unlit = false;
-  /** Debug: every face from this view (0 front, 1 right, 2 back, 3 left; -1 off). */
-  forceView = -1;
+  /** Debug: the baked picture without light (1), or the atlas UV as colour (2, the stability test). */
+  unlit: boolean | number = false;
   /** The sun shadow pass, if the game has one. */
   shadow: SunShadow | null = null;
   /** Part D's state per building id (section 6). */
@@ -166,9 +150,6 @@ export class ShapesView implements BuildingDrawer {
         s.mesh.dispose();
         s.mat.dispose();
         s.depthMat.dispose();
-        s.cards?.dispose();
-        s.cardMat?.dispose();
-        s.cardDepthMat?.dispose();
       }
     }
   }
@@ -207,12 +188,7 @@ export class ShapesView implements BuildingDrawer {
   }
 
   begin(): void {
-    for (const tm of this.types.values()) for (const s of Object.values(tm.slots)) { s.count = 0; s.cardCount = 0; }
-  }
-
-  /** Whether a type keeps its facing (Fixed) or turns with the camera (Follow). */
-  fixed(t: Type6): boolean {
-    return getTurning() === 'fixed' && !CAMERA_FACING.has(t.id);
+    for (const tm of this.types.values()) for (const s of Object.values(tm.slots)) s.count = 0;
   }
 
   /** World units per sim step (the grid cell), if the game set it: for scales B gives in steps. */
@@ -220,13 +196,11 @@ export class ShapesView implements BuildingDrawer {
 
   /**
    * World units per proxy unit for a flat-picture scale (world units per
-   * frame px). B's `extra.prayerRing.stepsPerUnit` (the Spirit Circle) wins
-   * when the cell size is known, so the sim's prayer ring falls just outside
-   * the stones.
+   * frame px). The Spirit Circle, once the cell size is known, is scaled from
+   * Elliott's art: its stones about 1.7 steps from the centre (stage 11f).
    */
   scaleOf(t: Type6, perPx: number): number {
-    const spu = t.proxy.extra?.prayerRing?.stepsPerUnit;
-    if (spu && this.cell > 0) return spu * this.cell;
+    if (t.id === 'spirit_circle' && this.cell > 0) return spiritCircleScaleStandIn(t.proxy, this.cell); // 11f(K): rules6.spiritCircleScale on merge
     return (perPx / t.flatRawPerPx) * (t.proxy.views[0]!.scale || 1);
   }
 
@@ -260,16 +234,6 @@ export class ShapesView implements BuildingDrawer {
     if (_f.lengthSq() < 1e-10) _f.copy(_g);
     _f.normalize();
     if (t.proxy.flipFacing) _f.negate();
-    if (CAMERA_FACING.has(t.id)) _f.copy(_g);
-    else if (!this.fixed(t)) {
-      const max = (FOLLOW_MAX_DEG * Math.PI) / 180;
-      const ang = Math.atan2(_r.crossVectors(_g, _f).dot(up), THREE.MathUtils.clamp(_g.dot(_f), -1, 1));
-      if (Math.abs(ang) > max) {
-        const a = Math.sign(ang) * max;
-        _r.crossVectors(up, _g);
-        _f.copy(_g).multiplyScalar(Math.cos(a)).addScaledVector(_r, Math.sin(a)).normalize();
-      }
-    }
     o.fwd.copy(_f);
     o.right.crossVectors(up, o.fwd).normalize();
     o.scale = this.scaleOf(t, perPx);
@@ -284,8 +248,8 @@ export class ShapesView implements BuildingDrawer {
     if (s) return s;
     const t = tm.t;
     const geo = t.geos[lod];
-    if (!geo || !t.colour) return null;
-    const b6 = t.b6;
+    const colour = t.colour[lod], maps = t.maps[lod];
+    if (!geo || !colour) return null;
     const balloonParts = t.proxy.anchors?.balloon?.parts ?? (t.parts.has('balloon') ? [t.parts.get('balloon')!] : []);
     const balloonPart = balloonParts[0] ?? -1;
     let balloonCentre: [number, number, number] = [0, 0, 0];
@@ -293,22 +257,14 @@ export class ShapesView implements BuildingDrawer {
       const m = t.meshes[lod]!;
       let n = 0, x = 0, y = 0, z = 0, y0 = Infinity;
       for (let i = 0; i < m.vertexCount; i++) {
-        if (Math.round(m.data[i * 12 + 10]!) !== balloonPart) continue;
+        if (Math.round(m.data[i * 12 + 9]!) !== balloonPart) continue;
         x += m.data[i * 12]!; y += m.data[i * 12 + 1]!; z += m.data[i * 12 + 2]!; n++;
         y0 = Math.min(y0, m.data[i * 12 + 1]!);
       }
       if (n) balloonCentre = [x / n, y0, z / n];
     }
-    const cards = (t.proxy.cards ?? []).slice(0, MAX_CARDS6);
-    const opts: Shape6MaterialInput = {
-      colour: t.colour, maps: t.maps, atlasW: b6.atlas.w, atlasH: b6.atlas.h, uv: t.uv,
-      rects: b6.views.map((v) => v.atlasRect),
-      balloon: t.proxy.anchors?.balloon?.rect,
-      balloonParts, balloonCentre,
-      azimuthDeg: t.proxy.views.map((v) => v.azimuthDeg),
-      cardRects: cards.map((c) => c.views.map((v) => v.rect)),
-      cardSkylines: cards.map((c) => c.views.map((v) => v.skyline)),
-    };
+    const size = lod === 'high' ? t.baked.atlas.size : t.baked.atlas.low;
+    const opts = { colour, maps: maps ?? null, atlasW: size, atlasH: size, balloonParts, balloonCentre };
     const mat = createShape6Material(opts);
     const depthMat = createShape6Material(opts, true);
     const mesh = new THREE.InstancedMesh(geo, mat, 1);
@@ -316,19 +272,7 @@ export class ShapesView implements BuildingDrawer {
     mesh.frustumCulled = false;
     mesh.count = 0;
     this.group.add(mesh);
-    s = {
-      mesh, mat, depthMat, cap: 0, count: 0, attrs: {},
-      cards: null, cardMat: null, cardDepthMat: null, cardCap: 0, cardCount: 0, cardAttrs: {},
-    };
-    if (cards.length) {
-      s.cardMat = createCard6Material(opts);
-      s.cardDepthMat = createCard6Material(opts, true);
-      s.cards = new THREE.InstancedMesh(cardGeometry(), s.cardMat, 1);
-      s.cards.name = `cards6:${t.id}:${lod}`;
-      s.cards.frustumCulled = false;
-      s.cards.count = 0;
-      this.group.add(s.cards);
-    }
+    s = { mesh, mat, depthMat, cap: 0, count: 0, attrs: {} };
     tm.slots[lod] = s;
     return s;
   }
@@ -383,22 +327,6 @@ export class ShapesView implements BuildingDrawer {
       iFx2: [st?.rise ?? 1, st?.burn ?? 0, st?.charred ? 1 : 0, st?.balloonHidden ? 1 : 0],
     };
     for (const name of INST) s.attrs[name]!.set(vals[name]!, k * 4);
-    const cards = t.proxy.cards ?? [];
-    if (s.cards && cards.length) {
-      const need = s.cardCount + Math.min(cards.length, MAX_CARDS6);
-      if (need > s.cardCap) {
-        const cap = Math.max(8, s.cardCap * 2, need);
-        s.cards = this.grow(s.cards, s.cardAttrs, CARD_INST, s.cardCap, cap);
-        s.cardCap = cap;
-      }
-      cards.slice(0, MAX_CARDS6).forEach((cd, ci) => {
-        const j = s.cardCount++;
-        s.cards!.setMatrixAt(j, _m);
-        for (const name of INST) s.cardAttrs[name]!.set(vals[name]!, j * 4);
-        s.cardAttrs.iCard!.set([cd.pos[0], cd.pos[1], cd.pos[2], ci], j * 4);
-        s.cardAttrs.iCardSize!.set([cd.w, cd.h, cd.sway ?? 1, (ci * 0.37 + (id ?? 0) * 0.11) % 1], j * 4);
-      });
-    }
     if (id !== undefined) {
       let pl = this.placed.get(id);
       if (!pl) this.placed.set(id, (pl = { t, p: { origin: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3(), fwd: new THREE.Vector3(), scale: 1, sx: 1, sy: 1 } }));
@@ -439,8 +367,7 @@ export class ShapesView implements BuildingDrawer {
   }
 
   /** Uploads this frame's instances and sets the live uniforms. */
-  end(camera: THREE.Camera): void {
-    const camUp = _u.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+  end(_camera?: THREE.Camera): void {
     for (const tm of this.types.values()) {
       for (const [lod, s] of Object.entries(tm.slots) as [Lod, Slot][]) {
         const geo = tm.t.geos[lod];
@@ -451,43 +378,32 @@ export class ShapesView implements BuildingDrawer {
         }
         s.mesh.count = s.count;
         s.mesh.visible = s.count > 0;
-        if (s.cards) { s.cards.count = s.cardCount; s.cards.visible = s.cardCount > 0; }
         if (s.count === 0) continue;
         s.mesh.instanceMatrix.needsUpdate = true;
         for (const name of INST) {
           const a = s.mesh.geometry.getAttribute(name) as THREE.InstancedBufferAttribute | undefined;
           if (a) a.needsUpdate = true;
         }
-        if (s.cards && s.cardCount > 0) {
-          s.cards.instanceMatrix.needsUpdate = true;
-          for (const name of CARD_INST) {
-            const a = s.cards.geometry.getAttribute(name) as THREE.InstancedBufferAttribute | undefined;
-            if (a) a.needsUpdate = true;
-          }
-        }
-        for (const mat of [s.mat, s.cardMat]) {
-          if (!mat) continue;
+        for (const mat of [s.mat, s.depthMat]) {
           const u = mat.uniforms;
-          (u.uCamUp!.value as THREE.Vector3).copy(camUp);
           // uBump: world units of height per unit of the bump map.
           u.uBump!.value = UPGRADES.bump ? BUMP_V6 * tm.scale : 0;
           u.uGlow!.value = UPGRADES.living ? 1 : 0;
           u.uSway!.value = UPGRADES.living ? 1 : 0;
-          u.uUnlit!.value = this.unlit ? 1 : 0;
-          if (u.uBalloonLife) u.uBalloonLife.value = UPGRADES.living ? 1 : 0;
-          if (u.uForceView) u.uForceView.value = this.forceView;
+          u.uSwayV!.value = UPGRADES.living ? PENNANT_SWAY_V6 : 0;
+          u.uUnlit!.value = Number(this.unlit);
+          u.uBalloonLife!.value = UPGRADES.living ? 1 : 0;
         }
       }
     }
   }
 
-  /** Draws the shapes' (and cards') depth from the sun (call after end, before the main render). */
+  /** Draws the shapes' depth from the sun (call after end, before the main render). */
   renderShadow(renderer: THREE.WebGLRenderer, sun: SunShadow): void {
     const swap = (depth: boolean) => {
       for (const tm of this.types.values()) {
         for (const s of Object.values(tm.slots)) {
           s.mesh.material = depth ? s.depthMat : s.mat;
-          if (s.cards) s.cards.material = depth ? s.cardDepthMat! : s.cardMat!;
         }
       }
     };

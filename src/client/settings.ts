@@ -12,8 +12,6 @@
 export type Quality = 'high' | 'low';
 /** Stage 11c: how buildings are drawn (buildings3d.ts): flat pictures, pictures in relief, or shapes. */
 export type BuildingLook = 'flat' | 'relief' | 'shapes';
-/** Stage 11c: shapes turn with the camera (within reason), or keep their facing on the ground. */
-export type BuildingTurning = 'follow' | 'fixed';
 
 export interface ClientSettings {
   /** How bright nights are: 0 dark .. 1 bright. 0.5 is the designed look. */
@@ -26,9 +24,8 @@ export interface ClientSettings {
   masterVolume: number;
   musicVolume: number;
   effectsVolume: number;
-  /** Stage 11c: the building look (default shapes) and how shapes turn (default fixed). */
+  /** Stage 11c: the building look (default shapes). 11f(K): shapes always keep their facing (the Follow turning is gone). */
   buildingLook: BuildingLook;
-  buildingTurning: BuildingTurning;
   /** Stage 11d: units drawn as lit, rounded relief (default on); off: the flat frames. */
   unitRelief: boolean;
 }
@@ -48,7 +45,6 @@ export const DEFAULT_SETTINGS: Readonly<ClientSettings> = Object.freeze({
   musicVolume: 0.6,
   effectsVolume: 0.8,
   buildingLook: 'shapes',
-  buildingTurning: 'fixed',
   unitRelief: true,
 });
 
@@ -78,7 +74,6 @@ export function sanitizeSettings(raw: Partial<Record<SettingsKey, unknown>>, bas
     musicVolume: unit(raw.musicVolume, base.musicVolume),
     effectsVolume: unit(raw.effectsVolume, base.effectsVolume),
     buildingLook: raw.buildingLook === 'flat' || raw.buildingLook === 'relief' || raw.buildingLook === 'shapes' ? raw.buildingLook : base.buildingLook,
-    buildingTurning: raw.buildingTurning === 'follow' || raw.buildingTurning === 'fixed' ? raw.buildingTurning : base.buildingTurning,
     unitRelief: typeof raw.unitRelief === 'boolean' ? raw.unitRelief : base.unitRelief,
   };
 }
@@ -124,7 +119,6 @@ export class SettingsStore {
   get musicVolume(): number { return this.s.musicVolume; }
   get effectsVolume(): number { return this.s.effectsVolume; }
   get buildingLook(): BuildingLook { return this.s.buildingLook; }
-  get buildingTurning(): BuildingTurning { return this.s.buildingTurning; }
   get unitRelief(): boolean { return this.s.unitRelief; }
   set unitRelief(v: boolean) { this.set({ unitRelief: v }); }
 

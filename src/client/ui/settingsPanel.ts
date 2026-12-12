@@ -6,7 +6,7 @@
 
 import { DEFAULT_SETTINGS, settings, type ClientSettings } from '../settings';
 import { KEY_HELP } from '../hud';
-import { getLook, getTurning, LOOK_NAMES, LOOKS, setLook, setTurning } from '../buildings3d';
+import { getLook, LOOK_NAMES, LOOKS, setLook } from '../buildings3d'; // 11f(K): no Building turning row (Follow is gone)
 import { glyph, h, keycap, uiButton } from './kit';
 import { unitReliefSwitch } from '../relief/unitReliefSetting';
 import { ensureTheme } from './theme';
@@ -141,8 +141,6 @@ export class SettingsPanel {
         'A rumble while shaping the land and for big spells.'),
       this.row('Buildings', this.bind(segmented(LOOKS, LOOKS.map((l) => LOOK_NAMES[l]), getLook, setLook)),
         'Flat pictures, pictures with relief, or solid shapes with the pictures on them. (Shift+B)'),
-      this.row('Building turning', this.bind(segmented(['fixed', 'follow'] as const, ['Fixed', 'Follow'], getTurning, setTurning)),
-        'Shapes: buildings keep their facing and show their backs (Fixed), or turn a little with the camera (Follow).'),
       this.row('Unit relief', this.bind(segmented(['on', 'off'] as const, ['On', 'Off'], () => (unitReliefSwitch.get() ? 'on' : 'off'), (v) => unitReliefSwitch.set(v === 'on'))),
         'Units drawn softly rounded and lit from the side the light is on, casting their real shadows. Off: the flat pictures.'),
     );
