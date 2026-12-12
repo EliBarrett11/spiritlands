@@ -469,6 +469,41 @@ Client only; the sim does not know about any of this. Everything comes from Elli
   - `?debug=perf3d&look=…` builds the 61-building, 400-tree test village; `node scripts/perf3d.cjs` times it.
   - Match scores, frame times and the hard buildings are in BUILD_LOG stage 11c.
 
+## Rounded, lit units (stage 11d)
+
+Client only; the sim does not know about any of this. It uses no new art: every unit frame is rounded using a depth map made from Elliott's own sheets.
+
+- **Depth strips** (`tools/art3d.mjs`, run by `npm run art`):
+  - Every unit sheet and still has a greyscale strip, `public/assets/depth/units/<id>.png`, with a copy in `art/depth/units/`.
+  - The strip has one cell per frame, about 1/3 of the frame size, in the sheet's frame order. It is listed as `depth` in `atlas.json` (white = near, stored as depth / 1.2, 0 outside the figure).
+  - **How a cell is made:**
+    1. Bulge: sqrt(edge distance / its 98th percentile).
+    2. Add painted detail: a 2 px blur minus a 10 px blur of the brightness.
+    3. Combine as clamp(0.9 · bulge + 0.6 · detail, 0, 1.2), then blur by 1/120 of the frame height.
+  - Only specks smaller than 2% of the largest piece are dropped, so a flung shield or blade keeps its own depth.
+  - **Hand-made override:** put a strip at `art/raw/depth/units/<id>.png`, laid out like the generated one (white near, any size, same frame order), and `npm run art` uses it in place of the computed cells. It is still cut to the figure's outline. None exist yet; BUILD_LOG stage 11d lists the sheets that would gain most.
+- **Relief** (`src/client/relief/unit*.ts`):
+  - While Unit relief is on, every unit frame (corpses and units in canoes and balloons too) is drawn as a grid pushed toward the camera by depth × `UNIT_RELIEF` (0.17) of the frame height. The texture position never moves.
+  - Grid sizes: 40×40 under 16 units from the camera, 16×16 under 60, and a flat quad beyond. Low quality brings the steps closer (× 0.6). Neighbouring steps cross-fade with a dither.
+  - Each step is one instanced draw call.
+  - Everything the flat sprite does is kept: lean, mirror, poses and ragdoll, cross-fades, opacity and the Shade shimmer, tribe colours, flash, grey, highlight, haze and rings.
+  - Pixels still take the depth at the unit's feet, so buildings and silhouettes hide units exactly as before.
+- **Light:** the 11c light (sun, moon, ambient, spell flash and doorway pools) falls on the relief normal.
+  - Result = flat colour + picture × (light on relief − light on flat picture) × `UNIT_LIGHT_MIX` (0.5).
+  - This is the "picture × mix(1, lighting, 0.5)" idea in a form that does not wash out under a low sun.
+  - The moonlit rim is kept, and mirroring flips the normal's sideways part.
+- **Shadows:** while relief is on, units add their true outline to the 11c sun shadow map, in every building look. In the shadow pass each unit stands upright facing the sun. The soft blob under a unit drops to 0.45 strength while real shadows are drawn.
+- **Switch:**
+  - Settings > Unit relief (remembered, on by default).
+  - `?unitrelief=0` for one visit.
+  - The debug HUD has a toggle, an amount slider and a near/mid/far count.
+  - Console: `window.spirit.unitRelief`.
+- **Debug pages:**
+  - `?debug=anims` shows each sheet's depth strip with the current frame outlined. T opens the relief turntable with a circling light; `,` and `.` change the role.
+  - `?debug=unitrelief`: every role in front of a Lodge.
+  - `?debug=perfunits`: the 300-unit battle, timed by `node scripts/perfunits.cjs`.
+  - `node scripts/unitmatch.cjs`: the relief-against-flat match check.
+
 ## Art and rendering
 
 The client only; none of this touches the sim or its determinism.
