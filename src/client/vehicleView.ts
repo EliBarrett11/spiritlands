@@ -30,10 +30,14 @@ import { FACES } from '../sim/planet';
 import {
   type Entity, type Kin, type Vehicle, KIND_BALLOON, KIND_CANOE, KIND_KIN, KIN_HEIGHT_MILLI, ROLE_KIN,
   VEH_MOVING, VEH_UNLOADING, VEH_WRECKED,
+  KIND_LODGE, VEH_IDLE, // 11e(D)
 } from '../sim/entities';
 import { KIN_ABOARD } from '../sim/kin';
 import { HEIGHT_SCALE, PLANET_RADIUS, type PlanetView } from './planetMesh';
-import { type EntityView, ROLE_ART, ROLE_SCALE, positionDir } from './entityView';
+import { type EntityView, ROLE_ART, ROLE_SCALE, familyOf, positionDir } from './entityView';
+// 11e(D): a new canoe or balloon waits at its yard; the Balloon Lodge hides its painted balloon meanwhile.
+import { setBalloonHidden } from './proxy/shapesView';
+import { YARD_CELLS, balloonWaitPoint, balloonWaiting, canoeWaitPoint, shapePlaced, updateBalloonMasks, waitWeight } from './rules6';
 import type { PackedAtlas, SpriteFrame } from './spriteAtlas';
 import { DECAL_HOVER, DECAL_SELECT, DECAL_SHADOW, DECAL_TRIBE, GROUNDED_LEAN_DEG, SpriteBatch } from './spriteBatch';
 import { FOG_SEEN } from './fogView';
@@ -162,6 +166,9 @@ export class VehicleView {
   private kinPx: number;
   /** Kin in mid-air from a sinking canoe this frame: EntityView skips them (it draws them once they are down). */
   private thrown = new Set<number>();
+  /** 11e(D): where each vehicle was first seen (its launch spot, for waiting at its yard), and the Balloon Lodges hiding their painted balloon. */
+  private born = new Map<number, THREE.Vector3>();
+  private balloonHidden = new Set<number>();
 
   constructor(private atlas: PackedAtlas, private anims: AnimLibrary, private ev: EntityView) {
     this.air = new SpriteBatch(atlas.texture);
@@ -243,12 +250,16 @@ export class VehicleView {
     this.lastTime = time;
     const seen = new Set<number>();
     const balloons: { v: Vehicle; dir: THREE.Vector3; dist: number }[] = [];
+    const waiting = new Set<number>(); // 11e(D): Balloon Lodges with a balloon waiting
     for (const v of this.vehicles(match)) {
       if (v.dead) continue;
       seen.add(v.id);
+      // 11e(D): where it was launched (first seen), before the fog check so it is known when it comes into sight.
+      if (!this.born.has(v.id)) this.born.set(v.id, positionDir(match.planet.n, v.face, v.x, v.y, new THREE.Vector3()));
       // Fog: another tribe's vehicle shows only in sight (a debug page's fakes always show).
       if (v.tribe !== this.ev.localTribe && this.ev.known(match, v.node) < FOG_SEEN && !this.extras?.vehicles.includes(v)) continue;
       const dir = this.dirOf(match, v, alpha, new THREE.Vector3());
+      if (this.waitAtYard(match, v, dir) && v.kind === KIND_BALLOON) waiting.add(v.home);
       if (v.kind === KIND_CANOE) this.drawCanoe(match, view, camera, v, dir, alpha, time, dt, w, h, opts);
       else balloons.push({ v, dir, dist: camera.position.distanceToSquared(dir.clone().multiplyScalar(PLANET_RADIUS)) });
     }
@@ -257,6 +268,38 @@ export class VehicleView {
     balloons.sort((a, b) => b.dist - a.dist);
     for (const b of balloons) this.drawBalloon(match, view, camera, b.v, b.dir, alpha, time, dt, w, h, opts);
     for (const id of this.tracks.keys()) if (!seen.has(id)) { this.tracks.delete(id); this.prev.delete(id); }
+    for (const id of this.born.keys()) if (!seen.has(id)) this.born.delete(id); // 11e(D)
+    updateBalloonMasks(waiting, this.balloonHidden, setBalloonHidden); // 11e(D)
+  }
+
+  /**
+   * 11e(D): a new canoe waits on the water just past its Dock's slipway end,
+   * a new balloon on the ground in front of its lodge's ramp (rules6.ts).
+   * Near where it was launched, `dir` moves there (sliding back to the sim's
+   * place as it leaves); an idle canoe lies along the slipway. Returns
+   * whether it is waiting (a balloon then hides the lodge's painted one).
+   */
+  private waitAtYard(match: MatchState, v: Vehicle, dir: THREE.Vector3): boolean {
+    if (v.home < 0 || v.state === VEH_WRECKED) return false;
+    const l = match.entities.byId.get(v.home);
+    if (!l || l.kind !== KIND_LODGE || l.wreck) return false;
+    const pl = shapePlaced(l.id, familyOf(l.btype).finished);
+    const born = this.born.get(v.id);
+    if (!pl || !born) return false;
+    const cell = this.ev.cell;
+    const spot = v.kind === KIND_CANOE ? canoeWaitPoint(pl.t.proxy, pl.p, CANOE_CELLS * cell, _p) : balloonWaitPoint(pl.t.proxy, pl.p, cell, _p);
+    if (!spot) return false;
+    // Launched at its yard (the sim puts it on the ring round the lodge, any side), not first seen far off.
+    if (born.distanceTo(_q.copy(pl.p.origin).normalize()) * PLANET_RADIUS > cell * YARD_CELLS) return false;
+    const dist = positionDir(match.planet.n, v.face, v.x, v.y, _q).distanceTo(born) * PLANET_RADIUS / cell;
+    const w = waitWeight(dist);
+    if (w <= 0) return false;
+    dir.multiplyScalar(PLANET_RADIUS).lerp(spot, w).normalize();
+    if (v.kind === KIND_CANOE && v.dirX === 0 && v.dirY === 0 && w > 0.5) {
+      // Lying along the slipway, its bow out to the water.
+      this.track(v.id).heading.copy(pl.p.fwd).negate();
+    }
+    return v.kind === KIND_BALLOON && balloonWaiting({ idle: v.state === VEH_IDLE, alt: v.alt, distCells: dist });
   }
 
   /** Uploads the balloons' batch (call with EntityView.finish). */

@@ -54,6 +54,13 @@ import { FOG_SEEN, type FogMatch, type FogView } from './fogView';
 import { reachOf } from '../sim/fog';
 import { cameraAngle, chooseView, facingVector, VIEW_FADE_S, VIEW_NAMES } from './buildingViews';
 import { drawsBuilding, type PicturePoint } from './buildings3d'; // stage 11c: Shapes (and Relief) draw finished buildings
+// 11e(D): the v6 building rules (prompt parts 5 and 6).
+import { activeShapes, setBurn, setRise, type ShapePlacement } from './proxy/shapesView';
+import type { Proxy6 } from './proxy/v6';
+import {
+  COLLAPSE_DUST_STEP, PRAYER_CLEAR_CELLS, RISE_DUST_STEPS, WORN_RING_STEPS, burnState, clearOfStones, foundation6, placedPoint, riseAt,
+  shapePlaced, stoneOuterR, typicalStep,
+} from './rules6';
 import {
   DECAL_ARROW, DECAL_PLOT, DECAL_PLOT_ROUND, DECAL_FOUNDATION, DECAL_FOUNDATION_ROUND, DECAL_ASH_RING, DECAL_MUD_BANK, DECAL_WORN_RING,
   DECAL_GHOST_PLOT, DECAL_GHOST_PLOT_ROUND, DECAL_CONTACT, DECAL_TRIBE, DECAL_ENEMY, DECAL_HOVER, DECAL_SELECT, DECAL_SHADOW, DecalBatch, GROUNDED_LEAN_DEG, SpriteBatch,
@@ -691,6 +698,12 @@ export class EntityView {
   private treeHit = new Map<number, number>();
   /** Each lodge's stage picture and when it changed (for the settle and dust). */
   private stageAt = new Map<number, { stage: string; since: number }>();
+  /** 11e(D), debug (console, screenshots): hold every building that is rising at this much risen (null: off). */
+  debugRise: number | null = null;
+  /** 11e(D): when each building finished (it rises out of its site), and the dust steps puffed so far. */
+  private risenAt = new Map<number, { t0: number; dust: number }>();
+  /** 11e(D): each tribe's Spirit Circle entity (praying units stand clear of its stones). */
+  private circleOf = new Map<number, number>();
   /** Burning lodges seen last frame, so their remains can stay once the sim removes them. */
   private burning = new Map<number, { dir: THREE.Vector3; face: number; facing: number; tribe: number; btype: number }>();
   private ruins = new Map<number, { dir: THREE.Vector3; face: number; facing: number; tribe: number; btype: number; t0: number }>();
@@ -1032,9 +1045,12 @@ export class EntityView {
         // Stage 7: a defeated tribe's circle goes dark (charred, its fire out).
         const out = (match.tribes[e.tribe]?.defeated ?? -1) >= 0;
         // Stage 11: a worn earth ring round it, where feet have walked.
+        // 11e(D): under the sim's prayer ring (the 3D circle's floor covers its inside).
+        this.circleOf.set(e.tribe, e.id);
         if (FOUNDATIONS) {
           this.groundPos(view, _dir, _pp);
-          decals.add(_pp, width * 0.78, DECAL_WORN_RING, 1, this.groundNormal(view, _dir, width * 0.5, _pn));
+          const worn = shapePlaced(e.id, 'spirit_circle') ? WORN_RING_STEPS * typicalStep(match.planet.n) : width * 0.78;
+          decals.add(_pp, worn, DECAL_WORN_RING, 1, this.groundNormal(view, _dir, width * 0.5, _pn));
         }
         const b = this.drawBuilding(view, e.id, _dir, 'spirit_circle', width / cell, e.face, e.facing, camera, time, {
           tribe: e.tribe, shadow: 0.5, char: out ? 0.85 : undefined,
@@ -1142,8 +1158,10 @@ export class EntityView {
       const age = time - r.t0;
       if (age > RUIN_S || age < 0) {
         this.ruins.delete(id);
+        activeShapes()?.forget(id); // 11e(D)
         continue;
       }
+      setBurn(id, 1, true); // 11e(D): the remains: fully dark, the roof sunk
       const fam = familyOf(r.btype);
       const opacity = Math.min(1, (RUIN_S - age) / RUIN_FADE_S);
       if (fam.charred) {
@@ -1293,7 +1311,20 @@ export class EntityView {
     const reveal = !code ? undefined : stage === 'site' ? SITE_REVEAL : stage === 'frame' ? look.reveal : undefined;
     let st = this.stageAt.get(e.id);
     const changed = !!st && st.stage !== stage;
+    // 11e(D): finishing (from its site or frame), the shape rises out of the scaffold.
+    if (changed && stage === 'finished' && (st!.stage === 'site' || st!.stage === 'frame')) this.risenAt.set(e.id, { t0: time, dust: 0 });
     if (!st || changed) this.stageAt.set(e.id, (st = { stage, since: changed ? time : -99 }));
+    const rising = this.risenAt.get(e.id);
+    const rise = rising ? this.debugRise ?? riseAt(time - rising.t0) : 1;
+    if (rising && ((rise >= 1 && this.debugRise === null) || stage !== 'finished')) this.risenAt.delete(e.id);
+    setRise(e.id, rise);
+    // 11e(D): burning on the shape: set alight but standing, darker as its health falls; wrecked, lodgeLook's burn, charred at the end.
+    {
+      const max = Math.max(1, BUILDING_TYPES[e.btype]!.hp);
+      const fire = !e.wreck && e.fire > 0 ? Math.min(0.6, 0.15 + 0.6 * (1 - e.hp / max)) : 0;
+      const bs = e.wreck ? burnState(look.char, CHARRED_AT) : { level: fire, charred: false };
+      setBurn(e.id, bs.level, bs.charred);
+    }
     const age = time - st.since;
     // Settle: the new picture starts a touch stretched and eases down with a small bounce.
     const settle = age >= 0 && age < SETTLE_S
@@ -1310,6 +1341,15 @@ export class EntityView {
         hurt: e.wreck ? 0 : Math.max(e.fire > 0 ? 0.7 : 0, 1 - e.hp / Math.max(1, BUILDING_TYPES[e.btype]!.hp)) },
     });
     if (changed) this.puffs.push({ pos: b.pos.clone(), width: b.width });
+    // 11e(D): a little dust round the foot as it rises.
+    const placed = shapePlaced(e.id, art);
+    if (rising && placed && rise < 1) {
+      const step = Math.floor(rise * RISE_DUST_STEPS);
+      if (step > rising.dust) {
+        rising.dust = step;
+        this.puffs.push({ pos: b.at(0.2 + 0.6 * ((step * 0.37) % 1), 0.97, new THREE.Vector3()), width: b.width * 0.5 });
+      }
+    }
     // Stage 10: the plot, a chalky patch with a dashed outline, while it goes up; it fades once finished.
     const plotAlpha = !e.built && !e.wreck ? 1 : stage === 'finished' && !e.wreck && age >= 0 && age < PLOT_FADE_S ? 1 - age / PLOT_FADE_S : 0;
     // Stage 11: the plot and the foundation are lined up with the picture (camera-aligned), not the grid.
@@ -1317,7 +1357,9 @@ export class EntityView {
     // Stage 11: once finished, the building sits on an earthy foundation (it comes in as the plot fades).
     if (FOUNDATIONS && (stage === 'finished' || stage === 'charred')) {
       const kind = foundationKind(fam)!;
-      this.drawPlot(view, _cdir, e.face, e.facing, fam, camera, kind, 1 - (e.built && !e.wreck ? plotAlpha : 0), 0.2, true);
+      const fa = 1 - (e.built && !e.wreck ? plotAlpha : 0);
+      // 11e(D): under a v6 shape, fitted to its footprint (round for the round ones).
+      if (!placed || !this.drawFoundation6(placed, fam, fa)) this.drawPlot(view, _cdir, e.face, e.facing, fam, camera, kind, fa, 0.2, true);
     }
     // ... and until work starts, a faint ghost of the building to come.
     if (!e.built && !e.wreck && e.phase === LODGE_LEVEL && e.workers === 0) {
@@ -1327,6 +1369,8 @@ export class EntityView {
       });
       b.pos.copy(keep);
     }
+    // 11e(D): the scaffold stays up while the finished shape rises out of it.
+    if (code && rising && placed && rise < 1) this.drawCodeSite(view, _cdir, e.face, e.facing, 0, 0, fam, b, 1);
     if (code && !e.built && !e.wreck) {
       this.drawCodeSite(view, _cdir, e.face, e.facing, BUILDING_TYPES[e.btype]?.cost ?? 5, e.delivered, fam, b, stage === 'frame' ? look.reveal : 0);
     }
@@ -1334,6 +1378,10 @@ export class EntityView {
     if (codeFire && look.stand < 0.97) {
       const was = this.caving.get(e.id) ?? 1;
       if (was >= 0.97) this.puffs.push({ pos: b.pos.clone(), width: b.width * 1.2 });
+      // 11e(D): and it breaks into dust as it comes down: more puffs, spread over the falling shape.
+      else if (Math.floor(was / COLLAPSE_DUST_STEP) !== Math.floor(look.stand / COLLAPSE_DUST_STEP)) {
+        this.puffs.push({ pos: b.at(0.25 + 0.5 * ((look.stand * 7.3) % 1), 0.6, new THREE.Vector3()), width: b.width * 0.8 });
+      }
       this.caving.set(e.id, look.stand);
     }
     if (selected || (enemy && !e.wreck)) {
@@ -1492,6 +1540,22 @@ export class EntityView {
     const gx = Math.min(cap, hx + grow), gy = Math.min(cap, hy + grow);
     this.groundPos(view, centre, _pp);
     this.decals.add(_pp, gy * this.cell, kind, alpha, this.groundNormal(view, centre, this.cell * Math.min(gx, gy), _pn), _pax, gx / gy);
+  }
+
+  /**
+   * 11e(D): a v6 shape's foundation, fitted to its footprint (rules6.ts
+   * foundation6): round under a round shape, its rectangle turned with it
+   * otherwise. False if the shape has no footprint (the caller draws the
+   * picture-aligned plot instead).
+   */
+  private drawFoundation6(pl: { t: { proxy: Proxy6 }; p: ShapePlacement }, fam: BuildingFamily, alpha: number): boolean {
+    const f = foundation6(pl.t.proxy);
+    if (!f || alpha <= 0.002) return !!f;
+    const { p } = pl;
+    const kind = fam.ground === 'ash' ? DECAL_ASH_RING : fam.ground === 'mud' ? DECAL_MUD_BANK : f.round ? DECAL_FOUNDATION_ROUND : DECAL_FOUNDATION;
+    placedPoint({ ...p, sy: 0 }, [f.cx, 0, f.cz], _fd);
+    this.decals.add(_fd, f.hz * p.scale * p.sx, kind, alpha, p.up, p.right, f.hx / f.hz);
+    return true;
   }
 
   /** Stage 11: a finished building's foundation at `centre`, for the debug pages. */
@@ -1762,7 +1826,30 @@ export class EntityView {
       pose.rot += 0.04 * Math.sin(time * 1.3 + phase * 5);
     }
     // Stage 8: a unit in a tower stands on its platform.
-    if (e.state === KIN_TOWER) base.addScaledVector(up, this.cell * TOWER_PLATFORM_CELLS);
+    // 11e(D): on the fitted platform's floor (the proxy's `stand`) when the Tower is drawn as a shape.
+    // 11e(D): a manning unit takes its depth (and shadow) from the deck it stands on, not the ground under the Tower.
+    let footAt = ground;
+    if (e.state === KIN_TOWER) {
+      const tw = match.entities.byId.get(e.lodge);
+      const pl = tw && tw.kind === KIND_LODGE ? shapePlaced(tw.id, familyOf(tw.btype).finished) : null;
+      const stand = pl?.t.proxy.anchors?.stand;
+      if (pl && stand) {
+        footAt = placedPoint(pl.p, stand, _tf);
+        base.add(_ts.subVectors(footAt, ground));
+      } else base.addScaledVector(up, this.cell * TOWER_PLATFORM_CELLS);
+    }
+    // 11e(D): praying at a 3D Spirit Circle: never inside a stone (the sim's ring is just outside them).
+    if (e.state === KIN_PRAYING) {
+      const cid = this.circleOf.get(e.tribe);
+      const pl = cid !== undefined ? shapePlaced(cid, 'spirit_circle') : null;
+      const r = pl ? stoneOuterR(pl.t.proxy) : null;
+      if (pl && r) {
+        const minR = r * pl.p.scale + this.cell * PRAYER_CLEAR_CELLS;
+        _ts.copy(base);
+        clearOfStones(base, pl.p.origin, up, minR);
+        ground.add(_ts.subVectors(base, _ts));
+      }
+    }
     // Our own hidden Shades are drawn see-through, shimmering.
     if (e.hidden && e.state !== KIN_DYING) pose.opacity *= SHADE_HIDDEN_OPACITY + 0.12 * Math.sin(time * 5 + phase * 9);
     const hover = opts.hoverId === e.id;
@@ -1786,14 +1873,14 @@ export class EntityView {
     const fade = cs.prev ? Math.max(0, Math.min(1, blend)) : 1;
     if (cs.prev && pose.opacity >= 1) {
       this.sprites.add(base, cs.prev.frame, cs.prev.height, cs.prev.left ?? drawLeft, hover ? 1 : 0, 0, nrm, {
-        fade, fadeOut: true, tribe, flash: pose.flash, sortPos: ground,
+        fade, fadeOut: true, tribe, flash: pose.flash, sortPos: footAt,
       });
     }
     this.sprites.add(base, frame, height, drawLeft, hover ? 1 : 0, 0, nrm, {
-      pose: sp, flash: pose.flash, opacity: pose.opacity, tribe, fade, sortPos: ground,
+      pose: sp, flash: pose.flash, opacity: pose.opacity, tribe, fade, sortPos: footAt,
     });
     const shadowR = this.cell * (e.role === ROLE_CALLER ? 0.26 : 0.2);
-    this.decals.add(ground, shadowR, DECAL_SHADOW, (e.state === KIN_THROWN ? 0.6 : 1) * pose.opacity * this.unitBlob, nrm);
+    this.decals.add(footAt, shadowR, DECAL_SHADOW, (e.state === KIN_THROWN ? 0.6 : 1) * pose.opacity * this.unitBlob, nrm);
     if (tribe >= 0 && e.state !== KIN_THROWN) {
       this.decals.add(ground, this.cell * this.markerCells * scale, DECAL_TRIBE + tribe, this.markerStrength * pose.opacity, nrm);
     }
@@ -2335,6 +2422,9 @@ export const SITE_REVEAL = 0.1;
 const PLOT_FADE_S = 3;
 const _rUp = new THREE.Vector3(), _rT1 = new THREE.Vector3(), _rT2 = new THREE.Vector3(), _rD = new THREE.Vector3(), _rP = new THREE.Vector3(), _rN = new THREE.Vector3();
 const _kg = new THREE.Vector3();
+const _ts = new THREE.Vector3(); // 11e(D)
+const _tf = new THREE.Vector3(); // 11e(D): a manning unit's foot on the deck
+const _fd = new THREE.Vector3(); // 11e(D)
 const _ku = new THREE.Vector3();
 /** Units face the other way only when moving at least this sideways on screen (share of their motion). */
 const FLIP_SIDEWAYS = 0.35;
