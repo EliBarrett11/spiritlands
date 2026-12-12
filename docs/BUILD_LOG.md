@@ -2360,3 +2360,164 @@ The relief shows most with a low side sun, in the doorway pools at night, and in
 - Units still don't receive shadows from buildings or each other.
 - In the game the relief has no self-occlusion, because pixels keep the feet's depth so that buildings and silhouettes work as before. From the game's view this doesn't show.
 - The swimmers' cropped tops, build ghosts and the silhouettes of hidden units stay flat.
+
+## Stage 11e: four-view buildings from Elliott's v6 art (2026-12-12)
+
+Prompt: [`prompts/stage-11e-four-view-buildings.md`](prompts/stage-11e-four-view-buildings.md). Client only: `src/sim/` is unchanged (`git diff` against the stage start is empty). Art: `art/raw/v6/<id>_4v.png` and `<id>_4v_depth.png` for all ten buildings (the Campfire has no depth sheet).
+
+I wrote a contract first ([`notes/stage-11e-contract.md`](notes/stage-11e-contract.md)). Four helper agents then worked on it, A and B side by side, then C, then D:
+- **A, art:** splitting, cleaning, tribe key, atlases, relief, bump, glow and cloth ([`notes/stage-11e-art.md`](notes/stage-11e-art.md)).
+- **B, shapes:** v6 proxies fitted to all four outlines, the bake and `?debug=proxies` ([`notes/stage-11e-shapes.md`](notes/stage-11e-shapes.md)).
+- **C, renderer:** loader, four-view shader, cards, living layers, contact shadows, settings, speed and the turning test ([`notes/stage-11e-renderer.md`](notes/stage-11e-renderer.md)).
+- **D, rules:** Tower, Dock, Balloon Lodge, Spirit Circle, foundations, rising, burning and collapse ([`notes/stage-11e-rules.md`](notes/stage-11e-rules.md)).
+
+### Fitted cameras (azimuth, pitch in degrees; scale 1 everywhere)
+
+| Building | front | right | back | left |
+| --- | --- | --- | --- | --- |
+| Lodge | 0, 45 | 78.7, 45 | 191.75, 45 | −78, 45.75 |
+| Truth Lodge | 0, 45 | 91.97, 46.69 | 185.24, 45 | −90.71, 45 |
+| Ember Lodge | 0, 60.1 | 49.19, 45 | 179.8, 46.28 | −49.65, 45 |
+| War Lodge | 0, 47 | 35.52, 45 | 178.1, 59.8 | −50.68, 47.65 |
+| Shade Lodge | 0, 47 | 44.89, 45 | 180.57, 46.3 | −46.44, 45 |
+| Tower | 0, 58.01 | 35.8, 46.8 | 188.03, 49.7 | −23, 54.96 |
+| Dock | 0, 62 | 53.72, 62 | 180, 56.8 | −51.7, 57.98 |
+| Balloon Lodge | 0, 48.02 | 39.21, 45 | 168, 55.99 | −33, 45 |
+| Spirit Circle | 0, 57.42 | 41.86, 52.93 | 191.5, 48.12 | −45.21, 52.47 |
+| Campfire | 0, 62 | 95.49, 59.56 | 175.33, 62 | −94.8, 62 |
+
+- **Not ±45° everywhere.** The round buildings' corner views (Lodge, Truth Lodge, Campfire) were painted from about ±90°, and the Tower's from about ±35°. Their fit ranges were centred there, which differs from the prompt's "nominal ±12°".
+- **Pitches on the limits.** Many pitches sit on the 45° or 62° bound, because the four paintings don't agree on one camera and the fit uses pitch to absorb that.
+- Small refits after this table moved some values by tenths. `art/proxies/<id>.json` holds the exact values.
+
+### Outline match (share of the painting left uncovered; limit 2.5% per view)
+
+| Building | front | right | back | left |
+| --- | --- | --- | --- | --- |
+| Lodge | 1.16% | 1.71% | 1.30% | 1.72% |
+| Truth Lodge | 0.26% | 1.00% | 0.24% | 0.95% |
+| Ember Lodge | 0.46% | 1.41% | 0.77% | 1.72% |
+| War Lodge | 1.16% | 1.42% | 1.00% | 1.66% |
+| Shade Lodge | 0.82% | 1.42% | 1.69% | 1.25% |
+| Tower (open railing) | 1.71% | 1.72% | 2.30% | 2.10% |
+| Dock | 1.55% | 1.79% | 0.75% | 1.80% |
+| Balloon Lodge | 1.62% | 1.50% | 1.77% | 0.40% |
+| Spirit Circle | 1.58% | 0.92% | 1.35% | 1.19% |
+| Campfire | 1.40% | 0.86% | 0.65% | 1.01% |
+
+- **Where it's checked:** on the CPU in `tests/client/proxyMatch.test.ts`, and headless in `?debug=proxies`.
+- **Colour match** (WebGL, the whole picture): over 2.5% in places with thin painted bits, where the four paintings put a pole or pennant in slightly different spots. These are Tower right 3.8% and left 2.9%, Campfire front 3.0% and right 3.2%, Dock right 2.6%, War Lodge left 2.6% and Lodge left 2.65%.
+
+### Depth maps
+
+Depth outlines were aligned to the pictures with shifts of at most 4 px (IoU 0.95–0.99).
+- **Good:** Lodge, Truth Lodge, Shade Lodge, Dock, Balloon Lodge and Spirit Circle.
+- **War Lodge:** mostly good, but the yard by the training dummy has small holes, and the back fence posts are loose.
+- **Tower:** weak. It is nearly flat white over legs, ladder and deck, and fills gaps the picture leaves open (IoU 0.95, the lowest).
+- **Ember Lodge:** includes the smoke wisp; harmless, since the colour hides it outside the roof.
+- **Campfire:** computed as a soft dome. The dark blue bedroll in the back view reads as a dip.
+
+### Frame times (`scripts/perf3d.cjs 40 10 --looks=shapes`, 61 buildings and 400 trees, software renderer)
+
+| | 11c Shapes | 11e Shapes | Change |
+| --- | --- | --- | --- |
+| High, median frame | 3999.8 ms | 4466.4 ms | +11.7% (limit 15%) |
+| Low, median frame | 2783.2 ms | 2516.6 ms | −9.6% |
+| High draw calls / triangles | 215 / 3.64 M | 235 / 2.65 M | |
+
+- **First version:** 2.6× slower. These cuts brought it inside the limit:
+  - bump, cloth and glow packed into one texture;
+  - the second view sampled only when it blends in;
+  - an alpha-only shadow pass;
+  - **anisotropy off by default.** On the software renderer, 8× cost +35% and 2× cost +21%. It is one line to turn on (`ANISOTROPY_DEFAULT` in `src/client/proxy/library.ts`, `?aniso=8` in dev) and nearly free on a real GPU.
+- **Not measured:** real-hardware frame times.
+
+### Turning test (`node scripts/turn11e.cjs <port>`, every 15°)
+
+There is no magenta and no empty building at any angle. *Holes* are pixels on the shape that no painting covers; the script's limit is 0.2%.
+
+| Building | Worst holes | Worst streaks |
+| --- | --- | --- |
+| Tower (after D's open railing) | 1.30% (135°), was 2.21% | 1.95%, was 4.15% |
+| Dock | 1.23% (330°) | 1.03% |
+| Balloon Lodge | 0.88% (225°) | 4.20% (60°) |
+| Shade Lodge | 0.29% | 0.34% |
+| Ember Lodge | 0.26% | 1.43% |
+| Spirit Circle | 0.24% | 2.33% |
+| Lodge, Truth Lodge, War Lodge, Campfire | ≤ 0.04% | ≤ 1.6% |
+
+Six buildings are over the 0.2% hole limit, so this check does not fully pass. From the four painted cameras the shapes reproduce the paintings pixel for pixel; the holes sit between views.
+
+### Weak angles and the art that would fix them
+
+- **Tower, 60–135° and the mirror angles:** the frame is open-work, painted slightly differently in each view, and its depth map is flat.
+  - **Art fix:** a Tower depth sheet with real depth, black in the gaps between legs and rungs.
+  - **Also needed:** corner views at the same ±45° as the other buildings.
+- **War Lodge, close up:** the crest feather card stands too big and loose above the roof, and the roofs look boxy from the side.
+  - **Art fix:** a corner view that shows the crest from the side, or the crest painted on its own.
+  - **Code fix:** the card's size needs a refit.
+- **Balloon Lodge, 60° and 225°:** the balloon streaks between views.
+  - **Art fix:** the balloon painted alone, on a separate sheet.
+- **Dock, 300–345°:** the slip's underside is painted by no view.
+- **Spirit Circle, 135°/225°:** the lantern cards float a little off the ring, and the steps streak at 90°.
+- **All buildings at the diagonals (45°, 135°, …):** softer, because two paintings cross-fade there.
+- **Lodge, Truth Lodge and Campfire:** their corner views at ±90° leave the ±45° directions to blending.
+  - **Art fix:** for round buildings this matters least, but true ±45° corner views would sharpen them.
+
+### Rules (D)
+
+- **Tower:** a manning unit stands on the fitted deck and takes depth and shadow from it. The railing is a top rail on four posts, so legs show past the knee.
+- **Dock:** the door faces inland and the slipway's open end faces the water. A waiting canoe lies past the slipway end. No 11c back-pinning is left (a test checks this).
+- **Balloon Lodge:** the waiting balloon is on the ground in front of the ramp. The painted balloon and basket are hidden until it leaves.
+- **Spirit Circle:** the steps follow the sim facing, and praying units stay just outside the stones.
+- **Foundations:** fitted to each footprint, round for round buildings.
+- **Sites and damage:** a finished building rises over 0.8 s with dust. Burning darkens it to charcoal with glowing cracks; charred is fully dark with the roof sunk. Collapse drops over 4 s with dust puffs; there are no flying pieces.
+
+### Tests and checks
+
+- **New tests:**
+  - `tests/tools/art11e.test.ts` (52);
+  - `tests/tools/proxy6.test.ts` (29);
+  - the rewritten `tests/client/proxyMatch.test.ts`;
+  - `tests/client/shapes6.test.ts` (12): the shader's projection against `projection.ts` for every view, view weights summing to 1, a face seen by one view taking it alone, cards and settings defaults;
+  - `tests/client/rules11e.test.ts` (14): Tower stand on the deck floor, Dock slipway end facing the water, Balloon Lodge hiding its painted balloon.
+- `npx tsc --noEmit` OK.
+- `npm test`: 706 passed in 65 s.
+- `npm run test:full`: 731 passed in 287 s. Determinism, replay and rivalry are unchanged.
+- `npm run build` OK.
+
+### Screenshots
+
+Before (11c Shapes with v5 pictures) and after (v6 four-view):
+
+| | Before | After |
+| --- | --- | --- |
+| Village 0° | ![](screenshots/stage-11e/before/village-000.png) | ![](screenshots/stage-11e/after/village-000.jpg) |
+| Village 45° | ![](screenshots/stage-11e/before/village-045.png) | ![](screenshots/stage-11e/after/village-045.jpg) |
+| Village 90° | ![](screenshots/stage-11e/before/village-090.png) | ![](screenshots/stage-11e/after/village-090.jpg) |
+| Village 180° | ![](screenshots/stage-11e/before/village-180.png) | ![](screenshots/stage-11e/after/village-180.jpg) |
+| Dusk | ![](screenshots/stage-11e/before/village-dusk.png) | ![](screenshots/stage-11e/after/village-dusk.jpg) |
+| Night | ![](screenshots/stage-11e/before/village-night.png) | ![](screenshots/stage-11e/after/village-night.jpg) |
+| Lodge | ![](screenshots/stage-11e/before/lodge-close.png) | ![](screenshots/stage-11e/after/lodge-close.jpg) |
+| War Lodge | ![](screenshots/stage-11e/before/warlodge-close.png) | ![](screenshots/stage-11e/after/warlodge-close.jpg) |
+| Spirit Circle | ![](screenshots/stage-11e/before/circle-close.png) | ![](screenshots/stage-11e/after/circle-close.jpg) |
+| Dock and canoe | ![](screenshots/stage-11e/before/dock-canoe.png) | ![](screenshots/stage-11e/after/dock-canoe.jpg) |
+| Balloon Lodge | ![](screenshots/stage-11e/before/balloon.png) | ![](screenshots/stage-11e/after/balloon.jpg) |
+| Manned Tower | ![](screenshots/stage-11e/before/tower-manned.png) | ![](screenshots/stage-11e/after/tower-manned.jpg) |
+
+- **Turntables, every building at 0/45/90/135/180°:** `screenshots/stage-11e/renderer/turn-<angle>-day-red.png` (day, red tribe) and `turn-<angle>-night-blue.png` (night, blue tribe). Dusk is `turn-30-dusk-red.png`.
+- **Rules:** `screenshots/stage-11e/rules/`:
+  - Tower from four angles;
+  - Dock with a waiting canoe;
+  - Balloon Lodge waiting and gone;
+  - Spirit Circle with praying units;
+  - Lodge rising, burning, charred and collapsing.
+- **Art and shape contact sheets:** `screenshots/stage-11e/art/` and `screenshots/stage-11e/shapes/`.
+
+### Known issues
+
+- The six buildings over the turning-test hole limit (above).
+- The War Lodge crest card is oversized close up.
+- A manned Tower's tribe marker and selection ring stay on the ground under it.
+- A waiting canoe or balloon is moved only in the drawing. Boarding uses the sim's place, up to a few cells away.
+- `public/assets/buildings6/` is 35 MB. Atlases load lazily, one building type at a time.

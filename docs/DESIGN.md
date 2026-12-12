@@ -469,6 +469,36 @@ Client only; the sim does not know about any of this. Everything comes from Elli
   - `?debug=perf3d&look=…` builds the 61-building, 400-tree test village; `node scripts/perf3d.cjs` times it.
   - Match scores, frame times and the hard buildings are in BUILD_LOG stage 11c.
 
+## Four-view buildings (stage 11e)
+
+Client only; the sim is unchanged. Stage 11e replaces the 11c proxies and v5 pictures with Elliott's v6 four-view sheets (`art/raw/v6/<id>_4v.png` and `<id>_4v_depth.png`: front, right, back and left on a 2×2 magenta sheet). The 11c description above still holds for the three looks, settings and debug pages, with these changes:
+
+- **Art** (`tools/process-art.mjs`, part of `npm run art`): each sheet is split by outline, cleaned, tribe-keyed and packed into `public/assets/buildings6/<id>.json` plus colour, relief, bump, glow and cloth maps. The front view is now the Flat look's picture (`atlas.json` keeps the v5 frame under `.v5`, unused). The Campfire has no depth sheet, so its depth is computed.
+- **Shapes** (`art/proxies/<id>.json` v6, baked by `tools/proxy6.mjs` into `public/assets/proxies/<id>.v6.<lod>.bin` and `.vis.bin`):
+  - lathe, ring, beam, box and card parts;
+  - one fitted camera (azimuth, pitch, scale 1) per painted view;
+  - anchors: `stand`, `slipEnd`, `door`, `balloon`, `smoke`, `fires`, `pools`;
+  - each view's outline match is at most 2.5% (`tests/client/proxyMatch.test.ts`);
+  - `?debug=proxies` shows all four views and a turntable.
+- **Drawing** (`src/client/proxy/`):
+  - Each vertex takes the two views nearest the camera direction among those that see it. If those show nothing, the next view that sees it fills in.
+  - Relief is pushed out along the normal on the CPU (`BUILDING_RELIEF_V6`).
+  - Thin bits are cards: they face the camera, use the nearest view's picture and cross-fade over 15°.
+  - Glow rises from dusk; the Spirit Circle's and Shade Lodge's cyan glow pulses.
+  - Cloth, feathers and pennants sway, the balloon breathes, smoke and fires come from the anchors, and contact shadows follow the footprint.
+  - One instanced mesh per type and LOD. Atlases load lazily, with mipmaps. Anisotropy is 1 by default (`ANISOTROPY_DEFAULT`; `?aniso=8` in dev) because it cost too much on the software renderer.
+  - `?debug=shapes6` is the turntable; `node scripts/turn11e.cjs <port>` runs the turning test.
+- **Defaults:** the Shapes look, Fixed turning, Follow up to 60° (`FOLLOW_MAX_DEG`). The Spirit Circle is 3D in game. The Campfire faces the camera.
+- **Building rules** (`src/client/rules6.ts`, hooks in `entityView.ts` and `vehicleView.ts`):
+  - **Tower:** a manning unit stands on the `stand` anchor, and takes its depth and shadow from the deck. The railing is a top rail on four posts, low enough to show legs to the knee.
+  - **Dock:** the shed door faces inland and the slipway's open end faces the water. A waiting canoe is drawn just past `slipEnd`.
+  - **Balloon Lodge:** a waiting balloon is drawn on the ground in front of the ramp, and the painted balloon and basket are hidden (`setBalloonHidden`) until it leaves.
+  - **Spirit Circle:** the steps follow the sim facing; praying units stay just outside the stones.
+  - **Foundations** are fitted to each footprint, round for round buildings.
+  - **Sites and damage:** a finished building rises over 0.8 s with dust (`setRise`). Burning darkens it towards charcoal with glowing cracks; charred is fully dark with the roof sunk (`setBurn`). A collapse drops and breaks into dust over 4 s.
+  - Waiting vehicles are moved only in the drawing; boarding uses the sim's place.
+- Notes per part: `docs/notes/stage-11e-{contract,art,shapes,renderer,rules}.md`. Match scores, fitted cameras, frame times and weak angles are in BUILD_LOG stage 11e.
+
 ## Rounded, lit units (stage 11d)
 
 Client only; the sim does not know about any of this. It uses no new art: every unit frame is rounded using a depth map made from Elliott's own sheets.
