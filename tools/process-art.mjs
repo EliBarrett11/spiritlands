@@ -49,6 +49,7 @@ const DESPILL_RAMP = 25;
 const SPECK_FRACTION = 0.00003;
 
 import { processSheet, processStages } from './anim-sheets.mjs';
+import { buildings3d, propDepth } from './art3d.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -977,11 +978,12 @@ export function findRawFile(wanted, files, id) {
 // Main
 
 function parseArgs(argv) {
-  const args = { raw: join(ROOT, 'art/raw'), out: join(ROOT, 'public/assets'), manifest: join(ROOT, 'art/manifest.json') };
+  const args = { raw: join(ROOT, 'art/raw'), out: join(ROOT, 'public/assets'), manifest: join(ROOT, 'art/manifest.json'), art: join(ROOT, 'art') };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--raw') args.raw = resolve(argv[++i]);
     else if (argv[i] === '--out') args.out = resolve(argv[++i]);
     else if (argv[i] === '--manifest') args.manifest = resolve(argv[++i]);
+    else if (argv[i] === '--art') args.art = resolve(argv[++i]);
   }
   return args;
 }
@@ -989,12 +991,17 @@ function parseArgs(argv) {
 const round2 = (v) => Math.round(v * 100) / 100;
 const warn = (msg) => console.warn(`\x1b[33mWARNING\x1b[0m ${msg}`);
 
-export async function processArt({ raw, out, manifest }) {
+export async function processArt({ raw, out, manifest, art }) {
   const man = JSON.parse(readFileSync(manifest, 'utf8'));
   const files = existsSync(raw) ? readdirSync(raw) : [];
   if (!existsSync(raw)) warn(`raw art folder ${raw} does not exist`);
+  // Stage 11c: the depth, relief and glow maps are kept in art/depth/ too (next to the manifest unless given).
+  const artDir = art ?? dirname(manifest);
 
-  for (const sub of ['textures', 'sprites', 'anims', 'icons', 'portraits']) rmSync(join(out, sub), { recursive: true, force: true });
+  for (const sub of ['textures', 'sprites', 'anims', 'icons', 'portraits', 'depth']) rmSync(join(out, sub), { recursive: true, force: true });
+  rmSync(join(artDir, 'depth'), { recursive: true, force: true });
+  const lib3d = { savePng, loadImage, keyMagenta, contentBounds, toSmoothArt, markTribeColour, tribeOptions, warn };
+  const on3d = (ctx) => buildings3d({ ...ctx, rawDir: raw, outDir: out, artDir, lib: lib3d });
   mkdirSync(out, { recursive: true });
 
   const atlas = {
@@ -1018,12 +1025,12 @@ export async function processArt({ raw, out, manifest }) {
 
   for (const item of man.items) {
     if (item.kind === 'views') {
-      await processViews(item, raw, out, atlas, report);
+      await processViews(item, raw, out, atlas, report, on3d);
       continue;
     }
     if (item.kind === 'stages') {
       try {
-        await processStages(item, raw, out, atlas, report, { loadImage, toSmoothArt, findRawFile, BUILDING_WIDTH, readdirSync, existsSync });
+        await processStages(item, raw, out, atlas, report, { loadImage, toSmoothArt, findRawFile, BUILDING_WIDTH, readdirSync, existsSync, buildings3d: on3d });
       } catch (err) {
         warn(`${item.id}: failed to process stages: ${err.message}`);
         atlas.missing.push({ id: item.id, file: item.dir ?? '', kind: 'stages', error: err.message });
@@ -1111,10 +1118,21 @@ export async function processArt({ raw, out, manifest }) {
         const file = `sprites/${item.id}.png`;
         await savePng(anim.frames[0], join(out, file));
         refs.set(item.id, { contentHeight: contentHeight(anim.frames[0]), area: opaqueArea(anim.frames[0]) });
+        // Stage 11c: a depth map for every tree, stump and wood pile (tools/art3d.mjs).
+        let maps3d;
+        if (cat === 'tree' || (cat === 'prop' && /stump|woodpile/.test(item.id))) {
+          const sb = contentBounds(px.img), fb = contentBounds(anim.frames[0]);
+          const d = await propDepth({
+            id: item.id, rawDir: raw, outDir: out, artDir, frame: anim.frames[0], raw: img, rawContent: contentBounds(img),
+            smSize: [px.img.w, px.img.h], frameOffset: [fb.x - sb.x, fb.y - sb.y], rawPerPx: px.grid.size,
+          });
+          maps3d = d.maps;
+        }
         atlas.sprites[item.id] = {
           file, category: cat, w: anim.frameW, h: anim.frameH, anchor: anim.anchor,
           refH: contentHeight(anim.frames[0]), pixelBlock: round2(px.grid.size), blocksPerPixel: px.k,
           smooth: !!item.smooth, tribePixels,
+          ...(maps3d ? { maps: maps3d } : {}),
         };
         report.push(`${item.id}: ${cat} sprite ${img.w}x${img.h}, ${item.smooth ? `smooth, ${px.grid.size.toFixed(2)} raw px per px` : `art pixels ${px.grid.size.toFixed(2)} px x${px.k}`} -> ${anim.frameW}x${anim.frameH}${item.tribeColour ? `, ${tribePixels} tribe px` : ''}`);
       } else if (item.kind === 'anim') {
@@ -1501,7 +1519,7 @@ export function lowerHalfCentre(img) {
   return x1 < 0 ? null : (x0 + x1) / 2;
 }
 
-async function processViews(item, raw, out, atlas, report) {
+async function processViews(item, raw, out, atlas, report, on3d) {
   const dir = join(raw, item.dir ?? '');
   const files = existsSync(dir) ? readdirSync(dir) : [];
   const names = {};
@@ -1586,6 +1604,7 @@ async function processViews(item, raw, out, atlas, report) {
     }
     const fw = left + right, fh = up + down;
     const outViews = {};
+    let extra3d, notes3d = [];
     const caughtAll = new Map();
     let tribePixels = 0;
     for (const [view, b] of Object.entries(bases)) {
@@ -1599,6 +1618,15 @@ async function processViews(item, raw, out, atlas, report) {
       const file = `sprites/${item.id}_${view}.png`;
       await savePng(frame, join(out, file));
       outViews[view] = { file, baseRun: b.run };
+      // Stage 11c: the raw block, maps and living layers of a smooth picture with a measured view angle (tools/art3d.mjs).
+      if (view === 'front' && item.smooth && on3d && item.viewAngleDeg !== undefined) {
+        const r3 = await on3d({
+          item, id: item.id, rawFile: join(item.dir ?? '', names.front), raw: imgs.front, b: contentBounds(imgs.front),
+          size: [b.img.w, b.img.h], offset: [left - b.x, up - b.y], frameSize: [fw, fh], frame, cell,
+        });
+        extra3d = r3.add;
+        notes3d = r3.notes;
+      }
     }
     // Colours caught as tribe colour that are far from the key, for the build log.
     const far = [...caughtAll.entries()]
@@ -1619,8 +1647,9 @@ async function processViews(item, raw, out, atlas, report) {
       tribeCaughtFar: far,
       // Stage 11: the picture's ground split (its footprint outline; see entityView groundSplits).
       ground: item.ground ?? undefined,
+      ...(extra3d ?? {}),
     };
-    report.push(`${item.id}: ${Object.keys(names).join('/')} views ${front.w}x${front.h}, art pixels ${grid.size.toFixed(2)} px x${k} -> ${fw}x${fh}, anchor ${left},${up}, ${tribePixels} tribe px`);
+    report.push(`${item.id}: ${Object.keys(names).join('/')} views ${front.w}x${front.h}, art pixels ${grid.size.toFixed(2)} px x${k} -> ${fw}x${fh}, anchor ${left},${up}, ${tribePixels} tribe px${notes3d.length ? `, ${notes3d.join(', ')}` : ''}`);
   } catch (err) {
     warn(`${item.id}: failed to process views: ${err.message}`);
     atlas.missing.push({ id: item.id, file: item.dir ?? '', kind: 'views', error: err.message });
