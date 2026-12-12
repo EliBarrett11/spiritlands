@@ -212,6 +212,70 @@ export async function startSpriteDebug(root: HTMLElement): Promise<void> {
     }
   }
 
+  // Stage 11c: the 3D source pictures of each building: the front and the
+  // processed back side by side, each with its own footprint anchor (from its
+  // raw block) and the front's anchor row carried across, then the front's
+  // depth, relief and glow maps. Typed here, not in assets.ts.
+  interface RawBlock { crop: [number, number, number, number]; anchorX: number; anchorRow: number; angleDeg: number; scale?: number }
+  interface View3d {
+    raw?: RawBlock;
+    back?: { file: string; w: number; h: number; raw: RawBlock };
+    maps?: { depth?: string; relief?: string; glow?: string; holed?: string };
+    viewAngleDeg?: number;
+  }
+  const ids3d = viewIds.filter((id) => (atlas.views![id] as unknown as View3d).raw);
+  if (ids3d.length) {
+    const g3 = section(`3D source pictures (${ids3d.length}): front · back · depth · relief · glow`);
+    for (const id of ids3d) {
+      const vs = atlas.views![id]!;
+      const v3 = vs as unknown as View3d;
+      const front = vs.views['front']?.file;
+      const tiles: { name: string; file: string; w: number; h: number; raw?: RawBlock }[] = [];
+      if (front) tiles.push({ name: 'front', file: front, w: vs.w, h: vs.h, raw: v3.raw });
+      if (v3.back) tiles.push({ name: 'back', file: v3.back.file, w: v3.back.w, h: v3.back.h, raw: v3.back.raw });
+      for (const k of ['depth', 'relief', 'glow'] as const) if (v3.maps?.[k]) tiles.push({ name: k, file: v3.maps[k]!, w: vs.w, h: vs.h });
+      const gap = 8;
+      const TS = 0.6; // drawn small so a whole row fits
+      const w = tiles.reduce((a, t) => a + t.w * TS, 0) + (tiles.length - 1) * gap;
+      const h = Math.max(...tiles.map((t) => t.h * TS));
+      const r = v3.raw!;
+      const b = v3.back?.raw;
+      const { ctx, canvas } = makeCard(g3, id,
+        `${v3.viewAngleDeg ?? r.angleDeg}° · anchor ${r.anchorX},${r.anchorRow}` + (b ? ` · back ${b.angleDeg}°, anchor ${b.anchorX},${b.anchorRow}${b.scale && b.scale !== 1 ? `, scale ${b.scale}` : ''}` : ' · no back'),
+        w / SCALE, h / SCALE);
+      checker(ctx, canvas.width, canvas.height);
+      let x0 = 16;
+      let frontRowY = -1;
+      for (const t of tiles) {
+        const img = await loadImage(ASSET_BASE + t.file).catch(() => null);
+        if (img) ctx.drawImage(img, x0, 16, t.w * TS, t.h * TS);
+        ctx.fillStyle = '#d6ecea';
+        ctx.fillText(t.name, x0, 11);
+        if (t.raw) {
+          const [cx0, cy0, cx1, cy1] = t.raw.crop;
+          const ax = x0 + ((t.raw.anchorX - cx0) / (cx1 - cx0)) * t.w * TS;
+          const ay = 16 + ((t.raw.anchorRow - cy0) / (cy1 - cy0)) * t.h * TS;
+          if (t.name === 'front') frontRowY = ay;
+          ctx.strokeStyle = '#ff4d6d';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(ax - 7, ay + 0.5); ctx.lineTo(ax + 8, ay + 0.5);
+          ctx.moveTo(ax + 0.5, ay - 7); ctx.lineTo(ax + 0.5, ay + 8);
+          ctx.stroke();
+        }
+        x0 += t.w * TS + gap;
+      }
+      if (frontRowY >= 0) {
+        // The front's anchor row, carried across every tile.
+        ctx.strokeStyle = 'rgba(80, 230, 210, 0.55)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, frontRowY + 0.5); ctx.lineTo(canvas.width, frontRowY + 0.5);
+        ctx.stroke();
+      }
+    }
+  }
+
   // Procedural animations: every pose on every person, live.
   const people = ['kin_idle', 'spiritcaller_idle', 'wanderer_idle', 'spearbearer_idle'].filter((id) => atlas.sprites[id]);
   const states: PoseState[] = ['idle', 'walk', 'carry', 'chop', 'pray', 'cast', 'thrown', 'dying', 'convert'];

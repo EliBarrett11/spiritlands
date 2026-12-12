@@ -166,7 +166,10 @@
       "pixelBlock": 4.49,
       "blocksPerPixel": 1,
       "smooth": true,
-      "tribePixels": 0
+      "tribePixels": 0,
+      "maps": {
+        "depth": "depth/tree_spirit.png"
+      }
     },
     "tree_pine": {
       "file": "sprites/tree_pine.png",
@@ -181,7 +184,10 @@
       "pixelBlock": 4.98,
       "blocksPerPixel": 1,
       "smooth": true,
-      "tribePixels": 0
+      "tribePixels": 0,
+      "maps": {
+        "depth": "depth/tree_pine.png"
+      }
     },
     "tree_orange": {
       "file": "sprites/tree_orange.png",
@@ -196,7 +202,10 @@
       "pixelBlock": 4.5,
       "blocksPerPixel": 1,
       "smooth": true,
-      "tribePixels": 0
+      "tribePixels": 0,
+      "maps": {
+        "depth": "depth/tree_orange.png"
+      }
     },
     "stump": {
       "file": "sprites/stump.png",
@@ -211,7 +220,10 @@
       "pixelBlock": 5.31,
       "blocksPerPixel": 1,
       "smooth": true,
-      "tribePixels": 0
+      "tribePixels": 0,
+      "maps": {
+        "depth": "depth/stump.png"
+      }
     },
     "woodpile": {
       "file": "sprites/woodpile.png",
@@ -226,7 +238,10 @@
       "pixelBlock": 5.68,
       "blocksPerPixel": 1,
       "smooth": true,
-      "tribePixels": 0
+      "tribePixels": 0,
+      "maps": {
+        "depth": "depth/woodpile.png"
+      }
     },
     "boat": {
       "file": "sprites/boat.png",
@@ -1152,6 +1167,37 @@
         "rx": 0.469,
         "ry": 0.366,
         "round": true
+      },
+      "raw": {
+        "file": "v5/spirit_circle.png",
+        "w": 1254,
+        "h": 1254,
+        "crop": [
+          94,
+          62,
+          1160,
+          1182
+        ],
+        "anchorX": 626,
+        "anchorRow": 758,
+        "angleDeg": 61,
+        "baseRow": 1166,
+        "baseWidth": 725,
+        "halfDepth": 362.5,
+        "anchorMeasured": false,
+        "gameAnchorRow": 1057.12,
+        "reliefScale": 0.30493000000000003
+      },
+      "maps": {
+        "depth": "depth/spirit_circle.png",
+        "relief": "depth/spirit_circle_relief.png",
+        "glow": "depth/spirit_circle_glow.png"
+      },
+      "viewAngleDeg": 61,
+      "living": {
+        "cloth": [],
+        "smoke": [],
+        "glowLights": []
       }
     },
     "lodge": {
@@ -1186,6 +1232,118 @@
         "cy": 0.312,
         "rx": 0.545,
         "ry": 0.403
+      },
+      "raw": {
+        "file": "v5/lodge.png",
+        "w": 1254,
+        "h": 1254,
+        "crop": [
+          177,
+          135,
+          1077,
+          1134
+        ],
+        "anchorX": 628,
+        "anchorRow": 809.16,
+        "angleDeg": 56,
+        "baseRow": 1130,
+        "baseWidth": 774,
+        "halfDepth": 387,
+        "anchorMeasured": true,
+        "gameAnchorRow": 821.7,
+        "reliefScale": 0.31812999999999997
+      },
+      "back": {
+        "file": "sprites/lodge_back3d.png",
+        "w": 319,
+        "h": 351,
+        "raw": {
+          "file": "v5/lodge_back.png",
+          "w": 1254,
+          "h": 1254,
+          "crop": [
+            178,
+            134,
+            1076,
+            1122
+          ],
+          "anchorX": 627.5,
+          "anchorRow": 805.91,
+          "angleDeg": 54,
+          "scale": 1,
+          "baseRow": 1119,
+          "baseWidth": 823,
+          "widthRatio": 1.00223,
+          "anchorMeasured": true,
+          "reliefScale": 0.30322000000000005
+        }
+      },
+      "cloth": [
+        {
+          "file": "sprites/lodge_cloth0.png",
+          "w": 65,
+          "h": 49,
+          "rect": [
+            543,
+            910,
+            724,
+            1044
+          ],
+          "frameRect": [
+            130,
+            275,
+            195,
+            324
+          ],
+          "px": 1710
+        }
+      ],
+      "maps": {
+        "depth": "depth/lodge.png",
+        "relief": "depth/lodge_relief.png",
+        "glow": "depth/lodge_glow.png",
+        "backRelief": "depth/lodge_back_relief.png",
+        "backGlow": "depth/lodge_back_glow.png",
+        "holed": "sprites/lodge_holed.png"
+      },
+      "viewAngleDeg": 56,
+      "living": {
+        "cloth": [
+          {
+            "rect": [
+              543,
+              910,
+              724,
+              1044
+            ],
+            "colour": "blue+pale"
+          }
+        ],
+        "smoke": [
+          {
+            "x": 0,
+            "y": 713.8,
+            "z": 0,
+            "rate": 1,
+            "what": "roof smoke hole",
+            "raw": [
+              628,
+              410
+            ]
+          }
+        ],
+        "glowLights": [
+          {
+            "x": 6,
+            "y": 120,
+            "z": 361.7,
+            "colour": "warm",
+            "raw": [
+              634,
+              1041.9
+            ]
+          }
+        ]
       }
     },
     "spear_lodge": {
@@ -1220,6 +1378,214 @@
         "cy": 0.23,
         "rx": 0.52,
         "ry": 0.27
+      },
+      "raw": {
+        "file": "v5/spear_lodge.png",
+        "w": 1254,
+        "h": 1254,
+        "crop": [
+          5,
+          90,
+          1250,
+          1122
+        ],
+        "anchorX": 627,
+        "anchorRow": 712.16,
+        "angleDeg": 55,
+        "baseRow": 1100,
+        "baseWidth": 1214,
+        "halfDepth": 473.46,
+        "anchorMeasured": true,
+        "gameAnchorRow": 851.58,
+        "reliefScale": 0.29268
+      },
+      "back": {
+        "file": "sprites/spear_lodge_back3d.png",
+        "w": 317,
+        "h": 239,
+        "raw": {
+          "file": "v5/spear_lodge_back.png",
+          "w": 1254,
+          "h": 1254,
+          "crop": [
+            10,
+            155,
+            1245,
+            1085
+          ],
+          "anchorX": 627.5,
+          "anchorRow": 693.16,
+          "angleDeg": 55,
+          "scale": 1,
+          "baseRow": 1081,
+          "baseWidth": 1203,
+          "widthRatio": 1.0081,
+          "anchorMeasured": true,
+          "reliefScale": 0.28806
+        }
+      },
+      "cloth": [
+        {
+          "file": "sprites/spear_lodge_cloth0.png",
+          "w": 30,
+          "h": 33,
+          "rect": [
+            572,
+            368,
+            682,
+            492
+          ],
+          "frameRect": [
+            145,
+            71,
+            175,
+            104
+          ],
+          "px": 536
+        },
+        {
+          "file": "sprites/spear_lodge_cloth1.png",
+          "w": 14,
+          "h": 40,
+          "rect": [
+            468,
+            376,
+            520,
+            530
+          ],
+          "frameRect": [
+            119,
+            73,
+            133,
+            113
+          ],
+          "px": 181
+        },
+        {
+          "file": "sprites/spear_lodge_cloth2.png",
+          "w": 15,
+          "h": 40,
+          "rect": [
+            735,
+            376,
+            788,
+            530
+          ],
+          "frameRect": [
+            187,
+            73,
+            202,
+            113
+          ],
+          "px": 183
+        },
+        {
+          "file": "sprites/spear_lodge_cloth3.png",
+          "w": 19,
+          "h": 46,
+          "rect": [
+            364,
+            890,
+            434,
+            1064
+          ],
+          "frameRect": [
+            92,
+            205,
+            111,
+            251
+          ],
+          "px": 414
+        },
+        {
+          "file": "sprites/spear_lodge_cloth4.png",
+          "w": 19,
+          "h": 46,
+          "rect": [
+            820,
+            890,
+            890,
+            1064
+          ],
+          "frameRect": [
+            209,
+            205,
+            228,
+            251
+          ],
+          "px": 431
+        }
+      ],
+      "maps": {
+        "depth": "depth/spear_lodge.png",
+        "relief": "depth/spear_lodge_relief.png",
+        "glow": "depth/spear_lodge_glow.png",
+        "backRelief": "depth/spear_lodge_back_relief.png",
+        "backGlow": "depth/spear_lodge_back_glow.png",
+        "holed": "sprites/spear_lodge_holed.png"
+      },
+      "viewAngleDeg": 55,
+      "living": {
+        "cloth": [
+          {
+            "rect": [
+              572,
+              368,
+              682,
+              492
+            ],
+            "colour": "blue+pale"
+          },
+          {
+            "rect": [
+              468,
+              376,
+              520,
+              530
+            ],
+            "colour": "blue+pale"
+          },
+          {
+            "rect": [
+              735,
+              376,
+              788,
+              530
+            ],
+            "colour": "blue+pale"
+          },
+          {
+            "rect": [
+              364,
+              890,
+              434,
+              1064
+            ],
+            "colour": "blue+pale"
+          },
+          {
+            "rect": [
+              820,
+              890,
+              890,
+              1064
+            ],
+            "colour": "blue+pale"
+          }
+        ],
+        "smoke": [],
+        "glowLights": [
+          {
+            "x": 1.5,
+            "y": 120,
+            "z": -179.6,
+            "colour": "warm",
+            "raw": [
+              628.5,
+              496.2
+            ]
+          }
+        ]
       }
     },
     "ember_lodge": {
@@ -1254,6 +1620,216 @@
         "cy": 0.335,
         "rx": 0.536,
         "ry": 0.429
+      },
+      "raw": {
+        "file": "v5/ember_lodge.png",
+        "w": 1254,
+        "h": 1254,
+        "crop": [
+          94,
+          81,
+          1160,
+          1169
+        ],
+        "anchorX": 627.5,
+        "anchorRow": 750.73,
+        "angleDeg": 58,
+        "baseRow": 1165,
+        "baseWidth": 977,
+        "halfDepth": 488.5,
+        "anchorMeasured": true,
+        "gameAnchorRow": 806.36,
+        "reliefScale": 0.28604
+      },
+      "back": {
+        "file": "sprites/ember_lodge_back3d.png",
+        "w": 320,
+        "h": 324,
+        "raw": {
+          "file": "v5/ember_lodge_back.png",
+          "w": 1254,
+          "h": 1254,
+          "crop": [
+            94,
+            85,
+            1160,
+            1164
+          ],
+          "anchorX": 627,
+          "anchorRow": 741.73,
+          "angleDeg": 58,
+          "scale": 1,
+          "baseRow": 1156,
+          "baseWidth": 980,
+          "widthRatio": 1,
+          "anchorMeasured": true,
+          "reliefScale": 0.29956
+        }
+      },
+      "cloth": [
+        {
+          "file": "sprites/ember_lodge_cloth0.png",
+          "w": 49,
+          "h": 64,
+          "rect": [
+            540,
+            800,
+            700,
+            1010
+          ],
+          "frameRect": [
+            133,
+            216,
+            182,
+            280
+          ],
+          "px": 1315
+        },
+        {
+          "file": "sprites/ember_lodge_cloth1.png",
+          "w": 28,
+          "h": 67,
+          "rect": [
+            195,
+            205,
+            285,
+            425
+          ],
+          "frameRect": [
+            30,
+            37,
+            58,
+            104
+          ],
+          "px": 849
+        },
+        {
+          "file": "sprites/ember_lodge_cloth2.png",
+          "w": 28,
+          "h": 67,
+          "rect": [
+            970,
+            205,
+            1060,
+            425
+          ],
+          "frameRect": [
+            262,
+            37,
+            290,
+            104
+          ],
+          "px": 904
+        }
+      ],
+      "maps": {
+        "depth": "depth/ember_lodge.png",
+        "relief": "depth/ember_lodge_relief.png",
+        "glow": "depth/ember_lodge_glow.png",
+        "backRelief": "depth/ember_lodge_back_relief.png",
+        "backGlow": "depth/ember_lodge_back_glow.png",
+        "holed": "sprites/ember_lodge_holed.png"
+      },
+      "viewAngleDeg": 58,
+      "living": {
+        "cloth": [
+          {
+            "rect": [
+              540,
+              800,
+              700,
+              1010
+            ],
+            "colour": "blue+pale"
+          },
+          {
+            "rect": [
+              195,
+              205,
+              285,
+              425
+            ],
+            "colour": "blue+pale"
+          },
+          {
+            "rect": [
+              970,
+              205,
+              1060,
+              425
+            ],
+            "colour": "blue+pale"
+          }
+        ],
+        "smoke": [
+          {
+            "x": 2.5,
+            "y": 605.2,
+            "z": 0,
+            "rate": 1.5,
+            "what": "chimney ring",
+            "raw": [
+              630,
+              430
+            ]
+          },
+          {
+            "x": 2.5,
+            "y": 503.4,
+            "z": -270,
+            "rate": 0.5,
+            "what": "vent",
+            "raw": [
+              630,
+              255
+            ]
+          },
+          {
+            "x": -267.5,
+            "y": 510.9,
+            "z": 0,
+            "rate": 0.5,
+            "what": "vent",
+            "raw": [
+              360,
+              480
+            ]
+          },
+          {
+            "x": 272.5,
+            "y": 510.9,
+            "z": 0,
+            "rate": 0.5,
+            "what": "vent",
+            "raw": [
+              900,
+              480
+            ]
+          },
+          {
+            "x": 2.5,
+            "y": 414.6,
+            "z": 270,
+            "rate": 0.5,
+            "what": "vent",
+            "raw": [
+              630,
+              760
+            ]
+          }
+        ],
+        "glowLights": [
+          {
+            "x": 1,
+            "y": 120,
+            "z": 439,
+            "colour": "warm",
+            "raw": [
+              628.5,
+              1059.4
+            ]
+          }
+        ]
       }
     },
     "truth_lodge": {
@@ -1289,6 +1865,187 @@
         "rx": 0.526,
         "ry": 0.409,
         "round": true
+      },
+      "raw": {
+        "file": "v5/truth_lodge.png",
+        "w": 1254,
+        "h": 1254,
+        "crop": [
+          81,
+          32,
+          1173,
+          1183
+        ],
+        "anchorX": 627,
+        "anchorRow": 845.6,
+        "angleDeg": 50,
+        "baseRow": 1175,
+        "baseWidth": 860,
+        "halfDepth": 430,
+        "anchorMeasured": true,
+        "gameAnchorRow": 814.06,
+        "reliefScale": 0.29779
+      },
+      "back": {
+        "file": "sprites/truth_lodge_back3d.png",
+        "w": 321,
+        "h": 337,
+        "raw": {
+          "file": "v5/truth_lodge_back.png",
+          "w": 1254,
+          "h": 1254,
+          "crop": [
+            80,
+            30,
+            1175,
+            1178
+          ],
+          "anchorX": 627.5,
+          "anchorRow": 875.3,
+          "angleDeg": 44,
+          "scale": 1,
+          "baseRow": 1174,
+          "baseWidth": 877,
+          "widthRatio": 0.99726,
+          "anchorMeasured": true,
+          "reliefScale": 0.29891
+        }
+      },
+      "cloth": [
+        {
+          "file": "sprites/truth_lodge_cloth0.png",
+          "w": 36,
+          "h": 74,
+          "rect": [
+            570,
+            620,
+            690,
+            870
+          ],
+          "frameRect": [
+            143,
+            172,
+            179,
+            246
+          ],
+          "px": 752
+        },
+        {
+          "file": "sprites/truth_lodge_cloth1.png",
+          "w": 30,
+          "h": 51,
+          "rect": [
+            380,
+            940,
+            480,
+            1110
+          ],
+          "frameRect": [
+            87,
+            265,
+            117,
+            316
+          ],
+          "px": 547
+        },
+        {
+          "file": "sprites/truth_lodge_cloth2.png",
+          "w": 31,
+          "h": 51,
+          "rect": [
+            780,
+            940,
+            880,
+            1110
+          ],
+          "frameRect": [
+            204,
+            265,
+            235,
+            316
+          ],
+          "px": 550
+        },
+        {
+          "file": "sprites/truth_lodge_cloth3.png",
+          "w": 54,
+          "h": 29,
+          "rect": [
+            540,
+            950,
+            720,
+            1045
+          ],
+          "frameRect": [
+            134,
+            268,
+            188,
+            297
+          ],
+          "px": 536
+        }
+      ],
+      "maps": {
+        "depth": "depth/truth_lodge.png",
+        "relief": "depth/truth_lodge_relief.png",
+        "glow": "depth/truth_lodge_glow.png",
+        "backRelief": "depth/truth_lodge_back_relief.png",
+        "backGlow": "depth/truth_lodge_back_glow.png",
+        "holed": "sprites/truth_lodge_holed.png"
+      },
+      "viewAngleDeg": 50,
+      "living": {
+        "cloth": [
+          {
+            "rect": [
+              570,
+              620,
+              690,
+              870
+            ],
+            "colour": "blue+pale"
+          },
+          {
+            "rect": [
+              380,
+              940,
+              480,
+              1110
+            ],
+            "colour": "blue+pale"
+          },
+          {
+            "rect": [
+              780,
+              940,
+              880,
+              1110
+            ],
+            "colour": "blue+pale"
+          },
+          {
+            "rect": [
+              540,
+              950,
+              720,
+              1045
+            ],
+            "colour": "blue+pale"
+          }
+        ],
+        "smoke": [],
+        "glowLights": [
+          {
+            "x": -0.5,
+            "y": 120,
+            "z": 384.3,
+            "colour": "warm",
+            "raw": [
+              626.5,
+              1062.9
+            ]
+          }
+        ]
       }
     },
     "shade_lodge": {
@@ -1323,6 +2080,145 @@
         "cy": 0.289,
         "rx": 0.606,
         "ry": 0.377
+      },
+      "raw": {
+        "file": "v5/shade_lodge.png",
+        "w": 1254,
+        "h": 1254,
+        "crop": [
+          248,
+          254,
+          1007,
+          1004
+        ],
+        "anchorX": 627,
+        "anchorRow": 753.15,
+        "angleDeg": 55,
+        "baseRow": 993,
+        "baseWidth": 732,
+        "halfDepth": 292.8,
+        "anchorMeasured": true,
+        "gameAnchorRow": 785.75,
+        "reliefScale": 0.33926999999999996
+      },
+      "back": {
+        "file": "sprites/shade_lodge_back3d.png",
+        "w": 321,
+        "h": 318,
+        "raw": {
+          "file": "v5/shade_lodge_back.png",
+          "w": 1254,
+          "h": 1254,
+          "crop": [
+            248,
+            258,
+            1010,
+            1014
+          ],
+          "anchorX": 628.5,
+          "anchorRow": 769.15,
+          "angleDeg": 55,
+          "scale": 1,
+          "baseRow": 1009,
+          "baseWidth": 735,
+          "widthRatio": 0.99606,
+          "anchorMeasured": true,
+          "reliefScale": 0.35008999999999996
+        }
+      },
+      "cloth": [
+        {
+          "file": "sprites/shade_lodge_cloth0.png",
+          "w": 64,
+          "h": 83,
+          "rect": [
+            450,
+            770,
+            600,
+            965
+          ],
+          "frameRect": [
+            85,
+            217,
+            149,
+            300
+          ],
+          "px": 1548
+        },
+        {
+          "file": "sprites/shade_lodge_cloth1.png",
+          "w": 67,
+          "h": 83,
+          "rect": [
+            625,
+            770,
+            780,
+            965
+          ],
+          "frameRect": [
+            158,
+            217,
+            225,
+            300
+          ],
+          "px": 1094
+        }
+      ],
+      "maps": {
+        "depth": "depth/shade_lodge.png",
+        "relief": "depth/shade_lodge_relief.png",
+        "glow": "depth/shade_lodge_glow.png",
+        "backRelief": "depth/shade_lodge_back_relief.png",
+        "backGlow": "depth/shade_lodge_back_glow.png",
+        "holed": "sprites/shade_lodge_holed.png"
+      },
+      "viewAngleDeg": 55,
+      "living": {
+        "cloth": [
+          {
+            "rect": [
+              450,
+              770,
+              600,
+              965
+            ],
+            "colour": "blue+pale"
+          },
+          {
+            "rect": [
+              625,
+              770,
+              780,
+              965
+            ],
+            "colour": "blue+pale"
+          }
+        ],
+        "smoke": [
+          {
+            "x": 3,
+            "y": 755.2,
+            "z": 0,
+            "rate": 0.5,
+            "what": "top knot (dark wisp)",
+            "raw": [
+              630,
+              320
+            ]
+          }
+        ],
+        "glowLights": [
+          {
+            "x": -3,
+            "y": 120,
+            "z": 257.4,
+            "colour": "warm",
+            "raw": [
+              624,
+              895.2
+            ]
+          }
+        ]
       }
     },
     "tower": {
@@ -1357,6 +2253,64 @@
         "cy": 0.157,
         "rx": 0.571,
         "ry": 0.204
+      },
+      "raw": {
+        "file": "v5/tower.png",
+        "w": 1254,
+        "h": 1254,
+        "crop": [
+          314,
+          66,
+          940,
+          1192
+        ],
+        "anchorX": 627,
+        "anchorRow": 1093,
+        "angleDeg": 41,
+        "baseRow": 1188,
+        "baseWidth": 502,
+        "halfDepth": 251,
+        "anchorMeasured": false,
+        "gameAnchorRow": 1015.55,
+        "reliefScale": 0.32179
+      },
+      "back": {
+        "file": "sprites/tower_back3d.png",
+        "w": 321,
+        "h": 576,
+        "raw": {
+          "file": "v5/tower_back.png",
+          "w": 1254,
+          "h": 1254,
+          "crop": [
+            314,
+            64,
+            941,
+            1190
+          ],
+          "anchorX": 627,
+          "anchorRow": 1093,
+          "angleDeg": 41,
+          "scale": 1,
+          "baseRow": 1188,
+          "baseWidth": 497,
+          "widthRatio": 0.99841,
+          "anchorMeasured": false,
+          "reliefScale": 0.30604000000000003
+        }
+      },
+      "maps": {
+        "depth": "depth/tower.png",
+        "relief": "depth/tower_relief.png",
+        "glow": "depth/tower_glow.png",
+        "backRelief": "depth/tower_back_relief.png",
+        "backGlow": "depth/tower_back_glow.png"
+      },
+      "viewAngleDeg": 41,
+      "living": {
+        "cloth": [],
+        "smoke": [],
+        "glowLights": []
       }
     },
     "campfire": {
@@ -1392,6 +2346,49 @@
         "rx": 0.513,
         "ry": 0.523,
         "round": true
+      },
+      "raw": {
+        "file": "v5/campfire.png",
+        "w": 1254,
+        "h": 1254,
+        "crop": [
+          183,
+          253,
+          1068,
+          965
+        ],
+        "anchorX": 633,
+        "anchorRow": 698.14,
+        "angleDeg": 50,
+        "baseRow": 954,
+        "baseWidth": 668,
+        "halfDepth": 334,
+        "anchorMeasured": true,
+        "gameAnchorRow": 693.76,
+        "reliefScale": 0.30675
+      },
+      "maps": {
+        "depth": "depth/campfire.png",
+        "relief": "depth/campfire_relief.png",
+        "glow": "depth/campfire_glow.png"
+      },
+      "viewAngleDeg": 50,
+      "living": {
+        "cloth": [],
+        "smoke": [
+          {
+            "x": -1,
+            "y": 588.3,
+            "z": 0,
+            "rate": 1,
+            "what": "flame tops",
+            "raw": [
+              632,
+              320
+            ]
+          }
+        ],
+        "glowLights": []
       }
     },
     "dock": {
@@ -1426,6 +2423,95 @@
         "cy": 0.357,
         "rx": 0.556,
         "ry": 0.311
+      },
+      "raw": {
+        "file": "v5/dock.png",
+        "w": 1086,
+        "h": 1448,
+        "crop": [
+          91,
+          20,
+          1052,
+          1429
+        ],
+        "anchorX": 585,
+        "anchorRow": 838,
+        "angleDeg": 55,
+        "baseRow": 1392,
+        "baseWidth": 475,
+        "halfDepth": 237.5,
+        "anchorMeasured": false,
+        "gameAnchorRow": 925.51,
+        "reliefScale": 0.29721
+      },
+      "back": {
+        "file": "sprites/dock_back3d.png",
+        "w": 342,
+        "h": 444,
+        "raw": {
+          "file": "v5/dock_back.png",
+          "w": 1087,
+          "h": 1447,
+          "crop": [
+            27,
+            23,
+            1055,
+            1359
+          ],
+          "anchorX": 502,
+          "anchorRow": 1033,
+          "angleDeg": 55,
+          "scale": 1.04441,
+          "baseRow": 1339,
+          "baseWidth": 742,
+          "widthRatio": 1.04441,
+          "anchorMeasured": false,
+          "reliefScale": 0.29634
+        }
+      },
+      "cloth": [
+        {
+          "file": "sprites/dock_cloth0.png",
+          "w": 58,
+          "h": 39,
+          "rect": [
+            385,
+            775,
+            555,
+            890
+          ],
+          "frameRect": [
+            97,
+            251,
+            155,
+            290
+          ],
+          "px": 1129
+        }
+      ],
+      "maps": {
+        "depth": "depth/dock.png",
+        "relief": "depth/dock_relief.png",
+        "glow": "depth/dock_glow.png",
+        "backRelief": "depth/dock_back_relief.png",
+        "backGlow": "depth/dock_back_glow.png",
+        "holed": "sprites/dock_holed.png"
+      },
+      "viewAngleDeg": 55,
+      "living": {
+        "cloth": [
+          {
+            "rect": [
+              385,
+              775,
+              555,
+              890
+            ],
+            "colour": "blue+pale"
+          }
+        ],
+        "smoke": [],
+        "glowLights": []
       }
     },
     "balloon_lodge": {
@@ -1460,6 +2546,106 @@
         "cy": 0.295,
         "rx": 0.513,
         "ry": 0.356
+      },
+      "raw": {
+        "file": "v5/balloon_lodge.png",
+        "w": 1536,
+        "h": 1024,
+        "crop": [
+          74,
+          96,
+          1471,
+          921
+        ],
+        "anchorX": 766,
+        "anchorRow": 672.21,
+        "angleDeg": 53,
+        "baseRow": 913,
+        "baseWidth": 1206,
+        "halfDepth": 301.5,
+        "anchorMeasured": true,
+        "gameAnchorRow": 678.26,
+        "reliefScale": 0.28848
+      },
+      "back": {
+        "file": "sprites/balloon_lodge_back3d.png",
+        "w": 323,
+        "h": 188,
+        "raw": {
+          "file": "v5/balloon_lodge_back.png",
+          "w": 1535,
+          "h": 1024,
+          "crop": [
+            67,
+            94,
+            1477,
+            914
+          ],
+          "anchorX": 783.5,
+          "anchorRow": 669.46,
+          "angleDeg": 49,
+          "scale": 1,
+          "baseRow": 897,
+          "baseWidth": 1243,
+          "widthRatio": 0.99078,
+          "anchorMeasured": true,
+          "reliefScale": 0.28681
+        }
+      },
+      "cloth": [
+        {
+          "file": "sprites/balloon_lodge_cloth0.png",
+          "w": 40,
+          "h": 32,
+          "rect": [
+            365,
+            690,
+            535,
+            825
+          ],
+          "frameRect": [
+            66,
+            136,
+            106,
+            168
+          ],
+          "px": 638
+        }
+      ],
+      "maps": {
+        "depth": "depth/balloon_lodge.png",
+        "relief": "depth/balloon_lodge_relief.png",
+        "glow": "depth/balloon_lodge_glow.png",
+        "backRelief": "depth/balloon_lodge_back_relief.png",
+        "backGlow": "depth/balloon_lodge_back_glow.png",
+        "holed": "sprites/balloon_lodge_holed.png"
+      },
+      "viewAngleDeg": 53,
+      "living": {
+        "cloth": [
+          {
+            "rect": [
+              365,
+              690,
+              535,
+              825
+            ],
+            "colour": "blue+pale"
+          }
+        ],
+        "smoke": [],
+        "glowLights": [
+          {
+            "x": -317.5,
+            "y": 120,
+            "z": 258.9,
+            "colour": "warm",
+            "raw": [
+              448.5,
+              806.8
+            ]
+          }
+        ]
       }
     }
   },
