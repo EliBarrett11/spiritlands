@@ -234,8 +234,13 @@ export class ReliefView {
     // exactly the sprite), turned about the up axis as far as the tree is.
     _q.setFromUnitVectors(_cam, _g);
     _toward.copy(_v).applyQuaternion(_q);
-    _p.copy(_g).addScaledVector(_tall, -_g.dot(_tall)).normalize();
-    _right.crossVectors(_tall, _p).normalize();
+    // Right runs across the line of sight, as the flat sprite's does. (Taken
+    // across the ground facing instead, it collapsed for trees nearly below
+    // the camera, whose leaned tall axis is almost along that facing: they
+    // were drawn as thin sticks.)
+    _right.crossVectors(_tall, _v);
+    if (_right.lengthSq() < 1e-8) _right.crossVectors(up, _g);
+    _right.normalize();
     const width = (height * frame.w) / frame.h;
     this.trees.add({
       base: pos, right: _right, tall: _tall, toward: _toward, width, height,

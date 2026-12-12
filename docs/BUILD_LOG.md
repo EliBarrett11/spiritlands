@@ -2139,7 +2139,7 @@ Match scores: the share of picture pixels that differ, seen from the painted cam
 
 ### Fix at merge: relief trees face the camera
 
-The after shots showed relief trees seen edge-on, as thin sticks, when the camera was turned 90°. They had used the buildings' 35° Follow rule against a fixed "painted" direction. A tree has no front, so relief trees now face the camera from every heading, as the flat sprite does (`prop()` in `src/client/relief/reliefView.ts`). The after shots were taken again with the fix.
+The after shots showed relief trees seen edge-on, as thin sticks, when the camera was turned 90°. They had used the buildings' 35° Follow rule against a fixed "painted" direction. A tree has no front, so relief trees now face the camera from every heading, as the flat sprite does (`prop()` in `src/client/relief/reliefView.ts`). A second fix was needed for trees nearly below the camera, near the bottom of the screen. Their tilted tall axis lay almost along their facing, so the picture's width collapsed and they were sticks even at the default camera. A tree's right edge is now taken across the line of sight, as the flat sprite's is. The after shots were taken again with both fixes.
 
 ### Frame times (part 5)
 
