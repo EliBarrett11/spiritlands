@@ -1,0 +1,21 @@
+{
+  "id": "spear_lodge",
+  "raw": {
+    "front": {"file": "v5/spear_lodge.png", "w": 1254, "h": 1254, "crop": [5, 90, 1250, 1122], "anchorX": 628, "anchorRow": 884, "angleDeg": 55},
+    "back": {"file": "v5/spear_lodge_back.png", "w": 1254, "h": 1254, "crop": [10, 155, 1245, 1085], "anchorX": 627, "anchorRow": 626, "angleDeg": 55}
+  },
+  "parts": [
+    {"name": "yard", "quad": [[-420, 2, 240], [420, 2, 240], [420, 2, -340], [-420, 2, -340]]},
+    {"name": "hall", "box": [-420, 420, 0, 380, -560, -330]},
+    {"name": "hall roof", "roof": {"base": [600, 160], "top": [600, 0], "y0": 380, "y1": 680, "z": -445}},
+    {"name": "porch", "roof": {"base": [193, 120], "top": [0, 120], "y0": 380, "y1": 900, "z": -390}},
+    {"name": "left wing", "box": [-607, -380, 0, 400, -560, 230]},
+    {"name": "left wing roof", "roof": {"base": [130, 280], "top": [0, 230], "y0": 400, "y1": 700, "x": -494, "z": -35}},
+    {"name": "right wing", "box": [380, 607, 0, 400, -560, 230]},
+    {"name": "right wing roof", "roof": {"base": [130, 280], "top": [0, 230], "y0": 400, "y1": 700, "x": 494, "z": -35}},
+    {"name": "left fence", "box": [-560, -200, 0, 240, 180, 230]},
+    {"name": "right fence", "box": [200, 560, 0, 240, 180, 230]},
+    {"name": "left gate post", "cylinder": {"x": -178, "z": 240, "r": 45, "y0": 0, "y1": 470, "seg": 8}},
+    {"name": "right gate post", "cylinder": {"x": 178, "z": 240, "r": 45, "y0": 0, "y1": 470, "seg": 8}}
+  ]
+}

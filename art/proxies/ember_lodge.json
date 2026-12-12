@@ -1,0 +1,17 @@
+{
+  "id": "ember_lodge",
+  "raw": {
+    "front": {"file": "v5/ember_lodge.png", "w": 1254, "h": 1254, "crop": [94, 81, 1160, 1169], "anchorX": 627, "anchorRow": 768, "angleDeg": 55},
+    "back": {"file": "v5/ember_lodge_back.png", "w": 1254, "h": 1254, "crop": [94, 85, 1160, 1164], "anchorX": 627, "anchorRow": 763, "angleDeg": 55}
+  },
+  "parts": [
+    {"name": "walls", "box": [-490, 490, 0, 437, -490, 490]},
+    {"name": "skirt", "box": [-525, 525, 437, 477, -516, 516]},
+    {"name": "roof", "roof": {"base": [525, 516], "top": 300, "y0": 477, "y1": 520}},
+    {"name": "chimney ring", "cylinder": {"r": 150, "y0": 500, "y1": 610, "seg": 16}},
+    {"name": "front left post", "cylinder": {"x": -490, "z": 490, "r": 40, "y0": 0, "y1": 560, "seg": 8}},
+    {"name": "front right post", "cylinder": {"x": 490, "z": 490, "r": 40, "y0": 0, "y1": 560, "seg": 8}},
+    {"name": "back left post", "cylinder": {"x": -490, "z": -490, "r": 40, "y0": 0, "y1": 560, "seg": 8}},
+    {"name": "back right post", "cylinder": {"x": 490, "z": -490, "r": 40, "y0": 0, "y1": 560, "seg": 8}}
+  ]
+}

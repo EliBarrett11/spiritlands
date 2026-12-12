@@ -1,0 +1,12 @@
+{
+  "id": "truth_lodge",
+  "raw": {
+    "front": {"file": "v5/truth_lodge.png", "w": 1254, "h": 1254, "crop": [81, 32, 1173, 1183], "anchorX": 627, "anchorRow": 790, "angleDeg": 55},
+    "back": {"file": "v5/truth_lodge_back.png", "w": 1254, "h": 1254, "crop": [80, 30, 1175, 1178], "anchorX": 628, "anchorRow": 785, "angleDeg": 55}
+  },
+  "parts": [
+    {"name": "walls", "cylinder": {"r": 510, "rz": 565, "y0": 0, "y1": 500, "seg": 20}},
+    {"name": "roof", "cylinder": {"r": 550, "rz": 520, "r1": 200, "y0": 500, "y1": 700, "seg": 20}},
+    {"name": "cap", "cylinder": {"r": 200, "rz": 176, "r1": 90, "y0": 700, "y1": 790, "seg": 16}}
+  ]
+}

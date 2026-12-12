@@ -1,0 +1,12 @@
+{
+  "id": "campfire",
+  "raw": {
+    "front": {"file": "v5/campfire.png", "w": 1254, "h": 1254, "crop": [183, 253, 1068, 965], "anchorX": 625, "anchorRow": 693, "angleDeg": 55}
+  },
+  "parts": [
+    {"name": "pit floor", "disc": {"r": 420, "rz": 315, "y": 50}},
+    {"name": "stone ring", "cylinder": {"r": 439, "rz": 330, "y0": 0, "y1": 260, "seg": 20, "cap": false}, "double": true},
+    {"name": "logs", "roof": {"base": [220, 170], "top": 0, "y0": 50, "y1": 220}},
+    {"name": "flames", "cylinder": {"r": 160, "r1": 0, "y0": 60, "y1": 770, "seg": 10}}
+  ]
+}
