@@ -112,7 +112,7 @@ export function emptyBaked(id: string): Baked6Info {
   return {
     id, version: 1, atlas: { size: 2048, low: 1024, pad: 4, texelsPerUnit: 1 },
     textures: { colour: '', maps: '', colourLow: '', mapsLow: '' }, meshes: { high: '', low: '' },
-    width: 0, height: 0, band: 0, charts: [], seams: [], keep: [], match: [], samples: [], stats: {},
+    width: 0, height: 0, band: 0,
   };
 }
 
@@ -129,7 +129,7 @@ export function makeType6(id: string, proxy: Proxy6, b6: Building6, baked: Baked
   };
 }
 
-/** A PNG decoded as it is stored: no premultiplied alpha, no colour conversion (the maps' alpha is data). */
+/** An image (the baked WebP atlases) decoded as it is stored: no premultiplied alpha, no colour conversion (the maps' alpha is data). */
 async function bitmap(url: string): Promise<ImageBitmap | HTMLImageElement | null> {
   try {
     const r = await fetch(url);

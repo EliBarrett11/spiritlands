@@ -15,12 +15,12 @@ Everything here is measured on the proxies part P merged (main ed8ccbd), re-bake
 | Where | What |
 | --- | --- |
 | `tools/bake11f.mjs` (new) | The bake. `npm run art` now runs `process-art.mjs && proxy6.mjs && bake11f.mjs` (`package.json` can't carry a marker, so it is noted here). |
-| `public/assets/baked6/` (new) | Per building: colour atlas, maps atlas, a Low copy of each, a debug label image, two mesh bins and a json (listed in the bake's header). |
-| `src/client/proxy/v6.ts` | `parseBaked`/`writeBaked` and `Baked6Info`. The card/view-weight code is gone (`cardViews`, `viewWeights4`, `CARD_FADE_DEG`). |
+| `public/assets/baked6/` (new) | Per building: colour and maps atlases as WebP with a Low copy of each, two mesh bins, the game json, and a debug json plus label image the game never loads (see Download size). |
+| `src/client/proxy/v6.ts` | `parseBaked`/`writeBaked`, `Baked6Info` (what the game reads) and `Baked6Debug` (tests and the turntable). The card/view-weight code is gone (`cardViews`, `viewWeights4`, `CARD_FADE_DEG`). |
 | `src/client/proxy/library.ts` | Loads the baked meshes and atlases. High uses the 2048² atlas with anisotropy 4 (`?aniso=`); Low uses the 1024² copy with anisotropy off. Both use mipmaps. Spirit Circle relief is ×1.5 (`SPIRIT_CIRCLE_RELIEF`). |
 | `src/client/proxy/material.ts` | The shader: one colour read at the mesh UV and one maps read. See below. |
 | `src/client/proxy/shapesView.ts` | No cards, no Follow, no `forceView`. The Spirit Circle is sized by R's `rules6.spiritCircleScale` (the stand-in was dropped on merge). |
-| `src/client/proxy/turntable6.ts` | `?debug=shapes6` adds `&atlas=1` (the atlases with their seams), `&low=1` and `&zoom=`. `check()` now counts holes, magenta and black. `stable()` drives `scripts/stable11f.cjs`. |
+| `src/client/proxy/turntable6.ts` | Reads the debug jsons itself. `?debug=shapes6` adds `&atlas=1` (the atlases with their seams), `&low=1` and `&zoom=`. `check()` now counts holes, magenta and black. `stable()` drives `scripts/stable11f.cjs`. |
 | `src/client/buildings3d.ts`, `settings.ts`, `ui/settingsPanel.ts`, `hud.ts`, `game.ts`, `relief/buildingLife.ts` | The Follow turning is removed: the setting, the settings row, the HUD button, `FOLLOW_MAX_DEG` and the follow branch. The Campfire is no longer camera-facing; it is baked like the rest. Edits outside K's files are marked `// 11f(K)`. The Relief look keeps its own `FOLLOW_MAX_DEG` in `reliefView.ts`. |
 | `scripts/stable11f.cjs` (new) | The stability check (below). |
 | `scripts/turn11e.cjs` | The streak test is gone (there is no view blending left to streak); black pixels are counted instead. |
@@ -75,11 +75,11 @@ Everything here is measured on the proxies part P merged (main ed8ccbd), re-bake
 5. **Gap fill.** Texels no view paints grow breadth-first from their chart's painted texels, then two light 3×3 blurs smooth the grown texels. The rest of the atlas grows from everything. Nothing is magenta, empty or pure black.
 6. **Same choice for every map.** Bump, glow, cloth, relief and the tribe mask come from the same views and weights. Tribe-keyed pixels are baked as grey with the mask in alpha.
 
-**Deterministic:** two full runs gave byte-identical PNGs and bins (sha1).
+**Deterministic:** two full runs gave byte-identical files (sha1), both with PNG and with the WebP output.
 
 **Time:**
-- `npm run art` takes 170 s, of which `bake11f` is 61–68 s on one core (5–8 s per building).
-- After P's merge, `bake11f` alone takes 67 s.
+- With PNG output, `npm run art` took 170 s, of which `bake11f` was 61–68 s on one core.
+- With WebP output (effort 4), `bake11f` takes 102–114 s (8–22 s per building). WebP encoding is the extra time; effort 6 made the bake 230 s for files about 3% smaller.
 
 ### Bin layout (`<id>.high.bin`, `<id>.low.bin`)
 
@@ -125,7 +125,7 @@ has occluded. Gap fill covers them.
 | spirit_circle | 1.66 | 100 | 342 | 163 | 26.4% | floor 31%, stone −70 10%, altar 7%, stone 70 6% |
 | campfire | 1.99 | 46 | 379 | 149 | 12.2% | stones 42%, floor 39%, bundles 9%, fire 2 3% |
 
-The json's `seams` list gives each one's part, views, atlas rect and 3D position.
+The debug json's `seams` list gives each one's part, views, atlas rect and 3D position.
 
 The seam layout:
 - On round shapes (the lodge roofs and walls, lathe bands), the seams are vertical lines on the curved surface, roughly halfway between two cameras' azimuths. A round roof has no edge to hide a seam on.
@@ -162,7 +162,11 @@ Each cell reads **off / own off away from seams / off near seams / pixels taken 
 - Almost all of the "off" share is pixels whose texel took a *different* view. A side wall seen at a corner camera is painted from the side camera that faces it better, and a roof facet comes from the camera above it.
 - There, the four paintings themselves disagree by more than the threshold. The views were painted separately and differ in colour, light and detail placement, which the 5×5 blur does not hide.
 - A single picture per building cannot match all four paintings at once. This is the cost of a picture that does not change as the camera turns.
-- What could still lower it is a choice for the bake: score the front view higher, so the front matches and the back and sides take the difference. That needs a decision from the lead; the corner factor 0.85 is the only weighting now.
+- **Decision (lead): keep the prompt's weighting.** That is ×0.85 for the corner views and no extra weight for the front. A steady building matters more than a perfect match from one angle. Weighting the front would make the front match better and move the mismatch to the back and sides.
+
+**Summary:** 18–58% of each painted view's pixels are off. Where a texel took that same view, only 0.5–4.3% are off away from seams.
+
+The match is measured on the bake before WebP compression. Compression adds a mean error of about 1.7 per channel, well under the threshold of 60 summed over RGB.
 
 Seams that do sit on edges:
 - the box-corner and ridge view changes (chart borders): Shade, Spear and Ember lodges, Tower platform, Dock walls;
@@ -178,7 +182,7 @@ Seams that do not sit on edges are all on curved surfaces with no edge to use:
 Setup:
 - SwiftShader, 768² render target, pitch 55°, unlit (neutral light).
 - 81 frames: every 5° round a full turn at zoom 1, plus zooms 0.6, 1.4 and 2.2 at 0°, 45° and 135°.
-- 200 sample points per building, picked by the bake on smooth, unkeyed texels away from seams and keep areas (listed in the json).
+- 200 sample points per building, picked by the bake on smooth, unkeyed texels away from seams and keep areas (listed in the debug json).
 - Each frame draws the atlas UV, then the unlit colour, and reads each sample point wherever it is visible.
 
 The deviation is Σ|ΔRGB| from the point's median over the frames, in 0..765 units.
@@ -221,6 +225,58 @@ The main numbers count only observations where the pixel covers at most 4 texels
 - **"All" columns.** They include grazing views and outline pixels, where mip filtering mixes in neighbouring texels (the colour of the same texel area, filtered).
 - **Not every point is seen.** Some sample points are never visible at pitch 55°: undersides and insides. The Lodge (29–33 of 200) and Dock (46–48) see the fewest, because their samples cluster on the roof's inner faces and under the deck.
 
+After the WebP change, stability was re-run on three buildings (the same 81 frames, 768 px). The 95th percentile is unchanged; the mean rose by at most 0.33 units out of 765.
+
+| Building | High p95 before → after | High mean | Low p95 before → after | Low mean |
+| --- | --- | --- | --- | --- |
+| lodge | 4 → 4 | 1.31 → 1.31 | 4 → 4 | 1.34 → 1.32 |
+| tower | 6 → 6 | 1.17 → 1.49 | 6 → 6 | 1.28 → 1.61 |
+| spirit_circle | 2 → 2 | 0.76 → 0.83 | 2 → 3 | 0.77 → 0.98 |
+
+## Download size
+
+**What alpha means in the colour atlas.** It is the **tribe mask**, not coverage:
+- 0 means no tribe colour, and the RGB is the painting as it is;
+- 255 means all tribe colour, and the RGB is the grey key that the shader tints with the tribe's colour.
+
+So the ~3.5M texels with alpha 0 are the visible picture. Only the 397k with alpha 255 are tribe-coloured (banners, trims). The RGB under alpha 0 must be kept exactly, which is why the encoder runs with `exact`.
+
+The PNGs were large because the painted detail compresses badly losslessly, not because of hidden fill.
+
+**Changes:**
+- **Colour atlas.** WebP with lossy RGB at quality 90 (`COLOUR_QUALITY`) and lossless alpha, so the tribe mask is exact. The mean RGB error is about 1.7 per channel; at most 0.4% of texels move more than 30 summed over RGB.
+- **No pure black.** A colour texel with every channel under 8 is lifted to 8 (`DARK_FLOOR`). After encoding, the bake decodes the file again; any texel that came out pure black is lifted further and the file encoded again.
+- **Maps atlas.** Lossless WebP: bump, cloth and both glows are exact.
+- **Game json.** `<id>.json` now holds only what the game needs (about 0.7 KB). Charts, seams, keep-together areas, the colour match, the stability samples and stats moved to `<id>.debug.json`. That file is read only by the tests and `?debug=shapes6`; it was up to 155 KB inside the game json.
+- **Label image.** `<id>_label.webp` (lossless, about 25 KB) is listed only in the debug json.
+- **Verified.** A Playwright run of a game page requested only `<id>.json` for every building, plus, for the buildings on the map, `<id>.high.bin`, `<id>.webp` and `<id>_maps.webp`. A test also checks that the loader (`library.ts`) names no label or debug file.
+
+The table shows the bytes one building downloads (json + mesh + colour + maps), in MB:
+
+| Building | High before | High after | Low before | Low after |
+| --- | --- | --- | --- | --- |
+| lodge | 10.55 | 1.94 | 3.09 | 0.72 |
+| truth_lodge | 10.38 | 1.96 | 3.00 | 0.74 |
+| ember_lodge | 8.61 | 1.86 | 2.54 | 0.66 |
+| spear_lodge | 9.18 | 1.98 | 2.77 | 0.75 |
+| shade_lodge | 6.97 | 1.64 | 2.16 | 0.62 |
+| tower | 8.01 | 1.63 | 2.49 | 0.64 |
+| dock | 8.49 | 1.64 | 2.50 | 0.61 |
+| balloon_lodge | 10.13 | 2.25 | 3.02 | 0.85 |
+| spirit_circle | 10.64 | 2.14 | 3.24 | 0.82 |
+| campfire | 9.39 | 1.63 | 2.92 | 0.62 |
+
+All of `public/assets/baked6` went from 120.2 MB to 26.7 MB (debug files included).
+
+Of a High building's ~1.9 MB:
+- the colour atlas is 0.6–0.9 MB;
+- the maps atlas 0.5–0.7 MB;
+- the mesh bin 0.34–0.69 MB (uncompressed f32; a server's gzip would shrink it further).
+
+`tests/tools/bake11f.test.ts` fails if any building passes 3 MB on High or 1 MB on Low.
+
+Frame times were not re-measured. The GPU textures are the same RGBA8 with mipmaps; only the file format changed.
+
 ## Frame times
 
 Method:
@@ -251,7 +307,8 @@ An earlier run on the 11e proxies (before P's merge) gave 3433 ms vs 4683 ms (Hi
   - every building is baked;
   - charts lie inside the atlas and don't overlap, padding included;
   - no seam runs through a keep-together area (from the label image);
-  - no magenta or empty/black texel in the High or Low atlas;
+  - no magenta or empty/black texel in the High or Low atlas (as decoded from the WebP);
+  - at most 3 MB per building on High and 1 MB on Low; no debug data in the game json; the loader names no debug file;
   - mesh UVs lie inside their charts;
   - edge, sway and relief are in range.
 
@@ -269,5 +326,5 @@ An earlier run on the 11e proxies (before P's merge) gave 3433 ms vs 4683 ms (Hi
 - **Occluded surfaces** (Tower 51%, Dock 46%, Ember 41% of chart texels) are gap-filled from their neighbours. They are rarely seen at pitch 55°, but under the Tower's platform the colour is smeared. They also take atlas space: a second pass that shrinks mostly-hidden charts would raise density for the rest.
 - **Ragged seams.** Seams are moved row by row, so they are ragged at texel scale. The 3% blend band hides this in the colour, but the atlas view shows it.
 - **Atlas density.** Density is 1.5–2 texels per proxy unit; the paintings are about 1 sheet px per unit. This is enough, but the Ember Lodge (1.48) is the softest.
-- **Atlas size on disk.** `public/assets/baked6` is about 100 MB in total, mostly the 2048² colour PNGs (5–8 MB each, alpha holds the tribe mask). The Low quality only loads the 1024² copies.
+- **Lossy colour.** WebP at quality 90 changes about 0.4% of colour texels by more than 30 (summed over RGB), mostly on hard painted edges. Nothing shows in the turntable or atlas screenshots; closer zooms were not checked.
 - **Dock lantern post.** It still stands up as a long pole: a proxy matter.

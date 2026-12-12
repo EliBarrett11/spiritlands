@@ -9,14 +9,18 @@
 // colour, relief, bump, glow and cloth textures), and writes, per building,
 // into public/assets/baked6/:
 //
-//   <id>.png, <id>.low.png             colour atlas (2048², 1024²): RGB the painting
-//                                      (tribe-keyed texels as grey v,v,v), A the tribe mask
-//   <id>_maps.png, <id>_maps.low.png   R bump, G cloth, B warm glow, A cyan glow
-//   <id>_label.png                     debug (2048², not loaded by the game): R the chosen view + 1
-//                                      (0: filled, no view), G keep-together area (id % 255 + 1), B chart id % 256
+//   <id>.webp, <id>.low.webp           colour atlas (2048², 1024²; WebP: RGB lossy at COLOUR_QUALITY,
+//                                      alpha lossless). RGB the painting (tribe-keyed texels as grey
+//                                      v,v,v); A the tribe mask: 0 no tribe colour, 255 all tribe colour.
+//                                      Alpha 0 is NOT "unseen": the RGB under it is the picture
+//                                      (`exact` keeps it).
+//   <id>_maps.webp, <id>_maps.low.webp R bump, G cloth, B warm glow, A cyan glow (lossless WebP)
 //   <id>.high.bin, <id>.low.bin        the mesh with its atlas UVs (layout below)
-//   <id>.json                          atlas size, charts, seams, keep-together areas, the colour match
-//                                      per painted view, the stability sample points
+//   <id>.json                          what the game loads: atlas size, file names, band
+//   <id>.debug.json                    tests and ?debug=shapes6 only: charts, seams, keep-together areas,
+//                                      the colour match per painted view, the stability sample points, stats
+//   <id>_label.webp                    debug only (2048², lossless): R the chosen view + 1
+//                                      (0: filled, no view), G keep-together area (id % 255 + 1), B chart id % 256
 //
 // How (docs/prompts/stage-11f-solid-buildings.md, Part 1):
 // 1. UV unwrap: every surface patch of the proxy (proxyFile.ts proxyPatches:
@@ -117,10 +121,39 @@ async function readRGBA(file) {
   return { w: info.width, h: info.height, d: new Uint8Array(data.buffer, data.byteOffset, data.byteLength) };
 }
 
-async function writePNG(file, rgba, w, h, channels = 4) {
-  await sharp(Buffer.from(rgba.buffer, rgba.byteOffset, rgba.byteLength), { raw: { width: w, height: h, channels } })
-    .png({ compressionLevel: 6, adaptiveFiltering: false, palette: false })
-    .toFile(file);
+/**
+ * The colour atlas's WebP quality. RGB is lossy (mean error about 2 per
+ * channel at 90); alpha (the tribe mask) is lossless. `exact` keeps the RGB
+ * under alpha 0: there alpha is "no tribe colour", not "unseen", so that RGB
+ * is the picture.
+ */
+export const COLOUR_QUALITY = 90;
+/** The darkest a colour texel may be (each channel), so that lossy WebP never makes it pure black. */
+export const DARK_FLOOR = 8;
+
+/**
+ * A WebP file: `lossless` for data (the maps, the debug labels), else lossy
+ * RGB at `quality` with lossless alpha. A lossy file is decoded again: any
+ * texel that came out pure black (it would read as empty) is lifted in the
+ * source and the file encoded again (a few rounds; deterministic).
+ */
+async function writeWebP(file, rgba, w, h, { channels = 4, lossless = false, quality = COLOUR_QUALITY } = {}) {
+  const o = lossless ? { lossless: true, exact: true, effort: 4 } : { quality, alphaQuality: 100, exact: true, effort: 4, smartSubsample: true };
+  const src = Buffer.from(rgba);
+  let buf = null;
+  for (let round = 0; round < 6; round++) {
+    buf = await sharp(src, { raw: { width: w, height: h, channels } }).webp(o).toBuffer();
+    if (lossless) break;
+    const back = await sharp(buf).ensureAlpha().raw().toBuffer();
+    let black = 0;
+    for (let i = 0; i < w * h; i++) {
+      if (back[i * 4] + back[i * 4 + 1] + back[i * 4 + 2] !== 0) continue;
+      black++;
+      for (let c = 0; c < 3; c++) src[i * channels + c] = Math.max(src[i * channels + c], DARK_FLOOR * (round + 2));
+    }
+    if (!black) break;
+  }
+  writeFileSync(file, buf);
 }
 
 // ---------------------------------------------------------------------------
@@ -920,8 +953,8 @@ export async function bakeOne(id, opts = {}) {
     for (let c = 0; c < 3; c++) colRGBA[t * 4 + c] = Math.max(0, Math.min(255, Math.round(colour[t * 4 + c])));
     colRGBA[t * 4 + 3] = Math.max(0, Math.min(255, Math.round(colour[t * 4 + 3] * 255)));
     for (let c = 0; c < 4; c++) mapRGBA[t * 4 + c] = Math.max(0, Math.min(255, Math.round(maps[t * 4 + c])));
-    // Never pure black (it would read as empty): the darkest texel is 1.
-    if (colRGBA[t * 4] + colRGBA[t * 4 + 1] + colRGBA[t * 4 + 2] === 0) { colRGBA[t * 4] = colRGBA[t * 4 + 1] = colRGBA[t * 4 + 2] = 1; }
+    // Never pure black (it would read as empty), even after lossy WebP: a texel with every channel under DARK_FLOOR is lifted to it.
+    if (Math.max(colRGBA[t * 4], colRGBA[t * 4 + 1], colRGBA[t * 4 + 2]) < DARK_FLOOR) { for (let c = 0; c < 3; c++) colRGBA[t * 4 + c] = Math.max(colRGBA[t * 4 + c], DARK_FLOOR); }
     lab[t * 3] = covered[t] && painted[t] === 1 ? label[t] + 1 : 0;
     lab[t * 3 + 1] = area[t] >= 0 ? (area[t] % 255) + 1 : 0;
     lab[t * 3 + 2] = owner[t] ? owner[t] % 256 : 0;
@@ -1040,11 +1073,11 @@ export async function bakeOne(id, opts = {}) {
 
   if (!opts.dry) {
     mkdirSync(OUT, { recursive: true });
-    await writePNG(join(OUT, `${id}.png`), colRGBA, S, S);
-    await writePNG(join(OUT, `${id}_maps.png`), mapRGBA, S, S);
-    await writePNG(join(OUT, `${id}.low.png`), half(colRGBA), S / 2, S / 2);
-    await writePNG(join(OUT, `${id}_maps.low.png`), half(mapRGBA), S / 2, S / 2);
-    await writePNG(join(OUT, `${id}_label.png`), lab, S, S, 3);
+    await writeWebP(join(OUT, `${id}.webp`), colRGBA, S, S);
+    await writeWebP(join(OUT, `${id}_maps.webp`), mapRGBA, S, S, { lossless: true });
+    await writeWebP(join(OUT, `${id}.low.webp`), half(colRGBA), S / 2, S / 2);
+    await writeWebP(join(OUT, `${id}_maps.low.webp`), half(mapRGBA), S / 2, S / 2, { lossless: true });
+    await writeWebP(join(OUT, `${id}_label.webp`), lab, S, S, { channels: 3, lossless: true });
     writeFileSync(join(OUT, `${id}.high.bin`), binOf(high));
     writeFileSync(join(OUT, `${id}.low.bin`), binOf(low));
   }
@@ -1055,9 +1088,9 @@ export async function bakeOne(id, opts = {}) {
     id, version: 1,
     atlas: { size: S, low: ATLAS_LOW, pad: PAD, texelsPerUnit: D },
     textures: {
-      colour: `baked6/${id}.png`, maps: `baked6/${id}_maps.png`, colourLow: `baked6/${id}.low.png`, mapsLow: `baked6/${id}_maps.low.png`,
-      label: `baked6/${id}_label.png`,
+      colour: `baked6/${id}.webp`, maps: `baked6/${id}_maps.webp`, colourLow: `baked6/${id}.low.webp`, mapsLow: `baked6/${id}_maps.low.webp`,
     },
+    debug: `baked6/${id}.debug.json`,
     meshes: { high: `baked6/${id}.high.bin`, low: `baked6/${id}.low.bin` },
     bin: { header: ['u32 vertexCount', 'u32 indexCount', 'u32 stride=12', 'u32 version=1'], vertex: ['px', 'py', 'pz', 'nx', 'ny', 'nz', 'u', 'v', 'edge', 'part', 'relief', 'sway'], index: 'u32' },
     width: r3(width, 1), height: r3(by1, 1), band: r3(bandHalf * 2 / D, 1), seamSearch: r3(search / D, 1),
@@ -1076,7 +1109,14 @@ export async function bakeOne(id, opts = {}) {
     samples: samplesOut,
     ms: Date.now() - t0,
   };
-  if (!opts.dry) writeFileSync(join(OUT, `${id}.json`), JSON.stringify(info, (k, v) => (k === 'ms' ? undefined : v), 1) + '\n');
+  if (!opts.dry) {
+    // The game reads <id>.json only; the rest (and the label image) is for tests and ?debug=shapes6.
+    const GAME = ['id', 'version', 'atlas', 'textures', 'meshes', 'bin', 'width', 'height', 'band', 'seamSearch', 'debug'];
+    const game = Object.fromEntries(GAME.map((k) => [k, info[k]]));
+    const debug = { id, label: `baked6/${id}_label.webp`, ...Object.fromEntries(Object.entries(info).filter(([k]) => !GAME.includes(k) && k !== 'ms')) };
+    writeFileSync(join(OUT, `${id}.json`), JSON.stringify(game, null, 1) + '\n');
+    writeFileSync(join(OUT, `${id}.debug.json`), JSON.stringify(debug) + '\n');
+  }
   return info;
 }
 

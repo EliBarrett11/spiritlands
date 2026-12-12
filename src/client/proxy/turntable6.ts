@@ -25,6 +25,7 @@ import { PLANET_RADIUS } from '../planetMesh';
 import { UPGRADES } from '../buildings3d';
 import { ASSET_BASE } from '../assets';
 import { loadLibrary6, ensureType, setMaxAnisotropy, type Type6 } from './library';
+import type { Baked6Debug } from './v6';
 import { ShapesView, setBalloonHidden, setBurn, setRise, type ShapePlacement } from './shapesView';
 
 const SUNS: Record<string, THREE.Vector3> = {
@@ -50,8 +51,15 @@ export async function startTurntable6(app: HTMLElement): Promise<void> {
   const lib = await loadLibrary6();
   const only = params.get('only');
   const ids = [...lib.keys()].filter((id) => !only || only.split(',').includes(id)).sort();
+  // The bakes' debug files (charts, seams, sample points): only this page reads them, never the game.
+  const dbg = new Map<string, Baked6Debug>();
+  await Promise.all(ids.map(async (id) => {
+    const f = lib.get(id)!.baked.debug;
+    const r = f ? await fetch(`${ASSET_BASE}${f}`).catch(() => null) : null;
+    if (r?.ok) dbg.set(id, (await r.json()) as Baked6Debug);
+  }));
   if (params.get('atlas') === '1') {
-    await showAtlases(app, head, ids.map((id) => lib.get(id)!));
+    await showAtlases(app, head, ids.map((id) => lib.get(id)!), dbg);
     return;
   }
   const view = new ShapesView(lib);
@@ -214,7 +222,7 @@ export async function startTurntable6(app: HTMLElement): Promise<void> {
   const stable = (id: string, frames: StableFrame[], rtSize = size): StableResult => {
     const i = ids.indexOf(id);
     const t = lib.get(id)!;
-    const samples = t.baked.samples;
+    const samples = dbg.get(id)?.samples ?? [];
     if (!rt || rt.width !== rtSize) {
       rt?.dispose();
       // Plain RGBA8 (an sRGB target would re-encode the UV pass): the colour pass comes out linear, and is encoded below.
@@ -287,7 +295,7 @@ export async function startTurntable6(app: HTMLElement): Promise<void> {
     },
     check,
     stable,
-    samples: (id: string) => lib.get(id)?.baked.samples.length ?? 0,
+    samples: (id: string) => dbg.get(id)?.samples.length ?? 0,
     triangles: () => Object.fromEntries(ids.map((id) => [id, view.triangles(id)])),
   };
   (window as unknown as { shapes6: typeof api }).shapes6 = api;
@@ -337,12 +345,13 @@ async function rawPixels(url: string): Promise<{ w: number; h: number; d: Uint8A
 }
 
 /** Each building's baked atlas, with its charts (grey), seams (red) and keep-together areas (cyan), from the bake's label map. */
-async function showAtlases(app: HTMLElement, head: HTMLElement, types: Type6[]): Promise<void> {
+async function showAtlases(app: HTMLElement, head: HTMLElement, types: Type6[], dbg: Map<string, Baked6Debug>): Promise<void> {
   const px = Number(new URLSearchParams(location.search).get('size') ?? 1024);
   const VIEW_RGB = [[240, 240, 240], [240, 90, 90], [90, 220, 90], [90, 120, 250]];
   for (const t of types) {
     const tx = t.baked.textures;
-    const [colour, label] = await Promise.all([rawPixels(`${ASSET_BASE}${tx.colour}`), tx.label ? rawPixels(`${ASSET_BASE}${tx.label}`) : null]);
+    const d = dbg.get(t.id);
+    const [colour, label] = await Promise.all([rawPixels(`${ASSET_BASE}${tx.colour}`), d ? rawPixels(`${ASSET_BASE}${d.label}`) : null]);
     if (!colour) continue;
     const S = t.baked.atlas.size;
     const box = document.createElement('div');
@@ -378,9 +387,9 @@ async function showAtlases(app: HTMLElement, head: HTMLElement, types: Type6[]):
       img.data[o] = r; img.data[o + 1] = gg; img.data[o + 2] = b; img.data[o + 3] = 255;
     }
     g.putImageData(img, 0, 0);
-    const m = t.baked.match.map((q) => `${q.view} ${(q.off * 100).toFixed(1)}%`).join(', ');
+    const m = (d?.match ?? []).map((q) => `${q.view} ${(q.off * 100).toFixed(1)}%`).join(', ');
     const cap = document.createElement('div');
-    cap.textContent = `${t.id}: ${S}², ${t.baked.atlas.texelsPerUnit} texels/unit, ${t.baked.charts.length} charts, ${t.baked.seams.length} seams, ${t.baked.keep.length} keep areas; match ${m}`;
+    cap.textContent = `${t.id}: ${S}², ${t.baked.atlas.texelsPerUnit} texels/unit, ${d?.charts.length ?? 0} charts, ${d?.seams.length ?? 0} seams, ${d?.keep.length ?? 0} keep areas; match ${m}`;
     box.append(cap, c);
     app.append(box);
   }

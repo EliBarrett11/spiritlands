@@ -250,15 +250,25 @@ export interface Baked6Info {
   id: string;
   version: number;
   atlas: { size: number; low: number; pad: number; texelsPerUnit: number };
-  textures: { colour: string; maps: string; colourLow: string; mapsLow: string; label?: string };
+  /** WebP files. The colour atlas's alpha is the tribe mask (0: none), not coverage. */
+  textures: { colour: string; maps: string; colourLow: string; mapsLow: string };
   meshes: { high: string; low: string };
   width: number;
   height: number;
   band: number;
+  /** The debug file (Baked6Debug): never loaded by the game. */
+  debug?: string;
+}
+
+/** `<id>.debug.json`: what tests and ?debug=shapes6 read about a bake (the game never loads it). */
+export interface Baked6Debug {
+  id: string;
+  /** The label image (R view + 1, G keep-together area, B chart). */
+  label: string;
   charts: { part: number; name: string | null; kind: string; rect: [number, number, number, number] }[];
   seams: { chart: number; part: string; views: number[]; rect: [number, number, number, number]; texels: number; pos: [number, number, number] }[];
   keep: { view: number; texels: number; chart: number; rect: [number, number, number, number]; pos: [number, number, number] | null }[];
-  match: { view: string; pixels: number; off: number; offStrict: number; missing: number; offAtSeams: number; otherView: number }[];
+  match: { view: string; pixels: number; off: number; offStrict: number; missing: number; offAtSeams: number; otherView: number; ownOff?: number; ownOffAwayFromSeams?: number }[];
   samples: { uv: [number, number]; pos: [number, number, number]; n: [number, number, number]; rgb: [number, number, number] }[];
   stats: Record<string, unknown>;
 }
