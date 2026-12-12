@@ -5,8 +5,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BIN_FLOATS, bake, chooseViews, FACING_MIN, readBin, subdivide, writeBin } from '../../src/client/proxy/bake6';
 import { camDirection, projectRaw, projectView, viewDepth, type RawBlock } from '../../src/client/proxy/projection';
-import { proxyPatches, validateProxy, type ProxyFile } from '../../src/client/proxy/proxyFile';
+import { MAX_PARTS, proxyPatches, validateProxy, type ProxyFile } from '../../src/client/proxy/proxyFile';
 import { IDS } from '../../tools/outlines6.mjs';
+import { AZ_WINDOW, LODGE_CELLS, LODGE_STRUCT_PX, PITCH_RANGE, SPIRIT_STONE_STEPS, STEP_CELLS } from '../../tools/proxy6.mjs';
+import { SPIRIT_STONE_STEPS as RULES_STONE_STEPS, spiritCircleScale, stepOfCell } from '../../src/client/rules6';
+import { LODGE_FAMILY } from '../../src/client/entityView';
+import { PLANET_RADIUS } from '../../src/client/planetMesh';
 
 const load = (id: string) => JSON.parse(readFileSync(`art/proxies/${id}.json`, 'utf8')) as ProxyFile;
 const dot = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => a.x * b.x + a.y * b.y + a.z * b.z;
@@ -40,19 +44,23 @@ describe('version 6 proxies', () => {
     expect(validateProxy(p)).toEqual([]);
     expect(p.version).toBe(6);
     expect(p.parts.length).toBeGreaterThanOrEqual(4);
-    expect(p.parts.length).toBeLessThanOrEqual(16);
-    // Cards stand on or above the ground (the Dock's may reach down to the water).
-    for (const c of p.cards ?? []) expect(c.pos[1], `${id} ${c.name}`).toBeGreaterThanOrEqual(id === 'dock' ? -60 : 0);
+    expect(p.parts.length).toBeLessThanOrEqual(MAX_PARTS);
+    // Stage 11f: no camera-facing cards; the field stays, empty, for old readers.
+    expect(p.cards).toEqual([]);
     expect(p.views!.map((v) => v.name)).toEqual(['front', 'right', 'back', 'left']);
-    // One shared scale; pitches and azimuths in their fitted ranges.
+    // One shared scale and one shared pitch (50 to 60 degrees; the Spirit Circle's is 55).
     for (const v of p.views!) {
       expect(v.scale).toBe(p.views![0]!.scale);
-      expect(v.pitchDeg).toBeGreaterThanOrEqual(45);
-      expect(v.pitchDeg).toBeLessThanOrEqual(62);
+      expect(v.pitchDeg).toBe(p.views![0]!.pitchDeg);
     }
+    expect(p.views![0]!.pitchDeg).toBeGreaterThanOrEqual(PITCH_RANGE[0]);
+    expect(p.views![0]!.pitchDeg).toBeLessThanOrEqual(PITCH_RANGE[1]);
+    if (id === 'spirit_circle') expect(p.views![0]!.pitchDeg).toBe(55);
+    // Azimuths within 20 degrees of 0, ±45 and 180 (the round Lodge, Truth Lodge and Campfire: ±90).
+    const side = ['lodge', 'truth_lodge', 'campfire'].includes(id) ? 90 : 45;
+    const nominal = [0, side, 180, -side];
     expect(p.views![0]!.azimuthDeg).toBe(0);
-    expect(Math.abs(p.views![2]!.azimuthDeg - 180)).toBeLessThanOrEqual(12);
-    for (const c of p.cards ?? []) expect(c.views.length).toBe(4);
+    p.views!.forEach((v, k) => expect(Math.abs(v.azimuthDeg - nominal[k]!), `${id} view ${k}`).toBeLessThanOrEqual(AZ_WINDOW + 1e-9));
     expect(readFileSync(`public/assets/proxies/${id}.json`, 'utf8')).toBe(readFileSync(`art/proxies/${id}.json`, 'utf8'));
     for (const lod of ['high', 'low']) expect(existsSync(`public/assets/proxies/${id}.v6.${lod}.bin`)).toBe(true);
   });
@@ -143,6 +151,49 @@ describe('baked meshes and view weights', () => {
   });
 });
 
+describe('stage 11f: the old cards as fixed parts', () => {
+  it.each(IDS)('%s: every double-sided quad is baked as two faces with opposite normals; sway edges are on the pole', (id) => {
+    const p = load(id);
+    const { vertices } = readBin(readFileSync(`public/assets/proxies/${id}.v6.low.bin`));
+    p.parts.forEach((q, i) => {
+      if (!('quad' in q) || !q.double) return;
+      let pos = 0, neg = 0;
+      const n0 = (() => {
+        const [a, b, c] = q.quad as unknown as number[][];
+        const u = [b![0]! - a![0]!, b![1]! - a![1]!, b![2]! - a![2]!], v = [c![0]! - a![0]!, c![1]! - a![1]!, c![2]! - a![2]!];
+        return { x: u[1]! * v[2]! - u[2]! * v[1]!, y: u[2]! * v[0]! - u[0]! * v[2]!, z: u[0]! * v[1]! - u[1]! * v[0]! };
+      })();
+      for (let k = 0; k < vertices.length; k += BIN_FLOATS) {
+        if (vertices[k + 10] !== i) continue;
+        const d = dot({ x: vertices[k + 3]!, y: vertices[k + 4]!, z: vertices[k + 5]! }, n0);
+        if (d > 0) pos++; else if (d < 0) neg++;
+      }
+      expect(pos, `${id} ${q.name}`).toBeGreaterThan(0);
+      expect(neg, `${id} ${q.name}`).toBe(pos);
+    });
+    for (const q of p.parts) if (q.swayEdge) expect(q.role).toBe('pennant');
+  });
+  it('turns each card into its geometry: feather stars, lanterns on arms or posts, a pennant, the crest', () => {
+    const roles = (id: string) => load(id).parts.map((q) => q.role).filter(Boolean);
+    const count = (id: string, r: string) => roles(id).filter((q) => q === r).length;
+    for (const id of ['lodge', 'shade_lodge', 'dock', 'balloon_lodge']) expect(count(id, 'star'), id).toBe(3);
+    expect(count('spirit_circle', 'star')).toBe(6); // the headdress and the altar flame
+    expect(count('tower', 'star')).toBe(3); // the pennant's plume
+    expect(count('spear_lodge', 'crest')).toBe(2);
+    for (const id of ['lodge', 'tower', 'dock']) expect(count(id, 'arm'), id).toBe(1);
+    for (const id of ['lodge', 'tower', 'dock']) expect(count(id, 'lantern'), id).toBe(1);
+    for (const id of ['balloon_lodge', 'spirit_circle']) expect(count(id, 'lantern'), id).toBe(2);
+    expect(count('tower', 'pennant')).toBe(1);
+    // The JSON lists each part's kind for the bake's charts.
+    for (const id of IDS) {
+      const p = load(id);
+      const types = (p.extra as { partTypes: { name: string; kind: string }[] }).partTypes;
+      expect(types.map((t) => t.name)).toEqual(p.parts.map((q) => q.name));
+      for (const t of types) expect(t.kind).toBeTruthy();
+    }
+  });
+});
+
 describe('building anchors', () => {
   it("puts the Tower's standing spot on the platform floor, inside the railing", () => {
     const p = load('tower');
@@ -163,6 +214,44 @@ describe('building anchors', () => {
     expect(door![2]).toBeGreaterThan(0);
     expect(slipEnd![2]).toBeLessThan(-300);
     expect(p.flipFacing).toBe(true);
+  });
+  it('sizes the Spirit Circle against the Lodge (stage 11f, Part 3)', () => {
+    const p = load('spirit_circle');
+    const ex = p.extra as {
+      stoneRadius: number; heights: { stones: number; totem: number }; heightsProxy: { stones: number; totem: number };
+      lodgeRef: { wallRoof: number; width: number }; ratios: { stones: number; totem: number; unitScale: number };
+    };
+    const ring = p.extra!.prayerRing as { stoneOuterR: number };
+    expect(ex.stoneRadius).toBeCloseTo(ring.stoneOuterR, -1);
+    // The Lodge reference is the Lodge proxy's own.
+    const lodge = load('lodge');
+    const roofTop = Math.max(...(lodge.parts.find((q) => q.name === 'roof') as unknown as { lathe: number[][] }).lathe.map((q) => q[1]!));
+    expect(ex.lodgeRef.wallRoof).toBeCloseTo(roofTop, 0);
+    // The tool's in-game sizes are the game's: the circle's world units per proxy unit (rules6) over the Lodge's (its family's cells over its picture).
+    expect(SPIRIT_STONE_STEPS).toBe(RULES_STONE_STEPS);
+    expect(LODGE_CELLS).toBe(LODGE_FAMILY.cells);
+    const atlas = JSON.parse(readFileSync('public/assets/atlas.json', 'utf8')) as { views: Record<string, { structPx: number }> };
+    expect(LODGE_STRUCT_PX).toBe(atlas.views.lodge!.structPx);
+    const lodgeB6 = JSON.parse(readFileSync('public/assets/buildings6/lodge.json', 'utf8')) as { flatInfo: { rawPerPx: number } };
+    for (const n of [32, 64, 128]) {
+      const cell = (PLANET_RADIUS * Math.PI) / 2 / (n - 1);
+      expect(stepOfCell(cell) / cell).toBeCloseTo(STEP_CELLS, 2);
+      const lodgePerUnit = ((LODGE_FAMILY.cells * cell) / atlas.views.lodge!.structPx / lodgeB6.flatInfo.rawPerPx) * (lodge.views![0]!.scale || 1);
+      expect(spiritCircleScale(p as never, cell) / lodgePerUnit).toBeCloseTo(ex.ratios.unitScale, 2);
+    }
+    // heights are in Lodge proxy units as seen in game (the circle's own units times unitScale), so heights / wallRoof is the in-game ratio.
+    expect(ex.heights.stones).toBeCloseTo(ex.heightsProxy.stones * ex.ratios.unitScale, 0);
+    expect(ex.heights.totem).toBeCloseTo(ex.heightsProxy.totem * ex.ratios.unitScale, 0);
+    expect(ex.ratios.stones).toBeCloseTo(ex.heights.stones / ex.lodgeRef.wallRoof, 2);
+    expect(Math.abs(ex.ratios.stones / 0.9 - 1)).toBeLessThanOrEqual(0.15);
+    expect(Math.abs(ex.ratios.totem / 1.6 - 1)).toBeLessThanOrEqual(0.15);
+    // The stones and the totem are parts, standing at the heights given.
+    const tops = p.parts.filter((q) => /^stone/.test(q.name ?? '')).map((q) => Math.max(...(q as unknown as { lathe: number[][] }).lathe.map((r) => r[1]!)));
+    expect(tops.length).toBe(6);
+    for (const t of tops) expect(t).toBeCloseTo(ex.heightsProxy.stones, 0);
+    // Its footprint (and so its contact shadow) is the floor's radius, not the steps' or lantern posts' reach.
+    const floorR = Math.max(...(p.parts.find((q) => q.name === 'floor') as unknown as { lathe: number[][] }).lathe.map((r) => r[0]!));
+    expect(p.footprint).toEqual({ shape: 'round', r: Math.round(floorR) });
   });
   it('keeps the Spirit Circle stones inside its prayer ring', () => {
     const p = load('spirit_circle');

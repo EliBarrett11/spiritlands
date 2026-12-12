@@ -61,7 +61,7 @@ describe('proxy files', () => {
     expect(validateProxy(p)).toEqual([]);
     expect(p.id).toBe(id);
     expect(p.parts.length).toBeGreaterThanOrEqual(3);
-    expect(p.parts.length).toBeLessThanOrEqual(16);
+    expect(p.parts.length).toBeLessThanOrEqual(24); // 11f(P): the 11e cards are parts now (MAX_PARTS)
     expect(readFileSync(`public/assets/proxies/${id}.json`, 'utf8')).toBe(readFileSync(`art/proxies/${id}.json`, 'utf8'));
     const faces = proxyFaces(p);
     expect(faces.length).toBeGreaterThan(3);

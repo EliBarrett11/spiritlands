@@ -2,34 +2,39 @@
   "id": "balloon_lodge",
   "version": 6,
   "views": [
-    {"name":"front","azimuthDeg":0,"pitchDeg":47.52,"scale":1,"anchor":[341.5,350.9],"groundRow":605,"crop":[76,15,580,549],"atlasRect":[12,12,516,546]},
-    {"name":"right","azimuthDeg":38.66,"pitchDeg":45,"scale":1,"anchor":[979.5,348.3],"groundRow":570,"crop":[721,23,1232,557],"atlasRect":[540,12,1051,546]},
-    {"name":"back","azimuthDeg":168,"pitchDeg":57.49,"scale":1,"anchor":[301.9,949.8],"groundRow":677,"crop":[77,611,581,1137],"atlasRect":[1075,12,1579,538]},
-    {"name":"left","azimuthDeg":-33,"pitchDeg":45,"scale":1,"anchor":[976.5,961.8],"groundRow":1193,"crop":[727,617,1237,1162],"atlasRect":[12,570,522,1115]}
+    {"name":"front","azimuthDeg":0,"pitchDeg":56.46,"scale":1,"anchor":[337,333.8],"groundRow":621,"crop":[76,15,580,549],"atlasRect":[12,12,516,546]},
+    {"name":"right","azimuthDeg":43.18,"pitchDeg":56.46,"scale":1,"anchor":[982.6,341.3],"groundRow":591,"crop":[721,23,1232,557],"atlasRect":[540,12,1051,546]},
+    {"name":"back","azimuthDeg":191.47,"pitchDeg":56.46,"scale":1,"anchor":[321.2,923.1],"groundRow":1143,"crop":[77,611,581,1137],"atlasRect":[1075,12,1579,538]},
+    {"name":"left","azimuthDeg":-32.21,"pitchDeg":56.46,"scale":1,"anchor":[977.9,936.8],"groundRow":1211,"crop":[727,617,1237,1162],"atlasRect":[12,570,522,1115]}
   ],
   "parts": [
-    {"name":"deck","lathe":[[275.2,26.4],[257.8,59.7],[1,92]],"segments":32},
+    {"name":"deck","lathe":[[264.2,0],[249.2,64.8],[1,94.8]],"segments":32},
     {"name":"railing","ring":{"outer":[[246,60],[240,105]],"inner":[[230,105],[230,60]]},"segments":32,"arc":[20,340]},
     {"name":"ramp","quad":[[-70,0,345],[70,0,345],[60,55,255],[-60,55,255]]},
-    {"name":"hut","lathe":[[75,70],[115.3,208.3],[86.7,269.1],[36,216.2],[1,240]],"segments":20,"x":-62.7,"z":-61.8},
+    {"name":"hut","lathe":[[75,70],[67.1,126.1],[76.9,333.7],[36,216.2],[1,240]],"segments":20,"x":-63.2,"z":-42.8},
     {"name":"mast","beam":{"a":[0,70,-30],"b":[0,330,-30],"w":30}},
-    {"name":"balloon","lathe":[[1,180],[70,200],[131.4,241.5],[101.1,307.3],[70.7,334.4],[40,345.8],[1,400]],"segments":24,"x":83.1,"z":-39.7},
-    {"name":"basket","lathe":[[55,70],[55,140],[1,140]],"segments":16,"x":60,"z":0}
+    {"name":"balloon","lathe":[[1,180],[70,200],[151.5,281.4],[120.2,300.4],[68.1,370.4],[40,345.8],[1,400]],"segments":24,"x":54.3,"z":-34.1},
+    {"name":"basket","lathe":[[55,70],[55,140],[1,140]],"segments":16,"x":60,"z":0},
+    {"name":"crown 1","role":"star","double":true,"quad":[[-14,318,-30.4],[8,318,-30.4],[66.9,482.4,-30.4],[-72.9,482.4,-30.4]]},
+    {"name":"crown 2","role":"star","double":true,"quad":[[-8.5,318,-20.9],[2.5,318,-39.9],[23.2,482.4,-75.8],[-29.2,482.4,15]]},
+    {"name":"crown 3","role":"star","double":true,"quad":[[2.5,318,-20.9],[-8.5,318,-39.9],[-29.2,482.4,-75.8],[23.2,482.4,15]]},
+    {"name":"post l","role":"post","beam":{"a":[-50,40,214.5],"b":[-50,160,214.5],"w":22}},
+    {"name":"lantern l","role":"lantern","bottom":true,"cylinder":{"x":-50,"z":214.5,"r":18,"y0":155,"y1":215,"seg":8}},
+    {"name":"post r","role":"post","beam":{"a":[48,40,188.1],"b":[48,160,188.1],"w":22}},
+    {"name":"lantern r","role":"lantern","bottom":true,"cylinder":{"x":48,"z":188.1,"r":18,"y0":155,"y1":215,"seg":8}}
   ],
   "cards": [
-    {"name":"crown","pos":[-73.4,432.1,4.4],"w":140,"h":300,"views":[{"rect":[134,-143,274,59],"sheet":[198,-140,338,62],"skyline":[1,1,1,1,1,1,1,0.995,0.99,0.99,0.99,1,1,1,1,1]},{"rect":[668,-210,808,2],"sheet":[849,-199,989,13],"skyline":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]},{"rect":[1301,-59,1441,102],"sheet":[303,540,443,701],"skyline":[1,1,1,1,0.957,0.963,0.975,0.988,1,1,1,1,1,1,1,1]},{"rect":[132,428,272,640],"sheet":[847,475,987,687],"skyline":[1,1,1,1,1,1,1,1,0.948,0.887,0.835,0.797,0.759,0.741,0.722,0.703]}]},
-    {"name":"lantern l","pos":[-118.7,0,342.3],"w":45,"h":125,"views":[{"rect":[136,516,181,600],"sheet":[200,519,245,603],"skyline":[1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0]},{"rect":[469,385,514,474],"sheet":[650,396,695,485],"skyline":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]},{"rect":[1322,-20,1367,48],"sheet":[324,579,369,647],"skyline":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]},{"rect":[326,1075,371,1164],"sheet":[1041,1122,1086,1211],"skyline":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}]},
-    {"name":"lantern r","pos":[87.5,0,308.9],"w":45,"h":125,"views":[{"rect":[343,491,388,576],"sheet":[407,494,452,579],"skyline":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},{"rect":[651,458,696,547],"sheet":[832,469,877,558],"skyline":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},{"rect":[1128,44,1173,111],"sheet":[130,643,175,710],"skyline":[1,1,1,1,1,1,1,1,1,1,1,0.507,0.507,0.493,0.493,0.478]},{"rect":[481,976,526,1064],"sheet":[1196,1023,1241,1111],"skyline":[0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1]}]}
   ],
   "anchors": {
     "door": [0,0,345],
-    "balloon": {"parts":[5,6],"rect":[[226,33,495,345],[752,59,1024,358],[1091,143,1362,383],[174,566,445,886]]},
-    "pools": [[-118.7,50,342.3,"warm"],[87.5,50,308.9,"warm"]]
+    "balloon": {"parts":[5,6],"rect":[[173,17,482,342],[709,55,1020,376],[1104,57,1415,326],[135,556,446,875]]},
+    "pools": [[-50,185,214.5,"warm"],[48,185,188.1,"warm"]]
   },
   "footprint": {"shape":"round","r":352},
   "flipFacing": false,
   "extra": {
-    "fit": {"az":[0,45,180,-45],"azRange":12,"fix":["parts.2","parts.1"]},
-    "match": [{"miss":0.0162,"spill":0.0598},{"miss":0.015,"spill":0.0681},{"miss":0.0177,"spill":0.1383},{"miss":0.004,"spill":0.0837}]
+    "fit": {"az":[0,45,180,-45],"fix":["parts.2","parts.1","parts.0.lathe.0.1"],"stars":[{"c":[-3,-30.4],"foot":{"part":"mast","path":"beam.b.1","below":12},"y0":318,"y1":482.4,"wb":22,"wt":139.8,"side":0.75,"cRange":3,"parts":["crown 1","crown 2","crown 3"]}],"groups":[{"parts":["post l","lantern l"],"range":25,"axes":[0,2]},{"parts":["post r","lantern r"],"range":25,"axes":[0,2]}],"fixNames":["mast"]},
+    "match": [{"miss":0.0112,"spill":0.084},{"miss":0.0088,"spill":0.1232},{"miss":0.0217,"spill":0.1444},{"miss":0.0059,"spill":0.1238}],
+    "partTypes": [{"name":"deck","kind":"lathe"},{"name":"railing","kind":"ring"},{"name":"ramp","kind":"quad"},{"name":"hut","kind":"lathe"},{"name":"mast","kind":"beam"},{"name":"balloon","kind":"lathe"},{"name":"basket","kind":"lathe"},{"name":"crown 1","kind":"quad","role":"star","double":true},{"name":"crown 2","kind":"quad","role":"star","double":true},{"name":"crown 3","kind":"quad","role":"star","double":true},{"name":"post l","kind":"beam","role":"post"},{"name":"lantern l","kind":"cylinder","role":"lantern"},{"name":"post r","kind":"beam","role":"post"},{"name":"lantern r","kind":"cylinder","role":"lantern"}]
   }
 }
