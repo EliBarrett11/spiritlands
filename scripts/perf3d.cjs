@@ -3,7 +3,7 @@
 // quality (high, low).
 //
 // Usage: start the dev server (npx vite --port 5195), then
-//   node scripts/perf3d.cjs [port] [frames] [warmup] [--gpu]
+//   node scripts/perf3d.cjs [port] [frames] [warmup] [--gpu] [--looks=flat,relief,shapes]
 // Needs Playwright (global install is fine: NODE_PATH or the path below).
 // --gpu launches Chromium on the machine's GPU instead of SwiftShader.
 //
@@ -16,6 +16,8 @@ try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require(
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const gpu = process.argv.includes('--gpu');
+const looksArg = process.argv.find((a) => a.startsWith('--looks='));
+const LOOKS = looksArg ? looksArg.slice(8).split(',') : ['flat', 'relief', 'shapes'];
 const port = Number(args[0] || 5195);
 const FRAMES = Number(args[1] || 200);
 const WARMUP = Number(args[2] || 30);
@@ -63,7 +65,7 @@ function probe() {
     : { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] };
   const browser = await chromium.launch(launch);
   const rows = [];
-  for (const look of ['flat', 'relief', 'shapes']) {
+  for (const look of LOOKS) {
     for (const quality of ['high', 'low']) {
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
       await page.addInitScript(probe);
