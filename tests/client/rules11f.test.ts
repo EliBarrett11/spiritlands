@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Building6, Proxy6 } from '../../src/client/proxy/v6';
 import { ShapesView } from '../../src/client/proxy/shapesView';
+import { drawScaleOf } from '../../src/client/buildingScale'; // 11f(Z)
 import { makeType6 } from '../../src/client/proxy/library';
 import { CIRCLE_SPLIT_FAMILY, FAMILIES, positionDir } from '../../src/client/entityView';
 import { facingVector } from '../../src/client/buildingViews';
@@ -89,7 +90,9 @@ describe('stage 11f rules: the Spirit Circle sized from its art', () => {
   });
 
   for (const n of [32, 64]) {
-    it(`in game (n = ${n}), the stones reach 1.6 to 1.8 typical steps from the centre`, () => {
+    // 11f(Z): changed from the prompt's 1.6 to 1.8 steps after Elliott's scale feedback: every building is
+    // drawn at buildingScale.ts's factor, the circle too (so it stays about 1.3 times the Lodge's width).
+    it(`in game (n = ${n}), the stones reach 1.6 to 1.8 typical steps from the centre, times the drawn-size factor`, () => {
       const dir = new THREE.Vector3(0.3, 0.8, 0.5).normalize();
       const fv = facingVector(0, 1, dir, new THREE.Vector3());
       const { p, up } = placeCircle(n, dir, fv);
@@ -99,8 +102,9 @@ describe('stage 11f rules: the Spirit Circle sized from its art', () => {
         const c = placedPoint(p, [s.x, 0, s.z]);
         outer = Math.max(outer, flatDist(c, p.origin, up) + s.r * p.scale * p.sx);
       }
-      expect(outer / step).toBeGreaterThanOrEqual(1.6);
-      expect(outer / step).toBeLessThanOrEqual(1.8);
+      const k = drawScaleOf('spirit_circle');
+      expect(outer / step).toBeGreaterThanOrEqual(1.6 * k);
+      expect(outer / step).toBeLessThanOrEqual(1.8 * k);
     });
   }
 

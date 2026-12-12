@@ -46,6 +46,7 @@ import { GROUNDED_LEAN_DEG } from '../spriteBatch';
 import {
   BUILDING_ART, CIRCLE_SPLIT_FAMILY, buildingDir, familyOf, type BuildingFamily, type EntityView,
 } from '../entityView';
+import { drawScaleOf } from '../buildingScale'; // 11f(Z)
 import { UPGRADES, getLook } from '../buildings3d'; // 11f(K): getTurning gone (Follow removed)
 import { CONTACT_SHADOW, ContactShadows, contactShadowSize, contactShadowSize6 } from './contactShadow';
 import { placementAt, type ReliefView } from './reliefView'; // 11f(K): followFacing no longer needed here
@@ -258,8 +259,9 @@ export class BuildingLife {
       const t = look === 'shapes' && this.shapes && !SHAPES_FLAT_IN_GAME.includes(fam.finished) && this.shapes.ready(fam.finished)
         ? this.shapes.lib.get(fam.finished) : undefined;
       const art = BUILDING_ART[fam.finished];
+      const ks = drawScaleOf(fam.finished); // 11f(Z): drawn smaller than the footprint, as drawBuilding draws it
       const shaped = t && art
-        ? this.shapes!.placement(t, _c, _n, facingVector(e.face, facing, _up, _f), camera, (fam.cells * cell) / art.structPx, art.frontPx, 1, 1, this.shapePlace)
+        ? this.shapes!.placement(t, _c, _n, facingVector(e.face, facing, _up, _f), camera, (fam.cells * cell * ks) / art.structPx, art.frontPx, 1, 1, this.shapePlace)
         : undefined;
       if (placed) {
         _f.copy(placed.facing);
@@ -273,7 +275,7 @@ export class BuildingLife {
       _r.crossVectors(_n, _f).normalize();
       if (contactOn) {
         // 11f(R): under the shape as drawn (its origin, moved by ShapesView's line-up), not the sim's footprint middle.
-        this.contact.add(shaped && t ? shaped.origin : _c, _n, _r, shaped && t ? contactShadowSize6(t.proxy.footprint, shaped.scale, fam, cell) : contactShadowSize(fam, cell));
+        this.contact.add(shaped && t ? shaped.origin : _c, _n, _r, shaped && t ? contactShadowSize6(t.proxy.footprint, shaped.scale, fam, cell * ks) : contactShadowSize(fam, cell * ks)); // 11f(Z): cell × ks
         this.stats.contact++;
       }
       if (!livingOn || (e.kind !== KIND_LODGE && !shaped)) continue;
@@ -282,7 +284,7 @@ export class BuildingLife {
       const liv = shaped && t ? this.living6For(t) : this.livingFor(fam);
       const f = this.frameOf(fam);
       if (!f) continue;
-      const perRaw = (fam.cells * cell) / (BUILDING_ART[fam.finished]?.structPx ?? f.w) / f.rawPerPx;
+      const perRaw = (fam.cells * cell * ks) / (BUILDING_ART[fam.finished]?.structPx ?? f.w) / f.rawPerPx;
       const place = (p: LivingPoint, out: THREE.Vector3) => {
         if (placed) {
           livingToFrame(p, f, _frac);
