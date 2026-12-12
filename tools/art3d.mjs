@@ -371,6 +371,9 @@ export function isClothColour(r, g, b, colour = 'blue+pale') {
   const pale = s < 0.35 && v > 0.55;
   if (colour === 'blue') return blue;
   if (colour === 'pale') return pale;
+  // Stage 11e: the v6 banners are tan hide, as saturated as the thatch, with royal-blue patterns, so
+  // they are told from the dark door, posts and outlines behind them by brightness alone (`banner`).
+  if (colour === 'banner') return blue || v > 0.38;
   return blue || pale;
 }
 
@@ -1293,19 +1296,26 @@ export const V6_BUMP_LUMA = 0.15;
 export const V6_DEPTH_FLOOR = 12;
 /** How far (sheet px) a depth map may be shifted to line up with its sheet. */
 export const V6_DEPTH_SHIFT_MAX = 8;
-/** Glow: warm light (windows, lanterns, braziers, fire) seeds at hot yellow and grows through hot orange. */
-export const V6_WARM_SEED = { hue: [43, 64], sat: 0.45, val: 0.93 };
-export const V6_WARM_CORE = { hue: [30, 66], sat: [0.08, 0.5], val: 0.97 };
-export const V6_WARM_GROW = { hue: [4, 58], sat: 0.72, val: 0.5 };
-/** Glow: cyan spirit flame seeds at bright cyan-white and grows through bright turquoise. */
-export const V6_CYAN_SEED = { hue: [160, 200], sat: 0.15, val: 0.9 };
-export const V6_CYAN_GROW = { hue: [155, 205], sat: 0.3, val: 0.62 };
-/** Glow: how far (px) a patch may grow from its seeds, and the smallest seed patch that counts. */
-export const V6_GLOW_GROW_PX = 6;
-export const V6_GLOW_MIN_SEED = 6;
-/** Lights: glow pixels within this distance (px) make one light, which needs at least V6_LIGHT_MIN_PX pixels. */
-export const V6_LIGHT_MERGE_PX = 6;
-export const V6_LIGHT_MIN_PX = 40;
+/**
+ * Glow, inside hand-placed boxes (art/manifest.json `glow6.boxes`, sheet px,
+ * one round each lit window band, lantern, brazier, torch or spirit flame):
+ * warm light seeds at hot yellow (V6_WARM_SEED) or a near-white flame core
+ * (V6_WARM_CORE) and grows V6_GLOW_GROW_PX through hot orange
+ * (V6_WARM_GROW); cyan spirit flame seeds at bright cyan-white and grows
+ * through bright turquoise. Sunlit thatch is a paler, less saturated gold
+ * (hue under about 42 degrees) and doesn't seed.
+ */
+export const V6_WARM_SEED = { hue: [42, 64], sat: 0.5, val: 0.9 };
+export const V6_WARM_CORE = { hue: [30, 66], sat: [0.06, 0.5], val: 0.96 };
+export const V6_WARM_GROW = { hue: [4, 60], sat: 0.6, val: 0.5 };
+export const V6_CYAN_SEED = { hue: [158, 205], sat: 0.12, val: 0.85 };
+export const V6_CYAN_GROW = { hue: [155, 210], sat: 0.25, val: 0.55 };
+export const V6_GLOW_GROW_PX = 4;
+/** Lights: lit pixels of one box within this distance (px) make one light, which needs at least V6_LIGHT_MIN_PX pixels. */
+export const V6_LIGHT_MERGE_PX = 8;
+export const V6_LIGHT_MIN_PX = 12;
+/** The kinds of light the client knows (contract section 2). */
+export const V6_LIGHT_KINDS = ['window', 'lantern', 'brazier', 'fire', 'door'];
 
 const inHue = (hh, [a, b]) => hh >= a && hh <= b;
 
@@ -1411,72 +1421,91 @@ export function alignDepth(depth, owner, v, crop, W, H) {
 }
 
 /**
- * The glow of one view (RGBA, black = none; alpha 255 where lit):
- *  - warm (windows, lanterns, braziers, fires): seeds are hot yellow
- *    (V6_WARM_SEED) or near-white flame cores (V6_WARM_CORE) in patches of
- *    at least V6_GLOW_MIN_SEED pixels; they grow up to V6_GLOW_GROW_PX
- *    through hot orange (V6_WARM_GROW). Sunlit thatch is a paler, less
- *    saturated gold and doesn't seed;
- *  - cyan (spirit flames and lanterns): seeds are bright cyan-white
- *    (V6_CYAN_SEED), growing the same way through bright turquoise
- *    (V6_CYAN_GROW).
- * Brighter pixels glow more. `include` boxes (view px) light any seed
- * colour inside them even in a small patch; `exclude` boxes stay dark.
+ * The glow of one view and its lights. `boxes` are [x0, y0, x1, y1, kind,
+ * colour] in view px (colour 'warm' or 'cyan'; cyan by default for none,
+ * as kind 'lantern' or 'fire' of a spirit flame says it in the manifest).
+ * Inside each box, seeds of its colour grow up to V6_GLOW_GROW_PX steps
+ * through the grow range, never leaving the box. Brighter pixels glow more.
+ * Each box's lit pixels closer than V6_LIGHT_MERGE_PX make one light (at
+ * least V6_LIGHT_MIN_PX pixels) of the box's kind, at their centre.
+ * Returns the RGBA mask (black = none, alpha 255 where lit), the lit map
+ * (1 warm, 2 cyan), pixel counts and the lights (view px).
  */
-export function glowMask6(img, { include = [], exclude = [] } = {}) {
+/** A doorway's lit inside is dimmer than a window's flame: a looser seed for kind 'door' boxes. */
+/** Kinds whose box gives one light (the lit pixels' centre), not one per lit patch. */
+export const V6_ONE_LIGHT_KINDS = ['door', 'fire', 'brazier'];
+export const V6_DOOR_SEED = { hue: [18, 50], sat: 0.45, val: 0.62 };
+
+export function glowMask6(img, boxes = []) {
   const { w, h, data } = img;
   const n = w * h;
-  const kind = new Uint8Array(n); // 1 warm seed, 2 cyan seed
-  const grow = new Uint8Array(n); // 1 warm grow, 2 cyan grow
-  const V = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    const p = i * 4;
-    if (data[p + 3] < 128) continue;
-    const x = i % w, y = (i / w) | 0;
-    if (inAnyBox(exclude, x, y)) continue;
-    const [hh, s, v] = hsv(data[p], data[p + 1], data[p + 2]);
-    V[i] = v;
-    if (inHue(hh, V6_WARM_SEED.hue) && s >= V6_WARM_SEED.sat && v >= V6_WARM_SEED.val) kind[i] = 1;
-    else if (inHue(hh, V6_WARM_CORE.hue) && s >= V6_WARM_CORE.sat[0] && s <= V6_WARM_CORE.sat[1] && v >= V6_WARM_CORE.val) kind[i] = 1;
-    else if (inHue(hh, V6_CYAN_SEED.hue) && s >= V6_CYAN_SEED.sat && v >= V6_CYAN_SEED.val) kind[i] = 2;
-    if (inHue(hh, V6_WARM_GROW.hue) && s >= V6_WARM_GROW.sat && v >= V6_WARM_GROW.val) grow[i] = 1;
-    else if (inHue(hh, V6_CYAN_GROW.hue) && s >= V6_CYAN_GROW.sat && v >= V6_CYAN_GROW.val) grow[i] = 2;
-    if (kind[i]) grow[i] = kind[i];
-  }
-  // Seed patches (4-connected, one colour): small ones are glints, not lights.
   const lit = new Uint8Array(n);
-  const seen = new Uint8Array(n);
-  const queue = new Int32Array(n);
-  for (let s0 = 0; s0 < n; s0++) {
-    if (!kind[s0] || seen[s0]) continue;
-    const k = kind[s0];
-    let qt = 0;
-    queue[qt++] = s0; seen[s0] = 1;
-    let boxed = false;
-    for (let qh = 0; qh < qt; qh++) {
-      const i = queue[qh], x = i % w;
-      if (!boxed && inAnyBox(include, x, (i / w) | 0)) boxed = true;
-      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
-        if (j < 0 || j >= n || seen[j] || kind[j] !== k) continue;
-        seen[j] = 1; queue[qt++] = j;
+  const V = new Float32Array(n);
+  const lights = [];
+  for (const [bx0, by0, bx1, by1, kind = 'window', colour = 'warm'] of boxes) {
+    const x0 = Math.max(0, Math.floor(bx0)), y0 = Math.max(0, Math.floor(by0)), x1 = Math.min(w, Math.ceil(bx1)), y1 = Math.min(h, Math.ceil(by1));
+    if (x1 <= x0 || y1 <= y0) continue;
+    const k = colour === 'cyan' ? 2 : 1;
+    const bw = x1 - x0, bh = y1 - y0;
+    const grow = new Uint8Array(bw * bh), on = new Uint8Array(bw * bh);
+    let front = [];
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const i = y * w + x, p = i * 4, j = (y - y0) * bw + (x - x0);
+      if (data[p + 3] < 128) continue;
+      const [hh, s, v] = hsv(data[p], data[p + 1], data[p + 2]);
+      V[i] = v;
+      let seed;
+      if (k === 1) {
+        seed = (inHue(hh, V6_WARM_SEED.hue) && s >= V6_WARM_SEED.sat && v >= V6_WARM_SEED.val)
+          || (kind === 'door' && inHue(hh, V6_DOOR_SEED.hue) && s >= V6_DOOR_SEED.sat && v >= V6_DOOR_SEED.val)
+          || (inHue(hh, V6_WARM_CORE.hue) && s >= V6_WARM_CORE.sat[0] && s <= V6_WARM_CORE.sat[1] && v >= V6_WARM_CORE.val);
+        grow[j] = seed || (inHue(hh, V6_WARM_GROW.hue) && s >= V6_WARM_GROW.sat && v >= V6_WARM_GROW.val) ? 1 : 0;
+      } else {
+        seed = inHue(hh, V6_CYAN_SEED.hue) && s >= V6_CYAN_SEED.sat && v >= V6_CYAN_SEED.val;
+        grow[j] = seed || (inHue(hh, V6_CYAN_GROW.hue) && s >= V6_CYAN_GROW.sat && v >= V6_CYAN_GROW.val) ? 1 : 0;
       }
+      if (seed) { on[j] = 1; front.push(j); }
     }
-    if (qt < V6_GLOW_MIN_SEED && !boxed) continue;
-    for (let q = 0; q < qt; q++) lit[queue[q]] = k;
-  }
-  // Grow through the same colour family, V6_GLOW_GROW_PX steps.
-  let front = [];
-  for (let i = 0; i < n; i++) if (lit[i]) front.push(i);
-  for (let step = 0; step < V6_GLOW_GROW_PX && front.length; step++) {
-    const next = [];
-    for (const i of front) {
-      const x = i % w, k = lit[i];
-      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
-        if (j < 0 || j >= n || lit[j] || grow[j] !== k) continue;
-        lit[j] = k; next.push(j);
+    for (let step = 0; step < V6_GLOW_GROW_PX && front.length; step++) {
+      const next = [];
+      for (const j of front) {
+        const x = j % bw;
+        for (const q of [x > 0 ? j - 1 : -1, x < bw - 1 ? j + 1 : -1, j - bw, j + bw]) {
+          if (q < 0 || q >= on.length || on[q] || !grow[q]) continue;
+          on[q] = 1; next.push(q);
+        }
       }
+      front = next;
     }
-    front = next;
+    for (let j = 0; j < on.length; j++) if (on[j]) lit[(y0 + ((j / bw) | 0)) * w + x0 + (j % bw)] = k;
+    // The box's lights: lit pixels merged across small gaps (a window's lattice).
+    const near = new Float32Array(bw * bh);
+    for (let j = 0; j < near.length; j++) near[j] = on[j] ? 0 : 1;
+    const d = edgeDistance(near, bw, bh);
+    const seen = new Uint8Array(bw * bh);
+    const first = lights.length;
+    for (let s0 = 0; s0 < on.length; s0++) {
+      if (!on[s0] || seen[s0]) continue;
+      const st = [s0];
+      seen[s0] = 1;
+      let sx = 0, sy = 0, cnt = 0;
+      while (st.length) {
+        const j = st.pop();
+        const x = j % bw, y = (j / bw) | 0;
+        if (on[j]) { sx += x; sy += y; cnt++; }
+        for (const q of [x > 0 ? j - 1 : -1, x < bw - 1 ? j + 1 : -1, j - bw, j + bw]) {
+          if (q < 0 || q >= on.length || seen[q] || !(on[q] || d[q] <= V6_LIGHT_MERGE_PX / 2)) continue;
+          seen[q] = 1; st.push(q);
+        }
+      }
+      if (cnt >= V6_LIGHT_MIN_PX) lights.push({ x: x0 + sx / cnt + 0.5, row: y0 + sy / cnt + 0.5, colour: k === 1 ? 'warm' : 'cyan', kind, px: cnt });
+    }
+    // A lit doorway, a fire or a brazier is one light, however its glow is broken up.
+    if (V6_ONE_LIGHT_KINDS.includes(kind) && lights.length - first > 1) {
+      const parts = lights.splice(first);
+      const px = parts.reduce((a, l) => a + l.px, 0);
+      lights.push({ x: parts.reduce((a, l) => a + l.x * l.px, 0) / px, row: parts.reduce((a, l) => a + l.row * l.px, 0) / px, colour: parts[0].colour, kind, px });
+    }
   }
   const out = { w, h, data: new Uint8ClampedArray(n * 4) };
   let warm = 0, cyan = 0;
@@ -1488,45 +1517,7 @@ export function glowMask6(img, { include = [], exclude = [] } = {}) {
     out.data[p] = c[0] * k; out.data[p + 1] = c[1] * k; out.data[p + 2] = c[2] * k; out.data[p + 3] = 255;
     if (lit[i] === 1) warm++; else cyan++;
   }
-  return { mask: out, lit, warm, cyan };
-}
-
-/**
- * Light points from a view's glow (glowMask6 `lit`): glow pixels closer
- * than V6_LIGHT_MERGE_PX make one light at their centre, if it has at least
- * V6_LIGHT_MIN_PX pixels. Its kind is the kind of the first `kinds` box
- * (view px) holding its centre, else a window (warm) or a lantern (cyan).
- */
-export function lightsFrom(lit, w, h, kinds = []) {
-  const n = w * h;
-  const near = new Float32Array(n);
-  for (let i = 0; i < n; i++) near[i] = lit[i] ? 0 : 1;
-  const d = edgeDistance(near, w, h); // distance from unlit pixels to the nearest lit one
-  const grown = new Uint8Array(n);
-  for (let i = 0; i < n; i++) grown[i] = lit[i] || d[i] <= V6_LIGHT_MERGE_PX / 2 ? 1 : 0;
-  const seen = new Uint8Array(n);
-  const out = [];
-  for (let s = 0; s < n; s++) {
-    if (!grown[s] || seen[s]) continue;
-    const st = [s];
-    seen[s] = 1;
-    let sx = 0, sy = 0, cnt = 0, warm = 0;
-    while (st.length) {
-      const i = st.pop();
-      const x = i % w, y = (i / w) | 0;
-      if (lit[i]) { sx += x; sy += y; cnt++; if (lit[i] === 1) warm++; }
-      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
-        if (j < 0 || j >= n || seen[j] || !grown[j]) continue;
-        seen[j] = 1; st.push(j);
-      }
-    }
-    if (cnt < V6_LIGHT_MIN_PX) continue;
-    const cx = sx / cnt + 0.5, cy = sy / cnt + 0.5;
-    const colour = warm * 2 >= cnt ? 'warm' : 'cyan';
-    const boxed = kinds.find((k) => cx >= k.box[0] && cx < k.box[2] && cy >= k.box[1] && cy < k.box[3]);
-    out.push({ x: cx, row: cy, colour, kind: boxed?.kind ?? (colour === 'warm' ? 'window' : 'lantern'), px: cnt });
-  }
-  return out;
+  return { mask: out, lit, warm, cyan, lights };
 }
 
 /** Sheet-px boxes [x0, y0, x1, y1] that touch a crop, moved into the crop's own pixels. */
@@ -1567,8 +1558,10 @@ async function loadGrey(path, w, h) {
 /** Writes a W x H texture of `channels` channels (1, 3 or 4) as PNG. */
 async function saveTexture(buf, W, H, channels, path) {
   mkdirSync(dirname(path), { recursive: true });
-  await sharp(Buffer.from(buf.buffer, buf.byteOffset, buf.length), { raw: { width: W, height: H, channels } })
-    .png({ compressionLevel: 9, adaptiveFiltering: false }).toFile(path);
+  let pipe = sharp(Buffer.from(buf.buffer, buf.byteOffset, buf.length), { raw: { width: W, height: H, channels } });
+  // One channel stays one channel (sharp would write it as RGB).
+  if (channels === 1) pipe = pipe.toColourspace('b-w');
+  await pipe.png({ compressionLevel: 9, adaptiveFiltering: false }).toFile(path);
 }
 
 /**
@@ -1678,15 +1671,14 @@ export async function buildings6(ctx) {
     view.relief = g;
   }
 
-  // Glow and lights (on the colours before the tribe key).
-  const glow6 = item.glow6 ?? {};
+  // Glow and lights (on the colours before the tribe key), in hand-placed boxes.
   let warmPx = 0, cyanPx = 0;
   for (const view of views) {
-    const g = glowMask6(view.img, { include: boxesInCrop(glow6.include, view.crop), exclude: boxesInCrop(glow6.exclude, view.crop) });
+    const boxes = boxesInCrop((item.glow6?.boxes ?? []).map((g) => [...g.box, g.kind ?? 'window', g.colour ?? 'warm']), view.crop);
+    const g = glowMask6(view.img, boxes);
     view.glow = g.mask;
     warmPx += g.warm; cyanPx += g.cyan;
-    const kinds = boxesInCrop((glow6.kinds ?? []).map((k) => [...k.box, k.kind]), view.crop).map((b) => ({ box: b.slice(0, 4), kind: b[4] }));
-    view.lights = lightsFrom(g.lit, view.img.w, view.img.h, kinds);
+    view.lights = g.lights;
   }
 
   // Cloth: banners and door cloths in hand-placed rects (sheet px), weight 0 at the hanging edge, 1 at the hem.
@@ -1699,7 +1691,7 @@ export async function buildings6(ctx) {
       const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
       if (!(cx >= crop[0] && cx < crop[2] && cy >= crop[1] && cy < crop[3])) continue;
       const r = [x0 - crop[0], y0 - crop[1], x1 - crop[0], y1 - crop[1]];
-      const m = clothMask(img, r, c.colour ?? 'blue+pale');
+      const m = clothMask(img, r, c.colour ?? 'banner');
       let hem = -1, cnt = 0;
       for (let i = 0; i < m.length; i++) if (m[i]) { hem = Math.max(hem, (i / img.w) | 0); cnt++; }
       if (!cnt) { lib.warn(`${id}: cloth rect ${c.rect.join(',')} holds no cloth`); continue; }
@@ -1873,7 +1865,7 @@ async function flatFront(view, item, lib, id, outDir) {
   };
   return {
     atlas,
-    info: { w: frame.w, h: frame.h, rawPerPx: round2(cell), sheetCrop: [view.crop[0] + b.x, view.crop[1] + b.y, view.crop[0] + b.x + b.w, view.crop[1] + b.y + b.h], baseWidthPx: round2(view.baseWidth * k) },
+    info: { w: frame.w, h: frame.h, rawPerPx: round2(cell), sheetCrop: [view.crop[0] + b.x, view.crop[1] + b.y, view.crop[0] + b.x + b.w, view.crop[1] + b.y + b.h], baseWidthPx: round2(view.baseWidth * k), groundFromBase: ground },
     note: `flat ${frame.w}x${frame.h} (${cell.toFixed(2)} sheet px per px, ${windPx} wind px, ${tribePixels} tribe px)`,
   };
 }

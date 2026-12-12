@@ -1404,6 +1404,30 @@ export function markTribeColour(img, loose = false, opts = {}) {
     }
     for (const i of add) mark[i] = 1;
   }
+  // Stage 11e: blended rims. At full size (the v6 atlases are 1:1) the
+  // anti-aliased pixel between royal-blue cloth and its cream trim is a pale
+  // or greyish blue the grow doesn't take, and a red tribe's cloth would get
+  // a thin blue outline. A blue-ish pixel (hue 190 to 275) touching at least
+  // two marked pixels is marked too, at its marked neighbours' brightness,
+  // so the cloth keeps a crisp edge. `edgeBlend` passes (blue key only).
+  const edgeVal = new Float32Array(blue && opts.edgeBlend ? n : 0);
+  const keyVal = (j) => (edgeVal.length && edgeVal[j] > 0 ? edgeVal[j] : Math.max(1, Math.min(255, Math.round(data[j * 4 + 2] * BLUE_GAIN))));
+  for (let pass = 0; pass < (blue ? opts.edgeBlend ?? 0 : 0); pass++) {
+    const add = [];
+    for (let i = 0; i < n; i++) {
+      const p = i * 4;
+      if (mark[i] || data[p + 3] === 0) continue;
+      const x = i % w, y = (i / w) | 0;
+      if (x % cw === 0 || x % cw === cw - 1 || y === 0 || y === h - 1) continue;
+      if (inBoxes(opts.exclude, x, y, cw, h)) continue;
+      const [hh, ss] = hsv(data[p], data[p + 1], data[p + 2]);
+      if (hh < 190 || hh > 275 || ss < 0.08) continue;
+      let k = 0, sum = 0;
+      for (const j of [i - 1, i + 1, i - w, i + w, i - w - 1, i - w + 1, i + w - 1, i + w + 1]) if (mark[j] && data[j * 4 + 3]) { k++; sum += keyVal(j); }
+      if (k >= 2) add.push([i, sum / k]);
+    }
+    for (const [i, v] of add) { mark[i] = 1; edgeVal[i] = Math.max(1, Math.round(v)); }
+  }
   // Accents drawn in code (a sash, a door cloth) where the art has too little tribe colour.
   const accent = paintAccents(img, opts.accents, cw);
   let count = 0;
@@ -1420,6 +1444,7 @@ export function markTribeColour(img, loose = false, opts = {}) {
     count++;
     const key = `${r >> 3 << 3},${g >> 3 << 3},${b >> 3 << 3}`;
     caught.set(key, (caught.get(key) ?? 0) + 1);
+    if (edgeVal.length && edgeVal[i] > 0) { data[p] = edgeVal[i]; data[p + 1] = 0; data[p + 2] = 0; continue; }
     // Brightness: the red channel (red key), or the blue channel lifted by
     // BLUE_GAIN (blue key, stage 9b).
     data[p] = blue ? Math.max(1, Math.min(255, Math.round(b * BLUE_GAIN))) : Math.max(1, r);
@@ -1503,7 +1528,7 @@ export function tribeOptions(item, view) {
   };
   return {
     exclude: pick(item.tribeExclude), include: pick(item.tribeInclude), colours: item.tribeColours, accents: pick(item.tribeAccent), key: item.tribeKey ?? 'red',
-    grow: item.tribeGrow, fillHoles: item.tribeFillHoles,
+    grow: item.tribeGrow, fillHoles: item.tribeFillHoles, edgeBlend: item.tribeEdgeBlend,
   };
 }
 
@@ -1687,6 +1712,25 @@ async function processViews(item, raw, out, atlas, report, on3d) {
  * v5 picture's own frame is kept under `v5` (its 11c blocks raw, back, maps,
  * cloth and living were measured on it and are stale for the v6 picture).
  */
+/**
+ * Stage 11e: the v6 picture's footprint ellipse. Its centre is the v6 front
+ * view's anchor guess; its size is the v5 picture's tuned ellipse, kept the
+ * same in world terms (shares of the frame scale by the frame sizes and
+ * structPx), so a building keeps its ground size. With no v5 ellipse, the v6
+ * ellipse measured from the base line is used whole.
+ */
+function keepGroundSize(f, old, structPx) {
+  const g = old.ground;
+  if (!g) return f.ground;
+  const r3 = (x) => Math.round(x * 1000) / 1000;
+  const s = structPx / (old.structPx ?? old.w);
+  return {
+    cx: r3(f.ground.cx), cy: r3(f.ground.cy),
+    rx: r3((g.rx * old.w * s) / f.w), ry: r3((g.ry * old.h * s) / f.h),
+    ...(g.round || f.ground.round ? { round: true } : {}),
+  };
+}
+
 async function processFourViews(item, raw, out, atlas, report, artDir) {
   const lib = {
     loadImage, keyMagenta, removeSpecks, contentBounds, toSmoothArt, markTribeColour, tribeOptions, savePng,
@@ -1704,7 +1748,7 @@ async function processFourViews(item, raw, out, atlas, report, artDir) {
     ...old,
     w: f.w, h: f.h, anchor: f.anchor, rawPerPx: f.rawPerPx, base: f.base, structPx,
     views: { front: { file: f.file, baseRun: 0 } }, mirrored: {}, tribePixels: f.tribePixels,
-    ground: { ...f.ground, ...(old.ground?.round ? { round: true } : {}) },
+    ground: keepGroundSize(f, old, structPx),
     padDebug: undefined,
     v6: `buildings6/${id}.json`,
     v5: {
