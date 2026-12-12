@@ -54,6 +54,18 @@ export interface PartCommon {
    * (the Dock). Its back UVs are then pinned to these points.
    */
   backRaw?: readonly (readonly [number, number])[];
+  // 11f(P): what an old camera-facing card became, and a cloth quad's fixed edge.
+  /**
+   * What the part stands for. For an 11e card's replacement: star (feather crowns, headdress, flames, smoke), lantern, arm, pennant, crest, torch, spear, post.
+   * For the touch rule's overhangs: roof (an eave or lip), rail (a railing round a platform); lantern hangs too.
+   */
+  role?: string;
+  /**
+   * A quad that sways like cloth (pennants, banners): the two corner indices
+   * (into `quad`) of its fixed edge, the one on the pole. The sway grows
+   * from 0 there to the full amount at the opposite edge.
+   */
+  swayEdge?: readonly [number, number];
 }
 export interface BoxPart extends PartCommon { box: readonly [number, number, number, number, number, number] }
 export interface RoofPart extends PartCommon {
@@ -205,6 +217,9 @@ export function polygonNormal(pts: readonly P3[]): P3 {
   return l > 1e-9 ? v3(x / l, y / l, z / l) : v3(0, 0, 0);
 }
 
+/** 11f(P): the most parts a proxy may have. */
+export const MAX_PARTS = 24;
+
 /** Checks a parsed proxy file; returns the problems (empty: fine). */
 export function validateProxy(p: unknown): string[] {
   const errs: string[] = [];
@@ -212,7 +227,8 @@ export function validateProxy(p: unknown): string[] {
   if (!f || typeof f !== 'object') return ['not an object'];
   if (typeof f.id !== 'string') errs.push('no id');
   if (!Array.isArray(f.parts)) return [...errs, 'no parts'];
-  if (f.parts.length < 1 || f.parts.length > 16) errs.push(`${f.parts.length} parts (1 to 16 wanted)`);
+  // 11f(P): up to 24 parts (the 11e cards are parts now: feather stars, lanterns and arms, pennants).
+  if (f.parts.length < 1 || f.parts.length > MAX_PARTS) errs.push(`${f.parts.length} parts (1 to ${MAX_PARTS} wanted)`);
   const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
   const profile = (v: unknown) => Array.isArray(v) && v.length >= 2 && v.every((q) => Array.isArray(q) && q.length === 2 && q.every(num));
   f.parts.forEach((part, k) => {
@@ -226,6 +242,12 @@ export function validateProxy(p: unknown): string[] {
     if ('cylinder' in part && !(num(part.cylinder.r) && num(part.cylinder.y0) && num(part.cylinder.y1))) errs.push(`part ${k}: cylinder needs r, y0, y1`);
     if ('roof' in part && !(num(part.roof.y0) && num(part.roof.y1))) errs.push(`part ${k}: roof needs y0, y1`);
     if ('disc' in part && !(num(part.disc.r) && num(part.disc.y))) errs.push(`part ${k}: disc needs r, y`);
+    // 11f(P): a sway edge is two different corners of the quad, next to each other.
+    if (part.swayEdge !== undefined) {
+      const n = 'quad' in part ? part.quad.length : 0;
+      const [i, j] = part.swayEdge;
+      if (!n || !Number.isInteger(i) || !Number.isInteger(j) || i < 0 || j < 0 || i >= n || j >= n || (Math.abs(i - j) !== 1 && Math.abs(i - j) !== n - 1)) errs.push(`part ${k}: swayEdge needs two neighbouring corners of a quad`);
+    }
   });
   if (f.version === 6) {
     if (!Array.isArray(f.views) || f.views.length !== 4) errs.push('a version 6 proxy needs four views');

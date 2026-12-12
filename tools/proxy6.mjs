@@ -23,9 +23,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ART = join(ROOT, 'art/proxies');
 const PUB = join(ROOT, 'public/assets/proxies');
 
-const { bake, writeBin, matchTris, outlineMatch, cardSheetRect, projectTris, subdivide, rasterTris } = await import('../src/client/proxy/bake6.ts');
+const { bake, writeBin, matchTris, outlineMatch, cardSheetRect, projectTris, subdivide, rasterTris, topOvershoot } = await import('../src/client/proxy/bake6.ts');
 const { projectView, sheetToAtlas, VIEW_NAMES } = await import('../src/client/proxy/projection.ts');
-const { validateProxy } = await import('../src/client/proxy/proxyFile.ts');
+const { validateProxy, PART_KINDS } = await import('../src/client/proxy/proxyFile.ts');
 
 import { IDS, loadOutlines } from './outlines6.mjs';
 
@@ -86,8 +86,29 @@ export function derive(p, outlines) {
     rmax = Math.max(rmax, Math.hypot(m.pos[i], m.pos[i + 2]));
   }
   const shape = p.footprint?.shape ?? 'rect';
+  // Stage 11f: a round shape with a lathe 'floor' (the Spirit Circle) takes the floor's radius, so its
+  // contact shadow ends at the floor's edge (steps and lantern posts may reach past it).
+  const floor = p.parts.find((q) => q.name === 'floor' && q.lathe);
+  if (shape === 'round' && floor) rmax = Math.max(...floor.lathe.map((v) => v[0])) * Math.max(floor.sx ?? 1, floor.sz ?? 1);
   p.footprint = shape === 'round' ? { shape, r: Math.round(rmax) } : { shape, w: Math.round(x1 - x0), d: Math.round(z1 - z0) };
+  // Stage 11f: no camera-facing cards (their pieces are parts now); the field stays, empty, for old readers.
+  p.cards = [];
+  p.extra = { ...(p.extra ?? {}), partTypes: partTypes(p) };
   return p;
+}
+
+/**
+ * Stage 11f: each part's kind (its geometry key), its role (an 11e card's
+ * replacement: star, lantern, arm, pennant, crest, torch, spear, post; or an
+ * overhang the touch rule lets hang: roof, rail, lantern), and whether it
+ * is double-sided (`double`: baked as two faces with opposite normals), for
+ * the bake's charts.
+ */
+export function partTypes(p) {
+  return p.parts.map((q) => {
+    const kind = PART_KINDS.find((k) => k in q);
+    return { name: q.name, kind, ...(q.role ? { role: q.role } : {}), ...(q.double ? { double: true } : {}), ...(q.swayEdge ? { swayEdge: q.swayEdge } : {}) };
+  });
 }
 
 const round = (v, d) => Math.round(v * 10 ** d) / 10 ** d;
@@ -105,8 +126,9 @@ function partBounds(p, name) {
   }
   return b;
 }
-const cardTop = (p, name) => { const c = (p.cards ?? []).find((q) => q.name === name); return c ? [c.pos[0], c.pos[1] + c.h * 0.5, c.pos[2]] : null; };
-const cardMid = (p, name) => { const c = (p.cards ?? []).find((q) => q.name === name); return c ? [c.pos[0], c.pos[1] + c.h * 0.4, c.pos[2]] : null; };
+/** Stage 11f: the middle of a part's bounds (the cards are gone: lanterns and torches are parts now). */
+const partMid = (p, name) => { const b = partBounds(p, name); return b ? [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2] : null; };
+const cardMid = partMid;
 
 /**
  * The anchors the client places things at (contract section 3), from the
@@ -138,7 +160,8 @@ export function anchorsFor(p, outlines, m) {
     }
     case 'spear_lodge': {
       a.door = front('fence');
-      a.fires = ['torch l', 'torch r'].map((n) => cardMid(p, n)).filter(Boolean);
+      // The torch flames: the top of each torch (a post with its flame), a little down.
+      a.fires = ['torch l', 'torch r'].map((n) => { const b = B(n); return b ? [(b[0] + b[3]) / 2, b[4] - 15, (b[2] + b[5]) / 2] : null; }).filter(Boolean);
       for (const f of a.fires) pool(f);
       break;
     }
@@ -203,7 +226,7 @@ export function anchorsFor(p, outlines, m) {
         innerSteps: 2.6, outerSteps: 3.6, stoneInnerR: Math.round(inner), stoneOuterR: Math.round(outer),
         stepsPerUnit: round(2.5 / outer, 6),
         rule: 'world size: one proxy unit = stepsPerUnit typical steps (at most 2.6 / stoneOuterR), so the prayer ring lies just outside the stones',
-      } };
+      }, ...spiritCircleSizes(p, m, outer) };
       break;
     }
     case 'campfire': {
@@ -222,6 +245,73 @@ export function anchorsFor(p, outlines, m) {
   return a;
 }
 
+/**
+ * Stage 11f (Part 3): the Spirit Circle's size and heights against the Lodge.
+ * - stoneRadius: the stones' outermost edge from the centre (proxy units).
+ * - heights: the standing stones' (their mean top) and the great totem's (its
+ *   headdress top).
+ * - lodgeRef: the Lodge proxy's wall-and-roof height (its roof's top, the
+ *   crown left out) and width (the widest ring of walls and roof).
+ * - heights and lodgeRef are in Lodge proxy units, sized as seen in game:
+ *   the circle's own proxy units times unitScale, the circle's world size per
+ *   proxy unit over the Lodge's (heightsProxy keeps the circle's own units).
+ *   So heights / lodgeRef.wallRoof is the in-game ratio (targets 0.9, 1.6).
+ * - unitScale: the circle is drawn with its stones' outer edge at
+ *   SPIRIT_STONE_STEPS typical steps (rules6.spiritCircleScale, part R), a
+ *   typical step being STEP_CELLS cells; the Lodge is drawn LODGE_CELLS cells
+ *   across its LODGE_STRUCT_PX picture, rawPerPx proxy units per picture px
+ *   (its sheet's flatInfo). unitScale = (SPIRIT_STONE_STEPS · STEP_CELLS /
+ *   stoneRadius) / (LODGE_CELLS / LODGE_STRUCT_PX / rawPerPx). The two sheets
+ *   are not painted at one pixel scale (see the 11f notes), so proxy units
+ *   alone don't compare. tests/tools/proxy6.test.ts checks these constants
+ *   against rules6 and entityView.
+ */
+export const SPIRIT_STONE_STEPS = 1.7;
+export const STEP_CELLS = 1.0174;
+export const LODGE_CELLS = 2.75;
+export const LODGE_STRUCT_PX = 320;
+function lodgeCellsPerUnit() {
+  const b = JSON.parse(readFileSync(join(ROOT, 'public/assets/buildings6/lodge.json'), 'utf8'));
+  return LODGE_CELLS / LODGE_STRUCT_PX / b.flatInfo.rawPerPx;
+}
+function lodgeRef() {
+  const lodge = JSON.parse(readFileSync(join(ART, 'lodge.json'), 'utf8'));
+  const m = subdivide(lodge, 'low');
+  let top = 0, r = 0;
+  lodge.parts.forEach((q, i) => {
+    if (!['walls', 'roof'].includes(q.name)) return;
+    for (let k = 0; k < m.pos.length; k += 3) {
+      if (m.part[k / 3] !== i) continue;
+      top = Math.max(top, m.pos[k + 1]); r = Math.max(r, Math.hypot(m.pos[k], m.pos[k + 2]));
+    }
+  });
+  return { wallRoof: round(top, 1), width: round(2 * r, 1) };
+}
+function spiritCircleSizes(p, m, outer) {
+  const ref = lodgeRef();
+  const tops = [];
+  let totem = 0;
+  p.parts.forEach((q, i) => {
+    const stone = /^stone/.test(q.name), tot = /^totem|^headdress/.test(q.name);
+    if (!stone && !tot) return;
+    let t = 0;
+    for (let k = 0; k < m.pos.length; k += 3) if (m.part[k / 3] === i) t = Math.max(t, m.pos[k + 1]);
+    if (stone) tops.push(t); else totem = Math.max(totem, t);
+  });
+  const stones = tops.reduce((a, b) => a + b, 0) / Math.max(1, tops.length);
+  const k = (SPIRIT_STONE_STEPS * STEP_CELLS) / outer / lodgeCellsPerUnit();
+  return {
+    stoneRadius: round(outer, 1),
+    heights: { stones: round(stones * k, 1), totem: round(totem * k, 1) },
+    heightsProxy: { stones: round(stones, 1), totem: round(totem, 1) },
+    lodgeRef: ref,
+    ratios: {
+      stones: round((stones * k) / ref.wallRoof, 3), totem: round((totem * k) / ref.wallRoof, 3), unitScale: round(k, 4),
+      circleToLodge: round((2 * outer * k) / ref.width, 3),
+    },
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Scoring and fitting
 
@@ -234,25 +324,123 @@ export function score(p, outlines, step = 1, lod = 'low') {
   });
 }
 
+/** Stage 11f (Part 5): one shared pitch per building, within these bounds (degrees). */
+export const PITCH_RANGE = [50, 60];
+/** Stage 11f: each view's azimuth stays within this of its nominal one (fit.az: 0, ±45, 180; ±90 for the round Lodge, Truth Lodge and Campfire). */
+export const AZ_WINDOW = 20;
+/** Stage 11f: the outline match limit per view, and where the fit starts pushing (a margin under it). */
+export const MAX_MISS = 0.03;
+
 function objective(p, outlines, step) {
   let e = 0;
-  for (const s of score(p, outlines, step, 'fit')) e += s.miss + (p.extra?.fit?.spill ?? 0.5) * s.spill + (p.extra?.fit?.overlap ?? 0.6) * s.overlap + 8 * Math.max(0, s.miss - 0.018);
+  const fit = p.extra?.fit ?? {};
+  for (const s of score(p, outlines, step, 'fit')) e += s.miss + (fit.spill ?? 0.5) * s.spill + (fit.overlap ?? 0.6) * s.overlap + 8 * Math.max(0, s.miss - (fit.missAt ?? 0.022));
+  // Nothing higher than the highest painted pixel (+3% allowed; the fit keeps a margin).
+  for (const t of topOvershoot(p, outlines, 'fit')) e += (fit.topW ?? 4) * Math.max(0, t.share - (fit.topAt ?? 0.02));
   return e;
 }
 
-/** The numbers the fit may move: view angles and anchors, part numbers, card positions. */
+/** Stage 11f: moves a part by (dx, dy, dz), whatever its kind (the fit's groups). */
+export function translatePart(part, d) {
+  const add3 = (q) => [q[0] + d[0], q[1] + d[1], q[2] + d[2]];
+  if (part.box) part.box = [part.box[0] + d[0], part.box[1] + d[0], part.box[2] + d[1], part.box[3] + d[1], part.box[4] + d[2], part.box[5] + d[2]];
+  else if (part.quad) part.quad = part.quad.map(add3);
+  else if (part.beam) part.beam = { ...part.beam, a: add3(part.beam.a), b: add3(part.beam.b) };
+  else if (part.cylinder) part.cylinder = { ...part.cylinder, x: (part.cylinder.x ?? 0) + d[0], z: (part.cylinder.z ?? 0) + d[2], y0: part.cylinder.y0 + d[1], y1: part.cylinder.y1 + d[1] };
+  else if (part.roof) part.roof = { ...part.roof, x: (part.roof.x ?? 0) + d[0], z: (part.roof.z ?? 0) + d[2], y0: part.roof.y0 + d[1], y1: part.roof.y1 + d[1] };
+  else if (part.lathe || part.ring) {
+    part.x = (part.x ?? 0) + d[0]; part.z = (part.z ?? 0) + d[2];
+    const up = (prof) => prof.map(([r, y]) => [r, y + d[1]]);
+    if (part.lathe) part.lathe = up(part.lathe);
+    else part.ring = { outer: up(part.ring.outer), inner: up(part.ring.inner) };
+  } else throw new Error(`translatePart: ${part.name}: unknown kind`);
+}
+
+/**
+ * Stage 11f: a feather star (crowns, the totem's headdress, flames, smoke):
+ * three upright quads crossed at 60° (`n` quads crossed at 180°/n: the War
+ * Lodge's crest is two at 90°), double-sided, standing on the vertical
+ * axis at (c[0], c[1]) from y0 (inside the roof peak, mast top or altar) to
+ * y1. Each is a trapezoid `wb` wide at the bottom and `wt` at the top
+ * (`side` × `wt` for all but the first), turned `rot` degrees (0: the first
+ * faces the front); or, `shape: kite`, a kite from a point at the foot to a
+ * point at the top, `wt` wide at `ym` of the height. fit.stars lists them
+ * (the quads are rebuilt from these numbers whenever the fit moves them).
+ */
+export function starQuads(st) {
+  const out = [];
+  const n = st.n ?? 3, stepDeg = 180 / n;
+  for (let k = 0; k < n; k++) {
+    const a = ((st.rot ?? 0) + stepDeg * k) * Math.PI / 180;
+    const ux = Math.cos(a), uz = -Math.sin(a);
+    const c = (w, y, sgn) => [round(st.c[0] + sgn * ux * w / 2, 1), round(y, 1), round(st.c[1] + sgn * uz * w / 2, 1)];
+    // The first quad (facing the front) is `wt` wide at the top; the others `side` × that (a fan, shallow front to back).
+    const wt = st.wt * (k ? st.side ?? 1 : 1), wb = Math.min(st.wb, wt);
+    if (st.shape === 'kite') {
+      // A kite: a point at the foot and the top, widest at ym (a share of the height up): its wide ends sit lower,
+      // so from the corner views the far end doesn't rise over the top.
+      const ym = st.y0 + (st.y1 - st.y0) * (st.ym ?? 0.6);
+      out.push([c(0, st.y0, 1), c(wt, ym, 1), c(0, st.y1, 1), c(wt, ym, -1)]);
+    } else out.push([c(wb, st.y0, -1), c(wb, st.y0, 1), c(wt, st.y1, 1), c(wt, st.y1, -1)]);
+  }
+  return out;
+}
+export function applyStars(p) {
+  for (const st of p.extra?.fit?.stars ?? []) {
+    // The foot follows its support (foot: { part, path, below }): `below` under that number (a roof's top, a mast's top).
+    if (st.foot) {
+      let o = p.parts.find((q) => q.name === st.foot.part);
+      const keys = st.foot.path.split('.');
+      for (const k of keys) o = o[k];
+      st.y0 = round(o - st.foot.below, 1);
+    }
+    const qs = starQuads(st);
+    st.parts.forEach((n, k) => {
+      const part = p.parts.find((q) => q.name === n);
+      if (!part) throw new Error(`${p.id}: star part ${n} missing`);
+      part.quad = qs[k];
+    });
+  }
+}
+
+/** The numbers the fit may move: the shared pitch, view azimuths and anchors, part numbers, groups of parts. */
 function params(p) {
   const fit = p.extra?.fit ?? {};
   const fix = new Set(fit.fix ?? []);
   const out = [];
   const az = fit.az ?? [0, 45, 180, -45];
-  const azRange = fit.azRange ?? 12;
+  const azRange = Math.min(AZ_WINDOW, fit.azRange ?? AZ_WINDOW);
+  const [pLo, pHi] = fit.pitch !== undefined ? [fit.pitch, fit.pitch] : PITCH_RANGE;
+  // One shared pitch: all four views move together.
+  for (const v of p.views) v.pitchDeg = Math.min(pHi, Math.max(pLo, p.views[0].pitchDeg));
+  if (pHi > pLo) out.push({ get: () => p.views[0].pitchDeg, set: (x) => { for (const v of p.views) v.pitchDeg = x; }, lo: pLo, hi: pHi, step: 1.5 });
   p.views.forEach((v, k) => {
+    if (k > 0) v.azimuthDeg = Math.min(az[k] + azRange, Math.max(az[k] - azRange, v.azimuthDeg));
     if (k > 0 && !fix.has(`views.${k}.azimuthDeg`)) out.push({ get: () => v.azimuthDeg, set: (x) => { v.azimuthDeg = x; }, lo: az[k] - azRange, hi: az[k] + azRange, step: 2 });
-    if (!fix.has(`views.${k}.pitchDeg`)) out.push({ get: () => v.pitchDeg, set: (x) => { v.pitchDeg = x; }, lo: 45, hi: 62, step: 2 });
     out.push({ get: () => v.anchor[0], set: (x) => { v.anchor[0] = x; }, step: 6 });
     out.push({ get: () => v.anchor[1], set: (x) => { v.anchor[1] = x; }, step: 6 });
   });
+  // Feather stars: place, top and top width (the foot stays where it was set, in its peak).
+  for (const st of fit.stars ?? []) {
+    if (st.fixed) continue;
+    const c0 = [...st.c], y1 = st.y1, wt = st.wt;
+    const num = (get, set, lo, hi, step) => out.push({ get, set: (x) => { set(Math.min(hi, Math.max(lo, x))); applyStars(p); }, lo, hi, step });
+    const cr = st.cRange ?? 20;
+    num(() => st.c[0], (x) => { st.c[0] = x; }, c0[0] - cr, c0[0] + cr, 4);
+    num(() => st.c[1], (x) => { st.c[1] = x; }, c0[1] - cr, c0[1] + cr, 4);
+    num(() => st.y1, (x) => { st.y1 = x; }, Math.max(st.y0 + 40, y1 - 120), y1 + 60, 8);
+    num(() => st.wt, (x) => { st.wt = x; }, Math.max(st.wb, wt * (st.wtLo ?? 0.5)), wt * 1.3, 8);
+    if (st.side !== undefined) num(() => st.side, (x) => { st.side = x; }, 0.35, 1, 0.08);
+  }
+  // Groups of parts that move together (fit.groups: [{ parts: [names], range, axes }]): a lantern and its arm, a feather star.
+  for (const g of fit.groups ?? []) {
+    const parts = g.parts.map((n) => p.parts.find((q) => q.name === n)).filter(Boolean);
+    const range = g.range ?? 30;
+    for (const a of g.axes ?? [0, 1, 2]) {
+      let cur = 0;
+      out.push({ get: () => cur, set: (x) => { const d = [0, 0, 0]; d[a] = x - cur; for (const q of parts) translatePart(q, d); cur = x; }, lo: -range, hi: range, step: 6 });
+    }
+  }
   // Linked heights (fit.lift: paths of y values that move together, e.g. a tower's platform, railing and leg tops).
   const at = (path) => {
     const keys = path.split('.');
@@ -281,8 +469,11 @@ function params(p) {
       for (const k of Object.keys(obj[key])) walk(obj[key], `${path}.${key}`, k);
     }
   };
+  // Parts in a star or a group only move with it; parts named in fit.fix by name stay put too.
+  const held = new Set([...(fit.stars ?? []).flatMap((st) => st.parts), ...(fit.groups ?? []).flatMap((g) => g.parts), ...(fit.fixNames ?? [])]);
   p.parts.forEach((part, i) => {
-    for (const k of Object.keys(part)) if (!['name', 'skip', 'tex', 'double', 'bottom', 'frontOnly', 'arc', 'sz'].includes(k) && !fix.has(`parts.${i}`)) walk(part, `parts.${i}`, k);
+    if (held.has(part.name)) return;
+    for (const k of Object.keys(part)) if (!['name', 'skip', 'tex', 'double', 'bottom', 'frontOnly', 'arc', 'sz', 'role', 'swayEdge'].includes(k) && !fix.has(`parts.${i}`)) walk(part, `parts.${i}`, k);
   });
   (p.cards ?? []).forEach((c, i) => {
     if (fix.has(`cards.${i}`)) return;
@@ -295,6 +486,8 @@ function params(p) {
       out.push({ get: () => c.h, set: (x) => { c.h = x; }, lo: 16, hi: c.h * 1.6, step: 8 });
     }
   });
+  // A star's foot follows its support, whatever moved.
+  if ((fit.stars ?? []).some((st) => st.foot)) for (const q of out) { const set = q.set; q.set = (x) => { set(x); applyStars(p); }; }
   return out;
 }
 
@@ -454,6 +647,13 @@ function roundParts(p) {
     }
   };
   walk(p.parts);
+  // Stage 11f: the stars' numbers too (and their quads again, from the rounded numbers).
+  for (const st of p.extra?.fit?.stars ?? []) {
+    st.c = st.c.map((v) => round(v, 1));
+    for (const k of ['y0', 'y1', 'wt', 'wb']) st[k] = round(st[k], 1);
+    if (st.side !== undefined) st.side = round(st.side, 3);
+  }
+  applyStars(p);
 }
 
 /** JSON with one part, card or view per line (readable diffs). */

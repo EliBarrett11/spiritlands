@@ -2,31 +2,34 @@
   "id": "campfire",
   "version": 6,
   "views": [
-    {"name":"front","azimuthDeg":0,"pitchDeg":62,"scale":1,"anchor":[328.6,315.4],"groundRow":492,"crop":[71,73,585,525],"atlasRect":[12,12,526,464]},
-    {"name":"right","azimuthDeg":95.49,"pitchDeg":59.56,"scale":1,"anchor":[978.4,308.9],"groundRow":481,"crop":[729,56,1234,518],"atlasRect":[550,12,1055,474]},
-    {"name":"back","azimuthDeg":175.33,"pitchDeg":62,"scale":1,"anchor":[328.1,882.9],"groundRow":1059,"crop":[71,674,583,1099],"atlasRect":[1079,12,1591,437]},
-    {"name":"left","azimuthDeg":-94.8,"pitchDeg":62,"scale":1,"anchor":[970,893.4],"groundRow":1070,"crop":[719,653,1230,1096],"atlasRect":[12,498,523,941]}
+    {"name":"front","azimuthDeg":0,"pitchDeg":59.63,"scale":1,"anchor":[328.4,316.7],"groundRow":489,"crop":[71,73,585,525],"atlasRect":[12,12,526,464]},
+    {"name":"right","azimuthDeg":108.23,"pitchDeg":59.63,"scale":1,"anchor":[978.1,310.3],"groundRow":519,"crop":[729,56,1234,518],"atlasRect":[550,12,1055,474]},
+    {"name":"back","azimuthDeg":187.94,"pitchDeg":59.63,"scale":1,"anchor":[329.4,894],"groundRow":1067,"crop":[71,674,583,1099],"atlasRect":[1079,12,1591,437]},
+    {"name":"left","azimuthDeg":-89.63,"pitchDeg":59.63,"scale":1,"anchor":[970.4,895.4],"groundRow":1068,"crop":[719,653,1230,1096],"atlasRect":[12,498,523,941]}
   ],
   "parts": [
-    {"name":"stones","ring":{"outer":[[254.9,13],[238.9,33.4],[221.6,60]],"inner":[[190,50],[190,0]]},"segments":32},
+    {"name":"stones","ring":{"outer":[[254.9,16.1],[238.9,37.4],[221.6,60]],"inner":[[190,50],[190,0]]},"segments":32},
     {"name":"floor","lathe":[[200,0],[200,5],[0,5]],"segments":24},
-    {"name":"seat","box":[-120,120,17.5,60,138.8,170]},
-    {"name":"bundles","box":[143,217.5,9.4,28.6,-40,144.2]},
+    {"name":"seat","box":[-120,120,0,60,138.8,170]},
+    {"name":"bundles","box":[143,241.3,0,19.1,-40,120]},
     {"name":"spit l","beam":{"a":[-110,0,-110],"b":[-110,150,-110],"w":18}},
     {"name":"spit r","beam":{"a":[110,0,-110],"b":[110,150,-110],"w":18}},
-    {"name":"spit bar","beam":{"a":[-125.5,94.3,-113.3],"b":[117.5,140,-110],"w":14}}
+    {"name":"spit bar","beam":{"a":[-125.5,94.3,-113.3],"b":[117.5,140,-110],"w":14}},
+    {"name":"fire 1","role":"star","double":true,"quad":[[-30,1,0],[30,1,0],[70,230,0],[-70,230,0]]},
+    {"name":"fire 2","role":"star","double":true,"quad":[[-15,1,26],[15,1,-26],[31.5,230,-54.6],[-31.5,230,54.6]]},
+    {"name":"fire 3","role":"star","double":true,"quad":[[15,1,26],[-15,1,-26],[-31.5,230,-54.6],[31.5,230,54.6]]}
   ],
   "cards": [
-    {"name":"fire","pos":[0,0,0],"w":150,"h":250,"views":[{"rect":[195,137,345,254],"sheet":[254,198,404,315],"skyline":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},{"rect":[724,138,874,265],"sheet":[903,182,1053,309],"skyline":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},{"rect":[1261,104,1411,221],"sheet":[253,766,403,883],"skyline":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},{"rect":[188,621,338,738],"sheet":[895,776,1045,893],"skyline":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}]}
   ],
   "anchors": {
     "fires": [[0,5,0]],
     "pools": [[0,30,0,"warm"]]
   },
-  "footprint": {"shape":"round","r":261},
+  "footprint": {"shape":"round","r":269},
   "flipFacing": false,
   "extra": {
-    "fit": {"az":[0,90,180,-90],"azRange":12,"fix":["parts.1","cards.0"]},
-    "match": [{"miss":0.014,"spill":0.0349},{"miss":0.0086,"spill":0.0404},{"miss":0.0065,"spill":0.0469},{"miss":0.0101,"spill":0.066}]
+    "fit": {"az":[0,90,180,-90],"fix":["parts.1","cards.0","parts.2.box.2","parts.3.box.2"],"stars":[{"c":[0,0],"y0":1,"y1":230,"wb":60,"wt":140,"side":0.9,"cRange":5,"parts":["fire 1","fire 2","fire 3"]}]},
+    "match": [{"miss":0.0197,"spill":0.0232},{"miss":0.0084,"spill":0.0443},{"miss":0.0082,"spill":0.038},{"miss":0.0134,"spill":0.0512}],
+    "partTypes": [{"name":"stones","kind":"ring"},{"name":"floor","kind":"lathe"},{"name":"seat","kind":"box"},{"name":"bundles","kind":"box"},{"name":"spit l","kind":"beam"},{"name":"spit r","kind":"beam"},{"name":"spit bar","kind":"beam"},{"name":"fire 1","kind":"quad","role":"star","double":true},{"name":"fire 2","kind":"quad","role":"star","double":true},{"name":"fire 3","kind":"quad","role":"star","double":true}]
   }
 }

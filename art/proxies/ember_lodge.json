@@ -2,35 +2,38 @@
   "id": "ember_lodge",
   "version": 6,
   "views": [
-    {"name":"front","azimuthDeg":0,"pitchDeg":60.1,"scale":1,"anchor":[342.8,370.6],"groundRow":546,"crop":[87,39,576,538],"atlasRect":[12,12,501,511]},
-    {"name":"right","azimuthDeg":49.19,"pitchDeg":45,"scale":1,"anchor":[939,361],"groundRow":498,"crop":[695,18,1235,563],"atlasRect":[525,12,1065,557]},
-    {"name":"back","azimuthDeg":179.8,"pitchDeg":46.28,"scale":1,"anchor":[342.3,935.8],"groundRow":799,"crop":[87,607,575,1095],"atlasRect":[1089,12,1577,500]},
-    {"name":"left","azimuthDeg":-49.65,"pitchDeg":45,"scale":1,"anchor":[1003.3,933],"groundRow":1065,"crop":[699,588,1248,1133],"atlasRect":[12,581,561,1126]}
+    {"name":"front","azimuthDeg":0,"pitchDeg":51.9,"scale":1,"anchor":[330.1,403.5],"groundRow":605,"crop":[87,39,576,538],"atlasRect":[12,12,501,511]},
+    {"name":"right","azimuthDeg":59.95,"pitchDeg":51.9,"scale":1,"anchor":[939.3,371.6],"groundRow":591,"crop":[695,18,1235,563],"atlasRect":[525,12,1065,557]},
+    {"name":"back","azimuthDeg":181.48,"pitchDeg":51.9,"scale":1,"anchor":[330.3,980.8],"groundRow":1164,"crop":[87,607,575,1095],"atlasRect":[1089,12,1577,500]},
+    {"name":"left","azimuthDeg":-57,"pitchDeg":51.9,"scale":1,"anchor":[1002.2,947.2],"groundRow":1165,"crop":[699,588,1248,1133],"atlasRect":[12,581,561,1126]}
   ],
   "parts": [
-    {"name":"plinth","box":[-243.3,242.3,1.6,1.6,-218.3,229.7]},
-    {"name":"walls","box":[-187.9,166.7,6.8,187.9,-215.4,190]},
-    {"name":"roof","roof":{"base":[207.9,238.7],"top":[70,70],"y0":167.6,"y1":300}},
+    {"name":"plinth","box":[-232.4,224.1,0,60.1,-222.1,150.6]},
+    {"name":"walls","box":[-167.3,162,0,187.9,-228.2,165.4]},
+    {"name":"roof","roof":{"base":[216.9,300],"top":[70,70],"y0":161.6,"y1":302.3},"role":"roof"},
     {"name":"pit","ring":{"outer":[[80,290],[80,330]],"inner":[[52,330],[52,300]]},"segments":16},
     {"name":"door","box":[-72.8,82.1,0,205.5,190,202.1]},
-    {"name":"post fl","beam":{"a":[-165.9,11.9,202.9],"b":[-176.5,273.4,224.3],"w":38.5}},
-    {"name":"post fr","beam":{"a":[215.7,12.5,168.7],"b":[198.1,258.9,183.1],"w":40.7}},
-    {"name":"post bl","beam":{"a":[-193.1,44.1,-166.2],"b":[-185.7,318.2,-175.7],"w":65.1}},
-    {"name":"post br","beam":{"a":[149.8,63.2,-193.7],"b":[171.6,303.4,-189.7],"w":51.8}}
+    {"name":"post fl","beam":{"a":[-155.7,0,227.1],"b":[-178.6,273.3,242.6],"w":39.1}},
+    {"name":"post fr","beam":{"a":[219.9,0,110.2],"b":[197.2,277.9,240.5],"w":41.7}},
+    {"name":"post bl","beam":{"a":[-169.5,0,-143.1],"b":[-149.1,240.2,-120.9],"w":96.4}},
+    {"name":"post br","beam":{"a":[154.4,0,-197.4],"b":[146,281.9,-129.8],"w":55.6}},
+    {"name":"smoke 1","role":"star","double":true,"quad":[[-13.2,296.3,0.4],[6.8,296.3,0.4],[30.4,449.5,0.4],[-36.8,449.5,0.4]]},
+    {"name":"smoke 2","role":"star","double":true,"quad":[[-8.2,296.3,9.1],[1.8,296.3,-8.3],[13.6,449.5,-28.7],[-20,449.5,29.5]]},
+    {"name":"smoke 3","role":"star","double":true,"quad":[[1.8,296.3,9.1],[-8.2,296.3,-8.3],[-20,449.5,-28.7],[13.6,449.5,29.5]]}
   ],
   "cards": [
-    {"name":"smoke","pos":[0.3,478.1,-58.7],"w":80,"h":195,"views":[{"rect":[228,-43,308,54],"sheet":[303,-16,383,81],"skyline":[0.99,0.99,0.99,0.99,0.99,0.99,0.99,0.99,0.99,0.99,0.99,0.99,0.99,0.99,0.99,0.99]},{"rect":[774,-148,854,-10],"sheet":[944,-142,1024,-4],"skyline":[0.536,0.536,0.536,0.536,0.536,0.536,0.536,0.543,1,1,1,1,1,1,1,1]},{"rect":[1304,-82,1384,53],"sheet":[302,513,382,648],"skyline":[1,1,0.993,0.993,0.993,0.993,0.993,0.993,0.993,0.993,0.993,0.993,0.993,0.993,0.993,0.993]},{"rect":[232,423,312,561],"sheet":[919,430,999,568],"skyline":[1,1,0.906,0.746,0.732,0.71,0.696,0.674,0.659,0.638,0.623,0.638,0.667,0.696,0.732,0.761]}]}
   ],
   "anchors": {
     "door": [4.6,0,202.1],
     "fires": [[0,330,0]],
     "smoke": [[0,330,0]],
-    "pools": [[-147.9,40,210,"warm"],[126.7,40,210,"warm"],[0,330,0,"warm"]]
+    "pools": [[-127.3,40,185.4,"warm"],[122,40,185.4,"warm"],[0,330,0,"warm"]]
   },
-  "footprint": {"shape":"rect","w":488,"d":449},
+  "footprint": {"shape":"rect","w":481,"d":484},
   "flipFacing": false,
   "extra": {
-    "fit": {"az":[0,45,180,-45],"azRange":12},
-    "match": [{"miss":0.0046,"spill":0.0647},{"miss":0.0141,"spill":0.087},{"miss":0.0077,"spill":0.0426},{"miss":0.0172,"spill":0.0858}]
+    "fit": {"az":[0,45,180,-45],"fix":["parts.5.beam.a.1","parts.6.beam.a.1","parts.7.beam.a.1","parts.8.beam.a.1","parts.0.box.2","parts.1.box.2","parts.4.box.2"],"stars":[{"c":[-3.2,0.4],"foot":{"part":"roof","path":"roof.y1","below":6},"y0":296.3,"y1":449.5,"wb":20,"wt":67.2,"side":1,"cRange":10,"parts":["smoke 1","smoke 2","smoke 3"]}]},
+    "match": [{"miss":0.0236,"spill":0.0459},{"miss":0.0158,"spill":0.158},{"miss":0.0084,"spill":0.0292},{"miss":0.021,"spill":0.1653}],
+    "partTypes": [{"name":"plinth","kind":"box"},{"name":"walls","kind":"box"},{"name":"roof","kind":"roof","role":"roof"},{"name":"pit","kind":"ring"},{"name":"door","kind":"box"},{"name":"post fl","kind":"beam"},{"name":"post fr","kind":"beam"},{"name":"post bl","kind":"beam"},{"name":"post br","kind":"beam"},{"name":"smoke 1","kind":"quad","role":"star","double":true},{"name":"smoke 2","kind":"quad","role":"star","double":true},{"name":"smoke 3","kind":"quad","role":"star","double":true}]
   }
 }
