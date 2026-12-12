@@ -1,0 +1,573 @@
+{
+ "id": "ember_lodge",
+ "sheet": {
+  "file": "v6/ember_lodge_4v.png",
+  "w": 1312,
+  "h": 1199
+ },
+ "depthSource": {
+  "file": "v6/ember_lodge_4v_depth.png",
+  "computed": false
+ },
+ "atlas": {
+  "w": 2048,
+  "h": 2048,
+  "pad": 12
+ },
+ "views": [
+  {
+   "name": "front",
+   "crop": [
+    87,
+    39,
+    576,
+    538
+   ],
+   "atlasRect": [
+    12,
+    12,
+    501,
+    511
+   ],
+   "groundRow": 537,
+   "anchorGuess": [
+    331,
+    342.04
+   ],
+   "baseWidth": 476,
+   "tribePixels": 16610,
+   "depthAlign": {
+    "shift": [
+     -1,
+     -2
+    ],
+    "iou": 0.982,
+    "iouUnshifted": 0.98,
+    "found": [
+     -1,
+     -2
+    ]
+   }
+  },
+  {
+   "name": "right",
+   "crop": [
+    695,
+    18,
+    1235,
+    563
+   ],
+   "atlasRect": [
+    525,
+    12,
+    1065,
+    557
+   ],
+   "groundRow": 548,
+   "anchorGuess": [
+    964.5,
+    436.19
+   ],
+   "baseWidth": 273,
+   "tribePixels": 13335,
+   "depthAlign": {
+    "shift": [
+     0,
+     0
+    ],
+    "iou": 0.983,
+    "iouUnshifted": 0.983,
+    "found": [
+     0,
+     -2
+    ]
+   }
+  },
+  {
+   "name": "back",
+   "crop": [
+    87,
+    607,
+    575,
+    1095
+   ],
+   "atlasRect": [
+    1089,
+    12,
+    1577,
+    500
+   ],
+   "groundRow": 1094,
+   "anchorGuess": [
+    331,
+    904.78
+   ],
+   "baseWidth": 462,
+   "tribePixels": 14042,
+   "depthAlign": {
+    "shift": [
+     0,
+     0
+    ],
+    "iou": 0.975,
+    "iouUnshifted": 0.975,
+    "found": [
+     -1,
+     -2
+    ]
+   }
+  },
+  {
+   "name": "left",
+   "crop": [
+    699,
+    588,
+    1248,
+    1133
+   ],
+   "atlasRect": [
+    12,
+    581,
+    561,
+    1126
+   ],
+   "groundRow": 1117,
+   "anchorGuess": [
+    980.5,
+    995.36
+   ],
+   "baseWidth": 297,
+   "tribePixels": 13392,
+   "depthAlign": {
+    "shift": [
+     -1,
+     -3
+    ],
+    "iou": 0.976,
+    "iouUnshifted": 0.973,
+    "found": [
+     -1,
+     -3
+    ]
+   }
+  }
+ ],
+ "textures": {
+  "colour": "buildings6/ember_lodge.png",
+  "relief": "buildings6/ember_lodge_relief.png",
+  "bump": "buildings6/ember_lodge_bump.png",
+  "glow": "buildings6/ember_lodge_glow.png",
+  "cloth": "buildings6/ember_lodge_cloth.png",
+  "depth": "buildings6/ember_lodge_depth.png"
+ },
+ "reliefScale": 0.26636000000000004,
+ "cloth": [
+  {
+   "view": 0,
+   "rect": [
+    209,
+    338,
+    313,
+    498
+   ],
+   "top": 338,
+   "px": 11877,
+   "what": "door banner"
+  },
+  {
+   "view": 0,
+   "rect": [
+    29,
+    258,
+    77,
+    385
+   ],
+   "top": 258,
+   "px": 4296,
+   "what": "corner banner"
+  },
+  {
+   "view": 0,
+   "rect": [
+    433,
+    268,
+    481,
+    385
+   ],
+   "top": 268,
+   "px": 4599,
+   "what": "corner banner"
+  },
+  {
+   "view": 1,
+   "rect": [
+    612,
+    319,
+    682,
+    466
+   ],
+   "top": 319,
+   "px": 8579,
+   "what": "door banner"
+  },
+  {
+   "view": 1,
+   "rect": [
+    778,
+    262,
+    822,
+    419
+   ],
+   "top": 262,
+   "px": 5813,
+   "what": "corner banner"
+  },
+  {
+   "view": 1,
+   "rect": [
+    533,
+    162,
+    577,
+    256
+   ],
+   "top": 162,
+   "px": 3599,
+   "what": "corner banner"
+  },
+  {
+   "view": 1,
+   "rect": [
+    1022,
+    156,
+    1062,
+    262
+   ],
+   "top": 156,
+   "px": 3413,
+   "what": "corner banner"
+  },
+  {
+   "view": 2,
+   "rect": [
+    1106,
+    260,
+    1154,
+    370
+   ],
+   "top": 260,
+   "px": 4091,
+   "what": "corner banner"
+  },
+  {
+   "view": 2,
+   "rect": [
+    1510,
+    260,
+    1558,
+    370
+   ],
+   "top": 260,
+   "px": 4285,
+   "what": "corner banner"
+  },
+  {
+   "view": 3,
+   "rect": [
+    405,
+    908,
+    475,
+    1033
+   ],
+   "top": 908,
+   "px": 7308,
+   "what": "door banner"
+  },
+  {
+   "view": 3,
+   "rect": [
+    261,
+    833,
+    305,
+    988
+   ],
+   "top": 833,
+   "px": 5625,
+   "what": "corner banner"
+  },
+  {
+   "view": 3,
+   "rect": [
+    21,
+    738,
+    65,
+    855
+   ],
+   "top": 738,
+   "px": 3716,
+   "what": "corner banner"
+  },
+  {
+   "view": 3,
+   "rect": [
+    505,
+    731,
+    545,
+    841
+   ],
+   "top": 731,
+   "px": 3044,
+   "what": "corner banner"
+  }
+ ],
+ "lights": [
+  {
+   "view": 0,
+   "x": 256.85,
+   "row": 134.19,
+   "colour": "warm",
+   "kind": "brazier",
+   "px": 2001,
+   "sheet": [
+    331.85,
+    161.19
+   ]
+  },
+  {
+   "view": 0,
+   "x": 117.58,
+   "row": 395.08,
+   "colour": "warm",
+   "kind": "brazier",
+   "px": 881,
+   "sheet": [
+    192.58,
+    422.08
+   ]
+  },
+  {
+   "view": 0,
+   "x": 391.45,
+   "row": 394.17,
+   "colour": "warm",
+   "kind": "brazier",
+   "px": 1078,
+   "sheet": [
+    466.45,
+    421.17
+   ]
+  },
+  {
+   "view": 0,
+   "x": 58.57,
+   "row": 358.81,
+   "colour": "warm",
+   "kind": "fire",
+   "px": 119,
+   "sheet": [
+    133.57,
+    385.81
+   ]
+  },
+  {
+   "view": 0,
+   "x": 382.81,
+   "row": 368.61,
+   "colour": "warm",
+   "kind": "fire",
+   "px": 121,
+   "sheet": [
+    457.81,
+    395.61
+   ]
+  },
+  {
+   "view": 1,
+   "x": 800.16,
+   "row": 149.26,
+   "colour": "warm",
+   "kind": "brazier",
+   "px": 1986,
+   "sheet": [
+    970.16,
+    155.26
+   ]
+  },
+  {
+   "view": 1,
+   "x": 575.47,
+   "row": 359.54,
+   "colour": "warm",
+   "kind": "brazier",
+   "px": 746,
+   "sheet": [
+    745.47,
+    365.54
+   ]
+  },
+  {
+   "view": 1,
+   "x": 733.25,
+   "row": 447.35,
+   "colour": "warm",
+   "kind": "brazier",
+   "px": 696,
+   "sheet": [
+    903.25,
+    453.35
+   ]
+  },
+  {
+   "view": 1,
+   "x": 971.88,
+   "row": 365.62,
+   "colour": "warm",
+   "kind": "fire",
+   "px": 1180,
+   "sheet": [
+    1141.88,
+    371.62
+   ]
+  },
+  {
+   "view": 2,
+   "x": 1335.65,
+   "row": 132.1,
+   "colour": "warm",
+   "kind": "brazier",
+   "px": 1917,
+   "sheet": [
+    333.65,
+    727.1
+   ]
+  },
+  {
+   "view": 2,
+   "x": 1334.74,
+   "row": 389.08,
+   "colour": "warm",
+   "kind": "fire",
+   "px": 3865,
+   "sheet": [
+    332.74,
+    984.08
+   ]
+  },
+  {
+   "view": 3,
+   "x": 287.26,
+   "row": 720.16,
+   "colour": "warm",
+   "kind": "brazier",
+   "px": 2025,
+   "sheet": [
+    974.26,
+    727.16
+   ]
+  },
+  {
+   "view": 3,
+   "x": 516.73,
+   "row": 926.12,
+   "colour": "warm",
+   "kind": "brazier",
+   "px": 740,
+   "sheet": [
+    1203.73,
+    933.12
+   ]
+  },
+  {
+   "view": 3,
+   "x": 359.15,
+   "row": 1001.54,
+   "colour": "warm",
+   "kind": "brazier",
+   "px": 627,
+   "sheet": [
+    1046.15,
+    1008.54
+   ]
+  },
+  {
+   "view": 3,
+   "x": 158.08,
+   "row": 932.77,
+   "colour": "warm",
+   "kind": "fire",
+   "px": 2482,
+   "sheet": [
+    845.08,
+    939.77
+   ]
+  }
+ ],
+ "smoke": [
+  {
+   "view": 0,
+   "sheet": [
+    335,
+    150
+   ],
+   "atlas": [
+    260,
+    123
+   ],
+   "what": "fire pit"
+  },
+  {
+   "view": 1,
+   "sheet": [
+    975,
+    160
+   ],
+   "atlas": [
+    805,
+    154
+   ],
+   "what": "fire pit"
+  },
+  {
+   "view": 2,
+   "sheet": [
+    335,
+    730
+   ],
+   "atlas": [
+    1337,
+    135
+   ],
+   "what": "fire pit"
+  },
+  {
+   "view": 3,
+   "sheet": [
+    970,
+    735
+   ],
+   "atlas": [
+    283,
+    728
+   ],
+   "what": "fire pit"
+  }
+ ],
+ "flat": "sprites/ember_lodge_v6.png",
+ "flatInfo": {
+  "w": 320,
+  "h": 327,
+  "rawPerPx": 1.53,
+  "sheetCrop": [
+   87,
+   39,
+   576,
+   538
+  ],
+  "baseWidthPx": 311.49,
+  "groundFromBase": {
+   "cx": 0.49898000000000003,
+   "cy": 0.39355,
+   "rx": 0.48671,
+   "ry": 0.39015
+  }
+ }
+}

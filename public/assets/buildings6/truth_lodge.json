@@ -1,0 +1,356 @@
+{
+ "id": "truth_lodge",
+ "sheet": {
+  "file": "v6/truth_lodge_4v.png",
+  "w": 1312,
+  "h": 1199
+ },
+ "depthSource": {
+  "file": "v6/truth_lodge_4v_depth.png",
+  "computed": false
+ },
+ "atlas": {
+  "w": 2048,
+  "h": 2048,
+  "pad": 12
+ },
+ "views": [
+  {
+   "name": "front",
+   "crop": [
+    35,
+    25,
+    621,
+    525
+   ],
+   "atlasRect": [
+    12,
+    12,
+    598,
+    512
+   ],
+   "groundRow": 520,
+   "anchorGuess": [
+    328,
+    342.24
+   ],
+   "baseWidth": 434,
+   "tribePixels": 32336,
+   "depthAlign": {
+    "shift": [
+     0,
+     0
+    ],
+    "iou": 0.976,
+    "iouUnshifted": 0.976,
+    "found": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "name": "right",
+   "crop": [
+    676,
+    24,
+    1275,
+    535
+   ],
+   "atlasRect": [
+    622,
+    12,
+    1221,
+    523
+   ],
+   "groundRow": 528,
+   "anchorGuess": [
+    976.5,
+    333.45
+   ],
+   "baseWidth": 475,
+   "tribePixels": 35457,
+   "depthAlign": {
+    "shift": [
+     0,
+     0
+    ],
+    "iou": 0.984,
+    "iouUnshifted": 0.984,
+    "found": [
+     1,
+     -1
+    ]
+   }
+  },
+  {
+   "name": "back",
+   "crop": [
+    35,
+    605,
+    621,
+    1108
+   ],
+   "atlasRect": [
+    1245,
+    12,
+    1831,
+    515
+   ],
+   "groundRow": 1105,
+   "anchorGuess": [
+    327,
+    907.58
+   ],
+   "baseWidth": 482,
+   "tribePixels": 37086,
+   "depthAlign": {
+    "shift": [
+     0,
+     0
+    ],
+    "iou": 0.979,
+    "iouUnshifted": 0.979,
+    "found": [
+     0,
+     -2
+    ]
+   }
+  },
+  {
+   "name": "left",
+   "crop": [
+    680,
+    605,
+    1280,
+    1112
+   ],
+   "atlasRect": [
+    12,
+    547,
+    612,
+    1054
+   ],
+   "groundRow": 1105,
+   "anchorGuess": [
+    976.5,
+    909.63
+   ],
+   "baseWidth": 477,
+   "tribePixels": 35210,
+   "depthAlign": {
+    "shift": [
+     0,
+     -2
+    ],
+    "iou": 0.986,
+    "iouUnshifted": 0.983,
+    "found": [
+     0,
+     -2
+    ]
+   }
+  }
+ ],
+ "textures": {
+  "colour": "buildings6/truth_lodge.png",
+  "relief": "buildings6/truth_lodge_relief.png",
+  "bump": "buildings6/truth_lodge_bump.png",
+  "glow": "buildings6/truth_lodge_glow.png",
+  "cloth": "buildings6/truth_lodge_cloth.png",
+  "depth": "buildings6/truth_lodge_depth.png"
+ },
+ "reliefScale": 0.25364,
+ "cloth": [
+  {
+   "view": 0,
+   "rect": [
+    221,
+    379,
+    279,
+    497
+   ],
+   "top": 379,
+   "px": 5456,
+   "what": "door cloth"
+  },
+  {
+   "view": 0,
+   "rect": [
+    305,
+    379,
+    369,
+    497
+   ],
+   "top": 379,
+   "px": 6275,
+   "what": "door cloth"
+  },
+  {
+   "view": 1,
+   "rect": [
+    644,
+    298,
+    698,
+    466
+   ],
+   "top": 298,
+   "px": 6107,
+   "what": "side door cloth"
+  },
+  {
+   "view": 3,
+   "rect": [
+    510,
+    842,
+    564,
+    1018
+   ],
+   "top": 842,
+   "px": 6459,
+   "what": "side door cloth"
+  }
+ ],
+ "lights": [
+  {
+   "view": 0,
+   "x": 132.35,
+   "row": 378.39,
+   "colour": "warm",
+   "kind": "window",
+   "px": 1001,
+   "sheet": [
+    155.35,
+    391.39
+   ]
+  },
+  {
+   "view": 0,
+   "x": 478.07,
+   "row": 378.03,
+   "colour": "warm",
+   "kind": "window",
+   "px": 1024,
+   "sheet": [
+    501.07,
+    391.03
+   ]
+  },
+  {
+   "view": 1,
+   "x": 797.07,
+   "row": 412.92,
+   "colour": "warm",
+   "kind": "window",
+   "px": 1176,
+   "sheet": [
+    851.07,
+    424.92
+   ]
+  },
+  {
+   "view": 1,
+   "x": 954.39,
+   "row": 426.42,
+   "colour": "warm",
+   "kind": "window",
+   "px": 1316,
+   "sheet": [
+    1008.39,
+    438.42
+   ]
+  },
+  {
+   "view": 1,
+   "x": 1079.68,
+   "row": 399.25,
+   "colour": "warm",
+   "kind": "window",
+   "px": 1194,
+   "sheet": [
+    1133.68,
+    411.25
+   ]
+  },
+  {
+   "view": 2,
+   "x": 1369.05,
+   "row": 386.01,
+   "colour": "warm",
+   "kind": "window",
+   "px": 1086,
+   "sheet": [
+    159.05,
+    979.01
+   ]
+  },
+  {
+   "view": 2,
+   "x": 1708.07,
+   "row": 386.15,
+   "colour": "warm",
+   "kind": "window",
+   "px": 1059,
+   "sheet": [
+    498.07,
+    979.15
+   ]
+  },
+  {
+   "view": 3,
+   "x": 154.6,
+   "row": 929.63,
+   "colour": "warm",
+   "kind": "window",
+   "px": 1078,
+   "sheet": [
+    822.6,
+    987.63
+   ]
+  },
+  {
+   "view": 3,
+   "x": 279.35,
+   "row": 961.5,
+   "colour": "warm",
+   "kind": "window",
+   "px": 1229,
+   "sheet": [
+    947.35,
+    1019.5
+   ]
+  },
+  {
+   "view": 3,
+   "x": 426.93,
+   "row": 946.35,
+   "colour": "warm",
+   "kind": "window",
+   "px": 1126,
+   "sheet": [
+    1094.93,
+    1004.35
+   ]
+  }
+ ],
+ "smoke": [],
+ "flat": "sprites/truth_lodge_v6.png",
+ "flatInfo": {
+  "w": 320,
+  "h": 273,
+  "rawPerPx": 1.83,
+  "sheetCrop": [
+   35,
+   25,
+   621,
+   525
+  ],
+  "baseWidthPx": 237,
+  "groundFromBase": {
+   "cx": 0.5,
+   "cy": 0.36543000000000003,
+   "rx": 0.37031000000000003,
+   "ry": 0.35556
+  }
+ }
+}

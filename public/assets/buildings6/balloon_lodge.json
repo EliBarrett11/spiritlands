@@ -1,0 +1,464 @@
+{
+ "id": "balloon_lodge",
+ "sheet": {
+  "file": "v6/balloon_lodge_4v.png",
+  "w": 1312,
+  "h": 1199
+ },
+ "depthSource": {
+  "file": "v6/balloon_lodge_4v_depth.png",
+  "computed": false
+ },
+ "atlas": {
+  "w": 2048,
+  "h": 2048,
+  "pad": 12
+ },
+ "views": [
+  {
+   "name": "front",
+   "crop": [
+    76,
+    15,
+    580,
+    549
+   ],
+   "atlasRect": [
+    12,
+    12,
+    516,
+    546
+   ],
+   "groundRow": 544,
+   "anchorGuess": [
+    330,
+    413.75
+   ],
+   "baseWidth": 318,
+   "tribePixels": 26325,
+   "depthAlign": {
+    "shift": [
+     0,
+     0
+    ],
+    "iou": 0.985,
+    "iouUnshifted": 0.985,
+    "found": [
+     0,
+     -1
+    ]
+   }
+  },
+  {
+   "name": "right",
+   "crop": [
+    721,
+    23,
+    1232,
+    557
+   ],
+   "atlasRect": [
+    540,
+    12,
+    1051,
+    546
+   ],
+   "groundRow": 540,
+   "anchorGuess": [
+    933.5,
+    371.66
+   ],
+   "baseWidth": 411,
+   "tribePixels": 27249,
+   "depthAlign": {
+    "shift": [
+     0,
+     0
+    ],
+    "iou": 0.975,
+    "iouUnshifted": 0.975,
+    "found": [
+     2,
+     1
+    ]
+   }
+  },
+  {
+   "name": "back",
+   "crop": [
+    77,
+    611,
+    581,
+    1137
+   ],
+   "atlasRect": [
+    1075,
+    12,
+    1579,
+    538
+   ],
+   "groundRow": 1131,
+   "anchorGuess": [
+    331.5,
+    946.28
+   ],
+   "baseWidth": 451,
+   "tribePixels": 27891,
+   "depthAlign": {
+    "shift": [
+     -1,
+     0
+    ],
+    "iou": 0.98,
+    "iouUnshifted": 0.976,
+    "found": [
+     -1,
+     0
+    ]
+   }
+  },
+  {
+   "name": "left",
+   "crop": [
+    727,
+    617,
+    1237,
+    1162
+   ],
+   "atlasRect": [
+    12,
+    570,
+    522,
+    1115
+   ],
+   "groundRow": 1139,
+   "anchorGuess": [
+    1005.5,
+    986.23
+   ],
+   "baseWidth": 373,
+   "tribePixels": 22380,
+   "depthAlign": {
+    "shift": [
+     4,
+     -1
+    ],
+    "iou": 0.975,
+    "iouUnshifted": 0.97,
+    "found": [
+     4,
+     -1
+    ]
+   }
+  }
+ ],
+ "textures": {
+  "colour": "buildings6/balloon_lodge.png",
+  "relief": "buildings6/balloon_lodge_relief.png",
+  "bump": "buildings6/balloon_lodge_bump.png",
+  "glow": "buildings6/balloon_lodge_glow.png",
+  "cloth": "buildings6/balloon_lodge_cloth.png",
+  "depth": "buildings6/balloon_lodge_depth.png"
+ },
+ "reliefScale": 0.30789999999999995,
+ "cloth": [
+  {
+   "view": 0,
+   "rect": [
+    74,
+    389,
+    140,
+    467
+   ],
+   "top": 389,
+   "px": 3644,
+   "what": "fence banner"
+  },
+  {
+   "view": 0,
+   "rect": [
+    382,
+    393,
+    454,
+    467
+   ],
+   "top": 393,
+   "px": 3516,
+   "what": "fence banner"
+  },
+  {
+   "view": 0,
+   "rect": [
+    314,
+    293,
+    364,
+    337
+   ],
+   "top": 293,
+   "px": 1811,
+   "what": "basket banner"
+  },
+  {
+   "view": 1,
+   "rect": [
+    791,
+    411,
+    867,
+    494
+   ],
+   "top": 411,
+   "px": 5316,
+   "what": "fence banner"
+  },
+  {
+   "view": 1,
+   "rect": [
+    917,
+    387,
+    981,
+    459
+   ],
+   "top": 387,
+   "px": 2982,
+   "what": "fence banner"
+  },
+  {
+   "view": 1,
+   "rect": [
+    761,
+    305,
+    811,
+    361
+   ],
+   "top": 305,
+   "px": 2366,
+   "what": "basket banner"
+  },
+  {
+   "view": 2,
+   "rect": [
+    1146,
+    417,
+    1216,
+    486
+   ],
+   "top": 417,
+   "px": 3774,
+   "what": "fence banner"
+  },
+  {
+   "view": 2,
+   "rect": [
+    1294,
+    437,
+    1372,
+    505
+   ],
+   "top": 437,
+   "px": 4197,
+   "what": "fence banner"
+  },
+  {
+   "view": 2,
+   "rect": [
+    1434,
+    417,
+    1502,
+    486
+   ],
+   "top": 417,
+   "px": 2519,
+   "what": "fence banner"
+  },
+  {
+   "view": 3,
+   "rect": [
+    61,
+    939,
+    123,
+    1017
+   ],
+   "top": 939,
+   "px": 2958,
+   "what": "fence banner"
+  },
+  {
+   "view": 3,
+   "rect": [
+    161,
+    969,
+    229,
+    1047
+   ],
+   "top": 969,
+   "px": 3727,
+   "what": "fence banner"
+  },
+  {
+   "view": 3,
+   "rect": [
+    321,
+    819,
+    369,
+    877
+   ],
+   "top": 819,
+   "px": 2348,
+   "what": "basket banner"
+  }
+ ],
+ "lights": [
+  {
+   "view": 0,
+   "x": 178.56,
+   "row": 375.03,
+   "colour": "warm",
+   "kind": "lantern",
+   "px": 1030,
+   "sheet": [
+    242.56,
+    378.03
+   ]
+  },
+  {
+   "view": 0,
+   "x": 345.76,
+   "row": 373.2,
+   "colour": "warm",
+   "kind": "lantern",
+   "px": 995,
+   "sheet": [
+    409.76,
+    376.2
+   ]
+  },
+  {
+   "view": 0,
+   "x": 183.73,
+   "row": 220.88,
+   "colour": "warm",
+   "kind": "window",
+   "px": 1140,
+   "sheet": [
+    247.73,
+    223.88
+   ]
+  },
+  {
+   "view": 1,
+   "x": 603.11,
+   "row": 349.67,
+   "colour": "warm",
+   "kind": "lantern",
+   "px": 931,
+   "sheet": [
+    784.11,
+    360.67
+   ]
+  },
+  {
+   "view": 1,
+   "x": 732.23,
+   "row": 384.5,
+   "colour": "warm",
+   "kind": "lantern",
+   "px": 993,
+   "sheet": [
+    913.23,
+    395.5
+   ]
+  },
+  {
+   "view": 1,
+   "x": 710.05,
+   "row": 181.66,
+   "colour": "warm",
+   "kind": "window",
+   "px": 85,
+   "sheet": [
+    891.05,
+    192.66
+   ]
+  },
+  {
+   "view": 1,
+   "x": 726.82,
+   "row": 209.58,
+   "colour": "warm",
+   "kind": "window",
+   "px": 888,
+   "sheet": [
+    907.82,
+    220.58
+   ]
+  },
+  {
+   "view": 2,
+   "x": 1337.49,
+   "row": 423.26,
+   "colour": "warm",
+   "kind": "window",
+   "px": 1275,
+   "sheet": [
+    339.49,
+    1022.26
+   ]
+  },
+  {
+   "view": 3,
+   "x": 293.87,
+   "row": 944.41,
+   "colour": "warm",
+   "kind": "lantern",
+   "px": 1085,
+   "sheet": [
+    1008.87,
+    991.41
+   ]
+  },
+  {
+   "view": 3,
+   "x": 425.62,
+   "row": 920.56,
+   "colour": "warm",
+   "kind": "lantern",
+   "px": 1275,
+   "sheet": [
+    1140.62,
+    967.56
+   ]
+  },
+  {
+   "view": 3,
+   "x": 171.88,
+   "row": 794.81,
+   "colour": "warm",
+   "kind": "window",
+   "px": 1056,
+   "sheet": [
+    886.88,
+    841.81
+   ]
+  }
+ ],
+ "smoke": [],
+ "flat": "sprites/balloon_lodge_v6.png",
+ "flatInfo": {
+  "w": 320,
+  "h": 339,
+  "rawPerPx": 1.58,
+  "sheetCrop": [
+   76,
+   15,
+   580,
+   549
+  ],
+  "baseWidthPx": 201.9,
+  "groundFromBase": {
+   "cx": 0.50397,
+   "cy": 0.25317,
+   "rx": 0.31548000000000004,
+   "ry": 0.24394
+  }
+ }
+}

@@ -48,8 +48,8 @@ const DESPILL_RAMP = 25;
 /** Opaque islands smaller than this fraction of the image area are treated as noise. */
 const SPECK_FRACTION = 0.00003;
 
-import { processSheet, processStages } from './anim-sheets.mjs';
-import { buildings3d, propDepth, unitDepthStrip } from './art3d.mjs';
+import { processSheet, processStages, autoBase, WIND_ALPHA_MIN, WIND_ALPHA_MAX } from './anim-sheets.mjs';
+import { buildings3d, buildings6, propDepth, unitDepthStrip } from './art3d.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -161,7 +161,7 @@ export function isMagentaShadow(r, g, b) {
  * between roughly (244, 22, 249) and (255, 0, 255), then cleans the pink
  * fringe on edge pixels and removes tiny stray specks.
  */
-export function keyMagenta(img) {
+export function keyMagenta(img, { speckPx } = {}) {
   const { w, h, data } = img;
   const n = w * h;
   const bg = new Uint8Array(n);
@@ -251,7 +251,8 @@ export function keyMagenta(img) {
       data[p + 2] = b - spillAmt * k;
     }
   }
-  removeSpecks(img, Math.max(6, Math.round(n * SPECK_FRACTION)));
+  // Stage 11e: the v6 sheets keep small loose bits (sparks, feather tips) for the split to place (`speckPx`).
+  removeSpecks(img, speckPx ?? Math.max(6, Math.round(n * SPECK_FRACTION)));
   return img;
 }
 
@@ -998,7 +999,7 @@ export async function processArt({ raw, out, manifest, art }) {
   // Stage 11c: the depth, relief and glow maps are kept in art/depth/ too (next to the manifest unless given).
   const artDir = art ?? dirname(manifest);
 
-  for (const sub of ['textures', 'sprites', 'anims', 'icons', 'portraits', 'depth']) rmSync(join(out, sub), { recursive: true, force: true });
+  for (const sub of ['textures', 'sprites', 'anims', 'icons', 'portraits', 'depth', 'buildings6']) rmSync(join(out, sub), { recursive: true, force: true });
   rmSync(join(artDir, 'depth'), { recursive: true, force: true });
   const lib3d = { savePng, loadImage, keyMagenta, contentBounds, toSmoothArt, markTribeColour, tribeOptions, warn };
   const on3d = (ctx) => buildings3d({ ...ctx, rawDir: raw, outDir: out, artDir, lib: lib3d });
@@ -1026,6 +1027,16 @@ export async function processArt({ raw, out, manifest, art }) {
   for (const item of man.items) {
     if (item.kind === 'views') {
       await processViews(item, raw, out, atlas, report, on3d);
+      continue;
+    }
+    if (item.kind === 'fourViews') {
+      // Stage 11e: a v6 four-view sheet (tools/art3d.mjs buildings6); its front view becomes the flat picture.
+      try {
+        await processFourViews(item, raw, out, atlas, report, artDir);
+      } catch (err) {
+        warn(`${item.id}: failed to process the four-view sheet: ${err.message}`);
+        atlas.missing.push({ id: item.id, file: join(item.dir ?? '', item.file), kind: 'fourViews', error: err.message });
+      }
       continue;
     }
     if (item.kind === 'stages') {
@@ -1393,6 +1404,30 @@ export function markTribeColour(img, loose = false, opts = {}) {
     }
     for (const i of add) mark[i] = 1;
   }
+  // Stage 11e: blended rims. At full size (the v6 atlases are 1:1) the
+  // anti-aliased pixel between royal-blue cloth and its cream trim is a pale
+  // or greyish blue the grow doesn't take, and a red tribe's cloth would get
+  // a thin blue outline. A blue-ish pixel (hue 190 to 275) touching at least
+  // two marked pixels is marked too, at its marked neighbours' brightness,
+  // so the cloth keeps a crisp edge. `edgeBlend` passes (blue key only).
+  const edgeVal = new Float32Array(blue && opts.edgeBlend ? n : 0);
+  const keyVal = (j) => (edgeVal.length && edgeVal[j] > 0 ? edgeVal[j] : Math.max(1, Math.min(255, Math.round(data[j * 4 + 2] * BLUE_GAIN))));
+  for (let pass = 0; pass < (blue ? opts.edgeBlend ?? 0 : 0); pass++) {
+    const add = [];
+    for (let i = 0; i < n; i++) {
+      const p = i * 4;
+      if (mark[i] || data[p + 3] === 0) continue;
+      const x = i % w, y = (i / w) | 0;
+      if (x % cw === 0 || x % cw === cw - 1 || y === 0 || y === h - 1) continue;
+      if (inBoxes(opts.exclude, x, y, cw, h)) continue;
+      const [hh, ss] = hsv(data[p], data[p + 1], data[p + 2]);
+      if (hh < 190 || hh > 275 || ss < 0.08) continue;
+      let k = 0, sum = 0;
+      for (const j of [i - 1, i + 1, i - w, i + w, i - w - 1, i - w + 1, i + w - 1, i + w + 1]) if (mark[j] && data[j * 4 + 3]) { k++; sum += keyVal(j); }
+      if (k >= 2) add.push([i, sum / k]);
+    }
+    for (const [i, v] of add) { mark[i] = 1; edgeVal[i] = Math.max(1, Math.round(v)); }
+  }
   // Accents drawn in code (a sash, a door cloth) where the art has too little tribe colour.
   const accent = paintAccents(img, opts.accents, cw);
   let count = 0;
@@ -1409,6 +1444,7 @@ export function markTribeColour(img, loose = false, opts = {}) {
     count++;
     const key = `${r >> 3 << 3},${g >> 3 << 3},${b >> 3 << 3}`;
     caught.set(key, (caught.get(key) ?? 0) + 1);
+    if (edgeVal.length && edgeVal[i] > 0) { data[p] = edgeVal[i]; data[p + 1] = 0; data[p + 2] = 0; continue; }
     // Brightness: the red channel (red key), or the blue channel lifted by
     // BLUE_GAIN (blue key, stage 9b).
     data[p] = blue ? Math.max(1, Math.min(255, Math.round(b * BLUE_GAIN))) : Math.max(1, r);
@@ -1492,7 +1528,7 @@ export function tribeOptions(item, view) {
   };
   return {
     exclude: pick(item.tribeExclude), include: pick(item.tribeInclude), colours: item.tribeColours, accents: pick(item.tribeAccent), key: item.tribeKey ?? 'red',
-    grow: item.tribeGrow, fillHoles: item.tribeFillHoles,
+    grow: item.tribeGrow, fillHoles: item.tribeFillHoles, edgeBlend: item.tribeEdgeBlend,
   };
 }
 
@@ -1666,6 +1702,62 @@ async function processViews(item, raw, out, atlas, report, on3d) {
     warn(`${item.id}: failed to process views: ${err.message}`);
     atlas.missing.push({ id: item.id, file: item.dir ?? '', kind: 'views', error: err.message });
   }
+}
+
+/**
+ * Stage 11e: one v6 four-view sheet. tools/art3d.mjs (buildings6) writes
+ * public/assets/buildings6/<id>.json and its atlas textures; here the
+ * front view's flat picture replaces the v5 picture in `views.<id>` (the
+ * entry `item.replaces` names, which must come earlier in the manifest). The
+ * v5 picture's own frame is kept under `v5` (its 11c blocks raw, back, maps,
+ * cloth and living were measured on it and are stale for the v6 picture).
+ */
+/**
+ * Stage 11e: the v6 picture's footprint ellipse. Its centre is the v6 front
+ * view's anchor guess; its size is the v5 picture's tuned ellipse, kept the
+ * same in world terms (shares of the frame scale by the frame sizes and
+ * structPx), so a building keeps its ground size. With no v5 ellipse, the v6
+ * ellipse measured from the base line is used whole.
+ */
+function keepGroundSize(f, old, structPx) {
+  const g = old.ground;
+  if (!g) return f.ground;
+  const r3 = (x) => Math.round(x * 1000) / 1000;
+  const s = structPx / (old.structPx ?? old.w);
+  return {
+    cx: r3(f.ground.cx), cy: r3(f.ground.cy),
+    rx: r3((g.rx * old.w * s) / f.w), ry: r3((g.ry * old.h * s) / f.h),
+    ...(g.round || f.ground.round ? { round: true } : {}),
+  };
+}
+
+async function processFourViews(item, raw, out, atlas, report, artDir) {
+  const lib = {
+    loadImage, keyMagenta, removeSpecks, contentBounds, toSmoothArt, markTribeColour, tribeOptions, savePng,
+    autoBase, WIND_ALPHA_MIN, WIND_ALPHA_MAX, BUILDING_WIDTH, warn,
+  };
+  const res = await buildings6({ item, rawDir: raw, outDir: out, artDir, lib });
+  const id = res.json.id;
+  const old = atlas.views[id];
+  if (!old) throw new Error(`views.${id} (the v5 picture it replaces) is not in the atlas yet`);
+  const f = res.flat;
+  // structPx: the picture's width that is `cells` wide in the world (entityView BUILDING_ART). A
+  // manifest `flatStructScale` keeps the v5 footprint size where the v6 drawing is framed differently.
+  const structPx = Math.round(f.structPx * (item.flatStructScale ?? 1));
+  atlas.views[id] = {
+    ...old,
+    w: f.w, h: f.h, anchor: f.anchor, rawPerPx: f.rawPerPx, base: f.base, structPx,
+    views: { front: { file: f.file, baseRun: 0 } }, mirrored: {}, tribePixels: f.tribePixels,
+    ground: keepGroundSize(f, old, structPx),
+    padDebug: undefined,
+    v6: `buildings6/${id}.json`,
+    v5: {
+      file: old.views.front.file, w: old.w, h: old.h, anchor: old.anchor, rawPerPx: old.rawPerPx, base: old.base,
+      structPx: old.structPx, ground: old.ground,
+      note: 'Stage 11e: raw, back, maps, cloth, living and viewAngleDeg in this entry were measured on this v5 picture; they are stale for the v6 front.',
+    },
+  };
+  report.push(`${id}: v6 four views from ${item.file}: ${res.notes.join(', ')}`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

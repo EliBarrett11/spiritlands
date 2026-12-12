@@ -29,7 +29,8 @@ describe('v5 art manifest', () => {
     }
   });
   it('keeps the red key on every tribe-coloured v4 picture', () => {
-    for (const it of items) if (it.tribeColour && it.dir !== 'v5') expect(it.tribeKey, it.id).toBe('red');
+    // 11e(A): the v6 four-view sheets are blue-keyed too.
+    for (const it of items) if (it.tribeColour && it.dir !== 'v5' && it.dir !== 'v6') expect(it.tribeKey, it.id).toBe('red');
     // (Stage 11b: the Wanderer and Truthsinger stills are v5 now.)
     for (const id of ['kin_carry_idle', 'lodge_s', 'tower_v4']) expect(byId.get(id)?.dir, id).not.toBe('v5');
   });

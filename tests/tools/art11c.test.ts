@@ -53,7 +53,9 @@ describe('stage 11c art: raw blocks and backs', () => {
       expect(r.angleDeg, id).toBeLessThan(70);
       expect(atlas.views[id].viewAngleDeg, id).toBe(r.angleDeg);
       // The crop keeps the frame's aspect (the frame is a scaled raw rectangle).
-      expect((x1 - x0) / (y1 - y0), id).toBeCloseTo(atlas.views[id].w / atlas.views[id].h, 2);
+      // 11e(A): the 11c blocks were measured on the v5 picture, kept under `v5` once v6 replaces it.
+      const f5 = atlas.views[id].v5 ?? atlas.views[id];
+      expect((x1 - x0) / (y1 - y0), id).toBeCloseTo(f5.w / f5.h, 2);
     }
   });
 
@@ -99,15 +101,17 @@ describe('stage 11c art: maps', () => {
   it('gives every building its maps at the frame size', async () => {
     for (const id of buildings) {
       const v = atlas.views[id];
+      // 11e(A): the v5 frame the 11c maps were made on.
+      const f5 = v.v5 ?? v;
       for (const k of ['depth', 'relief', 'glow']) {
         expect(v.maps?.[k], `${id} ${k}`).toBeTruthy();
-        expect(await size(v.maps[k]), `${id} ${k}`).toEqual([v.w, v.h]);
+        expect(await size(v.maps[k]), `${id} ${k}`).toEqual([f5.w, f5.h]);
       }
       if (v.back) {
         for (const k of ['backRelief', 'backGlow']) expect(await size(v.maps[k]), `${id} ${k}`).toEqual([v.back.w, v.back.h]);
         expect(await size(v.back.file), `${id} back`).toEqual([v.back.w, v.back.h]);
       }
-      if (v.maps.holed) expect(await size(v.maps.holed), `${id} holed`).toEqual([v.w, v.h]);
+      if (v.maps.holed) expect(await size(v.maps.holed), `${id} holed`).toEqual([f5.w, f5.h]);
       for (const c of v.cloth ?? []) expect(await size(c.file), `${id} ${c.file}`).toEqual([c.w, c.h]);
     }
   });

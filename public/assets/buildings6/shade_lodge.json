@@ -1,0 +1,309 @@
+{
+ "id": "shade_lodge",
+ "sheet": {
+  "file": "v6/shade_lodge_4v.png",
+  "w": 1312,
+  "h": 1199
+ },
+ "depthSource": {
+  "file": "v6/shade_lodge_4v_depth.png",
+  "computed": false
+ },
+ "atlas": {
+  "w": 2048,
+  "h": 1024,
+  "pad": 12
+ },
+ "views": [
+  {
+   "name": "front",
+   "crop": [
+    103,
+    27,
+    565,
+    504
+   ],
+   "atlasRect": [
+    1135,
+    12,
+    1597,
+    489
+   ],
+   "groundRow": 499,
+   "anchorGuess": [
+    334.5,
+    310.19
+   ],
+   "baseWidth": 461,
+   "tribePixels": 64590,
+   "depthAlign": {
+    "shift": [
+     0,
+     0
+    ],
+    "iou": 0.971,
+    "iouUnshifted": 0.971,
+    "found": [
+     0,
+     -2
+    ]
+   }
+  },
+  {
+   "name": "right",
+   "crop": [
+    700,
+    49,
+    1233,
+    549
+   ],
+   "atlasRect": [
+    12,
+    12,
+    545,
+    512
+   ],
+   "groundRow": 514,
+   "anchorGuess": [
+    978.5,
+    390.72
+   ],
+   "baseWidth": 301,
+   "tribePixels": 73971,
+   "depthAlign": {
+    "shift": [
+     0,
+     0
+    ],
+    "iou": 0.977,
+    "iouUnshifted": 0.977,
+    "found": [
+     1,
+     -1
+    ]
+   }
+  },
+  {
+   "name": "back",
+   "crop": [
+    100,
+    666,
+    571,
+    1095
+   ],
+   "atlasRect": [
+    12,
+    536,
+    483,
+    965
+   ],
+   "groundRow": 1093,
+   "anchorGuess": [
+    335.5,
+    900.09
+   ],
+   "baseWidth": 471,
+   "tribePixels": 88738,
+   "depthAlign": {
+    "shift": [
+     0,
+     -2
+    ],
+    "iou": 0.976,
+    "iouUnshifted": 0.971,
+    "found": [
+     0,
+     -2
+    ]
+   }
+  },
+  {
+   "name": "left",
+   "crop": [
+    707,
+    622,
+    1249,
+    1121
+   ],
+   "atlasRect": [
+    569,
+    12,
+    1111,
+    511
+   ],
+   "groundRow": 1087,
+   "anchorGuess": [
+    971,
+    965.77
+   ],
+   "baseWidth": 296,
+   "tribePixels": 74876,
+   "depthAlign": {
+    "shift": [
+     0,
+     0
+    ],
+    "iou": 0.975,
+    "iouUnshifted": 0.975,
+    "found": [
+     -1,
+     -1
+    ]
+   }
+  }
+ ],
+ "textures": {
+  "colour": "buildings6/shade_lodge.png",
+  "relief": "buildings6/shade_lodge_relief.png",
+  "bump": "buildings6/shade_lodge_bump.png",
+  "glow": "buildings6/shade_lodge_glow.png",
+  "cloth": "buildings6/shade_lodge_cloth.png",
+  "depth": "buildings6/shade_lodge_depth.png"
+ },
+ "reliefScale": 0.29645,
+ "cloth": [
+  {
+   "view": 0,
+   "rect": [
+    1232,
+    303,
+    1294,
+    483
+   ],
+   "top": 303,
+   "px": 10746,
+   "what": "door flap"
+  },
+  {
+   "view": 0,
+   "rect": [
+    1434,
+    303,
+    1498,
+    483
+   ],
+   "top": 303,
+   "px": 10447,
+   "what": "door flap"
+  },
+  {
+   "view": 1,
+   "rect": [
+    54,
+    281,
+    112,
+    403
+   ],
+   "top": 281,
+   "px": 5444,
+   "what": "door flap"
+  },
+  {
+   "view": 1,
+   "rect": [
+    174,
+    293,
+    224,
+    468
+   ],
+   "top": 293,
+   "px": 7935,
+   "what": "door flap"
+  },
+  {
+   "view": 3,
+   "rect": [
+    1002,
+    285,
+    1062,
+    395
+   ],
+   "top": 285,
+   "px": 5065,
+   "what": "door flap"
+  }
+ ],
+ "lights": [
+  {
+   "view": 0,
+   "x": 1368.75,
+   "row": 408.54,
+   "colour": "warm",
+   "kind": "door",
+   "px": 5600,
+   "sheet": [
+    336.75,
+    423.54
+   ]
+  },
+  {
+   "view": 1,
+   "x": 170.85,
+   "row": 359.14,
+   "colour": "warm",
+   "kind": "door",
+   "px": 4352,
+   "sheet": [
+    858.85,
+    396.14
+   ]
+  },
+  {
+   "view": 3,
+   "x": 984.38,
+   "row": 349.41,
+   "colour": "warm",
+   "kind": "door",
+   "px": 4203,
+   "sheet": [
+    1122.38,
+    959.41
+   ]
+  }
+ ],
+ "smoke": [
+  {
+   "view": 2,
+   "sheet": [
+    335,
+    690
+   ],
+   "atlas": [
+    247,
+    560
+   ],
+   "what": "vent"
+  },
+  {
+   "view": 3,
+   "sheet": [
+    860,
+    705
+   ],
+   "atlas": [
+    722,
+    95
+   ],
+   "what": "vent"
+  }
+ ],
+ "flat": "sprites/shade_lodge_v6.png",
+ "flatInfo": {
+  "w": 320,
+  "h": 330,
+  "rawPerPx": 1.44,
+  "sheetCrop": [
+   103,
+   27,
+   565,
+   504
+  ],
+  "baseWidthPx": 319.31,
+  "groundFromBase": {
+   "cx": 0.50108,
+   "cy": 0.40561,
+   "rx": 0.49892000000000003,
+   "ry": 0.3963
+  }
+ }
+}

@@ -1,0 +1,572 @@
+{
+ "id": "spear_lodge",
+ "sheet": {
+  "file": "v6/spear_lodge_4v.png",
+  "w": 1312,
+  "h": 1199
+ },
+ "depthSource": {
+  "file": "v6/spear_lodge_4v_depth.png",
+  "computed": false
+ },
+ "atlas": {
+  "w": 2048,
+  "h": 2048,
+  "pad": 12
+ },
+ "views": [
+  {
+   "name": "front",
+   "crop": [
+    41,
+    20,
+    615,
+    564
+   ],
+   "atlasRect": [
+    12,
+    12,
+    586,
+    556
+   ],
+   "groundRow": 556,
+   "anchorGuess": [
+    328,
+    365.14
+   ],
+   "baseWidth": 466,
+   "tribePixels": 16395,
+   "depthAlign": {
+    "shift": [
+     0,
+     0
+    ],
+    "iou": 0.984,
+    "iouUnshifted": 0.984,
+    "found": [
+     0,
+     -1
+    ]
+   }
+  },
+  {
+   "name": "right",
+   "crop": [
+    682,
+    28,
+    1263,
+    571
+   ],
+   "atlasRect": [
+    610,
+    12,
+    1191,
+    555
+   ],
+   "groundRow": 564,
+   "anchorGuess": [
+    968.5,
+    374.37
+   ],
+   "baseWidth": 463,
+   "tribePixels": 16958,
+   "depthAlign": {
+    "shift": [
+     0,
+     -2
+    ],
+    "iou": 0.984,
+    "iouUnshifted": 0.978,
+    "found": [
+     0,
+     -2
+    ]
+   }
+  },
+  {
+   "name": "back",
+   "crop": [
+    49,
+    616,
+    607,
+    1095
+   ],
+   "atlasRect": [
+    1215,
+    12,
+    1773,
+    491
+   ],
+   "groundRow": 1088,
+   "anchorGuess": [
+    329.5,
+    904.92
+   ],
+   "baseWidth": 447,
+   "tribePixels": 21867,
+   "depthAlign": {
+    "shift": [
+     0,
+     -3
+    ],
+    "iou": 0.971,
+    "iouUnshifted": 0.965,
+    "found": [
+     0,
+     -3
+    ]
+   }
+  },
+  {
+   "name": "left",
+   "crop": [
+    671,
+    616,
+    1248,
+    1134
+   ],
+   "atlasRect": [
+    12,
+    580,
+    589,
+    1098
+   ],
+   "groundRow": 1124,
+   "anchorGuess": [
+    946,
+    952.8
+   ],
+   "baseWidth": 418,
+   "tribePixels": 17163,
+   "depthAlign": {
+    "shift": [
+     1,
+     -2
+    ],
+    "iou": 0.98,
+    "iouUnshifted": 0.977,
+    "found": [
+     1,
+     -2
+    ]
+   }
+  }
+ ],
+ "textures": {
+  "colour": "buildings6/spear_lodge.png",
+  "relief": "buildings6/spear_lodge_relief.png",
+  "bump": "buildings6/spear_lodge_bump.png",
+  "glow": "buildings6/spear_lodge_glow.png",
+  "cloth": "buildings6/spear_lodge_cloth.png",
+  "depth": "buildings6/spear_lodge_depth.png"
+ },
+ "reliefScale": 0.31718999999999997,
+ "cloth": [
+  {
+   "view": 0,
+   "rect": [
+    271,
+    174,
+    333,
+    254
+   ],
+   "top": 174,
+   "px": 3685,
+   "what": "door banner"
+  },
+  {
+   "view": 0,
+   "rect": [
+    269,
+    470,
+    333,
+    550
+   ],
+   "top": 470,
+   "px": 4804,
+   "what": "fence banner"
+  },
+  {
+   "view": 1,
+   "rect": [
+    924,
+    162,
+    972,
+    238
+   ],
+   "top": 162,
+   "px": 3231,
+   "what": "door banner"
+  },
+  {
+   "view": 1,
+   "rect": [
+    714,
+    430,
+    762,
+    518
+   ],
+   "top": 430,
+   "px": 3512,
+   "what": "fence banner"
+  },
+  {
+   "view": 2,
+   "rect": [
+    1464,
+    72,
+    1528,
+    144
+   ],
+   "top": 72,
+   "px": 3719,
+   "what": "fence banner"
+  },
+  {
+   "view": 2,
+   "rect": [
+    1448,
+    316,
+    1544,
+    458
+   ],
+   "top": 316,
+   "px": 11223,
+   "what": "back banner"
+  },
+  {
+   "view": 3,
+   "rect": [
+    193,
+    720,
+    245,
+    818
+   ],
+   "top": 720,
+   "px": 3195,
+   "what": "door banner"
+  },
+  {
+   "view": 3,
+   "rect": [
+    453,
+    944,
+    509,
+    1028
+   ],
+   "top": 944,
+   "px": 4064,
+   "what": "fence banner"
+  }
+ ],
+ "lights": [
+  {
+   "view": 0,
+   "x": 217.64,
+   "row": 425.2,
+   "colour": "warm",
+   "kind": "brazier",
+   "px": 1866,
+   "sheet": [
+    246.64,
+    433.2
+   ]
+  },
+  {
+   "view": 0,
+   "x": 379.48,
+   "row": 426.49,
+   "colour": "warm",
+   "kind": "brazier",
+   "px": 1780,
+   "sheet": [
+    408.48,
+    434.49
+   ]
+  },
+  {
+   "view": 0,
+   "x": 180.8,
+   "row": 255.27,
+   "colour": "warm",
+   "kind": "window",
+   "px": 757,
+   "sheet": [
+    209.8,
+    263.27
+   ]
+  },
+  {
+   "view": 0,
+   "x": 416.7,
+   "row": 253.84,
+   "colour": "warm",
+   "kind": "window",
+   "px": 703,
+   "sheet": [
+    445.7,
+    261.84
+   ]
+  },
+  {
+   "view": 0,
+   "x": 82.08,
+   "row": 417.06,
+   "colour": "warm",
+   "kind": "window",
+   "px": 997,
+   "sheet": [
+    111.08,
+    425.06
+   ]
+  },
+  {
+   "view": 0,
+   "x": 514.69,
+   "row": 417.66,
+   "colour": "warm",
+   "kind": "window",
+   "px": 1009,
+   "sheet": [
+    543.69,
+    425.66
+   ]
+  },
+  {
+   "view": 1,
+   "x": 680.51,
+   "row": 353.78,
+   "colour": "warm",
+   "kind": "brazier",
+   "px": 1365,
+   "sheet": [
+    752.51,
+    369.78
+   ]
+  },
+  {
+   "view": 1,
+   "x": 830.1,
+   "row": 421.94,
+   "colour": "warm",
+   "kind": "brazier",
+   "px": 2091,
+   "sheet": [
+    902.1,
+    437.94
+   ]
+  },
+  {
+   "view": 1,
+   "x": 853.89,
+   "row": 212.44,
+   "colour": "warm",
+   "kind": "window",
+   "px": 723,
+   "sheet": [
+    925.89,
+    228.44
+   ]
+  },
+  {
+   "view": 1,
+   "x": 772.84,
+   "row": 252.2,
+   "colour": "warm",
+   "kind": "window",
+   "px": 555,
+   "sheet": [
+    844.84,
+    268.2
+   ]
+  },
+  {
+   "view": 1,
+   "x": 995.5,
+   "row": 474.59,
+   "colour": "warm",
+   "kind": "window",
+   "px": 739,
+   "sheet": [
+    1067.5,
+    490.59
+   ]
+  },
+  {
+   "view": 1,
+   "x": 1100.74,
+   "row": 428.89,
+   "colour": "warm",
+   "kind": "window",
+   "px": 1104,
+   "sheet": [
+    1172.74,
+    444.89
+   ]
+  },
+  {
+   "view": 2,
+   "x": 1410.38,
+   "row": 44.4,
+   "colour": "warm",
+   "kind": "brazier",
+   "px": 728,
+   "sheet": [
+    244.38,
+    648.4
+   ]
+  },
+  {
+   "view": 2,
+   "x": 1577.18,
+   "row": 43.74,
+   "colour": "warm",
+   "kind": "brazier",
+   "px": 771,
+   "sheet": [
+    411.18,
+    647.74
+   ]
+  },
+  {
+   "view": 2,
+   "x": 1296.19,
+   "row": 365.88,
+   "colour": "warm",
+   "kind": "window",
+   "px": 391,
+   "sheet": [
+    130.19,
+    969.88
+   ]
+  },
+  {
+   "view": 2,
+   "x": 1381.35,
+   "row": 404.26,
+   "colour": "warm",
+   "kind": "window",
+   "px": 1171,
+   "sheet": [
+    215.35,
+    1008.26
+   ]
+  },
+  {
+   "view": 2,
+   "x": 1607.06,
+   "row": 403.54,
+   "colour": "warm",
+   "kind": "window",
+   "px": 1232,
+   "sheet": [
+    441.06,
+    1007.54
+   ]
+  },
+  {
+   "view": 2,
+   "x": 1694.31,
+   "row": 369.01,
+   "colour": "warm",
+   "kind": "window",
+   "px": 721,
+   "sheet": [
+    528.31,
+    973.01
+   ]
+  },
+  {
+   "view": 3,
+   "x": 537.05,
+   "row": 886.08,
+   "colour": "warm",
+   "kind": "brazier",
+   "px": 1119,
+   "sheet": [
+    1196.05,
+    922.08
+   ]
+  },
+  {
+   "view": 3,
+   "x": 402.97,
+   "row": 948.82,
+   "colour": "warm",
+   "kind": "brazier",
+   "px": 2129,
+   "sheet": [
+    1061.97,
+    984.82
+   ]
+  },
+  {
+   "view": 3,
+   "x": 301.99,
+   "row": 749.52,
+   "colour": "warm",
+   "kind": "window",
+   "px": 725,
+   "sheet": [
+    960.99,
+    785.52
+   ]
+  },
+  {
+   "view": 3,
+   "x": 455.24,
+   "row": 813.64,
+   "colour": "warm",
+   "kind": "window",
+   "px": 582,
+   "sheet": [
+    1114.24,
+    849.64
+   ]
+  },
+  {
+   "view": 3,
+   "x": 144.05,
+   "row": 994.45,
+   "colour": "warm",
+   "kind": "window",
+   "px": 822,
+   "sheet": [
+    803.05,
+    1030.45
+   ]
+  },
+  {
+   "view": 3,
+   "x": 241.77,
+   "row": 1023.98,
+   "colour": "warm",
+   "kind": "window",
+   "px": 955,
+   "sheet": [
+    900.77,
+    1059.98
+   ]
+  }
+ ],
+ "smoke": [],
+ "flat": "sprites/spear_lodge_v6.png",
+ "flatInfo": {
+  "w": 320,
+  "h": 303,
+  "rawPerPx": 1.79,
+  "sheetCrop": [
+   41,
+   20,
+   615,
+   564
+  ],
+  "baseWidthPx": 259.79,
+  "groundFromBase": {
+   "cx": 0.5,
+   "cy": 0.36498,
+   "rx": 0.40592,
+   "ry": 0.35117000000000004
+  }
+ }
+}

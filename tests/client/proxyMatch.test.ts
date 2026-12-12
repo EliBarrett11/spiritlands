@@ -23,6 +23,8 @@ interface ViewEntry {
   w: number;
   h: number;
   views: { front?: { file: string } };
+  /** 11e(A): the v5 picture the 11c proxies were fitted to, once the v6 front replaces it. */
+  v5?: { file: string };
   raw?: RawBlock;
   back?: { file: string; w: number; h: number; raw?: RawBlock };
 }
@@ -80,7 +82,7 @@ describe('proxy match (headless)', () => {
       const vs = atlas.views[id]!;
       const angle = file.angleDeg ?? DEFAULT_VIEW_ANGLE_DEG;
       const front = block(vs.raw, file.raw?.front, angle)!;
-      const fm = miss(file, front, await alpha(vs.views.front!.file), false);
+      const fm = miss(file, front, await alpha(vs.v5?.file ?? vs.views.front!.file), false); // 11e(A)
       let line = `${id}: front ${(fm * 100).toFixed(2)}%`;
       expect(fm, `${id} front`).toBeLessThanOrEqual(MAX_MISS);
       if (vs.back && !BACK_LEFT_OUT.has(id)) {
