@@ -477,3 +477,139 @@ export function matchTris(p: ProxyFile, c: ViewCam, lod: Lod | 'fit' = 'low'): F
   const m = subdivide(p, lod);
   return projectTris(m.pos, m.idx, c);
 }
+
+// ---------------------------------------------------------------------------
+// Stage 11f (P): nothing floats (the touch test, tests/tools/touch11f.test.ts)
+
+/** A part touches the shape below it (or the ground) when its gap is at most this (proxy units, about sheet px). */
+export const TOUCH_MAX_GAP = 2;
+/** A drop at least this deep under a part's bottom is an overhang (eaves, a platform past its legs), not a gap that shows. */
+export const TOUCH_OVERHANG = 40;
+/** A part's bottom is lifted (a sliver of air shows) when more than this share of its lowest points have one under them; a few are a lip over an edge. */
+export const TOUCH_SLIVER_SHARE = 1 / 3;
+/** Roles (a part's `role`) whose bottom hangs over air by design: they must touch, but may show air under them. */
+export const OVERHANG_ROLES: readonly string[] = ['lantern', 'rail', 'roof'];
+/** Nothing may stand higher than a view's highest painted pixel by more than this share of the view's height. */
+export const TOP_MAX_OVER = 0.03;
+
+/**
+ * Per part: does it touch the building, and how far does it float if not
+ * (proxy units, about sheet px; 0: it touches). On the `low` mesh, looking
+ * along each of the part's points' vertical lines through every other part,
+ * a point touches when:
+ * - it is at or below the ground (y ≤ TOUCH_MAX_GAP);
+ * - another part's surface is within TOUCH_MAX_GAP of it, above or below;
+ * - it is inside another part that has a surface above it (odd crossings
+ *   along +x and +z: a beam's end in a post, a star's foot in a roof peak,
+ *   a roof's inner lip in its walls);
+ * - it lies under the surface of a part the rest of this part rises over
+ *   (it stands in it).
+ * A part touches when any of its points does (a roof by its lip on the
+ * walls, a lantern by its top on its arm, a pennant by its edge in the pole);
+ * else its gap is the drop from its lowest point to the shape below it (or
+ * the ground). And its bottom must not be lifted: no more than
+ * TOUCH_SLIVER_SHARE of its lowest points may have a sliver of air under
+ * them (a drop between TOUCH_MAX_GAP and TOUCH_OVERHANG, which shows: walls
+ * lifted off the ground; a few are a lip over an edge); deeper drops are
+ * overhangs (eaves, a platform past its legs). Parts whose bottom hangs over air by design (OVERHANG_ROLES:
+ * a lantern under its arm, a top rail on its posts, a roof's eaves) skip
+ * the sliver check, but must still touch.
+ */
+export function touchGaps(p: ProxyFile): { name: string; gap: number; low: number; touches: boolean; sliver: number }[] {
+  const m = subdivide(p, 'low');
+  const nv = m.pos.length / 3;
+  const tris: { part: number; x0: number; x1: number; z0: number; z1: number; a: number; b: number; c: number }[] = [];
+  for (let t = 0; t < m.idx.length; t += 3) {
+    const a = m.idx[t]!, b = m.idx[t + 1]!, c = m.idx[t + 2]!;
+    const xs = [m.pos[a * 3]!, m.pos[b * 3]!, m.pos[c * 3]!], zs = [m.pos[a * 3 + 2]!, m.pos[b * 3 + 2]!, m.pos[c * 3 + 2]!];
+    tris.push({ part: m.part[a]!, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs), a, b, c });
+  }
+  /** Where the vertical line at (x, z) meets the surfaces of every part but `skip`: [height, part]. */
+  const hits = (x: number, z: number, skip: number): [number, number][] => {
+    const out: [number, number][] = [];
+    for (const t of tris) {
+      if (t.part === skip || x < t.x0 - 1e-6 || x > t.x1 + 1e-6 || z < t.z0 - 1e-6 || z > t.z1 + 1e-6) continue;
+      const ax = m.pos[t.a * 3]!, ay = m.pos[t.a * 3 + 1]!, az = m.pos[t.a * 3 + 2]!;
+      const bx = m.pos[t.b * 3]!, by = m.pos[t.b * 3 + 1]!, bz = m.pos[t.b * 3 + 2]!;
+      const cx = m.pos[t.c * 3]!, cy = m.pos[t.c * 3 + 1]!, cz = m.pos[t.c * 3 + 2]!;
+      const det = (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
+      if (Math.abs(det) < 1e-9) continue;
+      const u = ((x - ax) * (cz - az) - (z - az) * (cx - ax)) / det;
+      const v = ((bx - ax) * (z - az) - (bz - az) * (x - ax)) / det;
+      if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
+      out.push([ay + u * (by - ay) + v * (cy - ay), t.part]);
+    }
+    return out;
+  };
+  const P = (k: number, a: number) => m.pos[k * 3 + a]!;
+  /** Hits of the ray from (x, y, z) along +x (axis 0) or +z (axis 2) with part j's triangles: odd for both, inside it. */
+  const rayCount = (x: number, y: number, z: number, j: number, axis: 0 | 2): number => {
+    const o = axis === 0 ? 2 : 0; // the other horizontal axis
+    const q0 = axis === 0 ? z : x, along = axis === 0 ? x : z;
+    let n = 0;
+    for (const t of tris) {
+      if (t.part !== j) continue;
+      const lo = o === 2 ? t.z0 : t.x0, hi = o === 2 ? t.z1 : t.x1;
+      if (q0 < lo - 1e-6 || q0 > hi + 1e-6) continue;
+      // Solve in the (other, y) plane for the barycentrics, then the hit along the axis.
+      const ax = P(t.a, o), ay = P(t.a, 1), bx = P(t.b, o), by = P(t.b, 1), cx = P(t.c, o), cy = P(t.c, 1);
+      const det = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+      if (Math.abs(det) < 1e-9) continue;
+      const u = ((q0 - ax) * (cy - ay) - (y - ay) * (cx - ax)) / det;
+      const v = ((bx - ax) * (y - ay) - (by - ay) * (q0 - ax)) / det;
+      if (u < 0 || v < 0 || u + v >= 1) continue;
+      const h = P(t.a, axis) + u * (P(t.b, axis) - P(t.a, axis)) + v * (P(t.c, axis) - P(t.a, axis));
+      if (h > along) n++;
+    }
+    return n;
+  };
+  const inside = (x: number, y: number, z: number, j: number) => rayCount(x, y, z, j, 0) % 2 === 1 && rayCount(x, y, z, j, 2) % 2 === 1;
+  return p.parts.map((part, i) => {
+    const name = part.name ?? `part ${i}`;
+    let low = Infinity;
+    for (let v = 0; v < nv; v++) if (m.part[v] === i) low = Math.min(low, m.pos[v * 3 + 1]!);
+    const under = new Set<number>(), over = new Set<number>();
+    const pts: { y: number; d: number; above: Set<number> }[] = [];
+    const seen = new Set<string>();
+    for (let v = 0; v < nv; v++) {
+      if (m.part[v] !== i) continue;
+      const x = m.pos[v * 3]!, y = m.pos[v * 3 + 1]!, z = m.pos[v * 3 + 2]!;
+      const key = `${x.toFixed(2)},${y.toFixed(2)},${z.toFixed(2)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const hs = hits(x, z, i);
+      const above = new Set(hs.filter(([h]) => h > y).map(([, q]) => q));
+      for (const [, q] of hs) (above.has(q) ? under : over).add(q);
+      let d: number;
+      if (y <= TOUCH_MAX_GAP || hs.some(([h]) => Math.abs(h - y) <= TOUCH_MAX_GAP) || [...above].some((q) => inside(x, y, z, q))) d = 0;
+      else d = y - Math.max(0, ...hs.filter(([h]) => h < y).map(([h]) => h));
+      pts.push({ y, d, above });
+    }
+    for (const q of pts) if ([...q.above].some((o) => over.has(o) && under.has(o))) q.d = 0;
+    const touches = pts.some((q) => q.d === 0);
+    const lowest = pts.filter((q) => q.y <= low + TOUCH_MAX_GAP);
+    const slivers = lowest.map((q) => q.d).filter((d) => d > TOUCH_MAX_GAP && d < TOUCH_OVERHANG);
+    const sliver = OVERHANG_ROLES.includes(part.role ?? '') || slivers.length <= lowest.length * TOUCH_SLIVER_SHARE ? 0 : Math.max(...slivers);
+    const gap = Math.max(touches ? 0 : Math.min(...lowest.map((q) => q.d)), sliver);
+    return { name, gap, low, touches, sliver };
+  });
+}
+
+/**
+ * Per view: how far the proxy's highest projected point stands above the
+ * view's highest painted pixel (sheet rows, positive: above it), and that
+ * as a share of the view's painted height (crop top to ground row).
+ */
+export function topOvershoot(p: ProxyFile, outlines: readonly Outline[], lod: Lod | 'fit' = 'low'): { rows: number; share: number }[] {
+  const m = subdivide(p, lod);
+  return cams(p).map((c, k) => {
+    const o = outlines[k]!;
+    let paintedTop = Infinity;
+    for (let y = 0; y < o.h && paintedTop === Infinity; y++) for (let x = 0; x < o.w; x++) if (o.a[y * o.w + x]) { paintedTop = o.crop[1] + y; break; }
+    let shapeTop = Infinity;
+    for (let v = 0; v < m.pos.length; v += 3) shapeTop = Math.min(shapeTop, projectView(m.pos[v]!, m.pos[v + 1]!, m.pos[v + 2]!, c)[1]);
+    const rows = paintedTop - shapeTop;
+    const height = Math.max(1, (p.views![k]!.groundRow ?? o.crop[3]) - paintedTop);
+    return { rows, share: rows / height };
+  });
+}

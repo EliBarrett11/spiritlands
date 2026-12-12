@@ -2,37 +2,41 @@
   "id": "dock",
   "version": 6,
   "views": [
-    {"name":"front","azimuthDeg":0,"pitchDeg":62,"scale":1,"anchor":[306.9,530.7],"groundRow":696,"crop":[133,10,474,533],"atlasRect":[12,12,353,535]},
-    {"name":"right","azimuthDeg":53.72,"pitchDeg":62,"scale":1,"anchor":[876.7,409.9],"groundRow":628,"crop":[684,23,1270,554],"atlasRect":[377,12,963,543]},
-    {"name":"back","azimuthDeg":180,"pitchDeg":56.8,"scale":1,"anchor":[306.6,724.2],"groundRow":1180,"crop":[149,570,453,1176],"atlasRect":[987,12,1291,618]},
-    {"name":"left","azimuthDeg":-51.7,"pitchDeg":57.98,"scale":1,"anchor":[1068.2,981.2],"groundRow":1129,"crop":[702,596,1263,1121],"atlasRect":[1315,12,1876,537]}
+    {"name":"front","azimuthDeg":0,"pitchDeg":60,"scale":1,"anchor":[274.4,609.6],"groundRow":649,"crop":[133,10,474,533],"atlasRect":[12,12,353,535]},
+    {"name":"right","azimuthDeg":52.92,"pitchDeg":60,"scale":1,"anchor":[861.2,423.6],"groundRow":565,"crop":[684,23,1270,554],"atlasRect":[377,12,963,543]},
+    {"name":"back","azimuthDeg":179.5,"pitchDeg":60,"scale":1,"anchor":[304.7,905.7],"groundRow":1392,"crop":[149,570,453,1176],"atlasRect":[987,12,1291,618]},
+    {"name":"left","azimuthDeg":-65,"pitchDeg":60,"scale":1,"anchor":[1115.4,1031.7],"groundRow":1186,"crop":[702,596,1263,1121],"atlasRect":[1315,12,1876,537]}
   ],
   "parts": [
-    {"name":"plinth","box":[-22.5,167.9,-0.5,-3.4,-38.6,185.6]},
-    {"name":"walls","box":[-165.6,150.6,0.8,132.5,-129.5,71.4]},
-    {"name":"roof","roof":{"base":[183.3,149.4],"top":[26.9,208.7],"y0":100.1,"y1":289.5,"z":6.4}},
-    {"name":"deck","quad":[[-142.6,145.5,-71],[141,172.7,-92.8],[102.4,47.4,-484.1],[-120.1,29.4,-547.9]]},
-    {"name":"slipway","quad":[[-45.9,92.3,-367.7],[78.9,138.4,-475.1],[54.7,-40.3,-502.8],[-3.6,57.3,-499.3]]},
-    {"name":"stilt l1","beam":{"a":[-91.4,-34.6,-202.6],"b":[-100.5,60.1,-276],"w":41.3}},
-    {"name":"stilt r1","beam":{"a":[134.4,42.9,-210.9],"b":[114.8,139.2,-221],"w":31.1}},
-    {"name":"stilt l2","beam":{"a":[-103.5,-53.2,-495.8],"b":[-83.3,85.2,-450.7],"w":25.8}},
-    {"name":"stilt r2","beam":{"a":[99.6,-12.8,-513],"b":[86.7,197.4,-483.7],"w":37.8}},
-    {"name":"lantern post","beam":{"a":[108.4,115.6,-488.1],"b":[102.1,386.4,-517.6],"w":29.7}},
-    {"name":"canoe","box":[-48,48,110,127.7,-436.5,-150]}
+    {"name":"plinth","box":[-175,170,0,22,-125,45]},
+    {"name":"walls","box":[-172.8,183.8,0,140.9,-106.8,4.6]},
+    {"name":"roof","roof":{"base":[160.4,197.6],"top":[49.7,180.1],"y0":71,"y1":247.6,"z":-16.5},"role":"roof"},
+    {"name":"deck","quad":[[-162.4,161.5,-1.5],[235.8,235.5,-12.9],[124.1,169.6,-495.4],[-91.7,83.7,-559.6]]},
+    {"name":"slipway","quad":[[-50,80,-470],[50,80,-470],[50,-40,-530],[-50,-40,-530]]},
+    {"name":"stilt l1","beam":{"a":[-79.1,-40,-201.8],"b":[-87.4,68.9,-312.4],"w":39.3}},
+    {"name":"stilt r1","beam":{"a":[142,-40,-208.6],"b":[126.8,144.5,-219],"w":31.8}},
+    {"name":"stilt l2","beam":{"a":[-103.5,-40,-495.8],"b":[-83.3,85.2,-450.7],"w":25.8}},
+    {"name":"stilt r2","beam":{"a":[99.7,-40,-509.5],"b":[84.3,161.2,-496],"w":41.4}},
+    {"name":"lantern post","beam":{"a":[110,60,-480],"b":[110,335,-480],"w":24},"role":"post"},
+    {"name":"canoe","box":[-48,48,85,135,-436.5,-150]},
+    {"name":"crown 1","role":"star","double":true,"quad":[[-9.5,232.6,117],[14.5,232.6,117],[74,399.6,117],[-68.9,399.6,117]]},
+    {"name":"crown 2","role":"star","double":true,"quad":[[-3.5,232.6,127.4],[8.5,232.6,106.6],[27.5,399.6,73.7],[-22.5,399.6,160.3]]},
+    {"name":"crown 3","role":"star","double":true,"quad":[[8.5,232.6,127.4],[-3.5,232.6,106.6],[-22.5,399.6,73.7],[27.5,399.6,160.3]]},
+    {"name":"lantern arm","role":"arm","beam":{"a":[89.9,290,-475.7],"b":[139.9,298,-475.7],"w":12}},
+    {"name":"lantern","role":"lantern","cylinder":{"x":135.9,"z":-475.7,"r":16,"y0":232,"y1":296,"seg":8}}
   ],
   "cards": [
-    {"name":"crown","pos":[140,227.3,286],"w":200,"h":300,"views":[{"rect":[226,538,426,679],"sheet":[347,536,547,677],"skyline":[0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1]},{"rect":[322,400,522,541],"sheet":[629,411,829,552],"skyline":[1,1,1,1,1,1,1,0.525,0,0,0,0,0,0,0,0]},{"rect":[905,-362,1105,-198],"sheet":[67,196,267,360],"skyline":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]},{"rect":[1892,175,2092,334],"sheet":[1279,759,1479,918],"skyline":[0.736,0.786,1,1,1,1,1,1,1,1,1,1,1,1,1,1]}]},
-    {"name":"lantern","pos":[142.2,257.4,-461.1],"w":45,"h":140,"views":[{"rect":[306,-61,351,5],"sheet":[427,-63,472,3],"skyline":[0.167,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]},{"rect":[1003,73,1048,138],"sheet":[1310,84,1355,149],"skyline":[0.415,0.4,0.385,0.369,0.369,0.077,0,0,0,0,0,0,0,0,0,0]},{"rect":[980,334,1025,411],"sheet":[142,892,187,969],"skyline":[1,1,1,1,1,1,1,1,1,1,1,0,0,0,1,0]},{"rect":[1385,-150,1430,-76],"sheet":[772,434,817,508],"skyline":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]}]}
   ],
   "anchors": {
-    "door": [-7.5,0,71.4],
-    "slipEnd": [16.5,-40.3,-502.8],
-    "pools": [[142.2,313.4,-461.1,"warm"]]
+    "door": [5.5,0,4.6],
+    "slipEnd": [0,-40,-530],
+    "pools": [[135.9,264,-475.7,"warm"]]
   },
-  "footprint": {"shape":"long","w":334,"d":733},
+  "footprint": {"shape":"long","w":359,"d":584},
   "flipFacing": true,
   "extra": {
-    "fit": {"az":[0,45,180,-45],"azRange":12,"minY":-60},
-    "match": [{"miss":0.0155,"spill":0.1548},{"miss":0.0179,"spill":0.1532},{"miss":0.0075,"spill":0.2326},{"miss":0.018,"spill":0.1344}]
+    "fit": {"az":[0,45,180,-45],"minY":-60,"fix":["parts.1.box.2"],"stars":[{"c":[2.5,117],"foot":{"part":"roof","path":"roof.y1","below":15},"y0":232.6,"y1":399.6,"wb":24,"wt":142.9,"side":0.7,"cRange":8,"parts":["crown 1","crown 2","crown 3"]}],"groups":[{"parts":["lantern arm","lantern"],"range":30}],"fixNames":["plinth","lantern post","canoe","slipway","stilt l1","stilt r1","stilt l2","stilt r2"]},
+    "match": [{"miss":0.0178,"spill":0.116},{"miss":0.0222,"spill":0.1685},{"miss":0.0123,"spill":0.1956},{"miss":0.0221,"spill":0.2912}],
+    "partTypes": [{"name":"plinth","kind":"box"},{"name":"walls","kind":"box"},{"name":"roof","kind":"roof","role":"roof"},{"name":"deck","kind":"quad"},{"name":"slipway","kind":"quad"},{"name":"stilt l1","kind":"beam"},{"name":"stilt r1","kind":"beam"},{"name":"stilt l2","kind":"beam"},{"name":"stilt r2","kind":"beam"},{"name":"lantern post","kind":"beam","role":"post"},{"name":"canoe","kind":"box"},{"name":"crown 1","kind":"quad","role":"star","double":true},{"name":"crown 2","kind":"quad","role":"star","double":true},{"name":"crown 3","kind":"quad","role":"star","double":true},{"name":"lantern arm","kind":"beam","role":"arm"},{"name":"lantern","kind":"cylinder","role":"lantern"}]
   }
 }
