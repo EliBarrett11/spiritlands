@@ -674,6 +674,8 @@ export const DECAL_WORN_RING = 31;
 /** Stage 11: the build ghost's plot, green (fits) or red (doesn't): square, then round. */
 export const DECAL_GHOST_PLOT = 32;
 export const DECAL_GHOST_PLOT_ROUND = 34;
+/** 11f(R): the Spirit Circle's worn prayer path: a thin circle of pale trodden earth (its band at 0.9 of the radius; rules6 PRAYER_PATH_BAND). */
+export const DECAL_PRAYER_PATH = 36;
 
 const decalVertex = /* glsl */ `
   attribute vec2 corner;
@@ -723,7 +725,17 @@ const decalFragment = /* glsl */ `
   void main() {
     float kind = vKind.x;
     vec4 c;
-    if (kind > 25.5) {
+    if (kind > 35.5) {
+      // 11f(R): the worn prayer path: a thin, broken band of pale trodden earth at 0.9 of the radius.
+      float r = length(vLocal);
+      if (r > 1.0) discard;
+      vec2 w = vLocal * 9.0 + vUp.xy * 53.0 + vUp.z * 29.0;
+      float n = vnoise(w * 1.7) * 0.6 + vnoise(w * 5.3) * 0.4;
+      float hw = 0.045 + 0.02 * n;
+      float band = 1.0 - smoothstep(hw, hw + 0.035, abs(r - 0.9 + 0.012 * (vnoise(w * 0.6) - 0.5)));
+      vec3 earth = mix(vec3(0.3, 0.24, 0.16), vec3(0.42, 0.35, 0.24), n);
+      c = vec4(earth, band * (0.55 + 0.3 * n));
+    } else if (kind > 25.5) {
       // Stage 11: plots, foundations and the ghost's plot, lined up with the picture.
       bool round = (kind > 25.5 && kind < 26.5) || (kind > 27.5 && kind < 31.5) || kind > 33.5;
       vec2 q = abs(vLocal);
@@ -923,7 +935,7 @@ const decalFragment = /* glsl */ `
     // ones that glow (rings, tribe markers, lava, runes) glow brighter at night.
     float nt = nightness(vUp);
     bool lit = kind < 0.5 || (kind > 3.5 && kind < 5.5) || (kind > 15.5 && kind < 16.5) || (kind > 19.5 && kind < 20.5)
-      || (kind > 21.5 && kind < 24.5) || (kind > 25.5 && kind < 31.5);
+      || (kind > 21.5 && kind < 24.5) || (kind > 25.5 && kind < 31.5) || kind > 35.5; // 11f(R): the prayer path takes the light
     if (lit) {
       c.rgb *= mix(min(shade(vec3(1.0), vN, vUp), vec3(1.0)), vec3(1.0), daylight(vUp) * 0.85);
     } else {

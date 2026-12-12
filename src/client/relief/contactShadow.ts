@@ -8,6 +8,12 @@
 // shows as a soft dark edge round it and on the grass just outside.
 // Lined up with the building as it is drawn (its door side, or its Follow
 // turn), in the Relief and Shapes looks, with UPGRADES.contact.
+//
+// 11f(R): with no foundation under the building in those looks, the shadow
+// alone grounds it: 1.2 times as dark (strength 0.9) and tight, its soft
+// edge ending at the footprint plus 5% (CONTACT.reach): the dark edge sits at
+// `fit` of the footprint and the blur is `blurShare` of its shorter half
+// side, so fit + blurShare = reach on every side.
 
 import * as THREE from 'three';
 import { COMMON, lighting } from '../shaders';
@@ -17,11 +23,15 @@ import type { BuildingFamily } from '../entityView';
 export const CONTACT_SHADOW = true;
 /** How they look: darkness at the footprint's edge, the blur outside it (cells), and how dark the middle stays (share). */
 export const CONTACT = {
-  strength: 0.75,
-  blurCells: 0.42,
+  /** 11f(R): ×1.2 (was 0.75). */
+  strength: 0.9,
+  /** 11f(R): the blur outside the edge, as a share of the footprint's shorter half side (was 0.42 cells). */
+  blurShare: 0.12,
   inner: 0.55,
-  /** The band's edge, as a share of the footprint (a little inside it: walls stand inside the plot's edge). */
-  fit: 0.92,
+  /** The band's edge, as a share of the footprint (a little inside it: walls stand inside the plot's edge). 11f(R): was 0.92. */
+  fit: 0.93,
+  /** 11f(R): how far the soft edge reaches, as a share of the footprint (fit + blurShare). */
+  reach: 1.05,
   /** Corner rounding, as a share of the shorter half side. */
   corner: 0.35,
 } as const;
@@ -49,14 +59,15 @@ export function contactShadowSize6(
   fp: { shape: 'round' | 'rect' | 'u' | 'long'; r?: number; w?: number; d?: number } | undefined, scale: number, fam: BuildingFamily, cell: number,
 ): ContactSize {
   if (!fp) return contactShadowSize(fam, cell);
-  const blur = CONTACT.blurCells * cell;
   if (fp.shape === 'round') {
-    const r = (fp.r ?? Math.max(fp.w ?? 0, fp.d ?? 0) / 2) * scale * CONTACT.fit;
-    if (r > 0) return { hx: r, hy: r, blur, round: true, corner: r };
+    const r0 = (fp.r ?? Math.max(fp.w ?? 0, fp.d ?? 0) / 2) * scale;
+    const r = r0 * CONTACT.fit;
+    if (r > 0) return { hx: r, hy: r, blur: r0 * CONTACT.blurShare, round: true, corner: r };
   }
   const hx = ((fp.w ?? (fp.r ?? 0) * 2) / 2) * scale * CONTACT.fit;
   const hy = ((fp.d ?? (fp.r ?? 0) * 2) / 2) * scale * CONTACT.fit;
   if (!(hx > 0 && hy > 0)) return contactShadowSize(fam, cell);
+  const blur = (Math.min(hx, hy) / CONTACT.fit) * CONTACT.blurShare; // 11f(R)
   const corner = Math.min(hx, hy) * (fp.shape === 'long' ? CONTACT.corner * 0.5 : CONTACT.corner);
   return { hx, hy, blur, round: false, corner, ...(fp.shape === 'u' ? { notch: CONTACT_U_NOTCH } : {}) };
 }
@@ -80,14 +91,15 @@ export function contactDistance(s: ContactSize, x: number, y: number): number {
 /** The contact shadow for a family at a cell size: its footprint (fit), a ring for round buildings. */
 export function contactShadowSize(fam: BuildingFamily, cell: number): ContactSize {
   const [fw, fd] = fam.footprint;
-  const blur = CONTACT.blurCells * cell;
   if (fam.round) {
     // Round buildings: a ring the size of the round walls (the picture's width, within the footprint).
-    const r = Math.min(Math.max(fw, fd), fam.cells) / 2 * CONTACT.fit * cell;
-    return { hx: r, hy: r, blur, round: true, corner: r };
+    const r0 = Math.min(Math.max(fw, fd), fam.cells) / 2 * cell;
+    const r = r0 * CONTACT.fit;
+    return { hx: r, hy: r, blur: r0 * CONTACT.blurShare, round: true, corner: r };
   }
   const hx = (fw / 2) * CONTACT.fit * cell;
   const hy = (fd / 2) * CONTACT.fit * cell;
+  const blur = (Math.min(fw, fd) / 2) * cell * CONTACT.blurShare; // 11f(R)
   return { hx, hy, blur, round: false, corner: Math.min(hx, hy) * CONTACT.corner };
 }
 

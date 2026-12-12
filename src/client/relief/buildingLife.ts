@@ -272,7 +272,8 @@ export class BuildingLife {
       _f.addScaledVector(_n, -_f.dot(_n)).normalize();
       _r.crossVectors(_n, _f).normalize();
       if (contactOn) {
-        this.contact.add(_c, _n, _r, shaped && t ? contactShadowSize6(t.proxy.footprint, shaped.scale, fam, cell) : contactShadowSize(fam, cell));
+        // 11f(R): under the shape as drawn (its origin, moved by ShapesView's line-up), not the sim's footprint middle.
+        this.contact.add(shaped && t ? shaped.origin : _c, _n, _r, shaped && t ? contactShadowSize6(t.proxy.footprint, shaped.scale, fam, cell) : contactShadowSize(fam, cell));
         this.stats.contact++;
       }
       if (!livingOn || (e.kind !== KIND_LODGE && !shaped)) continue;

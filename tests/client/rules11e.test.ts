@@ -2,7 +2,8 @@
 // the Tower's standing spot on its deck, the Dock's slipway facing the
 // sim's pier, the Balloon Lodge hiding its painted balloon while a built one
 // waits, the Spirit Circle's stones inside the prayer ring, the fitted
-// foundations, and the rise and burn curves.
+// foundations, and the rise and burn curves. (11f(R): the circle's size and
+// the foundations' looks changed; see rules11f.test.ts.)
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as THREE from 'three';
@@ -18,6 +19,7 @@ import { PLANET_RADIUS } from '../../src/client/planetMesh';
 import {
   KNEE_SHARE, PRAYER_CLEAR_CELLS, RISE_S, WAIT_FAR_CELLS, WAIT_NEAR_CELLS, balloonWaitPoint, balloonWaiting, burnState, canoeWaitPoint,
   clearOfStones, foundation6, placedPoint, riseAt, stoneOuterR, towerDeck, typicalStep, updateBalloonMasks, waitWeight,
+  spiritCircleScale, // 11f(R)
 } from '../../src/client/rules6';
 import { BT_DOCK, doorPoint } from '../../src/sim/buildings';
 import { KIN_HEIGHT_MILLI } from '../../src/sim/entities';
@@ -172,14 +174,13 @@ describe('stage 11e rules: the Balloon Lodge', () => {
 
 describe('stage 11e rules: the Spirit Circle', () => {
   const proxy = proxyOf('spirit_circle');
-  it("the sim's prayer ring lies just outside the stones", () => {
+  // 11f(R): the circle is now sized from its art (spiritCircleScale: stones at 1.7 steps), so the
+  // sim's ring is well outside the stones rather than just outside them (rules11f.test.ts).
+  it("the sim's prayer ring lies outside the stones", () => {
     const r = stoneOuterR(proxy)!;
-    const spu = proxy.extra!.prayerRing!.stepsPerUnit!;
-    // ShapesView scales it by stepsPerUnit x the cell; the sim's ring starts at 2.6 typical steps.
-    const stones = r * spu * CELL;
+    const stones = r * spiritCircleScale(proxy, CELL);
     const ring = (PRAYER_INNER_TENTHS / 10) * typicalStep(N);
     expect(ring).toBeGreaterThan(stones + PRAYER_CLEAR_CELLS * CELL);
-    expect(ring - stones).toBeLessThan(0.5 * CELL); // just outside, not far off
   });
 
   it('a praying unit drawn inside the stones is moved out to their edge', () => {

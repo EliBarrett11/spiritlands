@@ -15,11 +15,12 @@ import { projectRaw, viewUv as viewUvB } from '../../src/client/proxy/projection
 import { contactDistance, contactShadowSize6 } from '../../src/client/relief/contactShadow';
 import * as shapesView from '../../src/client/proxy/shapesView';
 import {
-  SHAPES_FLAT_IN_GAME, STEP_CELLS, ShapesView, activeShapes, setBalloonHidden, setBurn, setRise, spiritCircleScaleStandIn, worldAnchor,
+  SHAPES_FLAT_IN_GAME, ShapesView, activeShapes, setBalloonHidden, setBurn, setRise, worldAnchor,
 } from '../../src/client/proxy/shapesView';
 import { IDS6, SPIRIT_CIRCLE_RELIEF, makeType6, reliefFor } from '../../src/client/proxy/library';
 import { SHAPE6_SHADERS } from '../../src/client/proxy/material';
 import { COMMON } from '../../src/client/shaders';
+import { spiritCircleScale, stepOfCell, stoneRadius } from '../../src/client/rules6';
 import * as buildings3d from '../../src/client/buildings3d';
 import { getLook } from '../../src/client/buildings3d';
 import { settings } from '../../src/client/settings';
@@ -193,8 +194,10 @@ describe('stage 11f renderer: settings and section 6', () => {
   it("the Spirit Circle: stones about 1.7 steps from the centre, relief x 1.5", () => {
     const proxy = JSON.parse(readFileSync(join(ROOT, 'public/assets/proxies/spirit_circle.json'), 'utf8')) as Proxy6;
     const cell = 0.37;
-    const r = proxy.extra?.stoneRadius ?? proxy.extra?.prayerRing?.stoneOuterR ?? 261;
-    expect((spiritCircleScaleStandIn(proxy, cell) * r) / (STEP_CELLS * cell)).toBeCloseTo(1.7, 6);
+    const view = new ShapesView(new Map());
+    view.cell = cell;
+    expect(view.scaleOf({ id: 'spirit_circle', proxy } as unknown as Parameters<ShapesView['scaleOf']>[0], 1)).toBeCloseTo(spiritCircleScale(proxy, cell), 12);
+    expect((spiritCircleScale(proxy, cell) * stoneRadius(proxy)) / stepOfCell(cell)).toBeCloseTo(1.7, 6);
     expect(reliefFor('spirit_circle', 5)).toBeCloseTo(5 * SPIRIT_CIRCLE_RELIEF, 9);
     expect(reliefFor('lodge', 5)).toBe(5);
   });

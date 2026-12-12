@@ -26,8 +26,8 @@ import {
   BUILDING_RELIEF_V6, type Library6, type Lod, type Type6, ensureType, pictureToProxy,
 } from './library';
 import { BUMP_V6, PENNANT_SWAY_V6, TRIBE_LINEAR, createShape6Material } from './material';
-import type { Proxy6 } from './v6';
 import type { SunShadow } from '../sunShadow';
+import { spiritCircleScale } from '../rules6'; // 11f(R)
 
 /** Buildings drawn flat in the game even in Shapes (none: the Spirit Circle is 3D). */
 export const SHAPES_FLAT_IN_GAME: readonly string[] = [];
@@ -37,17 +37,6 @@ export const SHAPES_FLAT_IN_GAME: readonly string[] = [];
  * is where the sim's footprint (and the Spirit Circle's prayer ring) is.
  */
 export const ORIGIN_LINEUP = false;
-
-// 11f(K): stand-in for part R's rules6.spiritCircleScale(proxy, cell); swap on merge.
-/** The Spirit Circle's stones reach this many typical steps from its centre (Part 3). */
-export const SPIRIT_STONES_STEPS = 1.7;
-/** A typical step in cells at n = 64 (11e D's typicalStep). */
-export const STEP_CELLS = 1.02;
-/** World units per proxy unit for the Spirit Circle: its stones at SPIRIT_STONES_STEPS from the centre. */
-export function spiritCircleScaleStandIn(proxy: Proxy6, cell: number): number {
-  const r = proxy.extra?.stoneRadius ?? proxy.extra?.prayerRing?.stoneOuterR ?? 261;
-  return (SPIRIT_STONES_STEPS * STEP_CELLS * cell) / r;
-}
 
 /** A shape placed in the world: origin and unit axes, world units per proxy unit, collapse. */
 export interface ShapePlacement {
@@ -196,11 +185,12 @@ export class ShapesView implements BuildingDrawer {
 
   /**
    * World units per proxy unit for a flat-picture scale (world units per
-   * frame px). The Spirit Circle, once the cell size is known, is scaled from
-   * Elliott's art: its stones about 1.7 steps from the centre (stage 11f).
+   * frame px). The Spirit Circle, once the cell size is known, is sized by
+   * rules6.spiritCircleScale: its stones' outer edge at SPIRIT_STONE_STEPS
+   * typical steps from the centre (11f).
    */
   scaleOf(t: Type6, perPx: number): number {
-    if (t.id === 'spirit_circle' && this.cell > 0) return spiritCircleScaleStandIn(t.proxy, this.cell); // 11f(K): rules6.spiritCircleScale on merge
+    if (t.id === 'spirit_circle' && this.cell > 0) return spiritCircleScale(t.proxy, this.cell); // 11f(R): sized from its art (rules6)
     return (perPx / t.flatRawPerPx) * (t.proxy.views[0]!.scale || 1);
   }
 
