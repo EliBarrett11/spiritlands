@@ -96,4 +96,4 @@ These looked wrong:
 
 - `npm run art`: 67–69 s for 116/116 items, with no warnings. It was about 71 s in stage 11c, on a busier machine. The unit depth itself is about 3.3 s for the 600 sheet frames, plus the stills.
 - `tests/tools/art11d.test.ts`: about 1.5 s. All of `tests/tools`: 2.2 s.
-- `npm test`: 584 tests passed in 94 s, with the machine shared with part B (load about 5.6 on 4 cores). The new tests add under 2 s, so the rest is the shared load.
+- `npm test`: 584 tests passed in 84 s (load about 3.5 on 4 cores). An earlier run, while the machine was busier with part B (load about 5.6), took 94 s. The new tests add under 2 s, so the difference is the shared load.
