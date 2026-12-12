@@ -355,7 +355,7 @@ export async function packAtlas(atlas: Atlas | null, ids: readonly string[]): Pr
  * stays 0), a few rings out from every sprite, so mipmap averages and edge
  * samples never pull in black. Returns the pixels with rows flipped (texture v goes up).
  */
-function bleedColours(g: CanvasRenderingContext2D, w: number, h: number): Uint8Array {
+export function bleedColours(g: CanvasRenderingContext2D, w: number, h: number): Uint8Array {
   const d = g.getImageData(0, 0, w, h).data;
   let edge: number[] = [];
   const done = new Uint8Array(w * h);

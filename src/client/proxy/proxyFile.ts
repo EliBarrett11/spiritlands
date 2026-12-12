@@ -355,19 +355,32 @@ function mul2(a: readonly number[], b: readonly number[]): [number, number, numb
   return [a[0]! * b[0]! + a[1]! * b[2]!, a[0]! * b[1]! + a[1]! * b[3]!, a[2]! * b[0]! + a[3]! * b[2]!, a[2]! * b[1]! + a[3]! * b[3]!];
 }
 
-export function pickProjection(f: Face, mode: UvMode, hasBack: boolean): FaceProjection {
+/**
+ * How much a face must look toward a painted camera (n · view) to take that
+ * picture straight; flatter to both (upright side walls) it borrows a turned one.
+ */
+export const FACE_SEEN = 0.06;
+
+export function pickProjection(f: Face, mode: UvMode, hasBack: boolean, angleDeg = DEFAULT_VIEW_ANGLE_DEG): FaceProjection {
   const cls = classify(f.n);
   const base = { cx: f.cx, cz: f.cz, cls };
   const useBack = hasBack && !f.frontOnly;
   // Straight from the back picture (the back camera's exact view); parts it doesn't show, turned from the front.
   if (mode === 'back') return useBack ? { pic: 1, m: IDENT, ...base } : { pic: 0, m: turnMap(f, 180), ...base };
   if (mode === 'painted' || cls === 'under') return { pic: 0, m: IDENT, ...base };
-  if (cls === 'top') return { pic: 0, m: IDENT, ...base, dual: useBack && f.tex !== 'front' };
   if (f.tex === 'front') return { pic: 0, m: IDENT, ...base };
   if (f.tex === 'back' && hasBack) return { pic: 1, m: IDENT, ...base };
-  if (cls === 'front') return { pic: 0, m: IDENT, ...base };
+  if (cls === 'top') return { pic: 0, m: IDENT, ...base, dual: useBack };
+  // What each painted camera sees of the face: the front picture wherever
+  // the front camera saw it best (so the painted view is exact), the back
+  // picture where the back camera did, and upright sides neither saw borrow
+  // a picture turned to face them.
+  const t = (angleDeg * Math.PI) / 180;
+  const vf = f.n.y * Math.sin(t) + f.n.z * Math.cos(t);
+  const vb = f.n.y * Math.sin(t) - f.n.z * Math.cos(t);
+  if (vf > FACE_SEEN && vf >= vb) return { pic: 0, m: IDENT, ...base };
+  if (vb > FACE_SEEN) return useBack ? { pic: 1, m: IDENT, ...base } : { pic: 0, m: turnMap(f, 180), ...base };
   const target = useBack ? 180 : 0;
-  if (cls === 'back' && useBack) return { pic: 1, m: IDENT, ...base };
   const beta = target - CLASS_DEG[cls]!;
   return { pic: useBack ? 1 : 0, m: turnMap(f, beta), ...base };
 }
@@ -459,7 +472,7 @@ export function buildProxyArrays(faces: readonly Face[], pics: Pictures, o: Buil
   const amp = o.relief?.amplitude ?? 0;
   const hasBack = o.hasBack && !!pics.back;
   faces.forEach((f, fi) => {
-    const fp = pickProjection(f, o.mode, hasBack);
+    const fp = pickProjection(f, o.mode, hasBack, pics.front.angleDeg);
     const dir = faceViewDir(fp, pics);
     const first = pos.length / 3;
     // Pinned back UVs don't follow the projection: no relief on them.
