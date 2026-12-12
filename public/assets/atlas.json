@@ -1124,12 +1124,12 @@
     "spirit_circle": {
       "category": "building",
       "w": 320,
-      "h": 336,
+      "h": 357,
       "anchor": [
         160,
-        311
+        357
       ],
-      "rawPerPx": 3.33,
+      "rawPerPx": 1.53,
       "canvasPx": 376.44,
       "pixelBlock": 8.8,
       "blocksPerPixel": 1,
@@ -1137,12 +1137,12 @@
       "leanDeg": null,
       "views": {
         "front": {
-          "file": "sprites/spirit_circle_front.png",
-          "baseRun": 80
+          "file": "sprites/spirit_circle_v6.png",
+          "baseRun": 0
         }
       },
       "mirrored": {},
-      "tribePixels": 5703,
+      "tribePixels": 6866,
       "tribeCaughtFar": [
         {
           "rgb": [
@@ -1211,9 +1211,9 @@
       ],
       "ground": {
         "cx": 0.5,
-        "cy": 0.172,
-        "rx": 0.469,
-        "ry": 0.366,
+        "cy": 0.33353,
+        "rx": 0.4551,
+        "ry": 0.33416,
         "round": true
       },
       "raw": {
@@ -1246,40 +1246,64 @@
         "cloth": [],
         "smoke": [],
         "glowLights": []
+      },
+      "base": [
+        160,
+        357.22
+      ],
+      "structPx": 320,
+      "v6": "buildings6/spirit_circle.json",
+      "v5": {
+        "file": "sprites/spirit_circle_front.png",
+        "w": 320,
+        "h": 336,
+        "anchor": [
+          160,
+          311
+        ],
+        "rawPerPx": 3.33,
+        "ground": {
+          "cx": 0.5,
+          "cy": 0.172,
+          "rx": 0.469,
+          "ry": 0.366,
+          "round": true
+        },
+        "note": "Stage 11e: raw, back, maps, cloth, living and viewAngleDeg in this entry were measured on this v5 picture; they are stale for the v6 front."
       }
     },
     "lodge": {
       "category": "building",
       "w": 320,
-      "h": 355,
+      "h": 352,
       "anchor": [
         160,
-        354
+        345
       ],
-      "rawPerPx": 2.81,
+      "rawPerPx": 1.53,
       "worldScale": 1,
       "leanDeg": null,
       "smooth": true,
       "stage": "finished",
       "stageOf": "lodge",
       "base": [
-        160.36,
-        353.78
+        159.67,
+        345.42
       ],
       "structPx": 320,
       "views": {
         "front": {
-          "file": "sprites/lodge_front.png",
+          "file": "sprites/lodge_v6.png",
           "baseRun": 0
         }
       },
       "mirrored": {},
-      "tribePixels": 12929,
+      "tribePixels": 10407,
       "ground": {
-        "cx": 0.5,
-        "cy": 0.312,
-        "rx": 0.545,
-        "ry": 0.403
+        "cx": 0.49898000000000003,
+        "cy": 0.29170999999999997,
+        "rx": 0.36660000000000004,
+        "ry": 0.273
       },
       "raw": {
         "file": "v5/lodge.png",
@@ -1392,40 +1416,63 @@
             ]
           }
         ]
+      },
+      "v6": "buildings6/lodge.json",
+      "v5": {
+        "file": "sprites/lodge_front.png",
+        "w": 320,
+        "h": 355,
+        "anchor": [
+          160,
+          354
+        ],
+        "rawPerPx": 2.81,
+        "base": [
+          160.36,
+          353.78
+        ],
+        "structPx": 320,
+        "ground": {
+          "cx": 0.5,
+          "cy": 0.312,
+          "rx": 0.545,
+          "ry": 0.403
+        },
+        "note": "Stage 11e: raw, back, maps, cloth, living and viewAngleDeg in this entry were measured on this v5 picture; they are stale for the v6 front."
       }
     },
     "spear_lodge": {
       "category": "building",
       "w": 320,
-      "h": 265,
+      "h": 303,
       "anchor": [
         160,
-        260
+        299
       ],
-      "rawPerPx": 3.89,
+      "rawPerPx": 1.79,
       "worldScale": 1,
       "leanDeg": null,
       "smooth": true,
       "stage": "finished",
       "stageOf": "spear_lodge",
       "base": [
-        159.87,
-        259.6
+        160,
+        298.82
       ],
       "structPx": 320,
       "views": {
         "front": {
-          "file": "sprites/spear_lodge_front.png",
+          "file": "sprites/spear_lodge_v6.png",
           "baseRun": 0
         }
       },
       "mirrored": {},
-      "tribePixels": 4580,
+      "tribePixels": 4302,
       "ground": {
         "cx": 0.5,
-        "cy": 0.23,
-        "rx": 0.52,
-        "ry": 0.27
+        "cy": 0.36498,
+        "rx": 0.40592,
+        "ry": 0.35117000000000004
       },
       "raw": {
         "file": "v5/spear_lodge.png",
@@ -1634,6 +1681,29 @@
             ]
           }
         ]
+      },
+      "v6": "buildings6/spear_lodge.json",
+      "v5": {
+        "file": "sprites/spear_lodge_front.png",
+        "w": 320,
+        "h": 265,
+        "anchor": [
+          160,
+          260
+        ],
+        "rawPerPx": 3.89,
+        "base": [
+          159.87,
+          259.6
+        ],
+        "structPx": 320,
+        "ground": {
+          "cx": 0.5,
+          "cy": 0.23,
+          "rx": 0.52,
+          "ry": 0.27
+        },
+        "note": "Stage 11e: raw, back, maps, cloth, living and viewAngleDeg in this entry were measured on this v5 picture; they are stale for the v6 front."
       }
     },
     "ember_lodge": {
@@ -1642,32 +1712,32 @@
       "h": 327,
       "anchor": [
         160,
-        325
+        326
       ],
-      "rawPerPx": 3.33,
+      "rawPerPx": 1.53,
       "worldScale": 1,
       "leanDeg": null,
       "smooth": true,
       "stage": "finished",
       "stageOf": "ember_lodge",
       "base": [
-        160,
-        325.4
+        159.67,
+        325.89
       ],
       "structPx": 320,
       "views": {
         "front": {
-          "file": "sprites/ember_lodge_front.png",
+          "file": "sprites/ember_lodge_v6.png",
           "baseRun": 0
         }
       },
       "mirrored": {},
-      "tribePixels": 5765,
+      "tribePixels": 6305,
       "ground": {
-        "cx": 0.5,
-        "cy": 0.335,
-        "rx": 0.536,
-        "ry": 0.429
+        "cx": 0.49898000000000003,
+        "cy": 0.39355,
+        "rx": 0.48671,
+        "ry": 0.39015
       },
       "raw": {
         "file": "v5/ember_lodge.png",
@@ -1878,17 +1948,40 @@
             ]
           }
         ]
+      },
+      "v6": "buildings6/ember_lodge.json",
+      "v5": {
+        "file": "sprites/ember_lodge_front.png",
+        "w": 320,
+        "h": 327,
+        "anchor": [
+          160,
+          325
+        ],
+        "rawPerPx": 3.33,
+        "base": [
+          160,
+          325.4
+        ],
+        "structPx": 320,
+        "ground": {
+          "cx": 0.5,
+          "cy": 0.335,
+          "rx": 0.536,
+          "ry": 0.429
+        },
+        "note": "Stage 11e: raw, back, maps, cloth, living and viewAngleDeg in this entry were measured on this v5 picture; they are stale for the v6 front."
       }
     },
     "truth_lodge": {
       "category": "building",
       "w": 320,
-      "h": 337,
+      "h": 273,
       "anchor": [
         160,
-        335
+        270
       ],
-      "rawPerPx": 3.41,
+      "rawPerPx": 1.83,
       "worldScale": 1,
       "leanDeg": null,
       "smooth": true,
@@ -1896,22 +1989,22 @@
       "stageOf": "truth_lodge",
       "base": [
         160,
-        334.95
+        270.31
       ],
       "structPx": 320,
       "views": {
         "front": {
-          "file": "sprites/truth_lodge_front.png",
+          "file": "sprites/truth_lodge_v6.png",
           "baseRun": 0
         }
       },
       "mirrored": {},
-      "tribePixels": 9019,
+      "tribePixels": 8197,
       "ground": {
         "cx": 0.5,
-        "cy": 0.32,
-        "rx": 0.526,
-        "ry": 0.409,
+        "cy": 0.36543000000000003,
+        "rx": 0.37031000000000003,
+        "ry": 0.35556,
         "round": true
       },
       "raw": {
@@ -2094,40 +2187,64 @@
             ]
           }
         ]
+      },
+      "v6": "buildings6/truth_lodge.json",
+      "v5": {
+        "file": "sprites/truth_lodge_front.png",
+        "w": 320,
+        "h": 337,
+        "anchor": [
+          160,
+          335
+        ],
+        "rawPerPx": 3.41,
+        "base": [
+          160,
+          334.95
+        ],
+        "structPx": 320,
+        "ground": {
+          "cx": 0.5,
+          "cy": 0.32,
+          "rx": 0.526,
+          "ry": 0.409,
+          "round": true
+        },
+        "note": "Stage 11e: raw, back, maps, cloth, living and viewAngleDeg in this entry were measured on this v5 picture; they are stale for the v6 front."
       }
     },
     "shade_lodge": {
       "category": "building",
       "w": 320,
-      "h": 316,
+      "h": 330,
       "anchor": [
         160,
-        312
+        327
       ],
-      "rawPerPx": 2.37,
+      "rawPerPx": 1.44,
       "worldScale": 1,
       "leanDeg": null,
       "smooth": true,
       "stage": "finished",
       "stageOf": "shade_lodge",
       "base": [
-        159.79,
-        311.57
+        160,
+        326.93
       ],
       "structPx": 320,
       "views": {
         "front": {
-          "file": "sprites/shade_lodge_front.png",
+          "file": "sprites/shade_lodge_v6.png",
           "baseRun": 0
         }
       },
       "mirrored": {},
-      "tribePixels": 29557,
+      "tribePixels": 29213,
       "ground": {
-        "cx": 0.5,
-        "cy": 0.289,
-        "rx": 0.606,
-        "ry": 0.377
+        "cx": 0.50108,
+        "cy": 0.40561,
+        "rx": 0.49892000000000003,
+        "ry": 0.3963
       },
       "raw": {
         "file": "v5/shade_lodge.png",
@@ -2267,40 +2384,63 @@
             ]
           }
         ]
+      },
+      "v6": "buildings6/shade_lodge.json",
+      "v5": {
+        "file": "sprites/shade_lodge_front.png",
+        "w": 320,
+        "h": 316,
+        "anchor": [
+          160,
+          312
+        ],
+        "rawPerPx": 2.37,
+        "base": [
+          159.79,
+          311.57
+        ],
+        "structPx": 320,
+        "ground": {
+          "cx": 0.5,
+          "cy": 0.289,
+          "rx": 0.606,
+          "ry": 0.377
+        },
+        "note": "Stage 11e: raw, back, maps, cloth, living and viewAngleDeg in this entry were measured on this v5 picture; they are stale for the v6 front."
       }
     },
     "tower": {
       "category": "building",
       "w": 320,
-      "h": 576,
+      "h": 484,
       "anchor": [
-        160,
-        574
+        128,
+        484
       ],
-      "rawPerPx": 1.96,
+      "rawPerPx": 1.11,
       "worldScale": 1,
       "leanDeg": null,
       "smooth": true,
       "stage": "finished",
       "stageOf": "tower",
       "base": [
-        160,
-        573.55
+        128.36,
+        483.62
       ],
       "structPx": 320,
       "views": {
         "front": {
-          "file": "sprites/tower_front.png",
+          "file": "sprites/tower_v6.png",
           "baseRun": 0
         }
       },
       "mirrored": {},
-      "tribePixels": 6240,
+      "tribePixels": 5996,
       "ground": {
-        "cx": 0.5,
-        "cy": 0.157,
-        "rx": 0.571,
-        "ry": 0.204
+        "cx": 0.40254,
+        "cy": 0.19738999999999998,
+        "rx": 0.36299000000000003,
+        "ry": 0.19659000000000001
       },
       "raw": {
         "file": "v5/tower.png",
@@ -2359,40 +2499,63 @@
         "cloth": [],
         "smoke": [],
         "glowLights": []
+      },
+      "v6": "buildings6/tower.json",
+      "v5": {
+        "file": "sprites/tower_front.png",
+        "w": 320,
+        "h": 576,
+        "anchor": [
+          160,
+          574
+        ],
+        "rawPerPx": 1.96,
+        "base": [
+          160,
+          573.55
+        ],
+        "structPx": 320,
+        "ground": {
+          "cx": 0.5,
+          "cy": 0.157,
+          "rx": 0.571,
+          "ry": 0.204
+        },
+        "note": "Stage 11e: raw, back, maps, cloth, living and viewAngleDeg in this entry were measured on this v5 picture; they are stale for the v6 front."
       }
     },
     "campfire": {
       "category": "building",
       "w": 320,
-      "h": 257,
+      "h": 281,
       "anchor": [
-        163,
-        253
+        159,
+        278
       ],
-      "rawPerPx": 2.77,
+      "rawPerPx": 1.61,
       "worldScale": 1,
       "leanDeg": null,
       "smooth": true,
       "stage": "finished",
       "stageOf": "campfire",
       "base": [
-        162.71,
-        253.47
+        158.75,
+        277.67
       ],
       "structPx": 320,
       "views": {
         "front": {
-          "file": "sprites/campfire_front.png",
+          "file": "sprites/campfire_v6.png",
           "baseRun": 0
         }
       },
       "mirrored": {},
-      "tribePixels": 4220,
+      "tribePixels": 2400,
       "ground": {
-        "cx": 0.509,
-        "cy": 0.382,
-        "rx": 0.513,
-        "ry": 0.523,
+        "cx": 0.49611,
+        "cy": 0.35124,
+        "rx": 0.36381,
+        "ry": 0.33938,
         "round": true
       },
       "raw": {
@@ -2437,40 +2600,64 @@
           }
         ],
         "glowLights": []
+      },
+      "v6": "buildings6/campfire.json",
+      "v5": {
+        "file": "sprites/campfire_front.png",
+        "w": 320,
+        "h": 257,
+        "anchor": [
+          163,
+          253
+        ],
+        "rawPerPx": 2.77,
+        "base": [
+          162.71,
+          253.47
+        ],
+        "structPx": 320,
+        "ground": {
+          "cx": 0.509,
+          "cy": 0.382,
+          "rx": 0.513,
+          "ry": 0.523,
+          "round": true
+        },
+        "note": "Stage 11e: raw, back, maps, cloth, living and viewAngleDeg in this entry were measured on this v5 picture; they are stale for the v6 front."
       }
     },
     "dock": {
       "category": "building",
       "w": 320,
-      "h": 469,
+      "h": 491,
       "anchor": [
-        90,
-        457
+        160,
+        490
       ],
-      "rawPerPx": 3,
+      "rawPerPx": 1.07,
       "worldScale": 1,
       "leanDeg": null,
       "smooth": true,
       "stage": "finished",
       "stageOf": "dock",
       "base": [
-        89.57,
-        456.86
+        160.47,
+        489.85
       ],
       "structPx": 320,
       "views": {
         "front": {
-          "file": "sprites/dock_front.png",
+          "file": "sprites/dock_v6.png",
           "baseRun": 0
         }
       },
       "mirrored": {},
-      "tribePixels": 4448,
+      "tribePixels": 7629,
       "ground": {
-        "cx": 0.281,
-        "cy": 0.357,
-        "rx": 0.556,
-        "ry": 0.311
+        "cx": 0.5014700000000001,
+        "cy": 0.25909,
+        "rx": 0.48094,
+        "ry": 0.25676
       },
       "raw": {
         "file": "v5/dock.png",
@@ -2560,40 +2747,63 @@
         ],
         "smoke": [],
         "glowLights": []
+      },
+      "v6": "buildings6/dock.json",
+      "v5": {
+        "file": "sprites/dock_front.png",
+        "w": 320,
+        "h": 469,
+        "anchor": [
+          90,
+          457
+        ],
+        "rawPerPx": 3,
+        "base": [
+          89.57,
+          456.86
+        ],
+        "structPx": 320,
+        "ground": {
+          "cx": 0.281,
+          "cy": 0.357,
+          "rx": 0.556,
+          "ry": 0.311
+        },
+        "note": "Stage 11e: raw, back, maps, cloth, living and viewAngleDeg in this entry were measured on this v5 picture; they are stale for the v6 front."
       }
     },
     "balloon_lodge": {
       "category": "building",
       "w": 320,
-      "h": 189,
+      "h": 339,
       "anchor": [
-        159,
-        187
+        161,
+        336
       ],
-      "rawPerPx": 4.37,
+      "rawPerPx": 1.58,
       "worldScale": 1,
       "leanDeg": null,
       "smooth": true,
       "stage": "finished",
       "stageOf": "balloon_lodge",
       "base": [
-        158.51,
-        187.14
+        161.27,
+        335.87
       ],
       "structPx": 320,
       "views": {
         "front": {
-          "file": "sprites/balloon_lodge_front.png",
+          "file": "sprites/balloon_lodge_v6.png",
           "baseRun": 0
         }
       },
       "mirrored": {},
-      "tribePixels": 3439,
+      "tribePixels": 9489,
       "ground": {
-        "cx": 0.497,
-        "cy": 0.295,
-        "rx": 0.513,
-        "ry": 0.356
+        "cx": 0.50397,
+        "cy": 0.25317,
+        "rx": 0.31548000000000004,
+        "ry": 0.24394
       },
       "raw": {
         "file": "v5/balloon_lodge.png",
@@ -2694,6 +2904,29 @@
             ]
           }
         ]
+      },
+      "v6": "buildings6/balloon_lodge.json",
+      "v5": {
+        "file": "sprites/balloon_lodge_front.png",
+        "w": 320,
+        "h": 189,
+        "anchor": [
+          159,
+          187
+        ],
+        "rawPerPx": 4.37,
+        "base": [
+          158.51,
+          187.14
+        ],
+        "structPx": 320,
+        "ground": {
+          "cx": 0.497,
+          "cy": 0.295,
+          "rx": 0.513,
+          "ry": 0.356
+        },
+        "note": "Stage 11e: raw, back, maps, cloth, living and viewAngleDeg in this entry were measured on this v5 picture; they are stale for the v6 front."
       }
     }
   },

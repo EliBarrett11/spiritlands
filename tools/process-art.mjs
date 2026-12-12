@@ -48,8 +48,8 @@ const DESPILL_RAMP = 25;
 /** Opaque islands smaller than this fraction of the image area are treated as noise. */
 const SPECK_FRACTION = 0.00003;
 
-import { processSheet, processStages } from './anim-sheets.mjs';
-import { buildings3d, propDepth, unitDepthStrip } from './art3d.mjs';
+import { processSheet, processStages, autoBase, WIND_ALPHA_MIN, WIND_ALPHA_MAX } from './anim-sheets.mjs';
+import { buildings3d, buildings6, propDepth, unitDepthStrip } from './art3d.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -161,7 +161,7 @@ export function isMagentaShadow(r, g, b) {
  * between roughly (244, 22, 249) and (255, 0, 255), then cleans the pink
  * fringe on edge pixels and removes tiny stray specks.
  */
-export function keyMagenta(img) {
+export function keyMagenta(img, { speckPx } = {}) {
   const { w, h, data } = img;
   const n = w * h;
   const bg = new Uint8Array(n);
@@ -251,7 +251,8 @@ export function keyMagenta(img) {
       data[p + 2] = b - spillAmt * k;
     }
   }
-  removeSpecks(img, Math.max(6, Math.round(n * SPECK_FRACTION)));
+  // Stage 11e: the v6 sheets keep small loose bits (sparks, feather tips) for the split to place (`speckPx`).
+  removeSpecks(img, speckPx ?? Math.max(6, Math.round(n * SPECK_FRACTION)));
   return img;
 }
 
@@ -998,7 +999,7 @@ export async function processArt({ raw, out, manifest, art }) {
   // Stage 11c: the depth, relief and glow maps are kept in art/depth/ too (next to the manifest unless given).
   const artDir = art ?? dirname(manifest);
 
-  for (const sub of ['textures', 'sprites', 'anims', 'icons', 'portraits', 'depth']) rmSync(join(out, sub), { recursive: true, force: true });
+  for (const sub of ['textures', 'sprites', 'anims', 'icons', 'portraits', 'depth', 'buildings6']) rmSync(join(out, sub), { recursive: true, force: true });
   rmSync(join(artDir, 'depth'), { recursive: true, force: true });
   const lib3d = { savePng, loadImage, keyMagenta, contentBounds, toSmoothArt, markTribeColour, tribeOptions, warn };
   const on3d = (ctx) => buildings3d({ ...ctx, rawDir: raw, outDir: out, artDir, lib: lib3d });
@@ -1026,6 +1027,16 @@ export async function processArt({ raw, out, manifest, art }) {
   for (const item of man.items) {
     if (item.kind === 'views') {
       await processViews(item, raw, out, atlas, report, on3d);
+      continue;
+    }
+    if (item.kind === 'fourViews') {
+      // Stage 11e: a v6 four-view sheet (tools/art3d.mjs buildings6); its front view becomes the flat picture.
+      try {
+        await processFourViews(item, raw, out, atlas, report, artDir);
+      } catch (err) {
+        warn(`${item.id}: failed to process the four-view sheet: ${err.message}`);
+        atlas.missing.push({ id: item.id, file: join(item.dir ?? '', item.file), kind: 'fourViews', error: err.message });
+      }
       continue;
     }
     if (item.kind === 'stages') {
@@ -1666,6 +1677,43 @@ async function processViews(item, raw, out, atlas, report, on3d) {
     warn(`${item.id}: failed to process views: ${err.message}`);
     atlas.missing.push({ id: item.id, file: item.dir ?? '', kind: 'views', error: err.message });
   }
+}
+
+/**
+ * Stage 11e: one v6 four-view sheet. tools/art3d.mjs (buildings6) writes
+ * public/assets/buildings6/<id>.json and its atlas textures; here the
+ * front view's flat picture replaces the v5 picture in `views.<id>` (the
+ * entry `item.replaces` names, which must come earlier in the manifest). The
+ * v5 picture's own frame is kept under `v5` (its 11c blocks raw, back, maps,
+ * cloth and living were measured on it and are stale for the v6 picture).
+ */
+async function processFourViews(item, raw, out, atlas, report, artDir) {
+  const lib = {
+    loadImage, keyMagenta, removeSpecks, contentBounds, toSmoothArt, markTribeColour, tribeOptions, savePng,
+    autoBase, WIND_ALPHA_MIN, WIND_ALPHA_MAX, BUILDING_WIDTH, warn,
+  };
+  const res = await buildings6({ item, rawDir: raw, outDir: out, artDir, lib });
+  const id = res.json.id;
+  const old = atlas.views[id];
+  if (!old) throw new Error(`views.${id} (the v5 picture it replaces) is not in the atlas yet`);
+  const f = res.flat;
+  // structPx: the picture's width that is `cells` wide in the world (entityView BUILDING_ART). A
+  // manifest `flatStructScale` keeps the v5 footprint size where the v6 drawing is framed differently.
+  const structPx = Math.round(f.structPx * (item.flatStructScale ?? 1));
+  atlas.views[id] = {
+    ...old,
+    w: f.w, h: f.h, anchor: f.anchor, rawPerPx: f.rawPerPx, base: f.base, structPx,
+    views: { front: { file: f.file, baseRun: 0 } }, mirrored: {}, tribePixels: f.tribePixels,
+    ground: { ...f.ground, ...(old.ground?.round ? { round: true } : {}) },
+    padDebug: undefined,
+    v6: `buildings6/${id}.json`,
+    v5: {
+      file: old.views.front.file, w: old.w, h: old.h, anchor: old.anchor, rawPerPx: old.rawPerPx, base: old.base,
+      structPx: old.structPx, ground: old.ground,
+      note: 'Stage 11e: raw, back, maps, cloth, living and viewAngleDeg in this entry were measured on this v5 picture; they are stale for the v6 front.',
+    },
+  };
+  report.push(`${id}: v6 four views from ${item.file}: ${res.notes.join(', ')}`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

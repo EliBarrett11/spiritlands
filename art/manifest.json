@@ -4774,6 +4774,197 @@
       "keepFacingNote": "the dance turns on purpose",
       "mirrorNote": "fine either way",
       "anchorNote": "torso: the wide lunge (frame 4) planted the feet anchor on the back foot and the dancer jumped sideways"
+    },
+    {
+      "id": "lodge_v6",
+      "kind": "fourViews",
+      "category": "building",
+      "dir": "v6",
+      "file": "lodge_4v.png",
+      "depth": "lodge_4v_depth.png",
+      "replaces": "lodge",
+      "tribeColour": true,
+      "tribeKey": "blue"
+    },
+    {
+      "id": "truth_lodge_v6",
+      "kind": "fourViews",
+      "category": "building",
+      "dir": "v6",
+      "file": "truth_lodge_4v.png",
+      "depth": "truth_lodge_4v_depth.png",
+      "replaces": "truth_lodge",
+      "tribeColour": true,
+      "tribeKey": "blue"
+    },
+    {
+      "id": "ember_lodge_v6",
+      "kind": "fourViews",
+      "category": "building",
+      "dir": "v6",
+      "file": "ember_lodge_4v.png",
+      "depth": "ember_lodge_4v_depth.png",
+      "replaces": "ember_lodge",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "smoke": [
+        {
+          "box": [
+            295,
+            10,
+            390,
+            112
+          ],
+          "from": [
+            335,
+            150
+          ],
+          "what": "fire pit"
+        },
+        {
+          "box": [
+            945,
+            12,
+            1060,
+            118
+          ],
+          "from": [
+            975,
+            160
+          ],
+          "what": "fire pit"
+        },
+        {
+          "box": [
+            305,
+            578,
+            390,
+            685
+          ],
+          "from": [
+            335,
+            730
+          ],
+          "what": "fire pit"
+        },
+        {
+          "box": [
+            895,
+            588,
+            1005,
+            700
+          ],
+          "from": [
+            970,
+            735
+          ],
+          "what": "fire pit"
+        }
+      ]
+    },
+    {
+      "id": "spear_lodge_v6",
+      "kind": "fourViews",
+      "category": "building",
+      "dir": "v6",
+      "file": "spear_lodge_4v.png",
+      "depth": "spear_lodge_4v_depth.png",
+      "replaces": "spear_lodge",
+      "tribeColour": true,
+      "tribeKey": "blue"
+    },
+    {
+      "id": "shade_lodge_v6",
+      "kind": "fourViews",
+      "category": "building",
+      "dir": "v6",
+      "file": "shade_lodge_4v.png",
+      "depth": "shade_lodge_4v_depth.png",
+      "replaces": "shade_lodge",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "smoke": [
+        {
+          "box": [
+            320,
+            575,
+            420,
+            680
+          ],
+          "from": [
+            335,
+            690
+          ],
+          "what": "vent"
+        },
+        {
+          "box": [
+            775,
+            578,
+            868,
+            688
+          ],
+          "from": [
+            860,
+            705
+          ],
+          "what": "vent"
+        }
+      ]
+    },
+    {
+      "id": "tower_v6",
+      "kind": "fourViews",
+      "category": "building",
+      "dir": "v6",
+      "file": "tower_4v.png",
+      "depth": "tower_4v_depth.png",
+      "replaces": "tower",
+      "tribeColour": true,
+      "tribeKey": "blue"
+    },
+    {
+      "id": "dock_v6",
+      "kind": "fourViews",
+      "category": "building",
+      "dir": "v6",
+      "file": "dock_4v.png",
+      "depth": "dock_4v_depth.png",
+      "replaces": "dock",
+      "tribeColour": true,
+      "tribeKey": "blue"
+    },
+    {
+      "id": "balloon_lodge_v6",
+      "kind": "fourViews",
+      "category": "building",
+      "dir": "v6",
+      "file": "balloon_lodge_4v.png",
+      "depth": "balloon_lodge_4v_depth.png",
+      "replaces": "balloon_lodge",
+      "tribeColour": true,
+      "tribeKey": "blue"
+    },
+    {
+      "id": "spirit_circle_v6",
+      "kind": "fourViews",
+      "category": "building",
+      "dir": "v6",
+      "file": "spirit_circle_4v.png",
+      "depth": "spirit_circle_4v_depth.png",
+      "replaces": "spirit_circle",
+      "tribeColour": true,
+      "tribeKey": "blue"
+    },
+    {
+      "id": "campfire_v6",
+      "kind": "fourViews",
+      "category": "building",
+      "dir": "v6",
+      "file": "campfire_4v.png",
+      "replaces": "campfire",
+      "tribeColour": true,
+      "tribeKey": "blue"
     }
   ],
   "$groundComment": "Stage 11: \"ground\" on a building picture is its footprint outline in the picture (fractions of the frame: cx, rx of the width; cy, ry of the height measured up from the bottom; round for an ellipse). Below and inside it the picture is ground (it takes the depth of the ground it shows); above it the picture stands upright on the outline's far edge, so units behind are hidden and show through its gaps. Tuned on ?debug=stages."

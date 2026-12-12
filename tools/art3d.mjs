@@ -1115,3 +1115,765 @@ export async function unitDepthStrip({ id, img, fw, fh, count, rawDir, outDir, a
 }
 
 export { deg };
+
+// ---------------------------------------------------------------------------
+// Stage 11e, part A: Elliott's v6 four-view building sheets (see
+// docs/notes/stage-11e-contract.md section 2 and docs/notes/stage-11e-art.md).
+//
+// Each sheet (art/raw/v6/<id>_4v.png, 1312 x 1199 on magenta) holds four
+// painted views in a 2 x 2 grid: front (top left), right (top right), back
+// (bottom left) and left (bottom right). The views are found by outline, not
+// by cutting the sheet into quarters: every connected piece of the keyed
+// sheet goes to the quarter that holds most of it, and small loose bits
+// (smoke, sparks, feather tips) go to the nearest main piece. Each view is
+// cleaned and tribe-keyed like the v5 pictures, and packed at 1:1 into one
+// power-of-two atlas per building; the relief, bump, glow, cloth and depth
+// textures share that atlas's layout.
+
+/** The views, in contract order: the sheet quarter of view k is k (0 top left, 1 top right, 2 bottom left, 3 bottom right). */
+export const V6_VIEWS = ['front', 'right', 'back', 'left'];
+/** A piece is a main piece when its area is at least this share of the biggest piece (and V6_MAIN_MIN_PX). */
+export const V6_MAIN_SHARE = 0.02;
+export const V6_MAIN_MIN_PX = 600;
+
+/**
+ * 8-connected pieces of an alpha mask (1 = opaque). Returns the label of
+ * every pixel (0 = none, 1..n) and per piece its area, bounding box
+ * [x0, y0, x1, y1) and how many of its pixels fall in each sheet quarter.
+ */
+export function labelPieces(A, w, h) {
+  const n = w * h;
+  const label = new Int32Array(n);
+  const stack = new Int32Array(n);
+  const pieces = [null];
+  const hx = w / 2, hy = h / 2;
+  for (let s = 0; s < n; s++) {
+    if (!A[s] || label[s]) continue;
+    const id = pieces.length;
+    const p = { id, area: 0, box: [w, h, 0, 0], quarters: [0, 0, 0, 0] };
+    pieces.push(p);
+    let top = 0;
+    stack[top++] = s;
+    label[s] = id;
+    while (top) {
+      const i = stack[--top];
+      const x = i % w, y = (i / w) | 0;
+      p.area++;
+      p.quarters[(y >= hy ? 2 : 0) + (x >= hx ? 1 : 0)]++;
+      if (x < p.box[0]) p.box[0] = x;
+      if (y < p.box[1]) p.box[1] = y;
+      if (x + 1 > p.box[2]) p.box[2] = x + 1;
+      if (y + 1 > p.box[3]) p.box[3] = y + 1;
+      for (let dy = -1; dy <= 1; dy++) {
+        const yy = y + dy;
+        if (yy < 0 || yy >= h) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx;
+          if (xx < 0 || xx >= w) continue;
+          const j = yy * w + xx;
+          if (A[j] && !label[j]) { label[j] = id; stack[top++] = j; }
+        }
+      }
+    }
+  }
+  return { label, pieces };
+}
+
+/**
+ * Splits a keyed four-view sheet by outline. Main pieces (area at least
+ * V6_MAIN_SHARE of the biggest, and V6_MAIN_MIN_PX) go to the quarter that
+ * holds most of their pixels; every other piece goes to the view of the main
+ * piece nearest to it (a breadth-first walk out from all main pieces, 8
+ * neighbours). Returns the owning view of every pixel (-1 = background), the
+ * crop of each view (its bounding box, [x0, y0, x1, y1) in sheet px) and a
+ * list of the pieces with where they went, for the report and the tests.
+ */
+export function splitFourViews(img, { mainShare = V6_MAIN_SHARE, mainMinPx = V6_MAIN_MIN_PX } = {}) {
+  const { w, h, data } = img;
+  const n = w * h;
+  const A = new Uint8Array(n);
+  for (let i = 0; i < n; i++) A[i] = data[i * 4 + 3] >= 128 ? 1 : 0;
+  const { label, pieces } = labelPieces(A, w, h);
+  let biggest = 0;
+  for (let k = 1; k < pieces.length; k++) biggest = Math.max(biggest, pieces[k].area);
+  const limit = Math.max(mainMinPx, biggest * mainShare);
+  const viewOf = new Int8Array(pieces.length).fill(-1);
+  const owner = new Int8Array(n).fill(-1);
+  // The walk: every pixel learns the view of its nearest main-piece pixel.
+  const near = new Int8Array(n).fill(-1);
+  const dist = new Int32Array(n).fill(-1);
+  const queue = new Int32Array(n);
+  let qh = 0, qt = 0;
+  for (let k = 1; k < pieces.length; k++) {
+    const p = pieces[k];
+    if (p.area < limit) continue;
+    let best = 0;
+    for (let q = 1; q < 4; q++) if (p.quarters[q] > p.quarters[best]) best = q;
+    viewOf[k] = best;
+    p.main = true;
+  }
+  for (let i = 0; i < n; i++) {
+    const k = label[i];
+    if (k && pieces[k].main) { near[i] = viewOf[k]; dist[i] = 0; queue[qt++] = i; }
+  }
+  while (qh < qt) {
+    const i = queue[qh++];
+    const x = i % w, y = (i / w) | 0;
+    for (let dy = -1; dy <= 1; dy++) {
+      const yy = y + dy;
+      if (yy < 0 || yy >= h) continue;
+      for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx;
+        if (xx < 0 || xx >= w) continue;
+        const j = yy * w + xx;
+        if (dist[j] >= 0) continue;
+        dist[j] = dist[i] + 1;
+        near[j] = near[i];
+        queue[qt++] = j;
+      }
+    }
+  }
+  // Loose pieces: the view nearest to their nearest pixel.
+  const bestD = new Int32Array(pieces.length).fill(2 ** 30);
+  for (let i = 0; i < n; i++) {
+    const k = label[i];
+    if (!k || pieces[k].main) continue;
+    if (dist[i] < bestD[k]) { bestD[k] = dist[i]; viewOf[k] = near[i]; }
+  }
+  const crops = [0, 1, 2, 3].map(() => [w, h, 0, 0]);
+  const area = [0, 0, 0, 0];
+  for (let i = 0; i < n; i++) {
+    const k = label[i];
+    if (!k) continue;
+    const v = viewOf[k];
+    owner[i] = v;
+    area[v]++;
+    const x = i % w, y = (i / w) | 0;
+    const c = crops[v];
+    if (x < c[0]) c[0] = x;
+    if (y < c[1]) c[1] = y;
+    if (x + 1 > c[2]) c[2] = x + 1;
+    if (y + 1 > c[3]) c[3] = y + 1;
+  }
+  for (let v = 0; v < 4; v++) if (!area[v]) throw new Error(`no piece found for the ${V6_VIEWS[v]} view`);
+  const list = pieces.slice(1).map((p) => ({
+    area: p.area, box: p.box, main: !!p.main, view: viewOf[p.id],
+    // A piece that crosses into another quarter than the one it went to (the check the contact sheet shows).
+    spills: p.quarters.some((c, q) => c > 0 && q !== viewOf[p.id]),
+    ...(p.main ? {} : { gap: bestD[p.id] }),
+  }));
+  return { owner, crops, area, pieces: list, mainLimit: limit };
+}
+
+/** The pixels of view `v` (owner map from splitFourViews) inside `crop`, as an RGBA image the crop's size; other views' pixels are transparent. */
+export function viewImage(img, owner, v, crop) {
+  const [x0, y0, x1, y1] = crop;
+  const cw = x1 - x0, chh = y1 - y0;
+  const out = { w: cw, h: chh, data: new Uint8ClampedArray(cw * chh * 4) };
+  for (let y = 0; y < chh; y++) for (let x = 0; x < cw; x++) {
+    const i = (y + y0) * img.w + (x + x0);
+    if (owner[i] !== v) continue;
+    const s = i * 4, d = (y * cw + x) * 4;
+    out.data[d] = img.data[s]; out.data[d + 1] = img.data[s + 1]; out.data[d + 2] = img.data[s + 2]; out.data[d + 3] = img.data[s + 3];
+  }
+  return out;
+}
+
+/** Padding (atlas px) kept clear round every view in the atlas, on each side (so two views are at least twice this apart). */
+export const V6_PAD = 12;
+/** Relief: the depth map's band-pass, a fine blur minus a coarse blur (sigma, sheet px). */
+export const V6_RELIEF_FINE_PX = 3;
+export const V6_RELIEF_COARSE_PX = 24;
+/** The relief's |band| percentile that maps to ±1 (one scale per building, over all four views). */
+export const V6_RELIEF_PERCENTILE = 0.98;
+/** Bump: the depth lightly blurred (sigma, sheet px), plus this share of the picture's brightness. */
+export const V6_BUMP_BLUR_PX = 1.5;
+export const V6_BUMP_LUMA = 0.15;
+/** A depth-map pixel brighter than this is inside the drawn outline (the background is black). */
+export const V6_DEPTH_FLOOR = 12;
+/** How far (sheet px) a depth map may be shifted to line up with its sheet. */
+export const V6_DEPTH_SHIFT_MAX = 8;
+/** Glow: warm light (windows, lanterns, braziers, fire) seeds at hot yellow and grows through hot orange. */
+export const V6_WARM_SEED = { hue: [43, 64], sat: 0.45, val: 0.93 };
+export const V6_WARM_CORE = { hue: [30, 66], sat: [0.08, 0.5], val: 0.97 };
+export const V6_WARM_GROW = { hue: [4, 58], sat: 0.72, val: 0.5 };
+/** Glow: cyan spirit flame seeds at bright cyan-white and grows through bright turquoise. */
+export const V6_CYAN_SEED = { hue: [160, 200], sat: 0.15, val: 0.9 };
+export const V6_CYAN_GROW = { hue: [155, 205], sat: 0.3, val: 0.62 };
+/** Glow: how far (px) a patch may grow from its seeds, and the smallest seed patch that counts. */
+export const V6_GLOW_GROW_PX = 6;
+export const V6_GLOW_MIN_SEED = 6;
+/** Lights: glow pixels within this distance (px) make one light, which needs at least V6_LIGHT_MIN_PX pixels. */
+export const V6_LIGHT_MERGE_PX = 6;
+export const V6_LIGHT_MIN_PX = 40;
+
+const inHue = (hh, [a, b]) => hh >= a && hh <= b;
+
+/** Packs the four crops ([w, h]) at 1:1 into the smallest power-of-two atlas (1024 to 4096 a side) with `pad` clear on every side of each. */
+export function packAtlas(sizes, pad = V6_PAD) {
+  const cands = [[1024, 1024], [2048, 1024], [1024, 2048], [2048, 2048], [4096, 2048], [2048, 4096], [4096, 4096]];
+  const orders = [[0, 1, 2, 3], [...sizes.keys()].sort((a, b) => sizes[b][1] - sizes[a][1] || a - b)];
+  for (const [W, H] of cands) {
+    for (const order of orders) {
+      const rects = [];
+      let x = 0, y = 0, rowH = 0, ok = true;
+      for (const k of order) {
+        const [w, h] = sizes[k];
+        const bw = w + 2 * pad, bh = h + 2 * pad;
+        if (x + bw > W) { x = 0; y += rowH; rowH = 0; }
+        if (x + bw > W || y + bh > H) { ok = false; break; }
+        rects[k] = [x + pad, y + pad, x + pad + w, y + pad + h];
+        x += bw;
+        rowH = Math.max(rowH, bh);
+      }
+      if (ok) return { w: W, h: H, rects };
+    }
+  }
+  throw new Error('the four views do not fit a 4096 px atlas');
+}
+
+/**
+ * For every pixel of a W x H field, the index of the nearest pixel where
+ * `inside` is set (a breadth-first walk, 4 neighbours), so colour and maps
+ * can be bled out of the content into the padding; -1 when there is none.
+ */
+export function nearestInside(inside, W, H) {
+  const n = W * H;
+  const src = new Int32Array(n).fill(-1);
+  const queue = new Int32Array(n);
+  let qh = 0, qt = 0;
+  for (let i = 0; i < n; i++) if (inside[i]) { src[i] = i; queue[qt++] = i; }
+  while (qh < qt) {
+    const i = queue[qh++];
+    const x = i % W;
+    const s = src[i];
+    if (x > 0 && src[i - 1] < 0) { src[i - 1] = s; queue[qt++] = i - 1; }
+    if (x < W - 1 && src[i + 1] < 0) { src[i + 1] = s; queue[qt++] = i + 1; }
+    if (i >= W && src[i - W] < 0) { src[i - W] = s; queue[qt++] = i - W; }
+    if (i + W < n && src[i + W] < 0) { src[i + W] = s; queue[qt++] = i + W; }
+  }
+  return src;
+}
+
+/** Copies every outside pixel's channels from its nearest inside pixel (nearestInside), in place. */
+export function bleed(buf, channels, src, keepAlpha = true) {
+  for (let i = 0; i < src.length; i++) {
+    const s = src[i];
+    if (s < 0 || s === i) continue;
+    const last = keepAlpha && channels === 4 ? 3 : channels;
+    for (let c = 0; c < last; c++) buf[i * channels + c] = buf[s * channels + c];
+  }
+  return buf;
+}
+
+/**
+ * Lines a depth map up with one view: compares the depth map's outline
+ * (pixels above V6_DEPTH_FLOOR) with the view's opaque pixels through their
+ * column and row counts, finds the shift (up to V6_DEPTH_SHIFT_MAX) that
+ * matches them best, and scores the overlap (intersection over union) with
+ * and without it. The shift is kept only when it beats no shift.
+ */
+export function alignDepth(depth, owner, v, crop, W, H) {
+  const S = V6_DEPTH_SHIFT_MAX;
+  const x0 = Math.max(0, crop[0] - S), y0 = Math.max(0, crop[1] - S), x1 = Math.min(W, crop[2] + S), y1 = Math.min(H, crop[3] + S);
+  const cw = x1 - x0, chh = y1 - y0;
+  const colV = new Float64Array(cw), rowV = new Float64Array(chh), colD = new Float64Array(cw), rowD = new Float64Array(chh);
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const i = y * W + x;
+    if (owner[i] === v) { colV[x - x0]++; rowV[y - y0]++; }
+    if (depth[i] > V6_DEPTH_FLOOR) { colD[x - x0]++; rowD[y - y0]++; }
+  }
+  const bestShift = (a, b) => {
+    let best = 0, bestErr = Infinity;
+    for (let d = -S; d <= S; d++) {
+      let err = 0;
+      for (let k = 0; k < a.length; k++) { const j = k + d; const bv = j >= 0 && j < b.length ? b[j] : 0; err += Math.abs(a[k] - bv); }
+      if (err < bestErr - 1e-9 || (Math.abs(err - bestErr) < 1e-9 && Math.abs(d) < Math.abs(best))) { bestErr = err; best = d; }
+    }
+    return best;
+  };
+  const iou = (dx, dy) => {
+    let inter = 0, union = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const a = owner[y * W + x] === v;
+      const xx = x + dx, yy = y + dy;
+      const b = xx >= 0 && yy >= 0 && xx < W && yy < H && depth[yy * W + xx] > V6_DEPTH_FLOOR;
+      if (a && b) inter++;
+      if (a || b) union++;
+    }
+    return union ? inter / union : 0;
+  };
+  const dx = bestShift(colV, colD), dy = bestShift(rowV, rowD);
+  const before = iou(0, 0);
+  const after = dx || dy ? iou(dx, dy) : before;
+  const keep = after > before + 0.002;
+  return { shift: keep ? [dx, dy] : [0, 0], iou: Math.round((keep ? after : before) * 1000) / 1000, iouUnshifted: Math.round(before * 1000) / 1000, found: [dx, dy] };
+}
+
+/**
+ * The glow of one view (RGBA, black = none; alpha 255 where lit):
+ *  - warm (windows, lanterns, braziers, fires): seeds are hot yellow
+ *    (V6_WARM_SEED) or near-white flame cores (V6_WARM_CORE) in patches of
+ *    at least V6_GLOW_MIN_SEED pixels; they grow up to V6_GLOW_GROW_PX
+ *    through hot orange (V6_WARM_GROW). Sunlit thatch is a paler, less
+ *    saturated gold and doesn't seed;
+ *  - cyan (spirit flames and lanterns): seeds are bright cyan-white
+ *    (V6_CYAN_SEED), growing the same way through bright turquoise
+ *    (V6_CYAN_GROW).
+ * Brighter pixels glow more. `include` boxes (view px) light any seed
+ * colour inside them even in a small patch; `exclude` boxes stay dark.
+ */
+export function glowMask6(img, { include = [], exclude = [] } = {}) {
+  const { w, h, data } = img;
+  const n = w * h;
+  const kind = new Uint8Array(n); // 1 warm seed, 2 cyan seed
+  const grow = new Uint8Array(n); // 1 warm grow, 2 cyan grow
+  const V = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const p = i * 4;
+    if (data[p + 3] < 128) continue;
+    const x = i % w, y = (i / w) | 0;
+    if (inAnyBox(exclude, x, y)) continue;
+    const [hh, s, v] = hsv(data[p], data[p + 1], data[p + 2]);
+    V[i] = v;
+    if (inHue(hh, V6_WARM_SEED.hue) && s >= V6_WARM_SEED.sat && v >= V6_WARM_SEED.val) kind[i] = 1;
+    else if (inHue(hh, V6_WARM_CORE.hue) && s >= V6_WARM_CORE.sat[0] && s <= V6_WARM_CORE.sat[1] && v >= V6_WARM_CORE.val) kind[i] = 1;
+    else if (inHue(hh, V6_CYAN_SEED.hue) && s >= V6_CYAN_SEED.sat && v >= V6_CYAN_SEED.val) kind[i] = 2;
+    if (inHue(hh, V6_WARM_GROW.hue) && s >= V6_WARM_GROW.sat && v >= V6_WARM_GROW.val) grow[i] = 1;
+    else if (inHue(hh, V6_CYAN_GROW.hue) && s >= V6_CYAN_GROW.sat && v >= V6_CYAN_GROW.val) grow[i] = 2;
+    if (kind[i]) grow[i] = kind[i];
+  }
+  // Seed patches (4-connected, one colour): small ones are glints, not lights.
+  const lit = new Uint8Array(n);
+  const seen = new Uint8Array(n);
+  const queue = new Int32Array(n);
+  for (let s0 = 0; s0 < n; s0++) {
+    if (!kind[s0] || seen[s0]) continue;
+    const k = kind[s0];
+    let qt = 0;
+    queue[qt++] = s0; seen[s0] = 1;
+    let boxed = false;
+    for (let qh = 0; qh < qt; qh++) {
+      const i = queue[qh], x = i % w;
+      if (!boxed && inAnyBox(include, x, (i / w) | 0)) boxed = true;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+        if (j < 0 || j >= n || seen[j] || kind[j] !== k) continue;
+        seen[j] = 1; queue[qt++] = j;
+      }
+    }
+    if (qt < V6_GLOW_MIN_SEED && !boxed) continue;
+    for (let q = 0; q < qt; q++) lit[queue[q]] = k;
+  }
+  // Grow through the same colour family, V6_GLOW_GROW_PX steps.
+  let front = [];
+  for (let i = 0; i < n; i++) if (lit[i]) front.push(i);
+  for (let step = 0; step < V6_GLOW_GROW_PX && front.length; step++) {
+    const next = [];
+    for (const i of front) {
+      const x = i % w, k = lit[i];
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+        if (j < 0 || j >= n || lit[j] || grow[j] !== k) continue;
+        lit[j] = k; next.push(j);
+      }
+    }
+    front = next;
+  }
+  const out = { w, h, data: new Uint8ClampedArray(n * 4) };
+  let warm = 0, cyan = 0;
+  for (let i = 0; i < n; i++) {
+    if (!lit[i]) continue;
+    const c = lit[i] === 1 ? GLOW_WARM : GLOW_SPIRIT;
+    const k = Math.min(1, 0.35 + 0.7 * V[i]);
+    const p = i * 4;
+    out.data[p] = c[0] * k; out.data[p + 1] = c[1] * k; out.data[p + 2] = c[2] * k; out.data[p + 3] = 255;
+    if (lit[i] === 1) warm++; else cyan++;
+  }
+  return { mask: out, lit, warm, cyan };
+}
+
+/**
+ * Light points from a view's glow (glowMask6 `lit`): glow pixels closer
+ * than V6_LIGHT_MERGE_PX make one light at their centre, if it has at least
+ * V6_LIGHT_MIN_PX pixels. Its kind is the kind of the first `kinds` box
+ * (view px) holding its centre, else a window (warm) or a lantern (cyan).
+ */
+export function lightsFrom(lit, w, h, kinds = []) {
+  const n = w * h;
+  const near = new Float32Array(n);
+  for (let i = 0; i < n; i++) near[i] = lit[i] ? 0 : 1;
+  const d = edgeDistance(near, w, h); // distance from unlit pixels to the nearest lit one
+  const grown = new Uint8Array(n);
+  for (let i = 0; i < n; i++) grown[i] = lit[i] || d[i] <= V6_LIGHT_MERGE_PX / 2 ? 1 : 0;
+  const seen = new Uint8Array(n);
+  const out = [];
+  for (let s = 0; s < n; s++) {
+    if (!grown[s] || seen[s]) continue;
+    const st = [s];
+    seen[s] = 1;
+    let sx = 0, sy = 0, cnt = 0, warm = 0;
+    while (st.length) {
+      const i = st.pop();
+      const x = i % w, y = (i / w) | 0;
+      if (lit[i]) { sx += x; sy += y; cnt++; if (lit[i] === 1) warm++; }
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+        if (j < 0 || j >= n || seen[j] || !grown[j]) continue;
+        seen[j] = 1; st.push(j);
+      }
+    }
+    if (cnt < V6_LIGHT_MIN_PX) continue;
+    const cx = sx / cnt + 0.5, cy = sy / cnt + 0.5;
+    const colour = warm * 2 >= cnt ? 'warm' : 'cyan';
+    const boxed = kinds.find((k) => cx >= k.box[0] && cx < k.box[2] && cy >= k.box[1] && cy < k.box[3]);
+    out.push({ x: cx, row: cy, colour, kind: boxed?.kind ?? (colour === 'warm' ? 'window' : 'lantern'), px: cnt });
+  }
+  return out;
+}
+
+/** Sheet-px boxes [x0, y0, x1, y1] that touch a crop, moved into the crop's own pixels. */
+function boxesInCrop(boxes, crop) {
+  return (boxes ?? []).filter((b) => b[2] > crop[0] && b[0] < crop[2] && b[3] > crop[1] && b[1] < crop[3])
+    .map((b) => [b[0] - crop[0], b[1] - crop[1], b[2] - crop[0], b[3] - crop[1], ...b.slice(4)]);
+}
+
+/**
+ * Clears painted smoke inside boxes (view px, placed over the smoke that
+ * rises clear of the building): smoke painted over the magenta keeps a pink
+ * or lavender cast after keying (hue 250 to 18 degrees, saturation below
+ * 0.4) or is plain grey; everything in a box marked 'all'. Smoke painted
+ * over the roof, posts and fire pit takes their warm colour and stays (it
+ * is baked into the painting). Returns pixels cleared.
+ */
+export function clearSmoke(img, boxes) {
+  const { w, data } = img;
+  let n = 0;
+  for (const [x0, y0, x1, y1, all] of boxes) {
+    for (let y = Math.max(0, y0); y < Math.min(img.h, y1); y++) for (let x = Math.max(0, x0); x < Math.min(w, x1); x++) {
+      const p = (y * w + x) * 4;
+      if (!data[p + 3]) continue;
+      const [hh, sat] = hsv(data[p], data[p + 1], data[p + 2]);
+      if (all === 'all' || sat < 0.08 || (sat < 0.4 && (hh >= 250 || hh <= 18))) { data[p] = data[p + 1] = data[p + 2] = data[p + 3] = 0; n++; }
+    }
+  }
+  return n;
+}
+
+/** A grey PNG (any channels) as one channel the given size, or null when the file is missing. */
+async function loadGrey(path, w, h) {
+  if (!path || !existsSync(path)) return null;
+  const { data, info } = await sharp(path).greyscale().resize(w, h, { fit: 'fill' }).extractChannel(0).raw().toBuffer({ resolveWithObject: true });
+  return { grey: new Uint8Array(data.buffer, data.byteOffset, data.length), w: info.width, h: info.height };
+}
+
+/** Writes a W x H texture of `channels` channels (1, 3 or 4) as PNG. */
+async function saveTexture(buf, W, H, channels, path) {
+  mkdirSync(dirname(path), { recursive: true });
+  await sharp(Buffer.from(buf.buffer, buf.byteOffset, buf.length), { raw: { width: W, height: H, channels } })
+    .png({ compressionLevel: 9, adaptiveFiltering: false }).toFile(path);
+}
+
+/**
+ * Everything stage 11e needs from one v6 sheet (contract section 2). `ctx`:
+ *   item (the manifest entry, kind "fourViews"), rawDir, outDir, artDir,
+ *   lib (process-art helpers: loadImage, keyMagenta, removeSpecks,
+ *   contentBounds, toSmoothArt, markTribeColour, tribeOptions, savePng,
+ *   autoBase, WIND_ALPHA_MIN, WIND_ALPHA_MAX, BUILDING_WIDTH, warn).
+ * Writes public/assets/buildings6/<id>.json and its textures and the flat
+ * front picture sprites/<id>_v6.png, and returns the JSON, the flat
+ * picture's atlas fields and report lines.
+ */
+export async function buildings6(ctx) {
+  const { item, rawDir, outDir, lib } = ctx;
+  const id = item.replaces ?? item.id;
+  const notes = [];
+  const t0 = Date.now();
+  const sheetFile = join(item.dir ?? '', item.file);
+  const sheet = await lib.loadImage(join(rawDir, sheetFile));
+  const SW = sheet.w, SH = sheet.h;
+  lib.keyMagenta(sheet, { speckPx: 8 });
+  const split = splitFourViews(sheet);
+  const loose = split.pieces.filter((p) => !p.main);
+  notes.push(`${split.pieces.length} pieces (${loose.length} loose${split.pieces.some((p) => p.spills) ? `, ${split.pieces.filter((p) => p.spills).length} over a middle line` : ''})`);
+
+  // Each view's own picture, smoke cleared (the code smoke takes over), its crop tightened.
+  const views = [];
+  const smoke = [];
+  for (let v = 0; v < 4; v++) {
+    let crop = split.crops[v];
+    let img = viewImage(sheet, split.owner, v, crop);
+    const boxes = (item.smoke ?? []).filter((s) => {
+      const [x0, y0, x1, y1] = s.box;
+      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+      return cx >= crop[0] && cx < crop[2] && cy >= crop[1] && cy < crop[3];
+    });
+    if (boxes.length) {
+      const cleared = clearSmoke(img, boxes.map((s) => [s.box[0] - crop[0], s.box[1] - crop[1], s.box[2] - crop[0], s.box[3] - crop[1], s.all ? 'all' : undefined]));
+      lib.removeSpecks(img, 40);
+      const b = lib.contentBounds(img);
+      const tight = [crop[0] + b.x, crop[1] + b.y, crop[0] + b.x + b.w, crop[1] + b.y + b.h];
+      img = viewImage({ w: img.w, h: img.h, data: img.data }, ownerAll(img), 0, [b.x, b.y, b.x + b.w, b.y + b.h]);
+      crop = tight;
+      for (const s of boxes) smoke.push({ view: v, from: s.from, what: s.what });
+      notes.push(`${V6_VIEWS[v]}: ${cleared} smoke px cleared`);
+    }
+    const base = baseLine(img);
+    const halfW = (base.x1 - base.x0) / 2;
+    const sinT = Math.sin(rad(item.pitchGuessDeg ?? DEFAULT_VIEW_ANGLE_DEG));
+    views.push({
+      v, name: V6_VIEWS[v], crop, img,
+      groundRow: crop[1] + base.row,
+      anchorGuess: [round2(crop[0] + base.cx), round2(crop[1] + base.row - halfW * (item.planRatio ?? 1) * sinT)],
+      baseWidth: base.x1 - base.x0,
+    });
+  }
+
+  // Depth: Elliott's map lined up with the sheet, or (the Campfire) computed with the 11c method.
+  const depthFile = item.depth ? join(rawDir, item.dir ?? '', item.depth) : null;
+  const depthSheet = await loadGrey(depthFile, SW, SH);
+  if (item.depth && !depthSheet) lib.warn(`${id}: depth map ${item.depth} not found; computing one`);
+  const depthNote = [];
+  for (const view of views) {
+    const { img, crop } = view;
+    const n = img.w * img.h;
+    const d = new Float32Array(n);
+    if (depthSheet) {
+      const al = alignDepth(depthSheet.grey, split.owner, view.v, split.crops[view.v], SW, SH);
+      view.depthAlign = al;
+      const [dx, dy] = al.shift;
+      for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) {
+        const i = y * img.w + x;
+        if (img.data[i * 4 + 3] < 128) continue;
+        const sx = Math.min(SW - 1, Math.max(0, crop[0] + x + dx)), sy = Math.min(SH - 1, Math.max(0, crop[1] + y + dy));
+        d[i] = depthSheet.grey[sy * SW + sx] / 255;
+      }
+      depthNote.push(`${view.name} IoU ${al.iou}${al.shift[0] || al.shift[1] ? ` shifted ${al.shift.join(',')}` : ''}`);
+    } else {
+      const g = depthMap(img, 1);
+      for (let i = 0; i < n; i++) d[i] = g[i] / 255;
+    }
+    view.depth = d;
+  }
+  notes.push(depthSheet ? `depth ${depthNote.join(', ')}` : 'depth computed (11c method)');
+
+  // Relief (band-pass of the depth, one scale per building) and bump (lightly blurred depth plus a little brightness).
+  const mags = [];
+  for (const view of views) {
+    const { img } = view;
+    const { L, A } = lumaAlpha(img);
+    const fine = maskedBlur(view.depth, A, img.w, img.h, V6_RELIEF_FINE_PX);
+    const coarse = maskedBlur(view.depth, A, img.w, img.h, V6_RELIEF_COARSE_PX);
+    const band = new Float32Array(img.w * img.h);
+    for (let i = 0; i < band.length; i++) if (A[i]) { band[i] = fine[i] - coarse[i]; if (i % 3 === 0) mags.push(Math.abs(band[i])); }
+    view.band = band;
+    const soft = maskedBlur(view.depth, A, img.w, img.h, V6_BUMP_BLUR_PX);
+    const lum = maskedBlur(L, A, img.w, img.h, 1);
+    const bump = new Uint8Array(img.w * img.h);
+    for (let i = 0; i < bump.length; i++) if (A[i]) bump[i] = Math.max(0, Math.min(255, Math.round(255 * ((1 - V6_BUMP_LUMA) * soft[i] + V6_BUMP_LUMA * lum[i]))));
+    view.bump = bump;
+    view.A = A;
+  }
+  const reliefScale = Math.max(1e-3, percentile(mags, V6_RELIEF_PERCENTILE));
+  for (const view of views) {
+    const g = new Uint8Array(view.band.length).fill(128);
+    for (let i = 0; i < g.length; i++) if (view.A[i]) g[i] = Math.round(128 + 127 * Math.max(-1, Math.min(1, view.band[i] / reliefScale)));
+    view.relief = g;
+  }
+
+  // Glow and lights (on the colours before the tribe key).
+  const glow6 = item.glow6 ?? {};
+  let warmPx = 0, cyanPx = 0;
+  for (const view of views) {
+    const g = glowMask6(view.img, { include: boxesInCrop(glow6.include, view.crop), exclude: boxesInCrop(glow6.exclude, view.crop) });
+    view.glow = g.mask;
+    warmPx += g.warm; cyanPx += g.cyan;
+    const kinds = boxesInCrop((glow6.kinds ?? []).map((k) => [...k.box, k.kind]), view.crop).map((b) => ({ box: b.slice(0, 4), kind: b[4] }));
+    view.lights = lightsFrom(g.lit, view.img.w, view.img.h, kinds);
+  }
+
+  // Cloth: banners and door cloths in hand-placed rects (sheet px), weight 0 at the hanging edge, 1 at the hem.
+  for (const view of views) {
+    const { img, crop } = view;
+    view.clothGrey = new Uint8Array(img.w * img.h);
+    view.cloth = [];
+    for (const c of item.cloth6 ?? []) {
+      const [x0, y0, x1, y1] = c.rect;
+      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+      if (!(cx >= crop[0] && cx < crop[2] && cy >= crop[1] && cy < crop[3])) continue;
+      const r = [x0 - crop[0], y0 - crop[1], x1 - crop[0], y1 - crop[1]];
+      const m = clothMask(img, r, c.colour ?? 'blue+pale');
+      let hem = -1, cnt = 0;
+      for (let i = 0; i < m.length; i++) if (m[i]) { hem = Math.max(hem, (i / img.w) | 0); cnt++; }
+      if (!cnt) { lib.warn(`${id}: cloth rect ${c.rect.join(',')} holds no cloth`); continue; }
+      const top = Math.max(0, r[1]);
+      for (let i = 0; i < m.length; i++) {
+        if (!m[i]) continue;
+        const y = (i / img.w) | 0;
+        view.clothGrey[i] = Math.max(view.clothGrey[i], Math.round(255 * Math.max(0, Math.min(1, (y - top) / Math.max(1, hem - top)))));
+      }
+      view.cloth.push({ rect: r.map((q, k) => Math.max(0, Math.min(k % 2 ? img.h : img.w, q))), top, px: cnt, what: c.what });
+    }
+  }
+
+  // The tribe key, view by view, as the v5 pictures (blue royal cloth; never turquoise or teal).
+  let tribePixels = 0;
+  for (const view of views) {
+    view.unmarked = { w: view.img.w, h: view.img.h, data: new Uint8ClampedArray(view.img.data) };
+    if (item.tribeColour) {
+      const opts = lib.tribeOptions(item, view.name);
+      const ex = boxesInCrop(item.tribeExclude6, view.crop).map((b) => [b[0] / view.img.w, b[1] / view.img.h, b[2] / view.img.w, b[3] / view.img.h]);
+      opts.exclude = [...(opts.exclude ?? []), ...ex];
+      view.tribePixels = lib.markTribeColour(view.img, false, opts).count;
+      tribePixels += view.tribePixels;
+    }
+  }
+
+  // The atlas: four crops at 1:1, every texture in the same layout, colour and maps bled into the padding.
+  const pack = packAtlas(views.map((vw) => [vw.img.w, vw.img.h]));
+  const W = pack.w, H = pack.h, N = W * H;
+  const colour = new Uint8ClampedArray(N * 4);
+  const relief = new Uint8Array(N).fill(128);
+  const bump = new Uint8Array(N);
+  const depth = new Uint8Array(N);
+  const glow = new Uint8ClampedArray(N * 3);
+  const cloth = new Uint8Array(N);
+  const inside = new Uint8Array(N);
+  for (const view of views) {
+    const [ax, ay] = pack.rects[view.v];
+    view.atlasRect = pack.rects[view.v];
+    const { img } = view;
+    for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) {
+      const i = y * img.w + x, j = (ay + y) * W + (ax + x);
+      if (img.data[i * 4 + 3] < 128) continue;
+      inside[j] = 1;
+      for (let c = 0; c < 3; c++) colour[j * 4 + c] = img.data[i * 4 + c];
+      colour[j * 4 + 3] = 255;
+      relief[j] = view.relief[i];
+      bump[j] = view.bump[i];
+      depth[j] = Math.max(1, Math.round(view.depth[i] * 255));
+      for (let c = 0; c < 3; c++) glow[j * 3 + c] = view.glow.data[i * 4 + c];
+      cloth[j] = view.clothGrey[i];
+    }
+  }
+  const src = nearestInside(inside, W, H);
+  bleed(colour, 4, src, true);
+  bleed(relief, 1, src);
+  bleed(bump, 1, src);
+  bleed(depth, 1, src);
+  const dir6 = join(outDir, 'buildings6');
+  const tex = {
+    colour: `buildings6/${id}.png`, relief: `buildings6/${id}_relief.png`, bump: `buildings6/${id}_bump.png`,
+    glow: `buildings6/${id}_glow.png`, cloth: `buildings6/${id}_cloth.png`, depth: `buildings6/${id}_depth.png`,
+  };
+  await Promise.all([
+    saveTexture(colour, W, H, 4, join(outDir, tex.colour)),
+    saveTexture(relief, W, H, 1, join(outDir, tex.relief)),
+    saveTexture(bump, W, H, 1, join(outDir, tex.bump)),
+    saveTexture(glow, W, H, 3, join(outDir, tex.glow)),
+    saveTexture(cloth, W, H, 1, join(outDir, tex.cloth)),
+    saveTexture(depth, W, H, 1, join(outDir, tex.depth)),
+  ]);
+
+  // Sheet px -> atlas px for view k.
+  const toAtlas = (view, x, row) => [round2(view.atlasRect[0] + (x - view.crop[0])), round2(view.atlasRect[1] + (row - view.crop[1]))];
+  const json = {
+    id,
+    sheet: { file: sheetFile, w: SW, h: SH },
+    depthSource: depthSheet ? { file: join(item.dir ?? '', item.depth), computed: false } : { computed: true, method: 'stage 11c depthMap (edge-distance bulge + brightness detail)' },
+    atlas: { w: W, h: H, pad: V6_PAD },
+    views: views.map((vw) => ({
+      name: vw.name, crop: vw.crop, atlasRect: vw.atlasRect, groundRow: vw.groundRow, anchorGuess: vw.anchorGuess,
+      baseWidth: vw.baseWidth, tribePixels: vw.tribePixels ?? 0,
+      ...(vw.depthAlign ? { depthAlign: vw.depthAlign } : {}),
+    })),
+    textures: tex,
+    reliefScale: round2(reliefScale * 1000) / 1000,
+    cloth: views.flatMap((vw) => vw.cloth.map((c) => ({
+      view: vw.v,
+      rect: [vw.atlasRect[0] + c.rect[0], vw.atlasRect[1] + c.rect[1], vw.atlasRect[0] + c.rect[2], vw.atlasRect[1] + c.rect[3]],
+      top: vw.atlasRect[1] + c.top, px: c.px, ...(c.what ? { what: c.what } : {}),
+    }))),
+    lights: views.flatMap((vw) => vw.lights.map((l) => {
+      const [x, row] = [round2(vw.atlasRect[0] + l.x), round2(vw.atlasRect[1] + l.row)];
+      return { view: vw.v, x, row, colour: l.colour, kind: l.kind, px: l.px, sheet: [round2(vw.crop[0] + l.x), round2(vw.crop[1] + l.row)] };
+    })),
+    smoke: smoke.map((s) => ({ view: s.view, sheet: s.from, atlas: toAtlas(views[s.view], s.from[0], s.from[1]), ...(s.what ? { what: s.what } : {}) })),
+    flat: `sprites/${id}_v6.png`,
+  };
+  notes.push(`atlas ${W}x${H}`, `glow ${warmPx} warm + ${cyanPx} cyan px, ${json.lights.length} lights`, `${json.cloth.length} cloth`, `${tribePixels} tribe px`);
+
+  // The flat look: the front view, scaled and keyed as the v5 finished picture was.
+  const flat = await flatFront(views[0], item, lib, id, outDir);
+  notes.push(flat.note);
+  json.flatInfo = flat.info;
+  mkdirSync(dir6, { recursive: true });
+  const { writeFileSync } = await import('node:fs');
+  writeFileSync(join(dir6, `${id}.json`), JSON.stringify(json, null, 1) + '\n');
+  notes.push(`${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  return { json, flat: flat.atlas, notes };
+}
+
+/** An owner map that gives every opaque pixel of `img` to view 0 (for re-cropping one view's picture). */
+function ownerAll(img) {
+  const o = new Int8Array(img.w * img.h).fill(-1);
+  for (let i = 0; i < o.length; i++) if (img.data[i * 4 + 3] >= 128) o[i] = 0;
+  return o;
+}
+
+/**
+ * The flat front picture (sprites/<id>_v6.png): the front view, before its
+ * tribe key, scaled smoothly to BUILDING_WIDTH like the v5 finished
+ * pictures, its cloth marked to wave in the wind (alpha WIND_ALPHA_MIN..MAX,
+ * as markWind does), then tribe-keyed. Returns the fields that replace the
+ * v5 picture's in atlas.json `views.<id>`.
+ */
+async function flatFront(view, item, lib, id, outDir) {
+  const img = view.unmarked;
+  const b = lib.contentBounds(img);
+  const cell = b.w / lib.BUILDING_WIDTH;
+  const sm = await lib.toSmoothArt(img, lib.BUILDING_WIDTH, { byWidth: true });
+  const frame = sm.img;
+  const k = frame.w / b.w;
+  const base = lib.autoBase(img);
+  const bx = Math.round((base[0] - b.x) * k), by = Math.round((base[1] - b.y) * k);
+  // Cloth weights onto the frame (the same crop and scale as the picture).
+  const cw = await placeLikeSprite({ w: img.w, h: img.h, grey: view.clothGrey }, 1, b, [frame.w, frame.h], [0, 0], [frame.w, frame.h], 0);
+  let windPx = 0;
+  for (let i = 0; i < frame.w * frame.h; i++) {
+    if (frame.data[i * 4 + 3] < 255 || cw[i] < 24) continue;
+    const t = Math.max(0.15, cw[i] / 255) * (item.clothStrength ?? 0.55);
+    frame.data[i * 4 + 3] = Math.round(lib.WIND_ALPHA_MIN + (lib.WIND_ALPHA_MAX - lib.WIND_ALPHA_MIN) * Math.min(1, t));
+    windPx++;
+  }
+  // The tribe key, keeping the wind alphas.
+  let tribePixels = 0;
+  if (item.tribeColour) {
+    const d = frame.data;
+    const alphas = [];
+    for (let p = 3; p < d.length; p += 4) if (d[p] > 0 && d[p] < 255) { alphas.push(p, d[p]); d[p] = 255; }
+    const opts = lib.tribeOptions(item, 'front');
+    const ex = boxesInCrop(item.tribeExclude6, view.crop).map((q) => [(q[0] - b.x) / b.w, (q[1] - b.y) / b.h, (q[2] - b.x) / b.w, (q[3] - b.y) / b.h]);
+    opts.exclude = [...(opts.exclude ?? []), ...ex];
+    tribePixels = lib.markTribeColour(frame, false, opts).count;
+    for (let q = 0; q < alphas.length; q += 2) d[alphas[q]] = alphas[q + 1];
+  }
+  const file = `sprites/${id}_v6.png`;
+  await lib.savePng(frame, join(outDir, file));
+  // The footprint ellipse (the ground split, shares of the frame, cy from the bottom): centred on the anchor guess, as wide as the base line.
+  const ax = (view.anchorGuess[0] - view.crop[0] - b.x) * k, ay = (view.anchorGuess[1] - view.crop[1] - b.y) * k;
+  const halfW = (view.baseWidth / 2) * k;
+  const sinT = Math.sin(rad(item.pitchGuessDeg ?? DEFAULT_VIEW_ANGLE_DEG));
+  const ground = {
+    cx: round2((ax / frame.w) * 1000) / 1000, cy: round2(((frame.h - ay) / frame.h) * 1000) / 1000,
+    rx: round2((halfW / frame.w) * 1000) / 1000, ry: round2(((halfW * sinT * (item.planRatio ?? 1)) / frame.h) * 1000) / 1000,
+    ...(item.round ? { round: true } : {}),
+  };
+  const atlas = {
+    w: frame.w, h: frame.h, anchor: [bx, by], rawPerPx: round2(cell),
+    base: [round2((base[0] - b.x) * k), round2((base[1] - b.y) * k)],
+    structPx: frame.w, file, tribePixels, ground, windPx,
+  };
+  return {
+    atlas,
+    info: { w: frame.w, h: frame.h, rawPerPx: round2(cell), sheetCrop: [view.crop[0] + b.x, view.crop[1] + b.y, view.crop[0] + b.x + b.w, view.crop[1] + b.y + b.h], baseWidthPx: round2(view.baseWidth * k) },
+    note: `flat ${frame.w}x${frame.h} (${cell.toFixed(2)} sheet px per px, ${windPx} wind px, ${tribePixels} tribe px)`,
+  };
+}
