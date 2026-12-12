@@ -50,7 +50,7 @@
     "#f4e29c",
     "#e3e5cf"
   ],
-  "decalTexelsPerStep": 80,
+  "decalTexelsPerStep": 213,
   "tribeKeyLevel": 214,
   "tiles": {
     "thatch": {
@@ -313,8 +313,8 @@
     "thatch_fringe": {
       "file": "decals/thatch_fringe.png",
       "size": [
-        138,
-        22
+        376,
+        60
       ],
       "steps": 0.28,
       "wrap": "x"
@@ -322,8 +322,8 @@
     "banner_door": {
       "file": "decals/banner_door.png",
       "size": [
-        37,
-        46
+        98,
+        121
       ],
       "steps": 0.46,
       "mask": "mask/banner_door.png"
@@ -331,8 +331,8 @@
     "window": {
       "file": "decals/window.png",
       "size": [
-        20,
-        18
+        53,
+        49
       ],
       "steps": 0.25,
       "glow": "glow/window.png"
@@ -340,40 +340,40 @@
     "feather_blue": {
       "file": "decals/feather_blue.png",
       "size": [
-        8,
-        30
+        21,
+        85
       ],
       "steps": 0.4
     },
     "feather_teal": {
       "file": "decals/feather_teal.png",
       "size": [
-        8,
-        30
+        21,
+        85
       ],
       "steps": 0.4
     },
     "feather_cream": {
       "file": "decals/feather_cream.png",
       "size": [
-        8,
-        30
+        21,
+        85
       ],
       "steps": 0.4
     },
     "crown_band": {
       "file": "decals/crown_band.png",
       "size": [
-        44,
-        27
+        117,
+        71
       ],
       "steps": 0.55
     },
     "lantern": {
       "file": "decals/lantern.png",
       "size": [
-        12,
-        28
+        33,
+        77
       ],
       "steps": 0.36,
       "glow": "glow/lantern.png"
