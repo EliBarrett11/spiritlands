@@ -832,7 +832,7 @@ export const UNIT_BULGE_PERCENTILE = 0.98;
 export const UNIT_DEPTH_CELL_DIV = 3;
 
 /**
- * Enclosed holes in the main shape up to this many pixels count as inside
+ * Enclosed holes in the kept shape up to this many pixels count as inside
  * for the edge distance only (they stay 0 in the strip): keying leaves a few
  * pin-holes in painted eyes and gems, and each would dent the bulge.
  */
@@ -868,13 +868,27 @@ export function unitDepthCell(fw, fh) {
   return [Math.max(1, Math.round(fw / UNIT_DEPTH_CELL_DIV)), Math.max(1, Math.round(fh / UNIT_DEPTH_CELL_DIV))];
 }
 
+/** Regions of a frame smaller than this share of its largest region are specks (depth 0). */
+export const UNIT_SPECK_SHARE = 0.02;
+
 /** The largest 8-connected region of alpha >= 128 in an RGBA picture (1 inside, 0 outside). Ties keep the first found. */
 export function largestRegion(img) {
+  return keptRegions(img, 1);
+}
+
+/**
+ * The frame's shape: every 8-connected region of alpha >= 128 whose area is
+ * at least `share` of the largest region's (1 inside, 0 outside), so a
+ * dropped shield or a flying staff piece keeps its own depth and only specks
+ * go. With share 1, only the largest region (ties: the first found).
+ */
+export function keptRegions(img, share = UNIT_SPECK_SHARE) {
   const { w, h, data } = img;
   const n = w * h;
   const label = new Int32Array(n);
   const stack = new Int32Array(n);
   let best = 0, bestSize = 0, next = 0;
+  const sizes = [0];
   for (let s = 0; s < n; s++) {
     if (label[s] || data[s * 4 + 3] < 128) continue;
     const id = ++next;
@@ -896,10 +910,16 @@ export function largestRegion(img) {
         }
       }
     }
+    sizes[id] = size;
     if (size > bestSize) { bestSize = size; best = id; }
   }
   const m = new Uint8Array(n);
-  if (best) for (let i = 0; i < n; i++) if (label[i] === best) m[i] = 1;
+  if (!best) return m;
+  for (let i = 0; i < n; i++) {
+    const id = label[i];
+    if (!id) continue;
+    if (share >= 1 ? id === best : sizes[id] >= share * bestSize) m[i] = 1;
+  }
   return m;
 }
 
@@ -998,13 +1018,15 @@ export function cellAlpha(img, cw, ch) {
 
 /**
  * The depth of one normalised unit frame, at full size (Float32, 0..1.2,
- * 0 outside the main shape), and the main shape's mask. The prompt's
+ * 0 outside the shape), and the shape's mask: every region of at least
+ * UNIT_SPECK_SHARE of the largest, each bulging from its own edge distance,
+ * all normalised by one p98 over the kept pixels. The prompt's
  * Part 1 formula; see docs/notes/stage-11d-contract.md.
  */
 export function unitDepthFull(img) {
   const { w, h } = img;
   const n = w * h;
-  const M = largestRegion(img);
+  const M = keptRegions(img);
   const d = euclideanDistance(fillPinholes(M, w, h), w, h);
   const inside = [];
   for (let i = 0; i < n; i++) if (M[i]) inside.push(d[i]);
@@ -1014,7 +1036,7 @@ export function unitDepthFull(img) {
     const p = i * 4;
     L[i] = (0.299 * img.data[p] + 0.587 * img.data[p + 1] + 0.114 * img.data[p + 2]) / 255;
   }
-  // Blurred inside the main shape only, so the transparent surround doesn't darken the edges.
+  // Blurred inside the kept shape only, so the transparent surround doesn't darken the edges.
   const fine = maskedBlur(L, M, w, h, UNIT_DETAIL_FINE_PX);
   const coarse = maskedBlur(L, M, w, h, UNIT_DETAIL_COARSE_PX);
   const v = new Float32Array(n);
@@ -1031,8 +1053,8 @@ export function unitDepthFull(img) {
 
 /**
  * One frame's depth cell (Uint8, depth / 1.2 in 0..255): the full-size
- * depth averaged over the main shape into the cell, then 0 wherever the
- * frame's alpha or the main shape, each scaled to the cell, is under 128.
+ * depth averaged over the kept shape into the cell, then 0 wherever the
+ * frame's alpha or the kept shape, each scaled to the cell, is under 128.
  * Inside pixels are at least 1, so 0 means "outside".
  */
 export function unitDepthCellPixels(img, cw, ch) {

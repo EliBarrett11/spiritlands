@@ -1,13 +1,14 @@
 // Stage 11d (art pipeline): the unit depth strips. Every unit animation
 // sheet and every unit still in the atlas has a strip of one cell per frame
 // (round(frame / 3)), zero wherever the frame's alpha scaled to the cell is
-// under 128, and non-zero inside the body.
+// under 128, and non-zero inside every kept region (all but specks under 2%
+// of the largest region).
 import { describe, expect, it } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
 // @ts-expect-error: plain ES module without types
-import { areaResample, cellAlpha, unitDepthCell, unitDepthFull, unitDepthCellPixels, euclideanDistance, largestRegion, fillPinholes } from '../../tools/art3d.mjs';
+import { areaResample, cellAlpha, unitDepthCell, unitDepthFull, unitDepthCellPixels, euclideanDistance, largestRegion, keptRegions, fillPinholes } from '../../tools/art3d.mjs';
 
 const root = join(__dirname, '..', '..');
 const assets = join(root, 'public/assets');
@@ -65,13 +66,14 @@ describe('stage 11d art: unit depth strips', () => {
       e.frames.forEach((f, k) => {
         const frame = cut(sheet, f.x, f.y, f.w, f.h);
         const ac: Float32Array = cellAlpha(frame, d.cellW, d.cellH);
-        // The frame's main shape (largest 8-connected alpha >= 128 region) scaled to the cell.
-        const main: Float32Array = areaResample(Float32Array.from(largestRegion(frame) as Uint8Array), f.w, f.h, d.cellW, d.cellH);
-        let body = 0, bodyLit = 0, outsideLit = 0, peak = 0;
+        // The frame's kept shape (every 8-connected alpha >= 128 region of at least 2% of the largest) scaled to the cell.
+        const main: Float32Array = areaResample(Float32Array.from(keptRegions(frame) as Uint8Array), f.w, f.h, d.cellW, d.cellH);
+        let body = 0, bodyLit = 0, outsideLit = 0, peak = 0, inside = 0;
         for (let y = 0; y < d.cellH; y++) for (let x = 0; x < d.cellW; x++) {
           const i = y * d.cellW + x;
           const v = strip.data[y * strip.w + k * d.cellW + x]!;
           if (ac[i]! < 128) { if (v) outsideLit++; continue; }
+          inside++;
           peak = Math.max(peak, v);
           if (main[i]! * 255 < 128) continue;
           body++;
@@ -79,20 +81,61 @@ describe('stage 11d art: unit depth strips', () => {
         }
         expect(outsideLit, `${id} frame ${k}: depth outside the figure`).toBe(0);
         expect(body, `${id} frame ${k}`).toBeGreaterThan(20);
-        expect(bodyLit, `${id} frame ${k}: body pixels without depth`).toBe(body);
+        expect(bodyLit, `${id} frame ${k}: figure pixels without depth`).toBe(body);
+        // Only specks may be left without depth.
+        expect(inside - bodyLit, `${id} frame ${k}: figure pixels without depth`).toBeLessThanOrEqual(Math.max(3, inside * 0.03));
         // The body's middle is pushed well forward (bulge 1 is 0.9, stored 0.75 x 255).
         expect(peak, `${id} frame ${k}: deepest point`).toBeGreaterThan(130);
       });
     }));
   });
 
-  it('uses the exact Euclidean distance and keeps only the main shape', () => {
-    const w = 12, h = 9;
+  it("gives the Shieldbearer's flung shield and blade their own depth (ragdoll)", async () => {
+    const e = atlas.animations.spearbearer_ragdoll;
+    const d = e.depth;
+    const sheet = await rgba(join(assets, e.file));
+    const strip = await grey(join(assets, d.file));
+    let frames = 0;
+    e.frames.forEach((f: { x: number; y: number; w: number; h: number }, k: number) => {
+      const frame = cut(sheet, f.x, f.y, f.w, f.h);
+      const kept: Uint8Array = keptRegions(frame), main: Uint8Array = largestRegion(frame);
+      // The pieces apart from the body: the shield and the blade.
+      const piece = new Float32Array(kept.length);
+      let area = 0;
+      for (let i = 0; i < kept.length; i++) if (kept[i] && !main[i]) { piece[i] = 1; area++; }
+      if (area < 0.1 * f.w * f.h * 0.05) return;
+      frames++;
+      const pc: Float32Array = areaResample(piece, f.w, f.h, d.cellW, d.cellH);
+      const ac: Float32Array = cellAlpha(frame, d.cellW, d.cellH);
+      let n = 0, lit = 0, peak = 0;
+      for (let y = 0; y < d.cellH; y++) for (let x = 0; x < d.cellW; x++) {
+        const i = y * d.cellW + x;
+        if (pc[i]! < 0.5 || ac[i]! < 128) continue;
+        const v = strip.data[y * strip.w + k * d.cellW + x]!;
+        n++;
+        if (v) lit++;
+        peak = Math.max(peak, v);
+      }
+      expect(n, `frame ${k}`).toBeGreaterThan(10);
+      expect(lit, `frame ${k}: shield and blade pixels with depth`).toBe(n);
+      expect(peak, `frame ${k}: the shield bulges`).toBeGreaterThan(100);
+    });
+    // The shield is flung clear of the body in every frame.
+    expect(frames).toBe(e.frames.length);
+  });
+
+  it('uses the exact Euclidean distance and drops only specks', () => {
+    const w = 13, h = 11;
     const img: Img = { w, h, data: new Uint8ClampedArray(w * h * 4) };
-    for (let y = 1; y < 8; y++) for (let x = 1; x < 8; x++) img.data[(y * w + x) * 4 + 3] = 255;
-    img.data[(4 * w + 10) * 4 + 3] = 255; // a speck
+    for (let y = 1; y < 10; y++) for (let x = 1; x < 10; x++) img.data[(y * w + x) * 4 + 3] = 255;
+    img.data[(4 * w + 11) * 4 + 3] = 255; // a speck
     const m: Uint8Array = largestRegion(img);
-    expect(m[4 * w + 10]).toBe(0);
+    expect(m[4 * w + 11]).toBe(0);
+    // A one-pixel speck is under 2% of the 81 px square: dropped by keptRegions too; a 2 px piece is kept.
+    expect((keptRegions(img) as Uint8Array)[4 * w + 11]).toBe(0);
+    img.data[(5 * w + 11) * 4 + 3] = 255;
+    expect((keptRegions(img) as Uint8Array)[4 * w + 11]).toBe(1);
+    img.data[(5 * w + 11) * 4 + 3] = 0;
     expect(m[4 * w + 4]).toBe(1);
     const d: Float32Array = euclideanDistance(m, w, h);
     expect(d[4 * w + 4]).toBeCloseTo(4);
@@ -103,7 +146,7 @@ describe('stage 11d art: unit depth strips', () => {
     holed[4 * w + 4] = 0;
     const filled: Uint8Array = fillPinholes(holed, w, h);
     expect(filled[4 * w + 4]).toBe(1);
-    expect(filled[4 * w + 10]).toBe(0);
+    expect(filled[4 * w + 11]).toBe(0);
   });
 
   it('follows the formula: a disc is a rounded bulge, 0 outside, peak 0.9 before detail', () => {
