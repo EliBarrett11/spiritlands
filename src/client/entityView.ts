@@ -57,6 +57,7 @@ import { drawsBuilding, getLook, type PicturePoint } from './buildings3d'; // st
 // 11e(D): the v6 building rules (prompt parts 5 and 6).
 import { activeShapes, setBurn, setRise, type ShapePlacement } from './proxy/shapesView';
 import type { Proxy6 } from './proxy/v6';
+import { drawScaleOf } from './buildingScale'; // 11f(Z)
 import {
   COLLAPSE_DUST_STEP, PRAYER_CLEAR_CELLS, RISE_DUST_STEPS, burnState, clearOfStones, foundation6, placedPoint, riseAt,
   shapePlaced, stoneRadius, typicalStep,
@@ -1053,7 +1054,8 @@ export class EntityView {
         if (getLook() !== 'flat') {
           decals.add(_pp, PRAYER_PATH_DECAL_STEPS * typicalStep(match.planet.n), DECAL_PRAYER_PATH, 1, this.groundNormal(view, _dir, width * 0.5, _pn));
         } else if (FOUNDATIONS) {
-          decals.add(_pp, width * 0.78, DECAL_WORN_RING, 1, this.groundNormal(view, _dir, width * 0.5, _pn));
+          // 11f(Z): under the circle as drawn.
+          decals.add(_pp, width * 0.78 * drawScaleOf('spirit_circle'), DECAL_WORN_RING, 1, this.groundNormal(view, _dir, width * 0.5, _pn));
         }
         const b = this.drawBuilding(view, e.id, _dir, 'spirit_circle', width / cell, e.face, e.facing, camera, time, {
           tribe: e.tribe, shadow: 0.5, char: out ? 0.85 : undefined,
@@ -1219,7 +1221,9 @@ export class EntityView {
     const meas = BUILDING_ART[art] ?? { structPx: 200, frontPx: 90 };
     const v = this.pickView(view, id, art, face, facing, dir, camera);
     const frame = this.atlas.get(v.set).frames[0]!;
-    const perPx = (cells * cell) / meas.structPx;
+    // 11f(Z): drawn smaller than the sim footprint (buildingScale.ts); everything below follows perPx.
+    const k = drawScaleOf(art);
+    const perPx = (cells * cell * k) / meas.structPx;
     const width = frame.w * perPx;
     const height = frame.h * perPx;
     const nrm = this.groundNormal(view, dir, cells * cell * 0.5, _bn);
@@ -1229,8 +1233,8 @@ export class EntityView {
     const drawer = !o.ghost && o.reveal === undefined && !(o.crossfade === false && o.char === undefined && o.opacity !== undefined)
       ? drawsBuilding({ art }) : null;
     const ground = drawer ? _bg.copy(_bp) : null;
-    if (o.shadow && !drawer?.castsShadows?.()) this.decals.add(_bp, cells * cell * o.shadow, DECAL_SHADOW, 0.85 * (o.opacity ?? 1), nrm);
-    if (CONTACT_SHADOWS) this.decals.add(_bp, cells * cell * 0.44, DECAL_CONTACT, 0.6 * (o.opacity ?? 1), nrm);
+    if (o.shadow && !drawer?.castsShadows?.()) this.decals.add(_bp, cells * cell * k * o.shadow, DECAL_SHADOW, 0.85 * (o.opacity ?? 1), nrm);
+    if (CONTACT_SHADOWS) this.decals.add(_bp, cells * cell * k * 0.44, DECAL_CONTACT, 0.6 * (o.opacity ?? 1), nrm);
     // Sorted by the middle of the footprint: a unit beside the hut isn't hidden
     // by it, one behind it is.
     const sortAt = _bs.copy(_bp);
@@ -1391,7 +1395,8 @@ export class EntityView {
     if (selected || (enemy && !e.wreck)) {
       // A selection ring round the footprint's middle (red for an enemy building under the cursor).
       this.groundPos(view, _cdir, _pos);
-      this.decals.add(_pos, this.cell * Math.max(fam.footprint[0], fam.footprint[1]) * 0.3, selected ? DECAL_SELECT : DECAL_ENEMY, 1,
+      // 11f(Z): round the building as drawn (buildingScale.ts).
+      this.decals.add(_pos, this.cell * Math.max(fam.footprint[0], fam.footprint[1]) * 0.3 * drawScaleOf(fam.finished), selected ? DECAL_SELECT : DECAL_ENEMY, 1,
         this.groundNormal(view, _cdir, this.cell, _nrm));
     }
     // Stage 8: set alight by a fireball or a Shade, it burns until the fire's damage is done.
@@ -1457,8 +1462,9 @@ export class EntityView {
     const centre = _sc.copy(dir);
     const fv = facingVector(face, facing, centre, _fv2);
     const sv = _sv.crossVectors(centre, fv).normalize();
-    const hw = ((fam.footprint[0] * 0.5 + 0.08) * this.cell) / PLANET_RADIUS;
-    const hd = ((fam.footprint[1] * 0.5 + 0.08) * this.cell) / PLANET_RADIUS;
+    const ks = drawScaleOf(fam.finished); // 11f(Z): the stakes round the building as drawn
+    const hw = ((fam.footprint[0] * 0.5 * ks + 0.08) * this.cell) / PLANET_RADIUS;
+    const hd = ((fam.footprint[1] * 0.5 * ks + 0.08) * this.cell) / PLANET_RADIUS;
     const pole = this.atlas.get('fx_pole').frames[0]!;
     const kinH = this.kinHeight;
     const building = rise > 0;
@@ -1525,22 +1531,24 @@ export class EntityView {
    */
   private drawPlot(
     view: PlanetView, centre: THREE.Vector3, face: number, facing: number, fam: BuildingFamily, camera: THREE.Camera,
-    kind: number, alpha: number, grow: number, hug = false,
+    kind: number, alpha: number, grow: number, hug = false, drawn = true,
   ): void {
     if (alpha <= 0.002) return;
     const up = _pu.copy(centre).normalize();
     facingVector(face, facing, up, _pfv);
     _psv.crossVectors(up, _pfv).normalize();
     _pcr.setFromMatrixColumn(camera.matrixWorld, 0);
-    const [fw, fd] = fam.footprint;
+    // 11f(Z): the site plot and foundation fit the building as drawn; the build ghost's plot keeps the sim footprint.
+    const ks = drawn ? drawScaleOf(fam.finished) : 1;
+    const fw = fam.footprint[0] * ks, fd = fam.footprint[1] * ks;
     let { hx, hy } = alignedPlot(up, _psv, _pfv, _pcr, fw, fd, !!fam.round, _pax);
     if (hug) {
       // A foundation hugs the picture: no wider than the building is drawn, and as deep for its shape.
-      const half = fam.cells / 2;
+      const half = (fam.cells * ks) / 2;
       hx = Math.min(hx, half);
-      hy = Math.min(hy, fam.round ? half : half * Math.min(1, fd / fw) + 0.25);
+      hy = Math.min(hy, fam.round ? half : half * Math.min(1, fd / fw) + 0.25 * ks);
     }
-    const cap = Math.max(fw, fd) / 2 + FOUNDATION_MARGIN_CELLS;
+    const cap = Math.max(fam.footprint[0], fam.footprint[1]) / 2 + FOUNDATION_MARGIN_CELLS; // (the walkway ring round the sim footprint)
     const gx = Math.min(cap, hx + grow), gy = Math.min(cap, hy + grow);
     this.groundPos(view, centre, _pp);
     this.decals.add(_pp, gy * this.cell, kind, alpha, this.groundNormal(view, centre, this.cell * Math.min(gx, gy), _pn), _pax, gx / gy);
@@ -1573,7 +1581,7 @@ export class EntityView {
     const fam = familyOf(g.btype);
     const centre = buildingDir(match.planet.n, g.face, g.i, g.j, g.btype, g.facing, _cdir);
     // Stage 11: its plot under it, lined up with the picture, green where it fits and red where it doesn't.
-    this.drawPlot(view, centre, g.face, g.facing, fam, camera, (fam.round ? DECAL_GHOST_PLOT_ROUND : DECAL_GHOST_PLOT) + (g.ok ? 0 : 1), 0.95, 0.05);
+    this.drawPlot(view, centre, g.face, g.facing, fam, camera, (fam.round ? DECAL_GHOST_PLOT_ROUND : DECAL_GHOST_PLOT) + (g.ok ? 0 : 1), 0.95, 0.05, false);
     this.drawBuilding(view, GHOST_ID, centre, fam.finished, fam.cells, g.face, g.facing, camera, time, {
       ghost: g.ok ? 1 : 2, tribe: 0,
     });
@@ -1840,7 +1848,7 @@ export class EntityView {
       if (pl && stand) {
         footAt = placedPoint(pl.p, stand, _tf);
         base.add(_ts.subVectors(footAt, ground));
-      } else base.addScaledVector(up, this.cell * TOWER_PLATFORM_CELLS);
+      } else base.addScaledVector(up, this.cell * TOWER_PLATFORM_CELLS * drawScaleOf(TOWER_FAMILY.finished)); // 11f(Z)
     }
     // 11e(D): praying at a 3D Spirit Circle: never inside a stone.
     // 11f(R): the stones now end at 1.7 steps and the sim's ring starts at 2.6, so this only guards

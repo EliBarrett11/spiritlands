@@ -28,6 +28,7 @@ import {
 import { BUMP_V6, PENNANT_SWAY_V6, TRIBE_LINEAR, createShape6Material } from './material';
 import type { SunShadow } from '../sunShadow';
 import { spiritCircleScale } from '../rules6'; // 11f(R)
+import { drawScaleOf } from '../buildingScale'; // 11f(Z)
 
 /** Buildings drawn flat in the game even in Shapes (none: the Spirit Circle is 3D). */
 export const SHAPES_FLAT_IN_GAME: readonly string[] = [];
@@ -190,7 +191,8 @@ export class ShapesView implements BuildingDrawer {
    * typical steps from the centre (11f).
    */
   scaleOf(t: Type6, perPx: number): number {
-    if (t.id === 'spirit_circle' && this.cell > 0) return spiritCircleScale(t.proxy, this.cell); // 11f(R): sized from its art (rules6)
+    // 11f(R): sized from its art (rules6); 11f(Z): × the drawn-size factor (buildingScale.ts), as perPx is for the rest.
+    if (t.id === 'spirit_circle' && this.cell > 0) return spiritCircleScale(t.proxy, this.cell) * drawScaleOf(t.id);
     return (perPx / t.flatRawPerPx) * (t.proxy.views[0]!.scale || 1);
   }
 
