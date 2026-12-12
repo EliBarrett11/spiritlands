@@ -10,6 +10,9 @@
 //
 // &id=lodge shows one building. &view=turn shows only the turntables.
 // &force=0 draws every vertex from view 0 (a check of the projection).
+// Blending: by the camera's direction among the views that see each point
+// (the .vis.bin extra; the default), or &blend=normal for the baked weights
+// alone (by the way each face points).
 //
 // It reads only B's files (public/assets/proxies/<id>.json and .v6.high.bin)
 // and the pictures: part A's atlas (public/assets/buildings6/) when there is
@@ -34,6 +37,30 @@ const IDS = ['lodge', 'truth_lodge', 'ember_lodge', 'spear_lodge', 'shade_lodge'
 const params = new URLSearchParams(location.search);
 /** &force=k: every vertex from view k (checks the projection; the painted view k then matches exactly). */
 const FORCE_VIEW = params.has('force') ? Number(params.get('force')) : -1;
+/**
+ * How views are blended. `camera` (the default): the views that see each
+ * point (the vis.bin extra), weighted by how near the camera is to each, so
+ * each painted camera shows its own picture exactly; the baked weights fill
+ * in where no near view sees. `normal` (&blend=normal): the baked weights
+ * alone (contract section 4), by the way each face points.
+ */
+const BY_CAMERA = params.get('blend') !== 'normal';
+
+/** Per-view weights for a camera at azimuth `azDeg`: near views count most (fading over about 20 degrees). */
+const angleGap = (a: number, b: number): number => Math.abs((((a - b) % 360) + 540) % 360 - 180);
+
+/** Camera weights: a bell around each painted camera, narrower where views
+ *  sit close together (the Tower's corner views are only ~30 degrees off the
+ *  front), so a painted camera sees its own picture almost alone. */
+function cameraWeights(p: ProxyFile, azDeg: number): THREE.Vector4 {
+  const views = p.views!;
+  const w = views.map((v, k) => {
+    const gap = Math.min(...views.filter((_, j) => j !== k).map((o) => angleGap(v.azimuthDeg, o.azimuthDeg)));
+    const sigma = Math.min(20, Math.max(8, 0.4 * gap));
+    return Math.exp(-((angleGap(azDeg, v.azimuthDeg) / sigma) ** 2)) + 1e-3;
+  });
+  return new THREE.Vector4(w[0], w[1], w[2], w[3]);
+}
 
 interface Pictures {
   /** The atlas (A's colour atlas, or the keyed sheet), its pixels and texture. */
@@ -110,7 +137,7 @@ async function loadPictures(id: string, p: ProxyFile): Promise<Pictures | null> 
 }
 
 /** The proxy mesh with the baked attributes, and a material that wraps the four views (debug copy of contract section 5). */
-function proxyMesh(bin: ArrayBuffer, p: ProxyFile, pics: Pictures, lit: boolean): THREE.Mesh {
+function proxyMesh(bin: ArrayBuffer, vis: Uint8Array | null, p: ProxyFile, pics: Pictures, lit: boolean): THREE.Mesh {
   const { vertices, index } = readBin(bin);
   const nv = vertices.length / BIN_FLOATS;
   const geo = new THREE.BufferGeometry();
@@ -128,6 +155,10 @@ function proxyMesh(bin: ArrayBuffer, p: ProxyFile, pics: Pictures, lit: boolean)
   geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
   // Four weights, one per view: they interpolate cleanly across a triangle whose corners take different views.
   geo.setAttribute('w4', new THREE.BufferAttribute(w4, 4));
+  // The optional extra: which views see each vertex (bit k), for blending by the camera's direction.
+  const s4 = new Float32Array(nv * 4);
+  for (let k = 0; k < nv; k++) for (let j = 0; j < 4; j++) s4[k * 4 + j] = vis && vis[k]! & (1 << j) ? 1 : 0;
+  geo.setAttribute('s4', new THREE.BufferAttribute(s4, 4));
   geo.setIndex(new THREE.BufferAttribute(index, 1));
   const v = p.views!;
   const mat = new THREE.ShaderMaterial({
@@ -136,16 +167,23 @@ function proxyMesh(bin: ArrayBuffer, p: ProxyFile, pics: Pictures, lit: boolean)
       uSize: { value: new THREE.Vector2(pics.w, pics.h) },
       uCam: { value: v.map((c) => new THREE.Vector4(c.azimuthDeg * Math.PI / 180, c.pitchDeg * Math.PI / 180, c.scale, 0)) },
       uAnchor: { value: v.map((c, k) => new THREE.Vector4(c.anchor[0], c.anchor[1], pics.rects[k]!.atlasRect[0]! - pics.rects[k]!.crop[0]!, pics.rects[k]!.atlasRect[1]! - pics.rects[k]!.crop[1]!)) },
+      // Each view's crop on the sheet: a point projecting outside it takes nothing from that view
+      // (on the raw sheet it would otherwise pick up the neighbouring painting).
+      uCrop: { value: pics.rects.map((r) => new THREE.Vector4(r.crop[0], r.crop[1], r.crop[2], r.crop[3])) },
       uLit: { value: lit ? 1 : 0 },
       uSun: { value: new THREE.Vector3(0.45, 0.85, 0.3).normalize() },
+      uCamW: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uByCamera: { value: BY_CAMERA ? 1 : 0 },
     },
     vertexShader: /* glsl */ `
       attribute vec4 w4;
+      attribute vec4 s4;
       varying vec4 vW;
+      varying vec4 vS;
       varying vec3 vP;
       varying vec3 vN;
       void main() {
-        vW = w4; vP = position; vN = normalize(mat3(modelMatrix) * normal);
+        vW = w4; vS = s4; vP = position; vN = normalize(mat3(modelMatrix) * normal);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: /* glsl */ `
@@ -153,9 +191,13 @@ function proxyMesh(bin: ArrayBuffer, p: ProxyFile, pics: Pictures, lit: boolean)
       uniform vec2 uSize;
       uniform vec4 uCam[4];
       uniform vec4 uAnchor[4];
+      uniform vec4 uCrop[4];
       uniform float uLit;
       uniform vec3 uSun;
+      uniform vec4 uCamW;
+      uniform float uByCamera;
       varying vec4 vW;
+      varying vec4 vS;
       varying vec3 vP;
       varying vec3 vN;
       vec4 viewColour(int k) {
@@ -164,13 +206,19 @@ function proxyMesh(bin: ArrayBuffer, p: ProxyFile, pics: Pictures, lit: boolean)
         float zr = vP.x * sin(c.x) + vP.z * cos(c.x);
         float up = vP.y * cos(c.y) - zr * sin(c.y);
         vec2 sheet = vec2(a.x + c.z * xr, a.y - c.z * up);
+        vec4 r = uCrop[k];
+        if (sheet.x < r.x || sheet.y < r.y || sheet.x > r.z || sheet.y > r.w) return vec4(0.0);
         return texture2D(uAtlas, (sheet + a.zw) / uSize);
       }
       void main() {
         vec4 col = vec4(0.0);
         float ws = 0.0;
+        // By camera (&blend=camera): the views that see this point, weighted by how near the camera is to each.
+        vec4 wc = vS * uCamW;
+        float wcs = wc.x + wc.y + wc.z + wc.w;
+        vec4 W = (uByCamera > 0.5 && wcs > 0.02) ? wc / wcs : vW;
         for (int k = 0; k < 4; k++) {
-          float w = vW[k];
+          float w = W[k];
           if (w > 0.001) { vec4 s = viewColour(k); col += vec4(s.rgb * s.a, s.a) * w; ws += w; }
         }
         col /= max(ws, 1e-4);
@@ -280,6 +328,8 @@ export async function startProxyDebug(app: HTMLElement): Promise<void> {
     if (only && id !== only) continue;
     const p = await fetch(`${ASSET_BASE}proxies/${id}.json`).then((r) => r.json()) as ProxyFile;
     const bin = await fetch(`${ASSET_BASE}proxies/${id}.v6.high.bin`).then((r) => (r.ok ? r.arrayBuffer() : null));
+    const visBuf = await fetch(`${ASSET_BASE}proxies/${id}.v6.high.vis.bin`).then((r) => (r.ok ? r.arrayBuffer() : null));
+    const vis = visBuf ? new Uint8Array(visBuf) : null;
     if (p.version !== 6 || !bin) continue;
     const pics = await loadPictures(id, p);
     if (!pics) continue;
@@ -289,7 +339,7 @@ export async function startProxyDebug(app: HTMLElement): Promise<void> {
     title.style.cssText = 'font:13px monospace;color:#eef;margin:4px';
     row.append(title);
     app.append(row);
-    const mesh = proxyMesh(bin, p, pics, false);
+    const mesh = proxyMesh(bin, vis, p, pics, false);
     const scene = new THREE.Scene();
     scene.add(mesh);
     const cards = cardMeshes(p, pics, false);
@@ -309,6 +359,7 @@ export async function startProxyDebug(app: HTMLElement): Promise<void> {
         renderer.setSize(w, h, false);
         renderer.setClearColor(0x000000, 0);
         aimCards(cards, v.azimuthDeg, k);
+        (mesh.material as THREE.ShaderMaterial).uniforms.uCamW!.value = cameraWeights(p, v.azimuthDeg);
         renderer.render(scene, viewCamera(v));
         const prox = tile(w, h, `${VIEW_NAMES[k]} proxy`);
         prox.g.drawImage(renderer.domElement, 0, 0);
@@ -362,7 +413,7 @@ export async function startProxyDebug(app: HTMLElement): Promise<void> {
       }
     }
     // The turntable: lit, from a game-like camera.
-    const tmesh = proxyMesh(bin, p, pics, true);
+    const tmesh = proxyMesh(bin, vis, p, pics, true);
     const tscene = new THREE.Scene();
     tscene.add(tmesh);
     const tcards = cardMeshes(p, pics, true);
@@ -386,6 +437,7 @@ export async function startProxyDebug(app: HTMLElement): Promise<void> {
       cam.position.copy(d).multiplyScalar(8000).add(new THREE.Vector3(0, t.r * 0.4, 0));
       cam.lookAt(0, t.r * 0.4, 0);
       aimCards(t.cards, deg, nearestView(t.p, deg));
+      (t.mesh.material as THREE.ShaderMaterial).uniforms.uCamW!.value = cameraWeights(t.p, deg);
       renderer.setSize(t.size, t.size, false);
       renderer.setClearColor(0x2c303a, 1);
       renderer.render(t.scene, cam);
@@ -395,7 +447,7 @@ export async function startProxyDebug(app: HTMLElement): Promise<void> {
   };
   drawTurns(yaw ?? 0);
   const all = Object.values(scores).flat();
-  head.textContent = `?debug=proxies: four-view match, ${Object.keys(scores).length} buildings; worst view ${(Math.max(0, ...all) * 100).toFixed(2)}% differ (limit 2.5% outline; colour difference over ${DIFF_RGB} counts too)`;
+  head.textContent = `?debug=proxies: four-view match (${BY_CAMERA ? 'blend by camera' : 'baked normal weights'}), ${Object.keys(scores).length} buildings; worst view ${(Math.max(0, ...all) * 100).toFixed(2)}% differ (missing, or colour off by over ${DIFF_RGB}; limit 2.5%)`;
   const api = { ready: true, scores, setYaw: (deg: number) => { yaw = deg; drawTurns(deg); } };
   (window as unknown as { proxyDebug: typeof api }).proxyDebug = api;
   if (yaw === null) {

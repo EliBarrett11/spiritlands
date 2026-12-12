@@ -234,7 +234,7 @@ export function score(p, outlines, step = 1, lod = 'low') {
 
 function objective(p, outlines, step) {
   let e = 0;
-  for (const s of score(p, outlines, step, 'fit')) e += s.miss + (p.extra?.fit?.spill ?? 0.5) * s.spill + (p.extra?.fit?.overlap ?? 0.3) * s.overlap + 8 * Math.max(0, s.miss - 0.018);
+  for (const s of score(p, outlines, step, 'fit')) e += s.miss + (p.extra?.fit?.spill ?? 0.5) * s.spill + (p.extra?.fit?.overlap ?? 0.6) * s.overlap + 8 * Math.max(0, s.miss - 0.018);
   return e;
 }
 
@@ -251,6 +251,18 @@ function params(p) {
     out.push({ get: () => v.anchor[0], set: (x) => { v.anchor[0] = x; }, step: 6 });
     out.push({ get: () => v.anchor[1], set: (x) => { v.anchor[1] = x; }, step: 6 });
   });
+  // Linked heights (fit.lift: paths of y values that move together, e.g. a tower's platform, railing and leg tops).
+  const at = (path) => {
+    const keys = path.split('.');
+    let o = p;
+    for (const k of keys.slice(0, -1)) o = o[k];
+    return [o, keys[keys.length - 1]];
+  };
+  for (const group of fit.lift ?? []) {
+    const refs = group.map(at);
+    let cur = 0;
+    out.push({ get: () => cur, set: (x) => { for (const [o, k] of refs) o[k] += x - cur; cur = x; }, lo: -(fit.liftRange ?? 120), hi: fit.liftRange ?? 120, step: 8 });
+  }
   const walk = (obj, path, key) => {
     if (typeof obj[key] === 'number') {
       const full = `${path}.${key}`;
@@ -275,8 +287,11 @@ function params(p) {
     // Cards stay near where they were put (the fit only slides them onto their picture).
     const seed = c.seed ?? (c.seed = [...c.pos]);
     for (let a = 0; a < 3; a++) out.push({ get: () => c.pos[a], set: (x) => { c.pos[a] = x; }, lo: seed[a] - (fit.cardRange ?? 50), hi: seed[a] + (fit.cardRange ?? 50), step: 8 });
-    out.push({ get: () => c.w, set: (x) => { c.w = x; }, lo: 16, hi: c.w * 1.6, step: 8 });
-    out.push({ get: () => c.h, set: (x) => { c.h = x; }, lo: 16, hi: c.h * 1.6, step: 8 });
+    // Card sizes are measured by hand on the pictures (the outline can't tell a crown from the roof under it).
+    if (fit.cardSize) {
+      out.push({ get: () => c.w, set: (x) => { c.w = x; }, lo: 16, hi: c.w * 1.6, step: 8 });
+      out.push({ get: () => c.h, set: (x) => { c.h = x; }, lo: 16, hi: c.h * 1.6, step: 8 });
+    }
   });
   return out;
 }

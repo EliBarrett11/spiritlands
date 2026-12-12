@@ -89,7 +89,10 @@ describe('baked meshes and view weights', () => {
           expect(dot(n, dirs[a]!)).toBeGreaterThan(0);
           if (w > 0) expect(dot(n, dirs[b]!)).toBeGreaterThan(0);
         } else {
-          fallback++;
+          // Counted only if a game camera (pitch 45 degrees or more, any azimuth) could
+          // see it at all: the underside of a deck or a balloon's belly never shows.
+          const flat = Math.hypot(n.x, n.z);
+          if (flat * Math.SQRT1_2 + n.y * Math.SQRT1_2 > FACING_MIN) fallback++;
           for (const d of dirs) expect(dot(n, d)).toBeLessThanOrEqual(dot(n, dirs[a]!) + 1e-6);
         }
       }

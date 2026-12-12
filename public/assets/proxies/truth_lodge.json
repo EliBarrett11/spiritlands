@@ -2,27 +2,27 @@
   "id": "truth_lodge",
   "version": 6,
   "views": [
-    {"name":"front","azimuthDeg":0,"pitchDeg":45.71,"scale":1,"anchor":[327.3,344],"groundRow":559,"crop":[35,25,621,525],"atlasRect":[35,25,621,525]},
-    {"name":"right","azimuthDeg":89.77,"pitchDeg":48.69,"scale":1,"anchor":[978.4,341.8],"groundRow":411,"crop":[676,24,1275,536],"atlasRect":[676,24,1275,536]},
-    {"name":"back","azimuthDeg":186.37,"pitchDeg":45,"scale":1,"anchor":[327,925.8],"groundRow":772,"crop":[35,605,621,1108],"atlasRect":[35,605,621,1108]},
-    {"name":"left","azimuthDeg":-90.61,"pitchDeg":47.62,"scale":1,"anchor":[975.9,925.4],"groundRow":995,"crop":[680,604,1280,1113],"atlasRect":[680,604,1280,1113]}
+    {"name":"front","azimuthDeg":0,"pitchDeg":45,"scale":1,"anchor":[327.1,344.9],"groundRow":560,"crop":[35,25,621,525],"atlasRect":[35,25,621,525]},
+    {"name":"right","azimuthDeg":92.47,"pitchDeg":46.69,"scale":1,"anchor":[979.9,344.8],"groundRow":414,"crop":[676,24,1275,536],"atlasRect":[676,24,1275,536]},
+    {"name":"back","azimuthDeg":182.94,"pitchDeg":45,"scale":1,"anchor":[327.8,925.4],"groundRow":767,"crop":[35,605,621,1108],"atlasRect":[35,605,621,1108]},
+    {"name":"left","azimuthDeg":-89.96,"pitchDeg":45,"scale":1,"anchor":[975,926.8],"groundRow":997,"crop":[680,604,1280,1113],"atlasRect":[680,604,1280,1113]}
   ],
   "parts": [
-    {"name":"walls","lathe":[[291.7,13.4],[255,140],[1,140]],"segments":32},
-    {"name":"roof","lathe":[[293.9,119.2],[274.1,159.9],[232.8,222.9],[163.7,294.3],[80,355],[1,362]],"segments":32},
-    {"name":"door","box":[-97.2,91.1,0,134.3,230,300.7]}
+    {"name":"walls","lathe":[[289.8,8.5],[255,140],[1,140]],"segments":32},
+    {"name":"roof","lathe":[[291.5,127],[272.8,164.2],[232.8,223],[149.5,306.3],[80,355],[1,362]],"segments":32},
+    {"name":"door","box":[-99.1,105.7,0,124.1,230,303.9]}
   ],
   "cards": [
   ],
   "anchors": {
-    "door": [-3.1,0,300.7],
+    "door": [3.3,0,303.9],
     "smoke": [],
-    "pools": [[-3.1,40,315.7,"warm"]]
+    "pools": [[3.3,40,318.9,"warm"]]
   },
-  "footprint": {"shape":"round","r":316},
+  "footprint": {"shape":"round","r":322},
   "flipFacing": false,
   "extra": {
     "fit": {"az":[0,90,180,-90],"azRange":12},
-    "match": [{"miss":0.0026,"spill":0.0409},{"miss":0.0093,"spill":0.0362},{"miss":0.0026,"spill":0.0264},{"miss":0.0084,"spill":0.0287}]
+    "match": [{"miss":0.0028,"spill":0.0382},{"miss":0.0101,"spill":0.0332},{"miss":0.0025,"spill":0.0268},{"miss":0.0095,"spill":0.0248}]
   }
 }

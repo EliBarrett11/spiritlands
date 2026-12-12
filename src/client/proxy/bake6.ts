@@ -11,9 +11,12 @@
 // - how squarely each view sees it: the angle between the normal and the
 //   view's direction;
 // - the best two views (A, B) and B's weight: a smoothstep of the angle
-//   difference, 0.5 when they tie and 0 once A is VIEW_BLEND_DEG better,
-//   when both slots take A (no blending across two views, no seams); the
-//   front view has a head start of FRONT_BIAS_DEG (see there);
+//   difference, 0.5 when they tie and 0 once A is VIEW_BLEND_DEG better
+//   (or as much better as the two views are apart, if that is less), when
+//   both slots take A (no blending across two views, no seams); the front
+//   view has a head start of FRONT_BIAS_DEG (see there), which shrinks to
+//   nothing as another view comes square on, so a face looking straight at
+//   a view takes that view alone;
 // - flat tops take the front view where it sees them (the default camera
 //   looks from the front, and floors seen by several views would ghost);
 // - a vertex no view sees (hidden from all four) takes the view it faces
@@ -308,15 +311,22 @@ export function chooseViews(n: P3, dirs: readonly P3[], seen: readonly boolean[]
   // How far off square each view sees it (degrees), the front with its head start.
   // Upward faces (roof tops) are seen by every view almost alike, and painted most
   // carefully from the front: the head start grows to FRONT_BIAS_TOP_DEG there.
-  const bias = FRONT_BIAS_DEG + (FRONT_BIAS_TOP_DEG - FRONT_BIAS_DEG) * smoothstep(0.5, 0.9, n.y);
-  const off = score.map((sc, k) => ang(sc) - (k === 0 ? bias : 0));
+  // The head start shrinks to nothing as another view comes square on: a face looking
+  // straight at a view takes that view alone.
+  const raw = score.map((sc) => ang(sc));
+  const square = Math.min(...vis.filter((k) => k !== 0).map((k) => raw[k]!), Infinity);
+  const bias = (FRONT_BIAS_DEG + (FRONT_BIAS_TOP_DEG - FRONT_BIAS_DEG) * smoothstep(0.5, 0.9, n.y)) * Math.min(1, square / VIEW_BLEND_DEG);
+  const off = raw.map((r, k) => r - (k === 0 ? bias : 0));
   vis.sort((p, q) => off[p]! - off[q]! || p - q);
   const a = vis[0]!;
   if (vis.length === 1) return { a, b: a, w: 0, fallback: false };
   const b = vis[1]!;
   const diff = off[b]! - off[a]!;
-  if (diff >= VIEW_BLEND_DEG) return { a, b: a, w: 0, fallback: false };
-  return { a, b, w: 0.5 * (1 - smoothstep(0, VIEW_BLEND_DEG, diff)), fallback: false };
+  // The blend is never wider than the two views are apart, so each view's own square takes it alone.
+  const da = dirs[a]!, db = dirs[b]!;
+  const width = Math.min(VIEW_BLEND_DEG, ang(da.x * db.x + da.y * db.y + da.z * db.z));
+  if (diff >= width) return { a, b: a, w: 0, fallback: false };
+  return { a, b, w: 0.5 * (1 - smoothstep(0, width, diff)), fallback: false };
 }
 
 /** Subdivides a version 6 proxy and bakes its view weights (contract section 4). */
@@ -420,8 +430,9 @@ export function cardSheetRect(card: Pick<ProxyCard, 'pos' | 'w' | 'h'>, c: ViewC
 /**
  * What the proxy (and its cards) covers of view k's outline, drawn from
  * view k's camera: `miss`, the share of the picture's pixels the shape
- * leaves uncovered (the match score, as 11c), and `spill`, shape or card
- * pixels where the picture is clear, as a share of the picture's pixels;
+ * leaves uncovered (the match score, as 11c), and `spill`, shape pixels
+ * where the picture is clear, as a share of the picture's pixels (a card's
+ * clear pixels are never drawn, so they cost nothing);
  * `overlap`, picture pixels both the shape and a card cover (the fit keeps
  * parts out from behind the cards, so the cards keep their thin bits).
  * `step` > 1 samples every step-th sheet pixel (the fit's fast score).
@@ -451,7 +462,7 @@ export function outlineMatch(
       if (pic) {
         n++;
         if (!cover[k] && !cardCover[k]) miss++;
-      } else if (cover[k] || cardCover[k]) spill++;
+      } else if (cover[k]) spill++;
       if (cardCover[k] && pic) {
         if (cover[k]) overlap++;
         cover[k] = 2;
