@@ -296,12 +296,18 @@ export function bakeGeometry(t: Type6, lod: Lod, relief: number): THREE.BufferGe
   return g;
 }
 
+/** 11e(D): picture points are looked up on this grid (per side of the picture). */
+const PICK_GRID = 64;
+
 /**
  * A point of the flat picture (front frame fractions from the top-left) on
  * the shape, proxy space: the front camera's ray through it meets the baked
  * mesh. A miss lies on the plane through the middle. Cached per point.
  */
 export function pictureToProxy(t: Type6, fx: number, fy: number): [number, number, number] {
+  // 11e(D): snapped to a 1/64 grid, so the burning fire's random points hit the cache (each miss is a ray against every triangle).
+  fx = Math.round(fx * PICK_GRID) / PICK_GRID;
+  fy = Math.round(fy * PICK_GRID) / PICK_GRID;
   const key = `${fx.toFixed(4)},${fy.toFixed(4)}`;
   const hit = t.picks.get(key);
   if (hit) return hit;
