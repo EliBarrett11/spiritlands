@@ -2003,6 +2003,7 @@ The `after/vehicles/real-*` shots come from a real match (seed 1), where a scrip
 - **Fixes on the way.**
   - A walker cutting a building's corner no longer takes the blocked node. This could livelock a carrier.
   - A dying Campfire dancer no longer dies twice when the fire burns down.
+  - At night, balloons in a real match looked pale and washed out. Test shots that turned off one thing at a time traced it to the moonlight. Balloons now get 30% of the shared moon colour (`AIR_MOON`), a smaller burner light, and a softer highlight when selected (canoes too).
   - The Dock's pier must now open onto at least 8 connected water points within 4 steps (`PIER_WATER_MIN`). The vehicle agent found that seed 1 allowed a Dock beside a one-cell inland pit, where a canoe launched onto grass and couldn't move.
 
 ### The War Lodge (Also 1)
@@ -2054,7 +2055,7 @@ In these seeds the two homes start on separate landmasses. `tests/full/islands.t
 
 ### Tests
 
-- **`npm test`:** 529 tests in 50 files, all passing, in **67 s** on the merged main (idle machine; the target is under 90 s).
+- **`npm test`:** 529 tests in 50 files, all passing, in **63–67 s** on the merged main (idle machine; the target is under 90 s).
   - New sim tests: `tests/sim/vehicles.test.ts` and `tests/sim/drinking.test.ts`.
   - New client and art tests: `tests/client/vehicles.test.ts`, `tests/client/anims11b.test.ts` and `tests/tools/art11b.test.ts` (the art manifest).
 - **`npm run test:full`:** 554 tests in 61 files, all passing, in 230 s. It adds the island seeds.

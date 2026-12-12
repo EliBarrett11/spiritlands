@@ -37,6 +37,7 @@ import { type EntityView, ROLE_ART, ROLE_SCALE, positionDir } from './entityView
 import type { PackedAtlas, SpriteFrame } from './spriteAtlas';
 import { DECAL_HOVER, DECAL_SELECT, DECAL_SHADOW, DECAL_TRIBE, GROUNDED_LEAN_DEG, SpriteBatch } from './spriteBatch';
 import { FOG_SEEN } from './fogView';
+import { lighting } from './shaders';
 import { type AnimLibrary, frameSlot, ragdollTime } from './anims';
 import {
   BALLOON_CRUISE_KIN, BALLOON_FALL_TICKS, BALLOON_HEAD_SHARE, BALLOON_HEIGHT_KIN, BALLOON_LOWER_TICKS, BALLOON_POINTS, BALLOON_SWAY,
@@ -44,6 +45,9 @@ import {
   anchored, approachAltitude, balloonCruise, balloonFall, balloonSeat, canoeScreenPose, canoeSeat, canoeSink, cropFrame,
   fallAltitude, lowerAltitude, topOf, vehicleMaxHp, wreckProgress,
 } from './vehicleLook';
+
+/** Stage 11b (merge): how much of the shared moonlight balloons get. */
+const AIR_MOON = 0.3;
 
 /** A vehicle as drawn this frame (for the effects). */
 export interface DrawnVehicle {
@@ -166,6 +170,10 @@ export class VehicleView {
     m.depthTest = false;
     m.depthWrite = false;
     this.air.mesh.renderOrder = 1.95;
+    // Stage 11b (merge): balloons get a dimmer moon of their own (set each frame
+    // from the shared one). The full moonlight and rim washed the light envelope
+    // out pale at night; ground sprites keep the shared uniform.
+    m.uniforms.uMoonColor = { value: new THREE.Color() };
     this.air.sortByBase = false;
     this.kinH = (KIN_HEIGHT_MILLI / 1000) * ev.cell;
     const kf = atlas.has('kin_idle') ? atlas.get('kin_idle').frames[0]! : null;
@@ -227,6 +235,8 @@ export class VehicleView {
     opts: VehicleDrawOptions,
   ): void {
     this.air.beginFrom(camera.position);
+    ((this.air.mesh.material as THREE.ShaderMaterial).uniforms.uMoonColor!.value as THREE.Color)
+      .copy(lighting.uMoonColor.value).multiplyScalar(AIR_MOON);
     this.drawn.length = 0;
     this.thrown.clear();
     const dt = this.lastTime < 0 ? 0 : Math.min(0.25, Math.max(0, time - this.lastTime));
