@@ -37,6 +37,12 @@ import { ReliefView } from './relief/reliefView';
 import { BuildingLife } from './relief/buildingLife';
 import { PERF_SCENE, PerfCaption, applyPerfLook, buildPerfScene } from './relief/perfScene';
 import * as looks3d from './buildings3d';
+// Stage 11d: units drawn as lit relief.
+import { buildUnitDepth } from './relief/unitDepth';
+import { UNIT_BLOB_SHADOWED, UnitRelief } from './relief/unitRelief';
+import { unitReliefSwitch } from './relief/unitReliefSetting';
+import { runUnitMatch } from './relief/unitMatch';
+import { PERF_UNITS, buildUnitBattle, buildUnitCloseup, hideShades } from './relief/unitScene';
 import { SelectionControl } from './selection';
 import { FloatingText } from './floatText';
 import { BuildTool, LodgeLabels } from './buildTool';
@@ -343,12 +349,22 @@ export async function startGame(container: HTMLElement): Promise<void> {
   // Stage 11c (relief): built before EntityView, while the packed atlas still has its pixels (for the fallback depth).
   const relief = new ReliefView(packed, atlas, [...FAMILIES.map((f) => f.finished), 'spirit_circle']);
   const life = new BuildingLife(atlas);
+  // Stage 11d: the unit depth texture also needs the atlas's pixels (the fallback depth).
+  const unitDepth = buildUnitDepth(packed, atlas);
+  const unitRelief = new UnitRelief(packed.texture, unitDepth);
   entityView = new EntityView(packed, match!.planet.n, anims);
   entityView.fog = fog;
   scene.add(entityView.sprites.mesh, entityView.silhouettes.mesh, entityView.decals.mesh);
   entityView.relief = relief; // stage 11c (relief)
   relief.setStage11Depth(packed.depthMap, entityView.cell * FOOT_DEPTH_BIAS_CELLS, entityView.cell * BUILDING_DEPTH_BIAS_CELLS);
   scene.add(...relief.meshes, life.contact.mesh);
+  // Stage 11d: unit frames added to the sprite batch go to the relief units while Unit relief is on.
+  scene.add(...unitRelief.meshes);
+  entityView.sprites.divert = unitRelief.divert;
+  unitRelief.setFootBias(entityView.cell * FOOT_DEPTH_BIAS_CELLS);
+  unitReliefSwitch.fromUrl(location.search);
+  unitRelief.on = unitReliefSwitch.get();
+  unitReliefSwitch.onChange((on) => { unitRelief.on = on; });
   // Stage 11c: the Shapes look: each building a 3D proxy painted from its pictures, with real sun shadows.
   lookFromUrl(location.search);
   const shapes = new ShapesView(await loadProxyLibrary(packed));
@@ -500,6 +516,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     controls.targetDist = 30;
   }
   if (animsDebug) {
+    animsDebug.attachRelief(packed, unitDepth, () => ({ amount: unitRelief.amount, lightMix: unitRelief.lightMix })); // stage 11d
     const trees = match!.entities.list.filter((e) => e.kind === KIND_TREE)
       .map((e) => positionDir(match!.planet.n, e.face, e.x, e.y, new THREE.Vector3()));
     controls.lookAtDirection(animsDebug.place(villageDir(match!, view!), view!, entityView.cell, trees));
@@ -511,6 +528,15 @@ export async function startGame(container: HTMLElement): Promise<void> {
     view!.markChanged(Array.from({ length: match!.planet.heights.length }, (_, k) => k));
     controls.lookAtDirection(perf3d.scene.centre);
     controls.dist = controls.targetDist = PERF_SCENE.cameraDist;
+  }
+  // Stage 11d: ?debug=unitrelief (a Lodge and every role, close up) and ?debug=perfunits (a 300-unit battle), paused.
+  const unitScene = debugPage === 'unitrelief' ? buildUnitCloseup(match!) : null;
+  const perfUnits = debugPage === 'perfunits' ? { caption: new PerfCaption(document.body), ...buildUnitBattle(match!) } : null;
+  if (unitScene || perfUnits) {
+    view!.markChanged(Array.from({ length: match!.planet.heights.length }, (_, k) => k));
+    controls.lookAtDirection((unitScene ?? perfUnits)!.centre);
+    controls.dist = controls.targetDist = unitScene ? 12 : PERF_UNITS.cameraDist;
+    if (unitScene) hideShades(match!, unitScene.units);
   }
   if (scaleDebug) {
     controls.lookAtDirection(scaleDebug.place(villageDir(match!, view!), view!, entityView.cell));
@@ -643,6 +669,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   window.addEventListener('pointermove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
 
   const hud = new DebugHud(document.body);
+  hud.unitAmount = { get: () => unitRelief.amount, set: (v: number) => { unitRelief.amount = v; } }; // stage 11d
   // The scale page shows only the row of things being compared.
   if (scaleDebug || animsDebug || fxDebug) hud.el.style.display = 'none';
   const tribeHud = new TribeHud(document.body);
@@ -870,7 +897,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
 
   let tickMs = 0;
   /** Debug (console): stop the sim clock; `advance(n)` then steps it by hand. */
-  let paused = !!perf3d; // stage 11c (relief): the perf page's world stands still
+  let paused = !!perf3d || !!unitScene || !!perfUnits; // stage 11c (relief): the perf page's world stands still
   const simTick = () => {
     // Input goes through the command queue, stamped INPUT_DELAY ticks ahead.
     if (!matchOver(match)) sculpt!.issueCommands(match.tick, queue);
@@ -1047,6 +1074,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
     const ourCaller = caller();
     entityView!.guardIcon = !!ourCaller && selection!.selected.has(ourCaller.id);
     shapes.begin();
+    unitRelief.low = quality === 'low'; // stage 11d
+    unitRelief.begin(camera);
     entityView!.update(match, view, camera, alpha, (now - startTime) / 1000, w, h, {
       selected: selection!.selected, hoverId: selection!.hoverId, targetTree: selection!.targetTree,
       hoverEnemy: selection!.hoverEnemy,
@@ -1094,6 +1123,11 @@ export async function startGame(container: HTMLElement): Promise<void> {
         `buildings ${perf3d.scene.buildings}  trees ${perf3d.scene.trees}\n` +
         `relief: trees ${s.trees} (flat ${s.treesFlat}), buildings ${s.buildings}  contact ${life.stats.contact}  smoke points ${life.stats.smokePoints}`);
     }
+    if (perfUnits) {
+      const u = unitRelief.stats;
+      perfUnits.caption.set(`?debug=perfunits  ${perfUnits.units} units  unit relief ${unitRelief.on ? 'on' : 'off'}  quality ${quality}\n` +
+        `relief units: near ${u.near}, mid ${u.mid}, far ${u.far}  triangles ${unitRelief.triangles}`);
+    }
     labels!.update(match, entityView!.screen, hoverLodge, mouse);
     selection!.selectedLodge = trainPanel.update(match, selection!.selectedLodge);
     selPanel.patrolling = !!selection!.patrolPoints;
@@ -1102,6 +1136,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     groupTabs.update(groups, selection!.selected, !menuUp);
     selection!.update(dt, alpha);
     entityView!.finish();
+    unitRelief.end(); // stage 11d
     shapes.end(camera);
     vehicles!.finish(camera); // stage 11b
     entityView!.sprites.setCamera(camera);
@@ -1139,15 +1174,24 @@ export async function startGame(container: HTMLElement): Promise<void> {
     moon.position.copy(lighting.uMoonDir.value).multiplyScalar(1500).add(camera.position);
 
     // Stage 11c: the sun's shadow map of the Shapes buildings, round the camera's view (none at night or in other looks).
-    if (getLook() === 'shapes' && shapes.drawn > 0 && SUN_SHADOWS) {
+    // Stage 11d: and of the relief units, whenever Unit relief is on.
+    unitRelief.setCamera(camera);
+    const shapesCast = getLook() === 'shapes' && shapes.drawn > 0;
+    const unitsCast = unitRelief.on && unitRelief.drawn > 0;
+    if ((shapesCast || unitsCast) && SUN_SHADOWS) {
       const half = THREE.MathUtils.clamp(controls!.dist * SUN_SHADOW_REACH, SUN_SHADOW_MIN, SUN_SHADOW_MAX);
       const target = _shadowTarget.copy(camera.position).normalize().multiplyScalar(PLANET_RADIUS);
       camera.getWorldDirection(_shadowLook);
       const hit = rayPlanet(camera.position, _shadowLook, PLANET_RADIUS);
       if (hit !== null) target.copy(camera.position).addScaledVector(_shadowLook, hit);
-      if (sunShadow.fit(target, sunDir, half)) shapes.renderShadow(renderer, sunShadow);
+      if (sunShadow.fit(target, sunDir, half)) {
+        if (shapesCast) shapes.renderShadow(renderer, sunShadow);
+        if (unitsCast) unitRelief.renderShadow(renderer, sunShadow, !shapesCast);
+      }
     } else sunShadow.on = false;
     sunShadow.setSampling(sunShadow.on);
+    // Stage 11d: with real unit shadows, only a faint contact blob stays under each unit.
+    entityView!.unitBlob = unitsCast && sunShadow.on ? UNIT_BLOB_SHADOWED : 1;
     spellFx!.beforeRender(renderer, camera, paused || pauseMenu.visible ? 0 : dt); // stage 11 fx: lights, trails, depth, distortion
     if (quality === 'high') composer.render(dt);
     else renderer.render(scene, camera);
@@ -1169,6 +1213,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
       showPaths: selection!.showPaths,
       speed,
       wanderers: wandererCount(match),
+      unitRelief: unitRelief.stats, // stage 11d
     });
     const counts = EntityView.kinCounts(match);
     let lodges = 0, building = 0;
@@ -1226,6 +1271,20 @@ export async function startGame(container: HTMLElement): Promise<void> {
       get sunPhase() { return sunPhase; }, set sunPhase(v: number) { sunPhase = v; },
       camera, controls, sculpt, scene, renderer, PLANET_RADIUS, selection, entityView, issue, build,
       relief, life, looks3d, perf3d, // stage 11c (relief)
+      unitScene, perfUnits, // stage 11d
+      // Stage 11d: Unit relief, live: get(), set(on) (remembered), setAmount(x) (UNIT_RELIEF, debug).
+      unitRelief: {
+        get: () => unitReliefSwitch.get(),
+        set: (on: boolean) => unitReliefSwitch.set(on),
+        setAmount: (x: number) => { unitRelief.amount = x; },
+        setLightMix: (x: number) => { unitRelief.lightMix = x; },
+        get amount() { return unitRelief.amount; },
+        get lightMix() { return unitRelief.lightMix; },
+        get stats() { return { ...unitRelief.stats, drawn: unitRelief.drawn, triangles: unitRelief.triangles }; },
+        view: unitRelief, depth: unitDepth,
+        /** The match check (scripts/unitmatch.cjs): each id's first frame, relief vs flat, straight on, light neutral. */
+        match: (ids: string[], fovs?: number[], images?: boolean) => runUnitMatch(renderer, packed, unitDepth, ids, fovs, images),
+      },
       spells, spellFx, unitFx, vehicles, vehicleDebug, dust, groups, saveGroup, recallGroup, focusCaller, composer, goHome, startMatch, toMenu, title, endScreen, alerts, raiseAlert,
       get rivalAI() { return rivalAI; },
       get speed() { return speed; }, set speed(v: number) { speed = v; },

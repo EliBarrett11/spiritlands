@@ -29,6 +29,8 @@ export interface ClientSettings {
   /** Stage 11c: the building look (default shapes) and how shapes turn (default fixed). */
   buildingLook: BuildingLook;
   buildingTurning: BuildingTurning;
+  /** Stage 11d: units drawn as lit, rounded relief (default on); off: the flat frames. */
+  unitRelief: boolean;
 }
 
 export type SettingsKey = keyof ClientSettings;
@@ -47,6 +49,7 @@ export const DEFAULT_SETTINGS: Readonly<ClientSettings> = Object.freeze({
   effectsVolume: 0.8,
   buildingLook: 'shapes',
   buildingTurning: 'fixed',
+  unitRelief: true,
 });
 
 /** The storage the store uses (localStorage in the browser; tests pass their own). */
@@ -76,6 +79,7 @@ export function sanitizeSettings(raw: Partial<Record<SettingsKey, unknown>>, bas
     effectsVolume: unit(raw.effectsVolume, base.effectsVolume),
     buildingLook: raw.buildingLook === 'flat' || raw.buildingLook === 'relief' || raw.buildingLook === 'shapes' ? raw.buildingLook : base.buildingLook,
     buildingTurning: raw.buildingTurning === 'follow' || raw.buildingTurning === 'fixed' ? raw.buildingTurning : base.buildingTurning,
+    unitRelief: typeof raw.unitRelief === 'boolean' ? raw.unitRelief : base.unitRelief,
   };
 }
 
@@ -121,6 +125,8 @@ export class SettingsStore {
   get effectsVolume(): number { return this.s.effectsVolume; }
   get buildingLook(): BuildingLook { return this.s.buildingLook; }
   get buildingTurning(): BuildingTurning { return this.s.buildingTurning; }
+  get unitRelief(): boolean { return this.s.unitRelief; }
+  set unitRelief(v: boolean) { this.set({ unitRelief: v }); }
 
   /** Changes some settings; saves and tells the listeners if anything changed. */
   set(patch: Partial<ClientSettings>): void {

@@ -564,10 +564,20 @@ export class SpriteBatch extends Batch {
   /** Stage 10: grey applied to every sprite added while set (things seen in the fog). */
   grey = 0;
 
+  /**
+   * Stage 11d: a hook that may take a sprite to draw elsewhere (the relief
+   * units, relief/unitRelief.ts): it returns true if it drew it.
+   */
+  divert: ((
+    pos: THREE.Vector3, frame: SpriteFrame, height: number, flip: boolean, highlight: number, ghost: number,
+    ground: THREE.Vector3 | undefined, extra: SpriteExtra | undefined, grey: number,
+  ) => boolean) | null = null;
+
   add(
     pos: THREE.Vector3, frame: SpriteFrame, height: number, flip = false, highlight = 0, ghost = 0,
     ground?: THREE.Vector3, extra?: SpriteExtra,
   ): void {
+    if (this.divert?.(pos, frame, height, flip, highlight, ghost, ground, extra, this.grey)) return;
     const k = this.reserve();
     if (k >= this.keys.length) {
       const grown = new Float64Array(this.keys.length * 2);

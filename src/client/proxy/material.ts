@@ -29,6 +29,21 @@ export const CLOTH_SWAY_PX = 2.5;
 /** The most cloth pieces a building has (the War Lodge has five). */
 export const MAX_CLOTH = 6;
 
+/**
+ * The light falling on a surface (shadeFull's, without the albedo): sun,
+ * moon, hemisphere ambient and a spell's flash. Stage 11d: the relief
+ * units light with it too (relief/unitBatch.ts).
+ */
+export const LIGHT_ON_GLSL = /* glsl */ `
+  vec3 lightOn(vec3 n, vec3 up, float sunShadow) {
+    float day = daylight(up);
+    float ndl = dot(n, uSunDir);
+    float diff = max(ndl, 0.0);
+    float wrap = max((ndl + 0.25) / 1.25, 0.0) * 0.2;
+    float fl = uFlash * (1.0 - smoothstep(0.0, uFlashRadius, length(up - uFlashDir)));
+    return ambientLight(n, up) + sunLight(up) * (diff * 1.05 + wrap) * day * sunShadow + moonLight(n, up) + vec3(0.35, 1.0, 0.95) * fl;
+  }`;
+
 const vertex = /* glsl */ `
   attribute vec2 uvB;
   attribute float aTex;
@@ -111,15 +126,7 @@ const fragment = /* glsl */ `
   }
   float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
   float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
-  // The light falling on a surface (shadeFull's, without the albedo).
-  vec3 lightOn(vec3 n, vec3 up, float sunShadow) {
-    float day = daylight(up);
-    float ndl = dot(n, uSunDir);
-    float diff = max(ndl, 0.0);
-    float wrap = max((ndl + 0.25) / 1.25, 0.0) * 0.2;
-    float fl = uFlash * (1.0 - smoothstep(0.0, uFlashRadius, length(up - uFlashDir)));
-    return ambientLight(n, up) + sunLight(up) * (diff * 1.05 + wrap) * day * sunShadow + moonLight(n, up) + vec3(0.35, 1.0, 0.95) * fl;
-  }
+  ${LIGHT_ON_GLSL}
   void main() {
     // Which picture: front (0), back (1), or a flat top's by the camera's side (2).
     bool dual = vTex > 1.5;

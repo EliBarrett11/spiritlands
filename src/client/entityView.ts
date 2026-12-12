@@ -719,6 +719,11 @@ export class EntityView {
   private lastTime = -1;
   /** Stage 11c (relief): draws trees, piles and (Relief look) buildings as depth relief; null: all flat sprites. */
   relief: ReliefView | null = null;
+  /**
+   * Stage 11d: the soft blob shadow under units, as a share of its usual
+   * strength (the game lowers it while the relief units cast real sun shadows).
+   */
+  unitBlob = 1;
   /** Stage 11b: Kin drawn by vehicleView.ts instead (thrown from a sinking canoe); set by VehicleView. */
   thrownKin: ReadonlySet<number> | null = null;
   private kinPxScale: number;
@@ -1788,7 +1793,7 @@ export class EntityView {
       pose: sp, flash: pose.flash, opacity: pose.opacity, tribe, fade, sortPos: ground,
     });
     const shadowR = this.cell * (e.role === ROLE_CALLER ? 0.26 : 0.2);
-    this.decals.add(ground, shadowR, DECAL_SHADOW, (e.state === KIN_THROWN ? 0.6 : 1) * pose.opacity, nrm);
+    this.decals.add(ground, shadowR, DECAL_SHADOW, (e.state === KIN_THROWN ? 0.6 : 1) * pose.opacity * this.unitBlob, nrm);
     if (tribe >= 0 && e.state !== KIN_THROWN) {
       this.decals.add(ground, this.cell * this.markerCells * scale, DECAL_TRIBE + tribe, this.markerStrength * pose.opacity, nrm);
     }
@@ -2256,7 +2261,7 @@ export class EntityView {
     // Stage 9b: the ragdoll sheet is anchored at the body's middle: lift it clear of the ground.
     if (id.endsWith('_ragdoll')) pos.addScaledVector(pos.clone().normalize(), height * RAGDOLL_LIFT);
     const nrm = this.groundNormal(view, dir, this.cell * 0.3, new THREE.Vector3());
-    this.decals.add(pos, this.cell * 0.2, DECAL_SHADOW, 0.8 * opacity, nrm);
+    this.decals.add(pos, this.cell * 0.2, DECAL_SHADOW, 0.8 * opacity * this.unitBlob, nrm);
     this.sprites.add(pos, frame, height, left, 0, 0, nrm, { tribe, opacity });
     const up = pos.clone().normalize();
     const facing = left ? -1 : 1;
