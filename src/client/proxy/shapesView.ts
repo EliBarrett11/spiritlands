@@ -7,7 +7,11 @@
 // building's own facing (Fixed), or turns with the camera but never more
 // than FOLLOW_MAX_DEG off it, so the camera always sees it within that much
 // of the painted view (Follow). A building without a back picture follows
-// in Fixed too, except the round Spirit Circle and Campfire.
+// in Fixed too. The round Spirit Circle and Campfire (no back picture) look
+// the same from every side, so they always face the camera square on: from
+// any side they show exactly the painted picture. Turned shapes of thin
+// stones and logs came out as smeared slabs; turning a ring with the view
+// is hardly seen.
 
 import * as THREE from 'three';
 import {
@@ -20,8 +24,8 @@ import type { SunShadow } from '../sunShadow';
 
 /** Follow: the most the camera may see a shape off its painted view before the shape turns with it. */
 export const FOLLOW_MAX_DEG = 35;
-/** Round buildings that keep their facing (Fixed) even without a back picture. */
-const FIXED_WITHOUT_BACK = new Set(['spirit_circle', 'campfire']);
+/** Round buildings without a back picture: they always face the camera square on. */
+export const ROUND = new Set(['spirit_circle', 'campfire']);
 
 interface TypeMesh {
   t: ProxyType;
@@ -150,7 +154,7 @@ export class ShapesView implements BuildingDrawer {
   /** Whether a building of this type keeps its facing (Fixed) or turns with the camera (Follow). */
   fixed(t: ProxyType): boolean {
     if (getTurning() !== 'fixed') return false;
-    return (!!t.back && UPGRADES.back) || FIXED_WITHOUT_BACK.has(t.id);
+    return !!t.back && UPGRADES.back && !ROUND.has(t.id);
   }
 
   /**
@@ -173,7 +177,7 @@ export class ShapesView implements BuildingDrawer {
     _f.normalize();
     if (!this.fixed(t)) {
       // Follow: within FOLLOW_MAX_DEG the shape keeps its facing; beyond, it is dragged round with the view.
-      const max = (FOLLOW_MAX_DEG * Math.PI) / 180;
+      const max = ROUND.has(t.id) ? 0 : (FOLLOW_MAX_DEG * Math.PI) / 180;
       const ang = Math.atan2(_r.crossVectors(_g, _f).dot(up), THREE.MathUtils.clamp(_g.dot(_f), -1, 1));
       if (Math.abs(ang) > max) {
         const a = Math.sign(ang) * max;

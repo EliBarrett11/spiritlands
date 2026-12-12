@@ -19,7 +19,7 @@ import { packAtlas } from './spriteAtlas';
 import { lighting, moonDirection } from './shaders';
 import { PLANET_RADIUS } from './planetMesh';
 import { loadProxyLibrary, type ProxyType } from './proxy/library';
-import { ShapesView, type ShapePlacement } from './proxy/shapesView';
+import { ROUND, ShapesView, type ShapePlacement } from './proxy/shapesView';
 import { projectRaw, toBackSpace, viewDirection, screenUpDirection } from './proxy/projection';
 import { setTurning, UPGRADES } from './buildings3d';
 
@@ -336,19 +336,22 @@ async function turntable(
     moonDirection(d, lighting.uMoonDir.value);
   };
   setSun(sun);
-  const R = PLANET_RADIUS;
   const draw = () => {
     for (const tile of tiles) {
       const t = lib.get(tile.id)!;
       view.begin();
-      const p = place(yaw);
+      // The round ones always face the camera (see ShapesView).
+      const p = place(ROUND.has(t.id) ? 0 : yaw);
       view.add(t, p, { tribe: 0 });
-      // Framed round the building's bounds, at the painted pitch, from the front.
+      // Framed round the building's bounds (turned with it), at the painted pitch, from the front.
       const b = t.arrays.values().next().value?.bounds ?? [-600, 0, -600, 600, 900, 600];
-      const half = Math.max(b[3] - b[0], b[5] - b[2], b[4] - b[1]) * 0.5 * p.scale;
+      const half = Math.hypot(b[3] - b[0], b[5] - b[2], b[4] - b[1]) * 0.5 * p.scale;
       const pitch = (55 * Math.PI) / 180;
-      const dist = half / Math.tan((15 * Math.PI) / 180) * 1.25;
-      const centre = new THREE.Vector3(0, R + b[4] * 0.35 * p.scale, 0);
+      const dist = half / Math.tan((15 * Math.PI) / 180) * 1.1;
+      const centre = p.origin.clone()
+        .addScaledVector(p.right, ((b[0] + b[3]) / 2) * p.scale)
+        .addScaledVector(p.up, ((b[1] + b[4]) / 2) * p.scale)
+        .addScaledVector(p.fwd, ((b[2] + b[5]) / 2) * p.scale);
       cam.position.set(0, Math.sin(pitch) * dist, Math.cos(pitch) * dist).add(centre);
       cam.up.set(0, 1, 0);
       cam.lookAt(centre);
