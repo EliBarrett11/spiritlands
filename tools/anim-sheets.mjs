@@ -1108,7 +1108,7 @@ export async function processStages(item, raw, out, atlas, report, lib) {
     if (!name) { atlas.missing.push({ id: st.id, file: st.file, kind: 'stages' }); continue; }
     const img = await loadImage(join(dir, name));
     keyMagenta(img);
-    loaded[stage] = { st, img };
+    loaded[stage] = { st, img, name };
   }
   // A missing stage drawn from another one (the Ember Lodge's site is its frame, sunk into the ground).
   for (const [stage, st] of Object.entries(item.derived ?? {})) {
@@ -1177,6 +1177,16 @@ export async function processStages(item, raw, out, atlas, report, lib) {
     if (windPixels) s.notes.push(`${windPixels} px wave in the wind`);
     const file = `sprites/${s.st.id}_front.png`;
     await savePng(frame, join(out, file));
+    // Stage 11c: the raw block, back picture, maps and living layers of a finished v5 picture (tools/art3d.mjs).
+    let extra3d;
+    if (stage === 'finished' && lib.buildings3d && item.viewAngleDeg !== undefined) {
+      const r3 = await lib.buildings3d({
+        item, id: s.st.id, rawFile: join(item.dir ?? '', loaded[stage].name), raw: loaded[stage].img, b: s.b,
+        size: [s.img.w, s.img.h], offset: [left - s.bx, up - s.by], frameSize: [fw, fh], frame, cell,
+      });
+      extra3d = r3.add;
+      s.notes.push(...r3.notes);
+    }
     if (s.before) {
       // The same picture with its pad, at the same scale, for the before/after check.
       const bb = contentBounds(s.before);
@@ -1198,6 +1208,7 @@ export async function processStages(item, raw, out, atlas, report, lib) {
       // Stage 11: the picture's ground split (its footprint outline; see entityView groundSplits).
       ground: s.st.ground ?? undefined,
       padDebug: s.before ? { pad: `sprites/debug/${s.st.id}_pad.png`, nopad: `sprites/debug/${s.st.id}_nopad.png`, kept: !!s.attempt } : undefined,
+      ...(extra3d ?? {}),
     };
     report.push(`${s.st.id}: ${stage} stage of ${item.id}, ${s.img.w}x${s.img.h} on a shared ${fw}x${fh} frame, base at ${left},${up}${s.notes.length ? `, ${s.notes.join(', ')}` : ''}${item.tribeColour ? `, ${tribePixels} tribe px` : ''}`);
   }
