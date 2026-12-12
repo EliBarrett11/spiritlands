@@ -232,7 +232,7 @@ function proxyMesh(bin: ArrayBuffer, vis: Uint8Array | null, p: ProxyFile, pics:
 }
 
 /** The cards: upright quads standing at `pos`, turned to the camera, showing one view's rect (contract section 5). */
-interface CardMesh { mesh: THREE.Mesh; card: NonNullable<ProxyFile['cards']>[number]; mat: THREE.ShaderMaterial }
+interface CardMesh { mesh: THREE.Mesh; card: NonNullable<ProxyFile['cards']>[number]; mat: THREE.ShaderMaterial; clips: number[][] }
 
 function cardMeshes(p: ProxyFile, pics: Pictures, lit: boolean): CardMesh[] {
   return (p.cards ?? []).map((card) => {
@@ -243,6 +243,7 @@ function cardMeshes(p: ProxyFile, pics: Pictures, lit: boolean): CardMesh[] {
         uAtlas: { value: pics.tex },
         uSize: { value: new THREE.Vector2(pics.w, pics.h) },
         uRect: { value: new THREE.Vector4() },
+        uClip: { value: new THREE.Vector4() },
         uSky: { value: new Array(16).fill(1) },
         uLit: { value: lit ? 1 : 0 },
       },
@@ -253,6 +254,7 @@ function cardMeshes(p: ProxyFile, pics: Pictures, lit: boolean): CardMesh[] {
         uniform sampler2D uAtlas;
         uniform vec2 uSize;
         uniform vec4 uRect;
+        uniform vec4 uClip;
         uniform float uSky[16];
         uniform float uLit;
         varying vec2 vUv;
@@ -263,6 +265,8 @@ function cardMeshes(p: ProxyFile, pics: Pictures, lit: boolean): CardMesh[] {
           for (int i = 0; i < 16; i++) if (i == col) sky = uSky[i];
           if (fromTop > sky) discard;
           vec2 px = vec2(mix(uRect.x, uRect.z, vUv.x), mix(uRect.y, uRect.w, fromTop));
+          // Only the view's own picture: past its atlasRect lie the padding and the next view.
+          if (px.x < uClip.x || px.y < uClip.y || px.x > uClip.z || px.y > uClip.w) discard;
           vec4 c = texture2D(uAtlas, px / uSize);
           if (c.a < 0.5) discard;
           gl_FragColor = vec4(c.rgb * (uLit > 0.5 ? 0.95 : 1.0), 1.0);
@@ -271,7 +275,7 @@ function cardMeshes(p: ProxyFile, pics: Pictures, lit: boolean): CardMesh[] {
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(card.pos[0], card.pos[1], card.pos[2]);
-    return { mesh, card, mat };
+    return { mesh, card, mat, clips: pics.rects.map((r) => [...r.atlasRect]) };
   });
 }
 
@@ -282,6 +286,8 @@ function aimCards(cards: CardMesh[], azDeg: number, k: number): void {
     const v = c.card.views[k]!;
     (c.mat.uniforms.uRect!.value as THREE.Vector4).set(v.rect[0], v.rect[1], v.rect[2], v.rect[3]);
     c.mat.uniforms.uSky!.value = v.skyline;
+    const cl = c.clips[k]!;
+    (c.mat.uniforms.uClip!.value as THREE.Vector4).set(cl[0]!, cl[1]!, cl[2]!, cl[3]!);
   }
 }
 

@@ -56,6 +56,8 @@ export function derive(p, outlines) {
   for (const card of p.cards ?? []) {
     delete card.seed;
     card.pos = card.pos.map((q) => round(q, 1));
+    // The rect may run past the view's crop (a card's 3D place is shared by four
+    // pictures that don't quite agree): sample only inside views[k].atlasRect.
     card.views = views.map((v, k) => {
       const sheet = cardSheetRect(card, v).map((q) => Math.round(q));
       const [ax0, ay0] = sheetToAtlas(sheet[0], sheet[1], outlines[k]);
@@ -286,7 +288,7 @@ function params(p) {
     if (fix.has(`cards.${i}`)) return;
     // Cards stay near where they were put (the fit only slides them onto their picture).
     const seed = c.seed ?? (c.seed = [...c.pos]);
-    for (let a = 0; a < 3; a++) out.push({ get: () => c.pos[a], set: (x) => { c.pos[a] = x; }, lo: seed[a] - (fit.cardRange ?? 50), hi: seed[a] + (fit.cardRange ?? 50), step: 8 });
+    for (let a = 0; a < 3; a++) out.push({ get: () => c.pos[a], set: (x) => { c.pos[a] = x; }, lo: a === 1 ? Math.max(fit.minY ?? 0, seed[a] - (fit.cardRange ?? 50)) : seed[a] - (fit.cardRange ?? 50), hi: seed[a] + (fit.cardRange ?? 50), step: 8 });
     // Card sizes are measured by hand on the pictures (the outline can't tell a crown from the roof under it).
     if (fit.cardSize) {
       out.push({ get: () => c.w, set: (x) => { c.w = x; }, lo: 16, hi: c.w * 1.6, step: 8 });

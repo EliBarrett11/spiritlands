@@ -39,8 +39,10 @@ describe('version 6 proxies', () => {
     const p = load(id);
     expect(validateProxy(p)).toEqual([]);
     expect(p.version).toBe(6);
-    expect(p.parts.length).toBeGreaterThanOrEqual(3);
+    expect(p.parts.length).toBeGreaterThanOrEqual(4);
     expect(p.parts.length).toBeLessThanOrEqual(16);
+    // Cards stand on or above the ground (the Dock's may reach down to the water).
+    for (const c of p.cards ?? []) expect(c.pos[1], `${id} ${c.name}`).toBeGreaterThanOrEqual(id === 'dock' ? -60 : 0);
     expect(p.views!.map((v) => v.name)).toEqual(['front', 'right', 'back', 'left']);
     // One shared scale; pitches and azimuths in their fitted ranges.
     for (const v of p.views!) {

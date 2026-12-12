@@ -2,27 +2,28 @@
   "id": "truth_lodge",
   "version": 6,
   "views": [
-    {"name":"front","azimuthDeg":0,"pitchDeg":45,"scale":1,"anchor":[327.1,344.9],"groundRow":560,"crop":[35,25,621,525],"atlasRect":[35,25,621,525]},
-    {"name":"right","azimuthDeg":92.47,"pitchDeg":46.69,"scale":1,"anchor":[979.9,344.8],"groundRow":414,"crop":[676,24,1275,536],"atlasRect":[676,24,1275,536]},
-    {"name":"back","azimuthDeg":182.94,"pitchDeg":45,"scale":1,"anchor":[327.8,925.4],"groundRow":767,"crop":[35,605,621,1108],"atlasRect":[35,605,621,1108]},
-    {"name":"left","azimuthDeg":-89.96,"pitchDeg":45,"scale":1,"anchor":[975,926.8],"groundRow":997,"crop":[680,604,1280,1113],"atlasRect":[680,604,1280,1113]}
+    {"name":"front","azimuthDeg":0,"pitchDeg":45,"scale":1,"anchor":[327.1,345.3],"groundRow":345,"crop":[35,25,621,525],"atlasRect":[12,12,598,512]},
+    {"name":"right","azimuthDeg":91.47,"pitchDeg":46.69,"scale":1,"anchor":[979.2,344.8],"groundRow":345,"crop":[676,24,1275,535],"atlasRect":[622,12,1221,523]},
+    {"name":"back","azimuthDeg":183.14,"pitchDeg":45,"scale":1,"anchor":[327.8,925.8],"groundRow":926,"crop":[35,605,621,1108],"atlasRect":[1245,12,1831,515]},
+    {"name":"left","azimuthDeg":-89.96,"pitchDeg":45,"scale":1,"anchor":[974.6,926.8],"groundRow":927,"crop":[680,605,1280,1112],"atlasRect":[12,547,612,1054]}
   ],
   "parts": [
-    {"name":"walls","lathe":[[289.8,8.5],[255,140],[1,140]],"segments":32},
-    {"name":"roof","lathe":[[291.5,127],[272.8,164.2],[232.8,223],[149.5,306.3],[80,355],[1,362]],"segments":32},
-    {"name":"door","box":[-99.1,105.7,0,124.1,230,303.9]}
+    {"name":"walls","lathe":[[289.8,9.5],[255,140],[1,140]],"segments":32},
+    {"name":"roof","lathe":[[291.5,128.9],[272.8,164.5],[232.8,223],[150.6,306.3],[80,355],[1,362]],"segments":32},
+    {"name":"door","box":[-100.9,105.7,5.2,128.4,230,302.5]},
+    {"name":"threshold","box":[-107.2,108.8,4,4,315.4,327.5]}
   ],
   "cards": [
   ],
   "anchors": {
-    "door": [3.3,0,303.9],
+    "door": [2.4,0,302.5],
     "smoke": [],
-    "pools": [[3.3,40,318.9,"warm"]]
+    "pools": [[2.4,40,317.5,"warm"]]
   },
-  "footprint": {"shape":"round","r":322},
+  "footprint": {"shape":"round","r":345},
   "flipFacing": false,
   "extra": {
     "fit": {"az":[0,90,180,-90],"azRange":12},
-    "match": [{"miss":0.0028,"spill":0.0382},{"miss":0.0101,"spill":0.0332},{"miss":0.0025,"spill":0.0268},{"miss":0.0095,"spill":0.0248}]
+    "match": [{"miss":0.0026,"spill":0.0401},{"miss":0.01,"spill":0.0339},{"miss":0.0024,"spill":0.0289},{"miss":0.0095,"spill":0.0247}]
   }
 }
