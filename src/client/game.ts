@@ -1,7 +1,7 @@
 // The planet view: fixed-tick simulation loop plus rendering at display rate.
 
 import { cycleLook, getLook, lookFromUrl, LOOK_NAMES, setLook, setTurning } from './buildings3d';
-import { loadProxyLibrary } from './proxy/library';
+import { loadLibrary6, setMaxAnisotropy } from './proxy/library6'; // 11e(C): the v6 four-view buildings
 import { ShapesView } from './proxy/shapesView';
 import { SunShadow, SUN_SHADOW_MAX, SUN_SHADOW_MIN, SUN_SHADOW_REACH } from './sunShadow';
 import * as THREE from 'three';
@@ -367,7 +367,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
   unitReliefSwitch.onChange((on) => { unitRelief.on = on; });
   // Stage 11c: the Shapes look: each building a 3D proxy painted from its pictures, with real sun shadows.
   lookFromUrl(location.search);
-  const shapes = new ShapesView(await loadProxyLibrary(packed));
+  setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy()); // 11e(C)
+  const shapes = new ShapesView(await loadLibrary6()); // 11e(C): v6 proxies (the files load lazily per type)
   shapes.register();
   scene.add(shapes.group);
   const sunShadow = new SunShadow();
@@ -1075,6 +1076,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     entityView!.guardIcon = !!ourCaller && selection!.selected.has(ourCaller.id);
     shapes.begin();
     unitRelief.low = quality === 'low'; // stage 11d
+    shapes.low = quality === 'low'; // 11e(C): the coarser bins on Low
     unitRelief.begin(camera);
     entityView!.update(match, view, camera, alpha, (now - startTime) / 1000, w, h, {
       selected: selection!.selected, hoverId: selection!.hoverId, targetTree: selection!.targetTree,

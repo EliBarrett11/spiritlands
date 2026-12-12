@@ -33,6 +33,48 @@ export interface ContactSize {
   blur: number;
   round: boolean;
   corner: number;
+  /** Stage 11e: a U (the War Lodge's wings round its yard): the open middle's half width and depth, as shares of hx and hy; open to the front. */
+  notch?: [number, number];
+}
+
+/** Stage 11e: a U footprint's open middle (shares of the half width and half depth). */
+export const CONTACT_U_NOTCH: [number, number] = [0.5, 0.62];
+
+/**
+ * Stage 11e: the contact shadow fitted to a v6 proxy's footprint (proxy
+ * units times `scale`, world units per proxy unit): round, rect, long (a
+ * rect, its corners less rounded) or U. Without a footprint, the family's.
+ */
+export function contactShadowSize6(
+  fp: { shape: 'round' | 'rect' | 'u' | 'long'; r?: number; w?: number; d?: number } | undefined, scale: number, fam: BuildingFamily, cell: number,
+): ContactSize {
+  if (!fp) return contactShadowSize(fam, cell);
+  const blur = CONTACT.blurCells * cell;
+  if (fp.shape === 'round') {
+    const r = (fp.r ?? Math.max(fp.w ?? 0, fp.d ?? 0) / 2) * scale * CONTACT.fit;
+    if (r > 0) return { hx: r, hy: r, blur, round: true, corner: r };
+  }
+  const hx = ((fp.w ?? (fp.r ?? 0) * 2) / 2) * scale * CONTACT.fit;
+  const hy = ((fp.d ?? (fp.r ?? 0) * 2) / 2) * scale * CONTACT.fit;
+  if (!(hx > 0 && hy > 0)) return contactShadowSize(fam, cell);
+  const corner = Math.min(hx, hy) * (fp.shape === 'long' ? CONTACT.corner * 0.5 : CONTACT.corner);
+  return { hx, hy, blur, round: false, corner, ...(fp.shape === 'u' ? { notch: CONTACT_U_NOTCH } : {}) };
+}
+
+/** Signed distance (world units, negative inside) from a contact shadow's edge at a point (x along the side axis, y towards the back). Pure, for tests; the shader does the same. */
+export function contactDistance(s: ContactSize, x: number, y: number): number {
+  if (s.round) return Math.hypot(x, y) - s.hx;
+  const box = (px: number, py: number, hx: number, hy: number, r: number) => {
+    const qx = Math.abs(px) - hx + r, qy = Math.abs(py) - hy + r;
+    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+  };
+  let d = box(x, y, s.hx, s.hy, s.corner);
+  if (s.notch) {
+    // The open middle, from the front edge (y = -hy) inwards.
+    const nx = s.hx * s.notch[0], ny = s.hy * s.notch[1];
+    d = Math.max(d, -box(x, y + s.hy - ny + s.blur, nx, ny + s.blur, Math.min(nx, ny) * 0.3));
+  }
+  return d;
 }
 
 /** The contact shadow for a family at a cell size: its footprint (fit), a ring for round buildings. */
@@ -63,6 +105,8 @@ const vertex = /* glsl */ `
   attribute vec3 iNormal;
   attribute vec3 iAxis;   // the building's side axis
   attribute vec4 iSize;   // hx, hy, blur, corner (negative: round)
+  attribute vec2 iNotch;  // stage 11e: a U's open middle (shares of hx, hy; 0: none)
+  varying vec2 vNotch;
   varying vec2 vP;
   varying vec4 vSize;
   varying float vAlpha;
@@ -78,6 +122,7 @@ const vertex = /* glsl */ `
     vec3 w = iPos.xyz + up * (0.03 + max(ex, ey) * 0.09) + t1 * p.x + t2 * p.y;
     vP = p;
     vSize = iSize;
+    vNotch = iNotch;
     vAlpha = iPos.w;
     vUp = normalize(iPos.xyz);
     vN = up;
@@ -93,15 +138,22 @@ const fragment = /* glsl */ `
   varying float vAlpha;
   varying vec3 vUp;
   varying vec3 vN;
+  varying vec2 vNotch;
+  float box(vec2 p, vec2 h, float r) {
+    vec2 q = abs(p) - h + r;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+  }
   void main() {
     float blur = vSize.z;
     float d;
     if (vSize.w < 0.0) {
       d = length(vP) - vSize.x;
     } else {
-      float r = vSize.w;
-      vec2 q = abs(vP) - vSize.xy + r;
-      d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+      d = box(vP, vSize.xy, vSize.w);
+      if (vNotch.x > 0.0) {
+        vec2 nh = vSize.xy * vNotch;
+        d = max(d, -box(vP + vec2(0.0, vSize.y - nh.y + blur), vec2(nh.x, nh.y + blur), min(nh.x, nh.y) * 0.3));
+      }
     }
     if (d >= blur) discard;
     float a;
@@ -116,7 +168,7 @@ const fragment = /* glsl */ `
     #include <colorspace_fragment>
   }`;
 
-const ATTRS: Record<string, number> = { iPos: 4, iNormal: 3, iAxis: 3, iSize: 4 };
+const ATTRS: Record<string, number> = { iPos: 4, iNormal: 3, iAxis: 3, iSize: 4, iNotch: 2 };
 
 export class ContactShadows {
   readonly mesh: THREE.Mesh;
@@ -168,7 +220,8 @@ export class ContactShadows {
     }
     const k = this.count++;
     const at = (n: string) => (this.geo.getAttribute(n) as THREE.InstancedBufferAttribute).array as Float32Array;
-    const p = at('iPos'), nm = at('iNormal'), ax = at('iAxis'), s = at('iSize');
+    const p = at('iPos'), nm = at('iNormal'), ax = at('iAxis'), s = at('iSize'), no = at('iNotch');
+    no[k * 2] = size.notch?.[0] ?? 0; no[k * 2 + 1] = size.notch?.[1] ?? 0;
     p[k * 4] = centre.x; p[k * 4 + 1] = centre.y; p[k * 4 + 2] = centre.z; p[k * 4 + 3] = alpha;
     nm[k * 3] = normal.x; nm[k * 3 + 1] = normal.y; nm[k * 3 + 2] = normal.z;
     ax[k * 3] = axis.x; ax[k * 3 + 1] = axis.y; ax[k * 3 + 2] = axis.z;

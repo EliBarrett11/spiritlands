@@ -19,7 +19,7 @@ import { packAtlas } from './spriteAtlas';
 import { lighting, moonDirection } from './shaders';
 import { PLANET_RADIUS } from './planetMesh';
 import { loadProxyLibrary, type ProxyType } from './proxy/library';
-import { ROUND, ShapesView, type ShapePlacement } from './proxy/shapesView';
+import { ROUND, ShapesView, type ShapePlacement } from './proxy/shapesView11c'; // 11e(C): the 11c view moved (the game draws v6 now)
 import { projectRaw, toBackSpace, viewDirection, screenUpDirection } from './proxy/projection';
 import { setTurning, UPGRADES } from './buildings3d';
 
