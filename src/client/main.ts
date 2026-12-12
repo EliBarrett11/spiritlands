@@ -9,6 +9,8 @@ if (params.get('debug') === 'sprites') {
 } else if (params.get('debug') === 'shapes6') {
   // 11e(C): the v6 four-view buildings on a turntable, and the turning check.
   import('./proxy/turntable6').then((m) => m.startTurntable6(app));
+} else if (params.get('debug') === 'textures') {
+  import('./model/texturesDebug').then((m) => m.startTexturesDebug(app)); // 11g(T): the v7 building textures
 } else {
   import('./game').then((m) => m.startGame(app)).catch((err) => {
     console.error(err);

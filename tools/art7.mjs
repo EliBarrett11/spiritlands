@@ -1,0 +1,747 @@
+#!/usr/bin/env node
+// Stage 11g (T): the v7 building textures for the modelled buildings.
+//
+// Reads Elliott's batch 1 art in art/raw/v7/ (tiles and decals on magenta)
+// and writes small, palette-matched, pixel-art textures to
+// public/assets/buildings7/:
+//   tiles/<id>.png          tileable on both axes (band_blue: left to right)
+//   tiles/<id>_preview.png  the tile repeated 2×2, to check the seams
+//   decals/<id>.png         RGBA, magenta keyed out, trimmed
+//   glow/<id>.png           window, lantern: how strongly each texel glows (grey)
+//   mask/<id>.png           band_blue, banner_door: 255 = take the tribe colour
+//   textures.json           palette, sizes and the files above
+//
+// Every step is plain JS on float buffers (sharp only reads and writes PNGs),
+// so the output is the same on every run.
+//
+// Usage: npm run art (the last step of the chain), or
+//   node tools/art7.mjs [--sheet docs/screenshots/stage-11g/textures/contact.jpg]
+
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
+import { keyMagenta, loadImage, markTribeColour } from './process-art.mjs';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const RAW7 = join(ROOT, 'art/raw/v7');
+const RAW6 = join(ROOT, 'art/raw/v6');
+const OUT = join(ROOT, 'public/assets/buildings7');
+
+/** Colours in the shared palette (taken from Elliott's v6 building sheets). */
+export const PALETTE_SIZE = 48;
+/** Width of the soft blend across a tile's wrap seam, as a share of the tile (both sides together). */
+export const SEAM_BLEND = 0.1;
+/**
+ * Decals are shrunk for this texel density: a modelled Lodge about 2 steps
+ * wide is drawn at roughly 64 to 96 texels per grid step, so 80 sits in the
+ * middle. A decal's size is its part's size in steps × this.
+ */
+export const DECAL_TEXELS_PER_STEP = 80;
+/** The sprites' tribe key level (reliefBatch/unitBatch uTribeKey: 214): a masked texel of grey v is tinted tribe × v / 214. */
+export const TRIBE_KEY_LEVEL = 214;
+
+/** Tiles: id → texel size [w, h]. band_blue is a horizontal band (repeats left to right only). */
+export const TILES = {
+  thatch: { size: [128, 128] },
+  logs: { size: [128, 128] },
+  // Bark's long vertical cracks can't meet across a 10% blend (a soft break shows where they cross the top and bottom seam): 30%.
+  bark: { size: [128, 128], blend: 0.3 },
+  planks: { size: [128, 128] },
+  rope: { size: [64, 64] },
+  stones: { size: [128, 128] },
+  band_blue: { size: [128, 64], band: true, mask: true },
+};
+
+/**
+ * Decals: id → the part's size in grid steps along one side (`by`: its
+ * width or height; the other side follows the art's aspect).
+ *   thatch_fringe: hangs 0.28 steps below a roof skirt; its middle is made to repeat left to right (wrapX).
+ *   banner_door: 0.46 wide, the rod spanning the door posts (the opening is 0.36 wide, 0.6 tall).
+ *   window: 0.25 square in the wall (the walls are 0.68 tall).
+ *   feather_*: 0.4 long, rising from the crown to the feather tips.
+ *   crown_band: 0.55 wide round the roof peak, tusks to the front.
+ *   lantern: 0.36 tall, hanging from the lantern arm.
+ * `glow` is the box (fractions of the trimmed art: x0, y0, x1, y1) its glow is taken from.
+ */
+export const DECALS = {
+  thatch_fringe: { steps: 0.28, by: 'h', wrapX: true },
+  banner_door: { steps: 0.46, by: 'w', mask: true },
+  window: { steps: 0.25, by: 'w', glow: [0.23, 0.25, 0.77, 0.75] },
+  feather_blue: { steps: 0.4, by: 'h' },
+  feather_teal: { steps: 0.4, by: 'h' },
+  feather_cream: { steps: 0.4, by: 'h' },
+  crown_band: { steps: 0.55, by: 'w' },
+  lantern: { steps: 0.36, by: 'h', glow: [0.05, 0.26, 0.95, 0.55] },
+};
+
+// ---------------------------------------------------------------------------
+// Float images: { w, h, data: Float32Array RGBA, 0..255 }
+
+function toFloat(img) {
+  return { w: img.w, h: img.h, data: Float32Array.from(img.data) };
+}
+
+function makeF(w, h) {
+  return { w, h, data: new Float32Array(w * h * 4) };
+}
+
+function cropF(img, x0, y0, w, h) {
+  const out = makeF(w, h);
+  for (let y = 0; y < h; y++) {
+    const s = ((y0 + y) * img.w + x0) * 4;
+    out.data.set(img.data.subarray(s, s + w * 4), y * w * 4);
+  }
+  return out;
+}
+
+/** For each output index, the source indices it covers and their area weights (summing to 1). */
+function areaWeights(sn, dn) {
+  const s = sn / dn;
+  const out = [];
+  for (let d = 0; d < dn; d++) {
+    const a = d * s, b = (d + 1) * s;
+    const list = [];
+    for (let i = Math.floor(a); i < Math.min(sn, Math.ceil(b)); i++) {
+      const wgt = Math.min(b, i + 1) - Math.max(a, i);
+      if (wgt > 1e-9) list.push(i, wgt / s);
+    }
+    out.push(list);
+  }
+  return out;
+}
+
+/** Shrinks by area averaging (every source pixel counts by how much of it each output texel covers). */
+export function areaResize(img, W, H) {
+  const wx = areaWeights(img.w, W), wy = areaWeights(img.h, H);
+  const tmp = new Float32Array(W * img.h * 4);
+  for (let y = 0; y < img.h; y++) {
+    for (let x = 0; x < W; x++) {
+      const list = wx[x];
+      const o = (y * W + x) * 4;
+      for (let k = 0; k < list.length; k += 2) {
+        const s = (y * img.w + list[k]) * 4, wgt = list[k + 1];
+        tmp[o] += img.data[s] * wgt; tmp[o + 1] += img.data[s + 1] * wgt;
+        tmp[o + 2] += img.data[s + 2] * wgt; tmp[o + 3] += img.data[s + 3] * wgt;
+      }
+    }
+  }
+  const out = makeF(W, H);
+  for (let y = 0; y < H; y++) {
+    const list = wy[y];
+    for (let k = 0; k < list.length; k += 2) {
+      const j = list[k], wgt = list[k + 1];
+      for (let x = 0; x < W; x++) {
+        const s = (j * W + x) * 4, o = (y * W + x) * 4;
+        out.data[o] += tmp[s] * wgt; out.data[o + 1] += tmp[s + 1] * wgt;
+        out.data[o + 2] += tmp[s + 2] * wgt; out.data[o + 3] += tmp[s + 3] * wgt;
+      }
+    }
+  }
+  return out;
+}
+
+/** Area resize with premultiplied alpha, so keyed-out background doesn't darken the edges. */
+function areaResizeAlpha(img, W, H) {
+  const pre = { w: img.w, h: img.h, data: new Float32Array(img.data) };
+  for (let p = 0; p < pre.data.length; p += 4) {
+    const a = pre.data[p + 3] / 255;
+    pre.data[p] *= a; pre.data[p + 1] *= a; pre.data[p + 2] *= a;
+  }
+  const out = areaResize(pre, W, H);
+  for (let p = 0; p < out.data.length; p += 4) {
+    const a = out.data[p + 3] / 255;
+    if (a > 1e-6) { out.data[p] /= a; out.data[p + 1] /= a; out.data[p + 2] /= a; }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Seams
+
+/**
+ * How visible a tile's wrap seam is on one axis (0 = x, 1 = y). A line step
+ * is the mean colour difference between two neighbouring columns (x) or rows
+ * (y). Returns
+ *   mean: the wrap's step (last line to first) / the mean interior step;
+ *   p90:  the wrap's step / the 90th percentile of interior steps;
+ *   band: see below (a strip along the edge).
+ * A wrap that looks like any other line pair has mean about 1 and p90 under
+ * 1. Strongly striped tiles (thatch rows, plank joints) have some big
+ * interior steps, so a wrap landing on a row edge has a high `mean` without
+ * being a seam; `p90` asks whether the wrap stands out from the tile's own
+ * big steps, and is what the tests hold under a limit.
+ */
+export function seamRatio(img, axis) {
+  const { w, h, data } = img;
+  const lenA = axis === 0 ? w : h, lenB = axis === 0 ? h : w;
+  const step = (a0, a1) => {
+    let s = 0;
+    for (let b = 0; b < lenB; b++) {
+      const p0 = (axis === 0 ? b * w + a0 : a0 * w + b) * 4, p1 = (axis === 0 ? b * w + a1 : a1 * w + b) * 4;
+      for (let c = 0; c < 3; c++) s += Math.abs(data[p0 + c] - data[p1 + c]);
+    }
+    return s / (lenB * 3);
+  };
+  const inner = [];
+  for (let a = 0; a < lenA - 1; a++) inner.push(step(a, a + 1));
+  const edge = step(lenA - 1, 0);
+  const mean = inner.reduce((x, y) => x + y, 0) / inner.length;
+  const sorted = [...inner].sort((x, y) => x - y);
+  const p90 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.9))];
+  // Edge band: a dark or light strip along an edge (bark arrives with one
+  // down both sides) is not a single step, so it is measured as brightness:
+  // how far the 4 lines round the wrap stray from the tile's mean, against
+  // the 90th percentile of how far any 4 neighbouring lines do (plus 2
+  // levels, so an axis the tile hardly varies along, logs top to bottom,
+  // doesn't divide by almost nothing). Under 1: the edge is no darker or
+  // lighter than the tile's own stripes.
+  const line = [];
+  for (let a = 0; a < lenA; a++) {
+    let s = 0;
+    for (let b = 0; b < lenB; b++) {
+      const q = (axis === 0 ? b * w + a : a * w + b) * 4;
+      s += 0.3 * data[q] + 0.59 * data[q + 1] + 0.11 * data[q + 2];
+    }
+    line.push(s / lenB);
+  }
+  const all = line.reduce((x, y) => x + y, 0) / lenA;
+  const win = (a) => (line[(a - 2 + lenA) % lenA] + line[(a - 1 + lenA) % lenA] + line[a % lenA] + line[(a + 1) % lenA]) / 4;
+  const devs = [];
+  for (let a = 0; a < lenA; a++) devs.push(Math.abs(win(a) - all));
+  devs.sort((x, y) => x - y);
+  const band = Math.abs(win(0) - all) / (devs[Math.floor(lenA * 0.9)] + 2);
+  return { mean: edge / Math.max(1e-6, mean), p90: edge / Math.max(1e-6, p90), band };
+}
+
+const smooth = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+
+/**
+ * Makes a float tile wrap. The classic way is "offset by half, blend the
+ * cross seam, offset back"; the result of that is the tile itself with a
+ * band along its edges blended toward a copy shifted by half. Here the
+ * shift is searched near half (30 to 70% of the tile) for the one whose
+ * copy best lines up with the tile inside the blend band, so rows of
+ * thatch, logs and rope ropes meet in step instead of ghosting. The band is
+ * SEAM_BLEND of the tile wide across the seam (half each side), with a
+ * smoothstep mask. `axes` picks which wraps are blended (band_blue: x only).
+ */
+export function makeTileable(img, { x = true, y = true, blend = SEAM_BLEND } = {}) {
+  const { w, h, data } = img;
+  const half = blend / 2;
+  const mx = new Float32Array(w), my = new Float32Array(h);
+  // Distance from the wrap seam (between the last and first texel), in texels, to a mask weight.
+  for (let i = 0; i < w; i++) mx[i] = x ? 1 - smooth(Math.min(i + 0.5, w - i - 0.5) / (half * w)) : 0;
+  for (let j = 0; j < h; j++) my[j] = y ? 1 - smooth(Math.min(j + 0.5, h - j - 0.5) / (half * h)) : 0;
+  const lum = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) lum[i] = 0.3 * data[i * 4] + 0.59 * data[i * 4 + 1] + 0.11 * data[i * 4 + 2];
+  // The band texels (mask > 0), to score each shift on.
+  const band = [];
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const m = Math.max(mx[i], my[j]); if (m > 0.001) band.push(i, j, m); }
+  const range = (n, on) => {
+    if (!on) return [0];
+    const out = [];
+    for (let d = Math.round(n * 0.3); d <= Math.round(n * 0.7); d++) out.push(d);
+    return out;
+  };
+  let best = null;
+  for (const dy of range(h, y)) {
+    for (const dx of range(w, x)) {
+      let cost = 0;
+      for (let k = 0; k < band.length; k += 3) {
+        const i = band[k], j = band[k + 1];
+        const s = ((j + dy) % h) * w + ((i + dx) % w);
+        cost += band[k + 2] * Math.abs(lum[j * w + i] - lum[s]);
+      }
+      if (!best || cost < best.cost - 1e-6) best = { cost, dx, dy };
+    }
+  }
+  const out = makeF(w, h);
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      const m = Math.max(mx[i], my[j]);
+      const o = (j * w + i) * 4, s = (((j + best.dy) % h) * w + ((i + best.dx) % w)) * 4;
+      for (let c = 0; c < 4; c++) out.data[o + c] = data[o + c] * (1 - m) + data[s + c] * m;
+    }
+  }
+  return { img: out, shift: [best.dx, best.dy] };
+}
+
+// ---------------------------------------------------------------------------
+// Palette (CIELAB)
+
+function lin(c) {
+  c /= 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+function labF(t) {
+  return t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116;
+}
+export function toLab(r, g, b) {
+  const R = lin(r), G = lin(g), B = lin(b);
+  const X = (0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.95047;
+  const Y = 0.2126 * R + 0.7152 * G + 0.0722 * B;
+  const Z = (0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.08883;
+  const fx = labF(X), fy = labF(Y), fz = labF(Z);
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+}
+
+const hex = (c) => `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+
+/**
+ * The shared palette: PALETTE_SIZE colours from Elliott's v6 building sheets
+ * (art/raw/v6/*_4v.png, magenta keyed out). Colours are binned (6 bits a
+ * channel), each bin weighted by the square root of its pixel count so small
+ * accents (turquoise, cream trim) get a say beside the big thatch and wood
+ * areas, then split by median cut in CIELAB (always the box with the most
+ * weighted error, on its widest axis) and refined by 8 rounds of k-means.
+ * Returns RGB triples sorted dark to light.
+ */
+export async function buildPalette(dir = RAW6, size = PALETTE_SIZE) {
+  const files = readdirSync(dir).filter((f) => f.endsWith('_4v.png')).sort();
+  const bins = new Map();
+  for (const f of files) {
+    const img = keyMagenta(await loadImage(join(dir, f)));
+    const d = img.data;
+    for (let p = 0; p < d.length; p += 4) {
+      if (d[p + 3] < 255) continue;
+      const key = ((d[p] >> 2) << 12) | ((d[p + 1] >> 2) << 6) | (d[p + 2] >> 2);
+      let b = bins.get(key);
+      if (!b) bins.set(key, (b = [0, 0, 0, 0]));
+      b[0] += d[p]; b[1] += d[p + 1]; b[2] += d[p + 2]; b[3]++;
+    }
+  }
+  const keys = [...bins.keys()].sort((a, b) => a - b);
+  const n = keys.length;
+  const rgb = new Float64Array(n * 3), lab = new Float64Array(n * 3), wt = new Float64Array(n);
+  keys.forEach((k, i) => {
+    const b = bins.get(k);
+    for (let c = 0; c < 3; c++) rgb[i * 3 + c] = b[c] / b[3];
+    const L = toLab(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]);
+    lab[i * 3] = L[0]; lab[i * 3 + 1] = L[1]; lab[i * 3 + 2] = L[2];
+    wt[i] = Math.sqrt(b[3]);
+  });
+  const stats = (idx) => {
+    let sw = 0; const m = [0, 0, 0];
+    for (const i of idx) { sw += wt[i]; for (let c = 0; c < 3; c++) m[c] += wt[i] * lab[i * 3 + c]; }
+    for (let c = 0; c < 3; c++) m[c] /= sw;
+    const v = [0, 0, 0];
+    for (const i of idx) for (let c = 0; c < 3; c++) v[c] += wt[i] * (lab[i * 3 + c] - m[c]) ** 2;
+    return { idx, mean: m, err: v[0] + v[1] + v[2], axis: v.indexOf(Math.max(...v)), sw };
+  };
+  const boxes = [stats([...Array(n).keys()])];
+  while (boxes.length < size) {
+    let bi = -1;
+    for (let i = 0; i < boxes.length; i++) if (boxes[i].idx.length > 1 && (bi < 0 || boxes[i].err > boxes[bi].err)) bi = i;
+    if (bi < 0) break;
+    const box = boxes[bi];
+    const ax = box.axis;
+    const sorted = [...box.idx].sort((a, b) => lab[a * 3 + ax] - lab[b * 3 + ax] || a - b);
+    let acc = 0, cut = 1;
+    for (let k = 0; k < sorted.length - 1; k++) { acc += wt[sorted[k]]; if (acc >= box.sw / 2) { cut = k + 1; break; } }
+    boxes.splice(bi, 1, stats(sorted.slice(0, cut)), stats(sorted.slice(cut)));
+  }
+  let cent = boxes.map((b) => [...b.mean]);
+  for (let it = 0; it < 8; it++) {
+    const acc = cent.map(() => [0, 0, 0, 0]);
+    for (let i = 0; i < n; i++) {
+      let bj = 0, bd = Infinity;
+      for (let j = 0; j < cent.length; j++) {
+        const d = (lab[i * 3] - cent[j][0]) ** 2 + (lab[i * 3 + 1] - cent[j][1]) ** 2 + (lab[i * 3 + 2] - cent[j][2]) ** 2;
+        if (d < bd) { bd = d; bj = j; }
+      }
+      for (let c = 0; c < 3; c++) acc[bj][c] += wt[i] * lab[i * 3 + c];
+      acc[bj][3] += wt[i];
+    }
+    cent = cent.map((c, j) => (acc[j][3] > 0 ? [acc[j][0] / acc[j][3], acc[j][1] / acc[j][3], acc[j][2] / acc[j][3]] : c));
+  }
+  // Each centre becomes the mean RGB of its bins (an actual art colour, not a Lab round trip).
+  const sum = cent.map(() => [0, 0, 0, 0]);
+  for (let i = 0; i < n; i++) {
+    let bj = 0, bd = Infinity;
+    for (let j = 0; j < cent.length; j++) {
+      const d = (lab[i * 3] - cent[j][0]) ** 2 + (lab[i * 3 + 1] - cent[j][1]) ** 2 + (lab[i * 3 + 2] - cent[j][2]) ** 2;
+      if (d < bd) { bd = d; bj = j; }
+    }
+    for (let c = 0; c < 3; c++) sum[bj][c] += wt[i] * rgb[i * 3 + c];
+    sum[bj][3] += wt[i];
+  }
+  const pal = sum.filter((s) => s[3] > 0).map((s) => [0, 1, 2].map((c) => Math.round(s[c] / s[3])));
+  const uniq = [...new Map(pal.map((c) => [hex(c), c])).values()];
+  uniq.sort((a, b) => toLab(...a)[0] - toLab(...b)[0] || hex(a).localeCompare(hex(b)));
+  return uniq;
+}
+
+/** A matcher: RGB → nearest palette colour in CIELAB (cached per colour). */
+export function paletteMatcher(palette) {
+  const labs = palette.map((c) => toLab(...c));
+  const cache = new Map();
+  return (r, g, b) => {
+    const key = (r << 16) | (g << 8) | b;
+    let hit = cache.get(key);
+    if (hit === undefined) {
+      const L = toLab(r, g, b);
+      let bd = Infinity;
+      hit = 0;
+      for (let j = 0; j < labs.length; j++) {
+        const d = (L[0] - labs[j][0]) ** 2 + (L[1] - labs[j][1]) ** 2 + (L[2] - labs[j][2]) ** 2;
+        if (d < bd) { bd = d; hit = j; }
+      }
+      cache.set(key, hit);
+    }
+    return palette[hit];
+  };
+}
+
+/** Float image → 8-bit RGBA with every opaque texel snapped to the palette (alpha 0 or 255). */
+function quantize(img, match) {
+  const out = { w: img.w, h: img.h, data: new Uint8ClampedArray(img.w * img.h * 4) };
+  for (let p = 0; p < img.data.length; p += 4) {
+    if (img.data[p + 3] < 128) continue;
+    const c = match(Math.round(clamp255(img.data[p])), Math.round(clamp255(img.data[p + 1])), Math.round(clamp255(img.data[p + 2])));
+    out.data[p] = c[0]; out.data[p + 1] = c[1]; out.data[p + 2] = c[2]; out.data[p + 3] = 255;
+  }
+  return out;
+}
+
+const clamp255 = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
+
+// ---------------------------------------------------------------------------
+// Masks and glow
+
+/**
+ * The tribe mask, with the v5 royal-blue key (process-art markTribeColour,
+ * key 'blue': royal-blue seeds grown through the wider blue range, never
+ * turquoise). Masked texels are baked to grey (v, v, v), v = blue × 1.4,
+ * the same brightness the sprites store in their red key, so the shader can
+ * tint them as the sprites do: colour = tribe × v / 214 where the mask is set.
+ * Changes `img` in place; returns the mask (255 = tribe colour) and its count.
+ */
+export function tribeMask(img) {
+  const copy = { w: img.w, h: img.h, data: new Uint8ClampedArray(img.data) };
+  markTribeColour(copy, false, { key: 'blue', fillHoles: 1 });
+  const mask = { w: img.w, h: img.h, data: new Uint8ClampedArray(img.w * img.h * 4) };
+  let count = 0;
+  for (let p = 0; p < copy.data.length; p += 4) {
+    mask.data[p + 3] = 255;
+    if (img.data[p + 3] === 0) continue;
+    if (copy.data[p] > 0 && copy.data[p + 1] === 0 && copy.data[p + 2] === 0) {
+      const v = copy.data[p];
+      img.data[p] = img.data[p + 1] = img.data[p + 2] = v;
+      mask.data[p] = mask.data[p + 1] = mask.data[p + 2] = 255;
+      count++;
+    }
+  }
+  return { mask, count };
+}
+
+function hue(r, g, b) {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  if (d === 0) return 0;
+  let h;
+  if (mx === r) h = 60 * (((g - b) / d) % 6);
+  else if (mx === g) h = 60 * ((b - r) / d + 2);
+  else h = 60 * ((r - g) / d + 4);
+  return h < 0 ? h + 360 : h;
+}
+
+/**
+ * Glow from warm bright pixels, on the full-size keyed art: warm orange to
+ * yellow-white pixels (red ≥ 190, green ≥ 60, blue ≤ green, hue 12 to 62°)
+ * inside the decal's glow box (fractions of its trimmed art: the window pane,
+ * the lantern globe). The box is needed because the golden rope ties are
+ * exactly the fire's orange (both about 252, 170, 10 in the art), so colour
+ * alone can't tell them apart. A pixel's glow is its brightness ramped from
+ * 0.35 to 0.85 (smoothstep), so the hot core glows fully and the dim orange
+ * edge of the pane about half. Returns a float image with the glow in every
+ * channel (alpha from the art).
+ */
+export function glowMap(img, box, bounds) {
+  const { w, h, data } = img;
+  const bx0 = bounds.x + box[0] * bounds.w, bx1 = bounds.x + box[2] * bounds.w;
+  const by0 = bounds.y + box[1] * bounds.h, by1 = bounds.y + box[3] * bounds.h;
+  const out = makeF(w, h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const p = (y * w + x) * 4;
+      const r = data[p], g = data[p + 1], b = data[p + 2];
+      let v = 0;
+      if (data[p + 3] >= 128 && x >= bx0 && x < bx1 && y >= by0 && y < by1) {
+        const hh = hue(r, g, b);
+        if (r >= 190 && g >= 60 && b <= g && hh >= 12 && hh <= 62) v = smooth(((0.3 * r + 0.59 * g + 0.11 * b) / 255 - 0.35) / 0.5) * 255;
+      }
+      out.data[p] = out.data[p + 1] = out.data[p + 2] = v;
+      out.data[p + 3] = data[p + 3];
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Output helpers
+
+async function writePng(img, path, channels = 4) {
+  mkdirSync(dirname(path), { recursive: true });
+  let buf = Buffer.from(img.data.buffer, img.data.byteOffset, img.data.length);
+  if (channels === 3) {
+    const rgb = Buffer.alloc(img.w * img.h * 3);
+    for (let i = 0; i < img.w * img.h; i++) { rgb[i * 3] = buf[i * 4]; rgb[i * 3 + 1] = buf[i * 4 + 1]; rgb[i * 3 + 2] = buf[i * 4 + 2]; }
+    buf = rgb;
+  } else if (channels === 1) {
+    const g = Buffer.alloc(img.w * img.h);
+    for (let i = 0; i < img.w * img.h; i++) g[i] = buf[i * 4];
+    buf = g;
+  }
+  await sharp(buf, { raw: { width: img.w, height: img.h, channels } }).png({ compressionLevel: 9, adaptiveFiltering: false }).toFile(path);
+}
+
+function repeat(img, nx, ny) {
+  const out = { w: img.w * nx, h: img.h * ny, data: new Uint8ClampedArray(img.w * nx * img.h * ny * 4) };
+  for (let y = 0; y < out.h; y++) {
+    for (let x = 0; x < out.w; x++) {
+      const s = ((y % img.h) * img.w + (x % img.w)) * 4, o = (y * out.w + x) * 4;
+      for (let c = 0; c < 4; c++) out.data[o + c] = img.data[s + c];
+    }
+  }
+  return out;
+}
+
+/** Bounding box of texels with alpha > 0. */
+function alphaBounds(img) {
+  let x0 = img.w, y0 = img.h, x1 = -1, y1 = -1;
+  for (let y = 0; y < img.h; y++) {
+    for (let x = 0; x < img.w; x++) {
+      if (img.data[(y * img.w + x) * 4 + 3] > 0) {
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+    }
+  }
+  return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+
+/**
+ * The period of a horizontal band, in source pixels: the lag (between 6% and
+ * 50% of its width) at which columns best match columns that far along.
+ */
+function bandPeriod(img) {
+  const { w, h, data } = img;
+  const col = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const p = (y * w + x) * 4; col[x * h + y] = 0.3 * data[p] + 0.59 * data[p + 1] + 0.11 * data[p + 2]; }
+  let best = null;
+  const scores = [];
+  for (let L = Math.round(w * 0.06); L <= Math.round(w * 0.5); L++) {
+    let s = 0;
+    for (let x = 0; x + L < w; x += 2) for (let y = 0; y < h; y += 4) s += Math.abs(col[x * h + y] - col[(x + L) * h + y]);
+    scores.push([L, s / (Math.floor((w - L) / 2) * Math.ceil(h / 4))]);
+  }
+  // The first lag within 15% of the best score: the fundamental, not a multiple of it.
+  const min = Math.min(...scores.map((q) => q[1]));
+  best = scores.find((q) => q[1] <= min * 1.15);
+  return best[0];
+}
+
+// ---------------------------------------------------------------------------
+// The pipeline
+
+async function processTile(id, spec, match) {
+  const src = toFloat(await loadImage(join(RAW7, `${id}.png`)));
+  const [W, H] = spec.size;
+  let cropBox;
+  if (spec.band) {
+    // A wide strip: the full height, and a whole number of pattern repeats
+    // as close as possible to the tile's aspect, from the middle.
+    const period = bandPeriod(src);
+    const want = src.h * (W / H);
+    const k = Math.max(1, Math.min(Math.floor(src.w / period), Math.round(want / period)));
+    const cw = Math.round(k * period);
+    cropBox = { x: Math.floor((src.w - cw) / 2), y: 0, w: cw, h: src.h, period, repeats: k };
+  } else {
+    const s = Math.min(src.w, src.h);
+    cropBox = { x: Math.floor((src.w - s) / 2), y: Math.floor((src.h - s) / 2), w: s, h: s };
+  }
+  const small = areaResize(cropF(src, cropBox.x, cropBox.y, cropBox.w, cropBox.h), W, H);
+  const before = spec.band ? [seamRatio(small, 0)] : [seamRatio(small, 0), seamRatio(small, 1)];
+  const tiled = makeTileable(small, { x: true, y: !spec.band, blend: spec.blend });
+  const out = quantize(tiled.img, match);
+  const entry = { file: `tiles/${id}.png`, size: [W, H] };
+  let maskInfo = null;
+  if (spec.mask) {
+    maskInfo = tribeMask(out);
+    await writePng(maskInfo.mask, join(OUT, `mask/${id}.png`), 1);
+    entry.mask = `mask/${id}.png`;
+  }
+  const after = spec.band ? [seamRatio(out, 0)] : [seamRatio(out, 0), seamRatio(out, 1)];
+  if (spec.band) entry.wrap = 'x';
+  // Seam numbers per axis [x, y] (band_blue: x only), before (cropped and shrunk) and after (tileable, palette-matched).
+  const r3 = (v) => +v.toFixed(2);
+  entry.seam = {
+    before: { mean: before.map((q) => r3(q.mean)), p90: before.map((q) => r3(q.p90)), band: before.map((q) => r3(q.band)) },
+    after: { mean: after.map((q) => r3(q.mean)), p90: after.map((q) => r3(q.p90)), band: after.map((q) => r3(q.band)) },
+  };
+  await writePng(out, join(OUT, `tiles/${id}.png`), 3);
+  await writePng(repeat(out, 2, 2), join(OUT, `tiles/${id}_preview.png`), 3);
+  const notes = [`crop ${cropBox.w}×${cropBox.h}${cropBox.period ? ` (${cropBox.repeats} repeats of ${cropBox.period} px)` : ''}`, `shift ${tiled.shift.join(',')}`];
+  if (maskInfo) notes.push(`${maskInfo.count} tribe texels`);
+  return { entry, out, notes, mask: maskInfo?.mask };
+}
+
+async function processDecal(id, spec, match) {
+  const keyed = keyMagenta(await loadImage(join(RAW7, `${id}.png`)));
+  const b = alphaBounds(keyed);
+  let src = cropF(toFloat(keyed), b.x, b.y, b.w, b.h);
+  let glowSrc = spec.glow ? cropF(glowMap(keyed, spec.glow, b), b.x, b.y, b.w, b.h) : null;
+  if (spec.wrapX) {
+    // The fringe's ends curl in; keep its straight middle (the middle 80%).
+    const cut = Math.round(src.w * 0.1);
+    src = cropF(src, cut, 0, src.w - 2 * cut, src.h);
+  }
+  const aspect = src.w / src.h;
+  const px = Math.round(spec.steps * DECAL_TEXELS_PER_STEP);
+  const W = spec.by === 'w' ? px : Math.max(1, Math.round(px * aspect));
+  const H = spec.by === 'h' ? px : Math.max(1, Math.round(px / aspect));
+  let small = areaResizeAlpha(src, W, H);
+  if (spec.wrapX) small = makeTileable(small, { x: true, y: false }).img;
+  const out = quantize(small, match);
+  // Trim rows and columns the shrink left empty.
+  const t = alphaBounds(out);
+  const trim = (img) => {
+    const o = { w: t.w, h: t.h, data: new (img.data.constructor)(t.w * t.h * 4) };
+    for (let y = 0; y < t.h; y++) o.data.set(img.data.subarray(((t.y + y) * img.w + t.x) * 4, ((t.y + y) * img.w + t.x + t.w) * 4), y * t.w * 4);
+    return o;
+  };
+  const final = trim(out);
+  const entry = { file: `decals/${id}.png`, size: [final.w, final.h], steps: spec.steps };
+  if (spec.wrapX) entry.wrap = 'x';
+  const notes = [];
+  let glowImg = null, maskImg = null;
+  if (glowSrc) {
+    const g = trim(areaResizeAlpha(glowSrc, W, H));
+    const glow = { w: g.w, h: g.h, data: new Uint8ClampedArray(g.w * g.h * 4) };
+    let lit = 0;
+    for (let p = 0; p < g.data.length; p += 4) {
+      const v = final.data[p + 3] ? Math.round(clamp255(g.data[p])) : 0;
+      glow.data[p] = glow.data[p + 1] = glow.data[p + 2] = v;
+      glow.data[p + 3] = 255;
+      if (v > 64) lit++;
+    }
+    await writePng(glow, join(OUT, `glow/${id}.png`), 1);
+    entry.glow = `glow/${id}.png`;
+    glowImg = glow;
+    notes.push(`${lit} glowing texels`);
+  }
+  if (spec.mask) {
+    const m = tribeMask(final);
+    await writePng(m.mask, join(OUT, `mask/${id}.png`), 1);
+    entry.mask = `mask/${id}.png`;
+    maskImg = m.mask;
+    notes.push(`${m.count} tribe texels`);
+  }
+  await writePng(final, join(OUT, `decals/${id}.png`), 4);
+  return { entry, out: final, notes, glow: glowImg, mask: maskImg };
+}
+
+/** Royal blue as a tribe colour, for showing masked texels tinted in the contact sheet. */
+const SHEET_TINT = [40, 70, 200];
+
+/** A copy of an RGBA image with its masked (grey key) texels tinted like the shader does. */
+function tinted(img, mask) {
+  const out = { w: img.w, h: img.h, data: new Uint8ClampedArray(img.data) };
+  for (let p = 0; p < out.data.length; p += 4) {
+    if (!mask[p]) continue;
+    for (let k = 0; k < 3; k++) out.data[p + k] = clamp255(SHEET_TINT[k] * img.data[p] / TRIBE_KEY_LEVEL);
+  }
+  return out;
+}
+
+function onChecker(c) {
+  const bg = { w: c.w, h: c.h, data: new Uint8ClampedArray(c.w * c.h * 4) };
+  for (let y = 0; y < c.h; y++) for (let x = 0; x < c.w; x++) {
+    const p = (y * c.w + x) * 4;
+    const chk = ((x >> 2) + (y >> 2)) & 1 ? 150 : 110;
+    const a = c.data[p + 3] / 255;
+    for (let k = 0; k < 3; k++) bg.data[p + k] = c.data[p + k] * a + chk * (1 - a);
+    bg.data[p + 3] = 255;
+  }
+  return bg;
+}
+
+/**
+ * Writes a contact sheet (JPEG): every tile repeated 3×3 at 2× and every
+ * decal on a checker at 6×, both scaled with nearest filtering. Masked
+ * textures also appear tinted royal blue, glow maps beside their decal.
+ */
+async function contactSheet(results, path) {
+  const pad = 16;
+  const items = [];
+  for (const r of Object.values(results.tiles)) {
+    items.push({ img: repeat(r.out, 3, r.entry.wrap === 'x' ? 1 : 3), S: 2 });
+    if (r.mask) items.push({ img: repeat(tinted(r.out, r.mask.data), 3, 1), S: 2 });
+  }
+  for (const r of Object.values(results.decals)) {
+    const S = r.out.h < 40 && r.out.w < 60 ? 8 : 6;
+    items.push({ img: wrapIf(onChecker(r.out), r.entry.wrap === 'x'), S: r.entry.wrap === 'x' ? 4 : S, row: true });
+    if (r.mask) items.push({ img: onChecker(tinted(r.out, r.mask.data)), S });
+    if (r.glow) items.push({ img: r.glow, S });
+  }
+  const maxW = 1900;
+  let x = pad, y = pad, rowH = 0;
+  const placed = [];
+  for (const it of items) {
+    const w = it.img.w * it.S, h = it.img.h * it.S;
+    if (x + w + pad > maxW && x > pad) { x = pad; y += rowH + pad; rowH = 0; }
+    placed.push({ ...it, x, y });
+    x += w + pad; rowH = Math.max(rowH, h);
+  }
+  const W = maxW, H = y + rowH + pad;
+  const comps = await Promise.all(placed.map(async (p) => ({
+    input: await sharp(Buffer.from(p.img.data.buffer, p.img.data.byteOffset, p.img.data.length), { raw: { width: p.img.w, height: p.img.h, channels: 4 } })
+      .resize(p.img.w * p.S, p.img.h * p.S, { kernel: 'nearest' }).png().toBuffer(),
+    left: p.x, top: p.y,
+  })));
+  mkdirSync(dirname(path), { recursive: true });
+  await sharp({ create: { width: W, height: H, channels: 3, background: { r: 40, g: 44, b: 52 } } }).composite(comps).jpeg({ quality: 90 }).toFile(path);
+}
+
+function wrapIf(img, on) {
+  return on ? repeat(img, 3, 1) : img;
+}
+
+export async function art7({ sheet } = {}) {
+  if (!existsSync(RAW7)) throw new Error('art/raw/v7/ is missing: Elliott\'s batch 1 textures are needed');
+  const t0 = Date.now();
+  const palette = await buildPalette();
+  if (palette.length !== PALETTE_SIZE) throw new Error(`palette has ${palette.length} colours, not ${PALETTE_SIZE}`);
+  const match = paletteMatcher(palette);
+  rmSync(OUT, { recursive: true, force: true });
+  const json = {
+    $comment: 'Written by tools/art7.mjs (npm run art). Sizes are in texels. Masked texels are baked grey (v, v, v): tint = tribe × v / tribeKeyLevel.',
+    palette: palette.map(hex),
+    decalTexelsPerStep: DECAL_TEXELS_PER_STEP,
+    tribeKeyLevel: TRIBE_KEY_LEVEL,
+    tiles: {},
+    decals: {},
+  };
+  const results = { tiles: {}, decals: {} };
+  for (const [id, spec] of Object.entries(TILES)) {
+    const r = await processTile(id, spec, match);
+    json.tiles[id] = r.entry;
+    results.tiles[id] = r;
+    const sm = r.entry.seam, ax = (k) => sm.before.p90.map((v, i) => `${'xy'[i]} ${v}→${sm.after.p90[i]} (mean ${sm.before.mean[i]}→${sm.after.mean[i]}, band ${sm.before.band[i]}→${sm.after.band[i]})`).join(', ');
+    console.log(`art7: tile ${id} ${r.entry.size.join('×')}, seam p90 ${ax()}; ${r.notes.join(', ')}`);
+  }
+  for (const [id, spec] of Object.entries(DECALS)) {
+    const r = await processDecal(id, spec, match);
+    json.decals[id] = r.entry;
+    results.decals[id] = r;
+    console.log(`art7: decal ${id} ${r.entry.size.join('×')}${r.notes.length ? `; ${r.notes.join(', ')}` : ''}`);
+  }
+  writeFileSync(join(OUT, 'textures.json'), `${JSON.stringify(json, null, 2)}\n`);
+  if (sheet) await contactSheet(results, resolve(ROOT, sheet));
+  console.log(`art7: done in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  return json;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const i = process.argv.indexOf('--sheet');
+  await art7({ sheet: i > 0 ? process.argv[i + 1] : undefined });
+}

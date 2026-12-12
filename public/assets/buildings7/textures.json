@@ -1,0 +1,382 @@
+{
+  "$comment": "Written by tools/art7.mjs (npm run art). Sizes are in texels. Masked texels are baked grey (v, v, v): tint = tribe × v / tribeKeyLevel.",
+  "palette": [
+    "#161116",
+    "#371713",
+    "#1b1e40",
+    "#582513",
+    "#3d3334",
+    "#203173",
+    "#214457",
+    "#533b2c",
+    "#274a37",
+    "#732b3d",
+    "#334878",
+    "#862a17",
+    "#7d3e1a",
+    "#2c49a9",
+    "#73583f",
+    "#405faa",
+    "#a94516",
+    "#24727f",
+    "#71676b",
+    "#6d6687",
+    "#507b2a",
+    "#99663e",
+    "#ae662c",
+    "#a36868",
+    "#3e80b2",
+    "#de460d",
+    "#568771",
+    "#cc6921",
+    "#9f8363",
+    "#2ca3b2",
+    "#ea7719",
+    "#31aa95",
+    "#c99464",
+    "#b09ba0",
+    "#e09649",
+    "#f0942a",
+    "#acbf84",
+    "#dbb88e",
+    "#36d5d3",
+    "#f9b53b",
+    "#efbd6f",
+    "#82dfaa",
+    "#3ce4c7",
+    "#9cdac3",
+    "#f6d667",
+    "#f9e226",
+    "#f4e29c",
+    "#e3e5cf"
+  ],
+  "decalTexelsPerStep": 80,
+  "tribeKeyLevel": 214,
+  "tiles": {
+    "thatch": {
+      "file": "tiles/thatch.png",
+      "size": [
+        128,
+        128
+      ],
+      "seam": {
+        "before": {
+          "mean": [
+            1.14,
+            1.65
+          ],
+          "p90": [
+            0.95,
+            0.78
+          ],
+          "band": [
+            0.38,
+            0.95
+          ]
+        },
+        "after": {
+          "mean": [
+            1.11,
+            2.19
+          ],
+          "p90": [
+            0.87,
+            0.95
+          ],
+          "band": [
+            0.38,
+            0.92
+          ]
+        }
+      }
+    },
+    "logs": {
+      "file": "tiles/logs.png",
+      "size": [
+        128,
+        128
+      ],
+      "seam": {
+        "before": {
+          "mean": [
+            0.35,
+            1.05
+          ],
+          "p90": [
+            0.2,
+            0.9
+          ],
+          "band": [
+            0.98,
+            0.74
+          ]
+        },
+        "after": {
+          "mean": [
+            0.27,
+            1.49
+          ],
+          "p90": [
+            0.17,
+            1.06
+          ],
+          "band": [
+            0.92,
+            0.73
+          ]
+        }
+      }
+    },
+    "bark": {
+      "file": "tiles/bark.png",
+      "size": [
+        128,
+        128
+      ],
+      "seam": {
+        "before": {
+          "mean": [
+            0.47,
+            1.32
+          ],
+          "p90": [
+            0.36,
+            1.13
+          ],
+          "band": [
+            1.16,
+            0.85
+          ]
+        },
+        "after": {
+          "mean": [
+            1.08,
+            1.09
+          ],
+          "p90": [
+            0.88,
+            0.91
+          ],
+          "band": [
+            0.8,
+            0.14
+          ]
+        }
+      }
+    },
+    "planks": {
+      "file": "tiles/planks.png",
+      "size": [
+        128,
+        128
+      ],
+      "seam": {
+        "before": {
+          "mean": [
+            0.84,
+            1.99
+          ],
+          "p90": [
+            0.77,
+            0.83
+          ],
+          "band": [
+            1.19,
+            0.79
+          ]
+        },
+        "after": {
+          "mean": [
+            0.89,
+            2.36
+          ],
+          "p90": [
+            0.72,
+            0.99
+          ],
+          "band": [
+            0.24,
+            0.97
+          ]
+        }
+      }
+    },
+    "rope": {
+      "file": "tiles/rope.png",
+      "size": [
+        64,
+        64
+      ],
+      "seam": {
+        "before": {
+          "mean": [
+            0.91,
+            0.48
+          ],
+          "p90": [
+            0.86,
+            0.26
+          ],
+          "band": [
+            0.77,
+            0.04
+          ]
+        },
+        "after": {
+          "mean": [
+            0.96,
+            0.75
+          ],
+          "p90": [
+            0.87,
+            0.39
+          ],
+          "band": [
+            0.05,
+            0.38
+          ]
+        }
+      }
+    },
+    "stones": {
+      "file": "tiles/stones.png",
+      "size": [
+        128,
+        128
+      ],
+      "seam": {
+        "before": {
+          "mean": [
+            0.98,
+            0.91
+          ],
+          "p90": [
+            0.83,
+            0.73
+          ],
+          "band": [
+            0.41,
+            0.54
+          ]
+        },
+        "after": {
+          "mean": [
+            0.8,
+            1.15
+          ],
+          "p90": [
+            0.65,
+            0.93
+          ],
+          "band": [
+            0.33,
+            0.36
+          ]
+        }
+      }
+    },
+    "band_blue": {
+      "file": "tiles/band_blue.png",
+      "size": [
+        128,
+        64
+      ],
+      "mask": "mask/band_blue.png",
+      "wrap": "x",
+      "seam": {
+        "before": {
+          "mean": [
+            0.64
+          ],
+          "p90": [
+            0.43
+          ],
+          "band": [
+            0.24
+          ]
+        },
+        "after": {
+          "mean": [
+            0.73
+          ],
+          "p90": [
+            0.53
+          ],
+          "band": [
+            0.09
+          ]
+        }
+      }
+    }
+  },
+  "decals": {
+    "thatch_fringe": {
+      "file": "decals/thatch_fringe.png",
+      "size": [
+        138,
+        22
+      ],
+      "steps": 0.28,
+      "wrap": "x"
+    },
+    "banner_door": {
+      "file": "decals/banner_door.png",
+      "size": [
+        37,
+        46
+      ],
+      "steps": 0.46,
+      "mask": "mask/banner_door.png"
+    },
+    "window": {
+      "file": "decals/window.png",
+      "size": [
+        20,
+        18
+      ],
+      "steps": 0.25,
+      "glow": "glow/window.png"
+    },
+    "feather_blue": {
+      "file": "decals/feather_blue.png",
+      "size": [
+        8,
+        30
+      ],
+      "steps": 0.4
+    },
+    "feather_teal": {
+      "file": "decals/feather_teal.png",
+      "size": [
+        8,
+        30
+      ],
+      "steps": 0.4
+    },
+    "feather_cream": {
+      "file": "decals/feather_cream.png",
+      "size": [
+        8,
+        30
+      ],
+      "steps": 0.4
+    },
+    "crown_band": {
+      "file": "decals/crown_band.png",
+      "size": [
+        44,
+        27
+      ],
+      "steps": 0.55
+    },
+    "lantern": {
+      "file": "decals/lantern.png",
+      "size": [
+        12,
+        28
+      ],
+      "steps": 0.36,
+      "glow": "glow/lantern.png"
+    }
+  }
+}
