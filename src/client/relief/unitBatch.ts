@@ -361,14 +361,25 @@ export class UnitReliefBatch {
   readonly depthMaterial: THREE.ShaderMaterial;
   readonly grid: number;
   private geo = new THREE.InstancedBufferGeometry();
+  /** The grid drawn into the sun's shadow map (coarser near: the outline comes from the alpha test, not the grid). */
+  private shadowGeo: THREE.InstancedBufferGeometry;
+  readonly shadowGrid: number;
   private capacity: number;
   count = 0;
 
-  constructor(uniforms: Record<string, THREE.IUniform>, grid: number, capacity = 256) {
+  constructor(uniforms: Record<string, THREE.IUniform>, grid: number, capacity = 256, shadowGrid = grid) {
     this.grid = grid;
+    this.shadowGrid = shadowGrid;
     const { corners, index } = unitGrid(grid);
     this.geo.setAttribute('corner', new THREE.Float32BufferAttribute(corners, 2));
     this.geo.setIndex(index);
+    if (shadowGrid === grid) this.shadowGeo = this.geo;
+    else {
+      this.shadowGeo = new THREE.InstancedBufferGeometry();
+      const sg = unitGrid(shadowGrid);
+      this.shadowGeo.setAttribute('corner', new THREE.Float32BufferAttribute(sg.corners, 2));
+      this.shadowGeo.setIndex(sg.index);
+    }
     this.capacity = capacity;
     for (const [name, size] of Object.entries(ATTRS)) this.geo.setAttribute(name, this.makeAttr(capacity, size));
     this.material = new THREE.ShaderMaterial({
@@ -460,15 +471,32 @@ export class UnitReliefBatch {
     }
     this.geo.instanceCount = this.count;
     this.mesh.visible = this.count > 0;
+    if (this.shadowGeo !== this.geo) {
+      // The shadow grid shares the instances (the same buffers).
+      for (const name of Object.keys(ATTRS)) {
+        if (this.shadowGeo.getAttribute(name) !== this.geo.getAttribute(name)) {
+          this.shadowGeo.setAttribute(name, this.geo.getAttribute(name));
+          (this.shadowGeo as unknown as { _maxInstanceCount?: number })._maxInstanceCount = undefined;
+        }
+      }
+      this.shadowGeo.instanceCount = this.count;
+    }
   }
 
-  /** Uses the shadow material (true) or the main one. */
+  /** Triangles drawn per unit into the shadow map. */
+  get shadowTrianglesEach(): number {
+    return this.shadowGrid * this.shadowGrid * 2;
+  }
+
+  /** Uses the shadow material and grid (true) or the main ones. */
   shadowPass(on: boolean): void {
     this.mesh.material = on ? this.depthMaterial : this.material;
+    this.mesh.geometry = on ? this.shadowGeo : this.geo;
   }
 
   dispose(): void {
     this.geo.dispose();
+    if (this.shadowGeo !== this.geo) this.shadowGeo.dispose();
     this.material.dispose();
     this.depthMaterial.dispose();
   }

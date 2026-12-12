@@ -24,8 +24,8 @@ import {
 } from './unitBatch';
 
 /** Distance steps (world units from the camera): the 40-grid within NEAR, the 16-grid within MID, then the flat quad. */
-export const UNIT_LOD_NEAR = 26;
-export const UNIT_LOD_MID = 70;
+export const UNIT_LOD_NEAR = 16;
+export const UNIT_LOD_MID = 60;
 /** Width of the dithered cross-fade round each step (world units). */
 export const UNIT_LOD_FADE = 5;
 /** On Low quality the steps come this much closer. */
@@ -63,7 +63,9 @@ export class UnitRelief {
 
   constructor(map: THREE.Texture, readonly depth: UnitDepth) {
     this.uniforms = unitUniforms(map, depth.texture);
-    this.batches = [UNIT_GRID_NEAR, UNIT_GRID_MID, UNIT_GRID_FAR].map((g) => new UnitReliefBatch(this.uniforms, g, g === UNIT_GRID_NEAR ? 128 : 256));
+    // Near units cast their shadows with the mid grid: the outline comes from the alpha test.
+    this.batches = [UNIT_GRID_NEAR, UNIT_GRID_MID, UNIT_GRID_FAR].map((g) =>
+      new UnitReliefBatch(this.uniforms, g, g === UNIT_GRID_NEAR ? 128 : 256, Math.min(g, UNIT_GRID_MID)));
   }
 
   get meshes(): THREE.Mesh[] {
@@ -112,6 +114,11 @@ export class UnitRelief {
   /** Triangles drawn this frame (main pass). */
   get triangles(): number {
     return this.batches.reduce((n, b) => n + b.count * b.trianglesEach, 0);
+  }
+
+  /** Triangles drawn this frame into the sun's shadow map (when it is drawn). */
+  get shadowTriangles(): number {
+    return this.batches.reduce((n, b) => n + b.count * b.shadowTrianglesEach, 0);
   }
 
   /**
