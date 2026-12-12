@@ -1,0 +1,20 @@
+{
+  "id": "spirit_circle",
+  "raw": {
+    "front": {"file": "v5/spirit_circle.png", "w": 1254, "h": 1254, "crop": [94, 62, 1160, 1182], "anchorX": 618, "anchorRow": 706, "angleDeg": 50}
+  },
+  "notes": "No back picture. Fitted at 50 degrees (the art pipeline measured 61 from the ring; the proxy keeps its own fit).",
+  "parts": [
+    {"name": "ground", "disc": {"r": 560, "rz": 640, "y": 2, "seg": 24}},
+    {"name": "altar", "cylinder": {"z": -60, "r": 211, "y0": 0, "y1": 85, "seg": 16}},
+    {"name": "ring", "cylinder": {"r": 432, "rz": 512, "y0": 0, "y1": 130, "seg": 24, "cap": false}, "double": true},
+    {"name": "stone 0", "cylinder": {"x": 0, "z": 512, "r": 100, "r1": 72, "y0": 0, "y1": 520, "seg": 8}},
+    {"name": "stone 1", "cylinder": {"x": 303, "z": 345, "r": 100, "r1": 72, "y0": 0, "y1": 520, "seg": 8}},
+    {"name": "stone 2", "cylinder": {"x": 432, "z": 0, "r": 100, "r1": 72, "y0": 0, "y1": 520, "seg": 8}},
+    {"name": "stone 3", "cylinder": {"x": 303, "z": -345, "r": 100, "r1": 72, "y0": 0, "y1": 520, "seg": 8}},
+    {"name": "stone 4", "cylinder": {"x": 0, "z": -512, "r": 100, "r1": 72, "y0": 0, "y1": 520, "seg": 8}},
+    {"name": "stone 5", "cylinder": {"x": -303, "z": -345, "r": 100, "r1": 72, "y0": 0, "y1": 520, "seg": 8}},
+    {"name": "stone 6", "cylinder": {"x": -432, "z": 0, "r": 100, "r1": 72, "y0": 0, "y1": 520, "seg": 8}},
+    {"name": "stone 7", "cylinder": {"x": -303, "z": 345, "r": 100, "r1": 72, "y0": 0, "y1": 520, "seg": 8}}
+  ]
+}

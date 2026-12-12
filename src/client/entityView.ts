@@ -52,6 +52,7 @@ import { buildDepthMap, type GroundSplit, type PackedAtlas, type SpriteFrame } f
 import { FOG_SEEN, type FogMatch, type FogView } from './fogView';
 import { reachOf } from '../sim/fog';
 import { cameraAngle, chooseView, facingVector, VIEW_FADE_S, VIEW_NAMES } from './buildingViews';
+import { drawsBuilding, type PicturePoint } from './buildings3d'; // stage 11c: Shapes (and Relief) draw finished buildings
 import {
   DECAL_ARROW, DECAL_PLOT, DECAL_PLOT_ROUND, DECAL_FOUNDATION, DECAL_FOUNDATION_ROUND, DECAL_ASH_RING, DECAL_MUD_BANK, DECAL_WORN_RING,
   DECAL_GHOST_PLOT, DECAL_GHOST_PLOT_ROUND, DECAL_CONTACT, DECAL_TRIBE, DECAL_ENEMY, DECAL_HOVER, DECAL_SELECT, DECAL_SHADOW, DecalBatch, GROUNDED_LEAN_DEG, SpriteBatch,
@@ -1188,7 +1189,12 @@ export class EntityView {
     const height = frame.h * perPx;
     const nrm = this.groundNormal(view, dir, cells * cell * 0.5, _bn);
     this.lowestGround(view, dir, cells * cell * 0.35, _bp);
-    if (o.shadow) this.decals.add(_bp, cells * cell * o.shadow, DECAL_SHADOW, 0.85 * (o.opacity ?? 1), nrm);
+    // Stage 11c: a 3D look (buildings3d.ts) draws finished and burning
+    // buildings; sites, frames, build ghosts and the faint ghost-to-come stay flat.
+    const drawer = !o.ghost && o.reveal === undefined && !(o.crossfade === false && o.char === undefined && o.opacity !== undefined)
+      ? drawsBuilding({ art }) : null;
+    const ground = drawer ? _bg.copy(_bp) : null;
+    if (o.shadow && !drawer?.castsShadows?.()) this.decals.add(_bp, cells * cell * o.shadow, DECAL_SHADOW, 0.85 * (o.opacity ?? 1), nrm);
     if (CONTACT_SHADOWS) this.decals.add(_bp, cells * cell * 0.44, DECAL_CONTACT, 0.6 * (o.opacity ?? 1), nrm);
     // Sorted by the middle of the footprint: a unit beside the hut isn't hidden
     // by it, one behind it is.
@@ -1203,7 +1209,14 @@ export class EntityView {
     const leanRad = meas.leanDeg !== undefined ? (meas.leanDeg * Math.PI) / 180 : undefined;
     const pic: Picture = { set: v.set, flip: v.flip, height, tribe: o.tribe, char: o.char, settle, leanRad };
     const look = o.reveal !== undefined || o.stand !== undefined || o.opacity !== undefined;
-    if (o.ghost) {
+    let shapeAt: PicturePoint | void = undefined;
+    if (drawer && ground) {
+      const up = _bu.copy(ground).normalize();
+      shapeAt = drawer.draw?.({
+        art, id, ground, normal: nrm, facing: facingVector(face, facing, up, _bf), camera, perPx, frontPx: meas.frontPx,
+        tribe: o.tribe, highlight: o.highlight, opacity: o.opacity, char: o.char, stand: (o.stand ?? 1), settle, grey: this.sprites.grey,
+      });
+    } else if (o.ghost) {
       this.sprites.add(_bp, frame, height, v.flip, 0, o.ghost, nrm, { tribe: o.tribe ?? 0, grounded: true, sortPos: sortAt, leanRad, depthMap: this.depthSets.has(v.set) });
     } else if (o.crossfade === false || look) {
       // Caving in: squashed down and spread a little, leaning as it goes.
@@ -1231,9 +1244,9 @@ export class EntityView {
       const base = _bp.clone();
       const ax = v.flip ? 1 - frame.anchorX : frame.anchorX, ay = frame.anchorY;
       const stand = (o.stand ?? 1) * settle;
-      at = (fx, fy, out = new THREE.Vector3()) => out.copy(base)
+      at = shapeAt ?? ((fx, fy, out = new THREE.Vector3()) => out.copy(base)
         .addScaledVector(right, ((v.flip ? 1 - fx : fx) - ax) * width)
-        .addScaledVector(tall, (1 - fy - ay) * height * stand);
+        .addScaledVector(tall, (1 - fy - ay) * height * stand));
       if (o.fx) {
         this.buildingsDrawn.push({
           id, btype: o.fx.btype, stage: o.fx.stage, lit: o.fx.lit, burn: o.fx.burn, hurt: o.fx.hurt, pos: base, width, height,
@@ -2289,6 +2302,9 @@ const _n2 = new THREE.Vector3();
 const _g0 = new THREE.Vector3();
 const _g1 = new THREE.Vector3();
 const _bp = new THREE.Vector3();
+const _bg = new THREE.Vector3();
+const _bu = new THREE.Vector3();
+const _bf = new THREE.Vector3();
 const _bn = new THREE.Vector3();
 const _fv = new THREE.Vector3();
 const _fv2 = new THREE.Vector3();

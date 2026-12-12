@@ -3,6 +3,9 @@ const app = document.getElementById('app')!;
 
 if (params.get('debug') === 'sprites') {
   import('./spriteDebug').then((m) => m.startSpriteDebug(app));
+} else if (params.get('debug') === 'proxies') {
+  // Stage 11c: the Shapes proxies against their pictures.
+  import('./proxyDebug').then((m) => m.startProxyDebug(app));
 } else {
   import('./game').then((m) => m.startGame(app)).catch((err) => {
     console.error(err);

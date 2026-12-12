@@ -1,0 +1,15 @@
+{
+  "id": "shade_lodge",
+  "raw": {
+    "front": {"file": "v5/shade_lodge.png", "w": 1254, "h": 1254, "crop": [248, 254, 1007, 1004], "anchorX": 628, "anchorRow": 787, "angleDeg": 55},
+    "back": {"file": "v5/shade_lodge_back.png", "w": 1254, "h": 1254, "crop": [248, 258, 1010, 1014], "anchorX": 629, "anchorRow": 797, "angleDeg": 55}
+  },
+  "parts": [
+    {"name": "walls", "box": [-360, 360, 0, 200, -265, 265]},
+    {"name": "tent", "roof": {"base": [380, 280], "top": [380, 0], "y0": 200, "y1": 870}},
+    {"name": "front left post", "cylinder": {"x": -360, "z": 265, "r": 30, "y0": 0, "y1": 620, "seg": 6}},
+    {"name": "front right post", "cylinder": {"x": 360, "z": 265, "r": 30, "y0": 0, "y1": 620, "seg": 6}},
+    {"name": "back left post", "cylinder": {"x": -360, "z": -265, "r": 30, "y0": 0, "y1": 620, "seg": 6}},
+    {"name": "back right post", "cylinder": {"x": 360, "z": -265, "r": 30, "y0": 0, "y1": 620, "seg": 6}}
+  ]
+}
