@@ -2208,3 +2208,155 @@ Other shots:
 - **Side views** (a 90° picture) of the War Lodge, Truth Lodge, Shade Lodge, Dock and Balloon Lodge. This would remove the Fixed side smear.
 - **A Dock back** painted from the same angle and hull length as its front.
 - A hand-painted depth map can replace any generated one: `art/raw/depth/<id>.png` wins over the generated map.
+
+## Stage 11d: rounded, lit units from Elliott's own sheets (2026-12-12)
+
+Prompt: [`prompts/stage-11d-unit-relief.md`](prompts/stage-11d-unit-relief.md). Client only: `src/sim/` is unchanged (`git diff` against the stage start is empty). No new art.
+
+I wrote a contract first ([`notes/stage-11d-contract.md`](notes/stage-11d-contract.md)). Two helper agents then worked side by side:
+- **A, the art pipeline:** the depth strips ([`notes/stage-11d-art.md`](notes/stage-11d-art.md)).
+- **B, the client:** relief, light, shadows, the switch, the debug pages and frame times ([`notes/stage-11d-client.md`](notes/stage-11d-client.md)).
+
+### How the depth maps are made
+
+`npm run art` (`tools/art3d.mjs`) writes a greyscale strip for each of the 74 unit sheets (600 frames) and 8 unit stills: `public/assets/depth/units/<id>.png`, with a copy in `art/depth/units/`. A strip has one cell per frame, about 1/3 of the frame size; cells range from 20×44 to 64×44. The atlas lists it as `depth`.
+
+1. **The shape:** every connected region of the frame's alpha, dropping only specks under 2% of the largest region. So a flung shield, a dropped blade or a staff piece keeps its own depth.
+2. **The bulge:** sqrt(edge distance / its 98th percentile). Pinholes of 16 px or less count as inside for this step only.
+3. **The detail:** a 2 px blur minus a 10 px blur of the brightness. Both blurs are masked to the figure, so the rims don't darken.
+4. **Combined:** depth = clamp(0.9·bulge + 0.6·detail, 0, 1.2), then blurred by 1/120 of the frame height, area-resampled to the cell, and stored as depth / 1.2 (0 outside).
+5. **Hand-made override:** a strip at `art/raw/depth/units/<id>.png` replaces the computed cells.
+
+Two runs gave identical files. `npm run art` takes 67–69 s, about 3.3 s of it for the unit depth. Contact sheets of frames over their depth are in `screenshots/stage-11d/art/`.
+
+### Relief and light
+
+| Setting | Value |
+| --- | --- |
+| `UNIT_RELIEF` | 0.17 of frame height at depth 1 (white pushes 0.204) |
+| `UNIT_LIGHT_MIX` | 0.5 |
+| Grids | 40×40 under 16 units, 16×16 under 60, flat quad beyond. Low quality: steps × 0.6. 5-unit dithered fade between steps |
+| Draw calls | one instanced mesh per step, plus its shadow pass |
+| Blob under a unit while sun shadows are drawn | 0.45 strength |
+
+- **One change from the prompt's formula:** B first used the prompt's `picture × mix(1, lighting, 0.5)`, as light on the relief divided by light on the flat picture. Under a low side sun that ratio blew up where the flat picture got only ambient light, and the lit side washed out.
+  - It now adds the difference instead: flat colour + picture × (light on relief − light on flat) × 0.5.
+  - To first order that is the same formula, and with the mix at 0 it gives exactly the flat sprite.
+- The moon rim is kept, and mirroring flips the normal's sideways part.
+- Units cast their true outline into the 11c sun shadow map in every building look. In the shadow pass each unit stands upright facing the sun.
+- **Switch:** Settings > Unit relief (remembered, on), `?unitrelief=0` for a visit, the debug HUD toggle with an amount slider and a near/mid/far count, and `window.spirit.unitRelief`.
+
+### Match against the flat frames (`node scripts/unitmatch.cjs`)
+
+This compares each role's idle frame drawn as relief, with light mix 0, against the flat sprite. The score is the share of covered pixels that differ. The limit is 2%.
+
+| Picture | Straight on | Closest game zoom (perspective, 9 units) |
+| --- | --- | --- |
+| kin_idle_loop | 0.00% | 2.18% |
+| spiritcaller_idle_loop | 0.00% | 2.61% |
+| spearbearer_idle_loop | 0.02% | 1.30% |
+| emberthrower_idle_loop | 0.07% | 1.58% |
+| truthsinger_idle_loop | 0.00% | 1.43% |
+| shade_idle_loop | 0.08% | 2.02% |
+| wanderer_idle_loop | 0.00% | 1.95% |
+| kin_idle | 0.00% | 1.53% |
+| spiritcaller_idle | 0.00% | 1.76% |
+| spearbearer_idle | 1.36% | 1.32% |
+| emberthrower_idle | 0.08% | 1.26% |
+| truthsinger_idle | 0.25% | 0.91% |
+| shade_idle | 0.00% | 0.77% |
+| wanderer_idle | 0.33% | 1.40% |
+
+- **Straight on:** every picture is within 2%.
+- **At the very closest zoom:** three loops go slightly over 2%. That comes from perspective: pushed parts are nearer, so they are a pixel larger. At the default zoom the shift is about six times smaller.
+
+### Frame times (`node scripts/perfunits.cjs`, `?debug=perfunits`: 300 battle units plus about 45 others)
+
+These were measured in this container on SwiftShader, a CPU renderer with no GPU. Ratios matter more than absolute times. The noise is about ±10%.
+
+| Camera distance | Quality | Relief off | Relief on | Ratio | Draw calls | Triangles |
+| --- | --- | --- | --- | --- | --- | --- |
+| 34 | High | 2160 ms | 2418 ms | ×1.12 | 173 → 177 | 0.99 M → 1.30 M |
+| 34 | Low | 1168 ms | 1338 ms | ×1.15 | 156 → 160 | 0.93 M → 1.10 M |
+| 18 | High | 2544 ms | 3232 ms | ×1.27 | 137 → 143 | 0.95 M → 1.58 M |
+| 18 | Low | 1378 ms | 1773 ms | ×1.29 | 120 → 124 | 0.90 M → 1.21 M |
+
+- **First try:** the near step was at 26 units, which gave 2.71 M triangles and ×1.37 at distance 18 on High. Moving it to 16 and casting near units' shadows with the 16-grid brought it to the figures above.
+- **Not measured on real hardware:**
+  - The estimate is +0.5–1.5 ms a frame on an Iris Xe class laptop and under 0.5 ms on a GTX 1650 class card. On those, a 300-unit battle should hold 60 fps at High wherever the flat look has about 2 ms to spare.
+  - If it doesn't hold, the cuts in order are:
+    1. no unit shadows on Low;
+    2. mid grid 16 → 10;
+    3. far step 60 → 40;
+    4. mid units' shadows on the flat quad;
+    5. near step 16 → 12.
+
+### Before and after (`screenshots/stage-11d/`)
+
+The same scenes as the before shots, with the same seed and camera. After is Unit relief on, the default.
+
+| View | Before | After |
+| --- | --- | --- |
+| Lineup beside a Lodge, noon | ![](screenshots/stage-11d/before/lineup-noon.png) | ![](screenshots/stage-11d/after/lineup-noon.png) |
+| Lineup, dusk | ![](screenshots/stage-11d/before/lineup-dusk.png) | ![](screenshots/stage-11d/after/lineup-dusk.png) |
+| Lineup, night | ![](screenshots/stage-11d/before/lineup-night.png) | ![](screenshots/stage-11d/after/lineup-night.png) |
+| Battle, mid zoom | ![](screenshots/stage-11d/before/battle-mid.png) | ![](screenshots/stage-11d/after/battle-mid.png) |
+| `?debug=anims` | ![](screenshots/stage-11d/before/debug-anims.png) | ![](screenshots/stage-11d/after/debug-anims.png) (with depth strips) |
+
+**Relief turntables** (`?debug=anims`, press T; every sheet of a role turning ±72° under a circling light):
+- [Kin](screenshots/stage-11d/after/turntable-kin.png)
+- [Spiritcaller](screenshots/stage-11d/after/turntable-spiritcaller.png)
+- [Wanderer](screenshots/stage-11d/after/turntable-wanderer.png)
+- [Shieldbearer](screenshots/stage-11d/after/turntable-shieldbearer.png)
+- [Emberthrower](screenshots/stage-11d/after/turntable-emberthrower.png)
+- [Truthsinger](screenshots/stage-11d/after/turntable-truthsinger.png)
+- [Shade](screenshots/stage-11d/after/turntable-shade.png)
+
+**Close-ups by agent B** (`screenshots/stage-11d/client/`):
+- `lodge_<noon|dusk|night>_<relief|flat>`: every role right in front of a Lodge;
+- `sidelight_<relief|flat>`: a Shieldbearer under a low sun from the right;
+- `battle_relief`;
+- `anims_strips`.
+
+The relief shows most with a low side sun, in the doorway pools at night, and in the units' shadows. At noon from the default camera the change is small on purpose, because the 0.5 mix keeps Elliott's painted shading in charge.
+
+### Sheets whose depth looked wrong (where hand-made strips would help)
+
+1. **Shieldbearer shield** in every standing sheet: idle, walk, attack, turn, hurt, pray and dance.
+   - It merges with the body and comes out as the biggest dome, where it should be a nearly flat disc in front of the torso.
+   - This is the top candidate, since the Shieldbearer is the commonest soldier.
+   - The flung shield in the land and ragdoll sheets is a full dome too; a flatter disc would look truer.
+2. **Arms and props in front of the body merge with it:**
+   - the Kin walk's back arm;
+   - the Emberthrower throw, frames 1, 7 and 8;
+   - the Shade attack's punching arm;
+   - the Truthsinger chant's book.
+3. **Spiritcaller:** the staff merges where it crosses the hand and robe, and the headdress is low and flat.
+4. **Pinholes:** a few single cells stay 0 (`truthsinger_idle_loop` frames 4 and 8, `spearbearer_ragdoll` frame 4, `kin_chop` frame 5). The alpha test hides them; at most there is a slight dip around them.
+
+### Tests and checks
+
+- `tests/tools/art11d.test.ts` (5 tests):
+  - strips exist at cell size;
+  - depth is 0 outside the silhouette;
+  - specks are dropped and pieces are kept;
+  - the output is deterministic.
+- `tests/client/unitRelief.test.ts` (13 tests):
+  - a vertex's UV never changes;
+  - the push runs only along the picture normal;
+  - mirroring flips the normal's sideways part;
+  - the distance steps split the dither with no gaps;
+  - the setting and `?unitrelief=0` work;
+  - the panel, HUD and console go through the switch.
+- The headless match is `scripts/unitmatch.cjs` (above).
+- `npx tsc --noEmit` OK.
+- `npm test`: 598 passed in 63 s.
+- `npm run test:full`: 623 passed in 272 s.
+- `npm run build` OK.
+
+### Known issues
+
+- When the camera orbits through 90° from the sun, a unit's shadow flips to its mirror image in one frame. It is soft and rarely noticeable.
+- Units still don't receive shadows from buildings or each other.
+- In the game the relief has no self-occlusion, because pixels keep the feet's depth so that buildings and silhouettes work as before. From the game's view this doesn't show.
+- The swimmers' cropped tops, build ghosts and the silhouettes of hidden units stay flat.
