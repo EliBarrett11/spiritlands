@@ -37,7 +37,7 @@ export const SEAM_BLEND = 0.1;
  * wide is drawn at roughly 64 to 96 texels per grid step, so 80 sits in the
  * middle. A decal's size is its part's size in steps × this.
  */
-export const DECAL_TEXELS_PER_STEP = 80;
+export const DECAL_TEXELS_PER_STEP = 213; // 11g(M): = the model's TEXELS_PER_STEP (a Kin sprite pixel: 128 px / 0.6 steps)
 /** The sprites' tribe key level (reliefBatch/unitBatch uTribeKey: 214): a masked texel of grey v is tinted tribe × v / 214. */
 export const TRIBE_KEY_LEVEL = 214;
 

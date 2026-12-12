@@ -11,6 +11,8 @@ if (params.get('debug') === 'sprites') {
   import('./proxy/turntable6').then((m) => m.startTurntable6(app));
 } else if (params.get('debug') === 'textures') {
   import('./model/texturesDebug').then((m) => m.startTexturesDebug(app)); // 11g(T): the v7 building textures
+} else if (params.get('debug') === 'model') {
+  import('./model/modelDebug').then((m) => m.startModelDebug(app)); // 11g(M): the Modelled Lodge beside the painted one
 } else {
   import('./game').then((m) => m.startGame(app)).catch((err) => {
     console.error(err);
