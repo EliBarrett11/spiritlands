@@ -17,6 +17,10 @@ import {
   DRINK_DRIP_FRAMES, DRINK_S, DRINK_SCOOP_FRAME, SABOTAGE_SPARK_FRAMES, drinkFrame, sabotageFrame,
 } from './anims';
 import { emberHandPoints } from './fx/emberHands';
+// Stage 11d: the depth strips under each sheet, and the relief turntable (T).
+import { DepthStrips, UnitTurntable } from './relief/unitTurntable';
+import type { UnitDepth } from './relief/unitDepth';
+import type { PackedAtlas } from './spriteAtlas';
 
 /** Stage 9b: how a v5 sheet plays on this page (clips that play once loop with a short hold). */
 function showTime(id: string, d: AnimData, time: number): number {
@@ -85,6 +89,22 @@ export class AnimsDebug {
   private down = new THREE.Vector3();
   private lastSlot = new Map<string, number>();
   private lastRaw = new Map<string, number>();
+  /** Stage 11d: the depth strips and the turntable (attachRelief). */
+  private strips: DepthStrips | null = null;
+  private turntable: UnitTurntable | null = null;
+  private reliefTuning: () => { amount: number; lightMix: number } = () => ({ amount: 0.17, lightMix: 0.5 });
+
+  /** Stage 11d: shows each sheet's depth strip under it, and adds the relief turntable (T). */
+  attachRelief(packed: PackedAtlas, depth: UnitDepth, tuning: () => { amount: number; lightMix: number }): void {
+    this.strips = new DepthStrips(this.parent, depth);
+    const roles = Object.entries(ROLE_ART).map(([role, art]) => ({
+      name: UNIT_NAMES[Number(role)] ?? art.prefix,
+      sheets: [art.still, ...[...depth.cells.keys()].filter((id) => id.startsWith(`${art.prefix}_`) && id !== art.still)],
+    }));
+    this.turntable = new UnitTurntable(this.parent, packed, depth, roles);
+    this.reliefTuning = tuning;
+    this.caption.textContent += '\nstage 11d: under each sheet its depth strip (white near; the frame shown outlined).  T: the relief turntable (, and . change unit)';
+  }
 
   constructor(private parent: HTMLElement) {
     this.caption = document.createElement('div');
@@ -151,6 +171,10 @@ export class AnimsDebug {
   }
 
   draw(view: PlanetView, entities: EntityView, camera: THREE.Camera, time: number, w: number, h: number): void {
+    if (this.turntable) {
+      const t = this.reliefTuning();
+      this.turntable.draw(time, t.lightMix, t.amount);
+    }
     const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
     this.across.copy(right).addScaledVector(this.centre, -right.dot(this.centre)).normalize();
     this.down.crossVectors(this.across, this.centre).normalize();
@@ -214,11 +238,13 @@ export class AnimsDebug {
           .normalize();
         let pos: THREE.Vector3;
         let text: string;
+        let stripId = c.id ?? c.still ?? 'kin_idle', stripIndex = 0;
         if (c.id) {
           const res = entities.drawSheet(view, d, c.id, c.t, row.role === ROLE_WANDERER ? -1 : 0, false, c.opacity ?? 1, c.slot);
           if (!res) continue;
           pos = res.pos;
           text = c.id;
+          stripIndex = entities.anims.get(c.id)!.frames[c.slot ?? res.slot]?.index ?? 0;
           // Effects on the marked frames, as in the game.
           const key = `${r}:${c.col}`;
           const last = this.lastSlot.get(key);
@@ -258,6 +284,7 @@ export class AnimsDebug {
           }
         } else {
           pos = entities.drawStill(view, d, c.still ?? 'kin_idle').pos;
+          stripId = c.still ?? 'kin_idle';
           text = c.col === 1 ? 'walk: code' : 'idle: still';
         }
         if (row.role !== ROLE_WANDERER) {
@@ -270,8 +297,10 @@ export class AnimsDebug {
         l.style.display = ndc.z < 1 ? 'block' : 'none';
         l.style.left = `${(ndc.x * 0.5 + 0.5) * w}px`;
         l.style.top = `${(-ndc.y * 0.5 + 0.5) * h}px`;
+        this.strips?.show(key, stripId, stripIndex, (ndc.x * 0.5 + 0.5) * w, (-ndc.y * 0.5 + 0.5) * h, ndc.z < 1 && !this.turntable?.on);
       }
     });
     for (const [k, l] of this.labels) if (!seen.has(k)) l.style.display = 'none';
+    this.strips?.hideExcept(seen);
   }
 }

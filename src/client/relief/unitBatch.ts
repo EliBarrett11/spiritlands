@@ -241,6 +241,7 @@ const fragment = /* glsl */ `
   uniform vec2 uMapSize;
   uniform float uTribeKey;
   uniform float uLightMix;
+  uniform float uRealDepth; // 1: the relief's own depth (the turntable), 0: the feet's (the game)
   varying vec2 vUv;
   varying vec4 vRect;
   varying vec4 vFade;
@@ -262,7 +263,7 @@ const fragment = /* glsl */ `
   float depthAt(vec2 uv) { return texture2D(uUnitDepth, clamp(uv, vRect.xy, vRect.zw)).r; }
   void main() {
     #ifndef SHADOW_PASS
-    gl_FragDepth = vFootDepth;
+    gl_FragDepth = uRealDepth > 0.5 ? gl_FragCoord.z : vFootDepth;
     #endif
     vec4 c = texture2D(uMap, vUv);
     if (c.a < 0.5) discard;
@@ -328,10 +329,12 @@ const ATTRS: Record<string, number> = {
 };
 
 /** The uniforms every unit batch shares (main and shadow materials alike). */
-export function unitUniforms(map: THREE.Texture, depth: THREE.DataTexture): Record<string, THREE.IUniform> {
+export function unitUniforms(map: THREE.Texture, depth: THREE.DataTexture, ownLight = false): Record<string, THREE.IUniform> {
   const img = map.image as { width?: number; height?: number } | undefined;
   return {
-    ...lighting,
+    // The game's shared light, or (ownLight: the turntable) a copy to move about.
+    ...(ownLight ? THREE.UniformsUtils.clone(lighting) : lighting),
+    uRealDepth: { value: 0 },
     uMap: { value: map },
     uUnitDepth: { value: depth },
     uDepthTexel: { value: new THREE.Vector2(1 / depth.image.width, 1 / depth.image.height) },

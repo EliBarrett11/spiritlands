@@ -516,6 +516,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     controls.targetDist = 30;
   }
   if (animsDebug) {
+    animsDebug.attachRelief(packed, unitDepth, () => ({ amount: unitRelief.amount, lightMix: unitRelief.lightMix })); // stage 11d
     const trees = match!.entities.list.filter((e) => e.kind === KIND_TREE)
       .map((e) => positionDir(match!.planet.n, e.face, e.x, e.y, new THREE.Vector3()));
     controls.lookAtDirection(animsDebug.place(villageDir(match!, view!), view!, entityView.cell, trees));
