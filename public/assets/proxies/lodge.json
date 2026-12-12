@@ -1,0 +1,13 @@
+{
+  "id": "lodge",
+  "raw": {
+    "front": { "file": "v5/lodge.png", "w": 1254, "h": 1254, "crop": [177, 135, 1077, 1134], "anchorX": 627, "anchorRow": 806, "angleDeg": 55 },
+    "back": { "file": "v5/lodge_back.png", "w": 1254, "h": 1254, "crop": [178, 134, 1076, 1122], "anchorX": 627, "anchorRow": 794, "angleDeg": 55 }
+  },
+  "parts": [
+    { "name": "walls", "box": [-395, 395, 0, 470, -395, 395] },
+    { "name": "skirt", "box": [-452, 452, 470, 562, -452, 452] },
+    { "name": "roof", "roof": { "base": 452, "top": 140, "y0": 562, "y1": 652 } },
+    { "name": "lantern", "box": [-130, 130, 600, 722, -130, 130], "frontOnly": true }
+  ]
+}

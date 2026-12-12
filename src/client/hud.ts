@@ -7,6 +7,7 @@
 // bottom-left panel; the rival's numbers to a plaque in the top-right corner.
 
 import { settings, type Quality } from './settings';
+import { cycleLook, getLook, getTurning, LOOK_NAMES, lookStatus, onLookChange, setTurning, UPGRADES, type UpgradeName } from './buildings3d';
 import { dock } from './ui/layout';
 import { glyph, h, keycap, pressKey, setTip, uiButton } from './ui/kit';
 import { ensureTheme } from './ui/theme';
@@ -51,6 +52,7 @@ export const KEY_HELP: readonly [string, string][] = [
   ['H · C', 'Home · the Spiritcaller'],
   ['M · F', 'Pause menu · 1x / 2x speed'],
   ['L · D · G', 'Show paths · damage numbers · graphics quality'],
+  ['Shift+B', 'Building look: flat, relief, shapes'],
   ['Middle-drag, Space+drag, arrows', 'Spin the planet'],
   ['Right-drag · wheel', 'Turn · zoom'],
   ['F3', 'Debug readout'],
@@ -90,7 +92,20 @@ export class DebugHud {
     this.shakeBtn = uiButton({ cls: 'small', onClick: () => { this.shake = !this.shake; this.syncShake(); } });
     this.qualityBtn = uiButton({ cls: 'small', key: 'G', onClick: () => this.onQuality?.() });
     row.append(this.shakeBtn, this.qualityBtn);
-    this.panel.append(this.text, row);
+    // Stage 11c: the building look and the Shapes upgrades, live.
+    const looks = h('div', 'dbg-row');
+    this.lookBtn = uiButton({ cls: 'small', key: 'Shift+B', onClick: () => { cycleLook(); this.syncLook(); } });
+    this.turnBtn = uiButton({ cls: 'small', onClick: () => { setTurning(getTurning() === 'fixed' ? 'follow' : 'fixed'); this.syncLook(); } });
+    looks.append(this.lookBtn, this.turnBtn);
+    const ups = h('div', 'dbg-row');
+    for (const name of Object.keys(UPGRADES) as UpgradeName[]) {
+      const b = uiButton({ cls: 'small', onClick: () => { UPGRADES[name] = !UPGRADES[name]; this.syncLook(); } });
+      this.upgradeBtns.set(name, b);
+      ups.append(b);
+    }
+    this.panel.append(this.text, row, looks, ups);
+    this.syncLook();
+    onLookChange(() => this.syncLook());
     this.panel.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.panel.addEventListener('wheel', (e) => e.stopPropagation());
     const d = dock('debug');
@@ -112,6 +127,17 @@ export class DebugHud {
   setQuality(q: Quality): void {
     this.qualityBtn.querySelector('.lb')?.remove();
     this.qualityBtn.insertAdjacentHTML('afterbegin', `<span class="lb">Graphics: ${q === 'high' ? 'High' : 'Low'}</span>`);
+  }
+
+  private lookBtn: HTMLButtonElement;
+  private turnBtn: HTMLButtonElement;
+  private upgradeBtns = new Map<UpgradeName, HTMLButtonElement>();
+
+  private syncLook(): void {
+    this.lookBtn.querySelector('.lb')?.remove();
+    this.lookBtn.insertAdjacentHTML('afterbegin', `<span class="lb">Buildings: ${LOOK_NAMES[getLook()]}</span>`);
+    this.turnBtn.innerHTML = `<span class="lb">Shapes turn: ${getTurning()}</span>`;
+    for (const [name, b] of this.upgradeBtns) b.innerHTML = `<span class="lb">${name}: ${UPGRADES[name] ? 'on' : 'off'}</span>`;
   }
 
   private syncShake(): void {
@@ -144,7 +170,8 @@ export class DebugHud {
       `paths    ${info.pathNodes} nodes (${info.pathQueue} waiting)\n` +
       `selected ${info.selected}${info.showPaths ? '  (paths shown)' : ''}\n` +
       `speed    x${info.speed}\n` +
-      `wanderers ${info.wanderers} left\n\n` +
+      `wanderers ${info.wanderers} left\n` +
+      `buildings ${lookStatus()}\n\n` +
       KEY_HELP.map(([k, v]) => `${k.padEnd(18)} ${v}`).join('\n');
   }
 }

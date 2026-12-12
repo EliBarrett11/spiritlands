@@ -41,6 +41,7 @@ import {
 import { UPGRADES, getLook, getTurning } from '../buildings3d';
 import { CONTACT_SHADOW, ContactShadows, contactShadowSize } from './contactShadow';
 import { FOLLOW_MAX_DEG, followFacing, placementAt, type ReliefView } from './reliefView';
+import { SHAPES_FLAT_IN_GAME, type ShapePlacement, type ShapesView } from '../proxy/shapesView';
 
 /** One living point, proxy-local raw pixels. */
 export interface LivingPoint {
@@ -149,6 +150,9 @@ const _frac = { fx: 0, fy: 0 };
 
 export class BuildingLife {
   readonly contact = new ContactShadows();
+  /** Stage 11c: B's Shapes view (set by game.ts), for where the living points sit on a proxy. */
+  shapes: ShapesView | null = null;
+  private shapePlace: ShapePlacement = { origin: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3(), fwd: new THREE.Vector3(), scale: 1, sx: 1, sy: 1 };
   private pools: { pos: THREE.Vector3; colour: THREE.Color; intensity: number; d2: number }[] = [];
   private poolCount = 0;
   private living = new Map<string, Living>();
@@ -222,8 +226,16 @@ export class BuildingLife {
       ev.groundNormal(view, _dir, fam.cells * cell * 0.5, _n);
       _up.copy(_c).normalize();
       const placed = look === 'relief' ? relief?.placed.get(e.id) : undefined;
+      // Shapes: the proxy's own placement (B's ShapesView), so smoke and lights sit on the shape as drawn.
+      const t = look === 'shapes' && this.shapes && !SHAPES_FLAT_IN_GAME.includes(fam.finished) ? this.shapes.lib.get(fam.finished) : undefined;
+      const art = BUILDING_ART[fam.finished];
+      const shaped = t && art
+        ? this.shapes!.placement(t, _c, _n, facingVector(e.face, facing, _up, _f), camera, (fam.cells * cell) / art.structPx, art.frontPx, 1, 1, this.shapePlace)
+        : undefined;
       if (placed) {
         _f.copy(placed.facing);
+      } else if (shaped) {
+        _f.copy(shaped.fwd);
       } else {
         facingVector(e.face, facing, _up, _f);
         if (getTurning() === 'follow') {
@@ -249,6 +261,11 @@ export class BuildingLife {
         if (placed) {
           livingToFrame(p, f, _frac);
           return placementAt(placed, _frac.fx, _frac.fy, out);
+        }
+        if (shaped) {
+          const k = shaped.scale;
+          return out.copy(shaped.origin).addScaledVector(shaped.right, p.x * k * shaped.sx).addScaledVector(shaped.up, p.y * k * shaped.sy)
+            .addScaledVector(shaped.fwd, p.z * k * shaped.sx);
         }
         return out.copy(_c).addScaledVector(_r, p.x * perRaw).addScaledVector(_n, p.y * perRaw).addScaledVector(_f, p.z * perRaw);
       };

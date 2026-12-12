@@ -1,0 +1,13 @@
+{
+  "id": "balloon_lodge",
+  "raw": {
+    "front": {"file": "v5/balloon_lodge.png", "w": 1536, "h": 1024, "crop": [74, 96, 1471, 921], "anchorX": 768, "anchorRow": 676, "angleDeg": 55},
+    "back": {"file": "v5/balloon_lodge_back.png", "w": 1535, "h": 1024, "crop": [67, 94, 1477, 914], "anchorX": 772, "anchorRow": 670, "angleDeg": 55}
+  },
+  "parts": [
+    {"name": "hut walls", "cylinder": {"x": -328, "r": 352, "rz": 304, "y0": 0, "y1": 500, "seg": 20}},
+    {"name": "hut roof", "cylinder": {"x": -381, "r": 322, "rz": 358, "r1": 120, "y0": 345, "y1": 600, "seg": 20}},
+    {"name": "pen wall", "cylinder": {"x": 340, "r": 357, "rz": 308, "y0": 0, "y1": 484, "seg": 20, "cap": false}, "double": true},
+    {"name": "pen floor", "disc": {"x": 340, "r": 350, "rz": 300, "y": 4}}
+  ]
+}

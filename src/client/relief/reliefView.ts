@@ -22,7 +22,8 @@ import * as THREE from 'three';
 import type { Atlas } from '../assets';
 import type { PackedAtlas, SpriteFrame } from '../spriteAtlas';
 import { GROUNDED_LEAN_DEG } from '../spriteBatch';
-import { getLook, registerBuildingDrawer, type BuildingRef } from '../buildings3d';
+import { getLook, registerBuildingDrawer, type BuildingDraw, type PicturePoint } from '../buildings3d';
+import { BUILDING_ART } from '../entityView';
 import { BUILDING_RELIEF_GRID, ReliefBatch, TREE_RELIEF_GRID } from './reliefBatch';
 import { buildReliefDepth, type ReliefDepth } from './reliefDepth';
 
@@ -123,8 +124,35 @@ export class ReliefView {
     // Trees: geometry depth with a modest pull; buildings take the stage 11 two-layer depth.
     this.trees.uniforms.uDepthPull!.value = 0.25;
     this.buildings.uniforms.uDepthPull!.value = 0.6;
-    // In the Relief look, finished, burning and ruined buildings (and the Spirit Circle) are ours.
-    registerBuildingDrawer((b: BuildingRef) => getLook() === 'relief' && (b.stage === 'finished' || b.stage === 'charred' || b.stage === 'circle'));
+    // In the Relief look, every building picture with relief depth (finished,
+    // burning, the Spirit Circle; entityView leaves sites, frames and ghosts flat) is ours.
+    this.frameOf = (art) => {
+      const f = packed.sets.get(`${art}.front`)?.frames[0];
+      return f && this.depth.frames.has(f) ? f : null;
+    };
+    registerBuildingDrawer('relief', {
+      claims: (b) => !!this.frameOf(b.art),
+      draw: (b) => this.drawClaimed(b),
+    });
+  }
+
+  private frameOf: (art: string) => SpriteFrame | null;
+
+  /** buildings3d's draw call for a claimed building: its relief, and where its picture's points land. */
+  private drawClaimed(b: BuildingDraw): PicturePoint | void {
+    const f = this.frameOf(b.art);
+    if (!f || !b.ground || !b.facing || b.perPx === undefined) return;
+    const meas = BUILDING_ART[b.art];
+    const leanRad = meas?.leanDeg !== undefined ? (meas.leanDeg * Math.PI) / 180 : undefined;
+    const caving = (b.stand ?? 1) !== 1;
+    const stand = (b.stand ?? 1) * (b.settle ?? 1);
+    const p = this.building(b.id ?? -1, f, f.h * b.perPx, false, b.ground, (b.frontPx ?? 0) * b.perPx, leanRad,
+      b.normal ?? _up.copy(b.ground).normalize(), b.facing, {
+        tribe: b.tribe, highlight: b.highlight, char: b.char, opacity: b.opacity, grey: b.grey,
+        sx: caving ? 1 + (1 - stand) * 0.25 : 1 / Math.sqrt(stand), sy: stand, shear: caving ? Math.max(0, 1 - stand) * 0.25 : 0,
+      });
+    if (!p) return;
+    return (fx, fy, out = new THREE.Vector3()) => placementAt(p, fx, fy, out);
   }
 
   get meshes(): THREE.Mesh[] {

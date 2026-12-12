@@ -1,0 +1,13 @@
+{
+  "id": "tower",
+  "raw": {
+    "front": {"file": "v5/tower.png", "w": 1254, "h": 1254, "crop": [314, 66, 940, 1192], "anchorX": 627, "anchorRow": 991, "angleDeg": 55},
+    "back": {"file": "v5/tower_back.png", "w": 1254, "h": 1254, "crop": [314, 64, 941, 1190], "anchorX": 628, "anchorRow": 989, "angleDeg": 55}
+  },
+  "parts": [
+    {"name": "legs", "box": [-300, 300, 0, 1000, -245, 245], "skip": ["top"], "double": true},
+    {"name": "platform", "box": [-310, 310, 1000, 1060, -265, 265]},
+    {"name": "railing", "box": [-310, 310, 1060, 1290, -265, 265], "skip": ["top"], "double": true},
+    {"name": "ladder", "quad": [[30, 0, 330], [140, 0, 330], [140, 1000, 250], [30, 1000, 250]], "double": true}
+  ]
+}

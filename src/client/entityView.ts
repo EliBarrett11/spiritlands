@@ -16,7 +16,6 @@
 // and charred after a fire. Every sprite is sorted by its base point.
 
 import { emberHandPoints } from './fx/emberHands';
-import { drawsBuilding, type BuildingRef } from './buildings3d'; // stage 11c (relief)
 import type { ReliefView } from './relief/reliefView'; // stage 11c (relief)
 import * as THREE from 'three';
 import type { MatchState } from '../sim/state';
@@ -54,6 +53,7 @@ import { buildDepthMap, type GroundSplit, type PackedAtlas, type SpriteFrame } f
 import { FOG_SEEN, type FogMatch, type FogView } from './fogView';
 import { reachOf } from '../sim/fog';
 import { cameraAngle, chooseView, facingVector, VIEW_FADE_S, VIEW_NAMES } from './buildingViews';
+import { drawsBuilding, type PicturePoint } from './buildings3d'; // stage 11c: Shapes (and Relief) draw finished buildings
 import {
   DECAL_ARROW, DECAL_PLOT, DECAL_PLOT_ROUND, DECAL_FOUNDATION, DECAL_FOUNDATION_ROUND, DECAL_ASH_RING, DECAL_MUD_BANK, DECAL_WORN_RING,
   DECAL_GHOST_PLOT, DECAL_GHOST_PLOT_ROUND, DECAL_CONTACT, DECAL_TRIBE, DECAL_ENEMY, DECAL_HOVER, DECAL_SELECT, DECAL_SHADOW, DecalBatch, GROUNDED_LEAN_DEG, SpriteBatch,
@@ -1033,7 +1033,6 @@ export class EntityView {
         }
         const b = this.drawBuilding(view, e.id, _dir, 'spirit_circle', width / cell, e.face, e.facing, camera, time, {
           tribe: e.tribe, shadow: 0.5, char: out ? 0.85 : undefined,
-          claim: { id: e.id, btype: -1, stage: 'circle' }, // stage 11c (relief)
         });
         // On screen too (not for picking): it can hide units behind it, for silhouettes.
         const cf = atlas.get(b.set).frames[0]!;
@@ -1150,7 +1149,6 @@ export class EntityView {
         // No charred picture: a burnt heap of the finished one, caved in.
         this.drawBuilding(view, id, r.dir, fam.finished, fam.cells, r.face, r.facing, camera, time, {
           tribe: r.tribe, crossfade: false, opacity, shadow: 0.4, char: 1.85, stand: 0.3,
-          claim: { id, btype: r.btype, stage: 'charred' }, // stage 11c (relief)
         });
       }
     }
@@ -1189,8 +1187,6 @@ export class EntityView {
       settle?: number;
       /** Report it for building effects. */
       fx?: { btype: number; stage: string; lit: boolean; burn: number; hurt: number };
-      /** Stage 11c (relief): a 3D look may claim this building and draw it instead of the sprite. */
-      claim?: BuildingRef;
     } = {},
   ): { pos: THREE.Vector3; width: number; height: number; set: string; at: (fx: number, fy: number, out?: THREE.Vector3) => THREE.Vector3 } {
     const { cell } = this;
@@ -1202,7 +1198,12 @@ export class EntityView {
     const height = frame.h * perPx;
     const nrm = this.groundNormal(view, dir, cells * cell * 0.5, _bn);
     this.lowestGround(view, dir, cells * cell * 0.35, _bp);
-    if (o.shadow) this.decals.add(_bp, cells * cell * o.shadow, DECAL_SHADOW, 0.85 * (o.opacity ?? 1), nrm);
+    // Stage 11c: a 3D look (buildings3d.ts) draws finished and burning
+    // buildings; sites, frames, build ghosts and the faint ghost-to-come stay flat.
+    const drawer = !o.ghost && o.reveal === undefined && !(o.crossfade === false && o.char === undefined && o.opacity !== undefined)
+      ? drawsBuilding({ art }) : null;
+    const ground = drawer ? _bg.copy(_bp) : null;
+    if (o.shadow && !drawer?.castsShadows?.()) this.decals.add(_bp, cells * cell * o.shadow, DECAL_SHADOW, 0.85 * (o.opacity ?? 1), nrm);
     if (CONTACT_SHADOWS) this.decals.add(_bp, cells * cell * 0.44, DECAL_CONTACT, 0.6 * (o.opacity ?? 1), nrm);
     // Sorted by the middle of the footprint: a unit beside the hut isn't hidden
     // by it, one behind it is.
@@ -1217,17 +1218,13 @@ export class EntityView {
     const leanRad = meas.leanDeg !== undefined ? (meas.leanDeg * Math.PI) / 180 : undefined;
     const pic: Picture = { set: v.set, flip: v.flip, height, tribe: o.tribe, char: o.char, settle, leanRad };
     const look = o.reveal !== undefined || o.stand !== undefined || o.opacity !== undefined;
-    // Stage 11c (relief): claimed by a 3D look (buildings3d): no sprite; the Relief look draws its relief here.
-    const claimed = !!o.claim && !o.ghost && (o.reveal ?? 1) >= 0.999 && drawsBuilding(o.claim);
-    let rel: { right: THREE.Vector3; tall: THREE.Vector3; base: THREE.Vector3 } | null = null;
-    if (claimed) {
-      const stand = (o.stand ?? 1) * settle;
-      const caving = (o.stand ?? 1) !== 1;
-      rel = this.relief?.building(id, frame, height, v.flip, sortAt, meas.frontPx * perPx, leanRad, nrm,
-        facingVector(face, facing, _top.copy(sortAt).normalize(), _fv), {
-          tribe: o.tribe, highlight: o.highlight, char: o.char, opacity: o.opacity, grey: this.sprites.grey,
-          sx: caving ? 1 + (1 - stand) * 0.25 : 1 / Math.sqrt(stand), sy: stand, shear: caving ? Math.max(0, 1 - stand) * 0.25 : 0,
-        }) ?? null;
+    let shapeAt: PicturePoint | void = undefined;
+    if (drawer && ground) {
+      const up = _bu.copy(ground).normalize();
+      shapeAt = drawer.draw?.({
+        art, id, ground, normal: nrm, facing: facingVector(face, facing, up, _bf), camera, perPx, frontPx: meas.frontPx,
+        tribe: o.tribe, highlight: o.highlight, opacity: o.opacity, char: o.char, stand: (o.stand ?? 1), settle, grey: this.sprites.grey,
+      });
     } else if (o.ghost) {
       this.sprites.add(_bp, frame, height, v.flip, 0, o.ghost, nrm, { tribe: o.tribe ?? 0, grounded: true, sortPos: sortAt, leanRad, depthMap: this.depthSets.has(v.set) });
     } else if (o.crossfade === false || look) {
@@ -1254,12 +1251,11 @@ export class EntityView {
       const tall = up.clone().multiplyScalar(Math.cos(back)).addScaledVector(g, -Math.sin(back));
       const right = new THREE.Vector3().crossVectors(up, g).normalize();
       const base = _bp.clone();
-      if (rel) { right.copy(rel.right); tall.copy(rel.tall); base.copy(rel.base); } // stage 11c (relief): its own turn
       const ax = v.flip ? 1 - frame.anchorX : frame.anchorX, ay = frame.anchorY;
       const stand = (o.stand ?? 1) * settle;
-      at = (fx, fy, out = new THREE.Vector3()) => out.copy(base)
+      at = shapeAt ?? ((fx, fy, out = new THREE.Vector3()) => out.copy(base)
         .addScaledVector(right, ((v.flip ? 1 - fx : fx) - ax) * width)
-        .addScaledVector(tall, (1 - fy - ay) * height * stand);
+        .addScaledVector(tall, (1 - fy - ay) * height * stand));
       if (o.fx) {
         this.buildingsDrawn.push({
           id, btype: o.fx.btype, stage: o.fx.stage, lit: o.fx.lit, burn: o.fx.burn, hurt: o.fx.hurt, pos: base, width, height,
@@ -1303,7 +1299,6 @@ export class EntityView {
     buildingDir(match.planet.n, e.face, e.gi, e.gj, e.btype, e.facing, _cdir);
     const b = this.drawBuilding(view, e.id, _cdir, art, fam.cells, e.face, e.facing, camera, time, {
       tribe: e.tribe, highlight: selected ? 0.45 : hover ? 0.3 : 0, shadow: stage === 'site' ? 0 : 0.55, char, settle, reveal,
-      claim: { id: e.id, btype: e.btype, stage }, // stage 11c (relief)
       stand: codeFire ? look.stand : stage === 'charred' ? Math.max(0.8, look.stand) : undefined,
       fx: { btype: e.btype, stage, lit: !!e.built && !e.wreck && (e.occupants > 0 || e.queue > 0 || e.btype !== BT_HUT), burn: e.wreck ? look.char : 0,
         // Stage 11b: set alight (a Shade's sabotage, a fireball): the building fire burns while it does.
@@ -2319,6 +2314,9 @@ const _n2 = new THREE.Vector3();
 const _g0 = new THREE.Vector3();
 const _g1 = new THREE.Vector3();
 const _bp = new THREE.Vector3();
+const _bg = new THREE.Vector3();
+const _bu = new THREE.Vector3();
+const _bf = new THREE.Vector3();
 const _bn = new THREE.Vector3();
 const _fv = new THREE.Vector3();
 const _fv2 = new THREE.Vector3();

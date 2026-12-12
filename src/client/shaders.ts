@@ -37,6 +37,15 @@ export const lighting = {
   uHaze: { value: 0.0055 },
   /** Stage 11 fx: the effects' point lights (fx/lights.ts). */
   ...FX_LIGHT_UNIFORMS,
+  /**
+   * Stage 11c: the sun's shadow map (sunShadow.ts): the Shapes buildings seen
+   * from the sun, round the camera's view. World to map [0, 1]^3, on (1) or
+   * off (0), and texel size and depth bias.
+   */
+  uShadowMap: { value: null as THREE.Texture | null },
+  uShadowMatrix: { value: new THREE.Matrix4() },
+  uShadowOn: { value: 0 },
+  uShadowParams: { value: new THREE.Vector4(1 / 2048, 0.002, 0.03, 0) },
 };
 
 /** Night ambient at "dark" and at "bright" (Night brightness 0 and 1). */
@@ -96,6 +105,10 @@ export const COMMON = /* glsl */ `
   uniform float uFlashRadius;
   uniform float uClouds;
   uniform float uHaze;
+  uniform sampler2D uShadowMap;
+  uniform mat4 uShadowMatrix;
+  uniform float uShadowOn;
+  uniform vec4 uShadowParams; // texel, depth bias, normal offset (world), -
 
   float hash13(vec3 p) {
     p = fract(p * 0.1031);
@@ -131,6 +144,27 @@ export const COMMON = /* glsl */ `
     if (uClouds < 0.5) return 1.0;
     vec3 d = normalize(p + uSunDir * ${(PLANET_RADIUS * 0.075).toFixed(2)});
     return 1.0 - 0.42 * cloudCover(d);
+  }
+  // Stage 11c: the sun's shadow map (the Shapes buildings): 1 lit .. 0 in
+  // shadow, softened over a few texels and faded out at the map's edge.
+  float sunShadowMap(vec3 p, vec3 n) {
+    if (uShadowOn < 0.5) return 1.0;
+    vec4 c = uShadowMatrix * vec4(p + n * uShadowParams.z, 1.0);
+    vec3 s = c.xyz / c.w;
+    if (s.x <= 0.0 || s.x >= 1.0 || s.y <= 0.0 || s.y >= 1.0 || s.z >= 1.0) return 1.0;
+    float t = uShadowParams.x;
+    float z = s.z - uShadowParams.y;
+    float lit = 0.0;
+    lit += step(z, texture2D(uShadowMap, s.xy + vec2(-0.5, -0.5) * t).r);
+    lit += step(z, texture2D(uShadowMap, s.xy + vec2(0.5, -0.5) * t).r);
+    lit += step(z, texture2D(uShadowMap, s.xy + vec2(-0.5, 0.5) * t).r);
+    lit += step(z, texture2D(uShadowMap, s.xy + vec2(0.5, 0.5) * t).r);
+    lit += step(z, texture2D(uShadowMap, s.xy + vec2(1.5, 0.2) * t).r);
+    lit += step(z, texture2D(uShadowMap, s.xy + vec2(-1.5, -0.2) * t).r);
+    lit += step(z, texture2D(uShadowMap, s.xy + vec2(0.2, 1.5) * t).r);
+    lit += step(z, texture2D(uShadowMap, s.xy + vec2(-0.2, -1.5) * t).r);
+    float edge = smoothstep(0.0, 0.06, min(min(s.x, 1.0 - s.x), min(s.y, 1.0 - s.y)));
+    return mix(1.0, lit / 8.0, edge);
   }
   // Sunlight colour: warm, golden near the day-night edge.
   vec3 sunLight(vec3 up) {
@@ -382,7 +416,7 @@ const terrainFragment = /* glsl */ `
     col *= mix(vec3(1.0), exp(-depth * vec3(0.3, 0.075, 0.06)) * 0.9 + 0.04, underwater);
 
     float ao = mix(1.0, vAO, 0.85);
-    float sunShadow = cloudShadow(vPos);
+    float sunShadow = cloudShadow(vPos) * sunShadowMap(vPos, up); // stage 11c: the Shapes buildings' shadows
     vec3 lit = shadeFull(col, n, up, ao, sunShadow * mix(1.0, ao, 0.4));
 
     if (underwater > 0.5) {

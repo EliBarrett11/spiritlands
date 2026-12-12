@@ -20,7 +20,7 @@ import { SPOT_OK, checkLodgeSpot, createLodge } from '../../sim/lodges';
 import { goodTreeSpot, plantTree, TREE_FULL } from '../../sim/trees';
 import { refreshBlocked } from '../../sim/solid';
 import { positionDir } from '../entityView';
-import { setLook, getLook, type Look3D } from '../buildings3d';
+import { lookFromUrl, getLook, type Look3D } from '../buildings3d';
 
 /** The scene: buildings and trees wanted. */
 export const PERF_SCENE = { buildings: 60, trees: 400, cameraDist: 62 } as const;
@@ -133,6 +133,7 @@ export class PerfCaption {
 /** Starts the perf page's look from the URL. */
 export function applyPerfLook(): Look3D {
   const l = perfLookFromUrl();
-  if (l) setLook(l);
+  // For this visit only (as ?buildings3d= does), so the player's saved look is kept.
+  if (l) lookFromUrl(`?buildings3d=${l}`);
   return getLook();
 }
