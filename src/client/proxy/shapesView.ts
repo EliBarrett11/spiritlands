@@ -26,6 +26,10 @@ import type { SunShadow } from '../sunShadow';
 export const FOLLOW_MAX_DEG = 35;
 /** Round buildings without a back picture: they always face the camera square on. */
 export const ROUND = new Set(['spirit_circle', 'campfire']);
+/** Buildings drawn flat in the game even in Shapes (see ShapesView.flatInGame). */
+export const SHAPES_FLAT_IN_GAME: readonly string[] = ['spirit_circle'];
+/** The most a round building is leaned toward the painted view's pitch. */
+export const ROUND_LEAN_MAX_DEG = 25;
 
 interface TypeMesh {
   t: ProxyType;
@@ -47,6 +51,7 @@ const _r = new THREE.Vector3();
 const _u = new THREE.Vector3();
 const _f = new THREE.Vector3();
 const _g = new THREE.Vector3();
+const _gf = new THREE.Vector3();
 
 /** A shape placed in the world: origin and unit axes, world units per raw pixel, collapse. */
 export interface ShapePlacement {
@@ -58,6 +63,8 @@ export interface ShapePlacement {
   /** Squash: across (x and z) and up. */
   sx: number;
   sy: number;
+  /** Shear of the up axis toward the viewer (along fwd, per unit up); round buildings only. */
+  lean?: number;
 }
 
 export interface ShapeLook {
@@ -135,8 +142,16 @@ export class ShapesView implements BuildingDrawer {
     return this.lib.get(id);
   }
 
+  /**
+   * Types the game leaves flat even in Shapes. The Spirit Circle: its thin
+   * stones, seen from the game camera (steeper than the painting), came out
+   * as a jumble of slabs with a heavy ring of shadow; the flat picture reads
+   * far better. Its proxy stays (the debug pages, and to try again).
+   */
+  flatInGame = new Set(SHAPES_FLAT_IN_GAME);
+
   claims(b: BuildingDraw): boolean {
-    return this.enabled && this.types.has(b.art);
+    return this.enabled && this.types.has(b.art) && !this.flatInGame.has(b.art);
   }
 
   castsShadows(): boolean {
@@ -189,11 +204,23 @@ export class ShapesView implements BuildingDrawer {
       }
     }
     o.fwd.copy(_f);
+    _gf.copy(_f);
     o.right.crossVectors(up, o.fwd).normalize();
+    o.lean = 0;
+    if (ROUND.has(t.id)) {
+      // Seen from straight on, and leaned (sheared, so the ground stays on the
+      // ground) so that from the camera's pitch the tall stones and logs stand
+      // as tall on screen as they were painted (at most ROUND_LEAN_MAX_DEG).
+      _g.subVectors(camera.position, ground).normalize();
+      const e = Math.asin(THREE.MathUtils.clamp(_g.dot(up), 0.05, 1));
+      const th = (t.front.angleDeg * Math.PI) / 180;
+      const max = Math.tan((ROUND_LEAN_MAX_DEG * Math.PI) / 180);
+      o.lean = THREE.MathUtils.clamp((Math.cos(e) - Math.cos(th)) / Math.sin(e), -max, max);
+    }
     o.scale = perPx / rawPerFramePx(t);
     // Lined up with the flat picture: seen along the painted view, the shape's
     // bottom edge is where the picture's is (frontPx in front of the middle).
-    o.origin.copy(ground).addScaledVector(o.fwd, originShiftRaw(t, frontPx) * o.scale);
+    o.origin.copy(ground).addScaledVector(_gf, originShiftRaw(t, frontPx) * o.scale);
     o.sx = 1 + (1 - stand) * 0.25;
     o.sy = stand * settle;
     return o;
@@ -207,7 +234,7 @@ export class ShapesView implements BuildingDrawer {
     const k = tm.count++;
     const s = p.scale;
     _r.copy(p.right).multiplyScalar(s * p.sx);
-    _u.copy(p.up).multiplyScalar(s * p.sy);
+    _u.copy(p.up).addScaledVector(p.fwd, p.lean ?? 0).multiplyScalar(s * p.sy);
     _f.copy(p.fwd).multiplyScalar(s * p.sx);
     _m.makeBasis(_r, _u, _f).setPosition(p.origin);
     tm.mesh.setMatrixAt(k, _m);
