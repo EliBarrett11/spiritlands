@@ -1,6 +1,6 @@
 // Stage 11e (C): the v6 four-view buildings' file formats and the painted
 // cameras, on the CPU. Nothing here touches the DOM or three.js, so the
-// tests run it in Node and the shader (material6.ts) mirrors it exactly.
+// tests run it in Node and the shader (material.ts) mirrors it exactly.
 //
 // The formats are the stage 11e contract's (docs/notes/stage-11e-contract.md):
 //   section 1, the four view cameras;
@@ -202,7 +202,7 @@ export const CARD_FADE_DEG = 15;
  * Which views a card shows for a camera at azimuth `camDeg` (degrees, proxy
  * space, positive towards +x): the nearest view, and within CARD_FADE_DEG/2
  * of the half-way line to the next nearest, a cross-fade into it. Returns
- * [view A, view B, weight of B]. The shader does the same (material6.ts).
+ * [view A, view B, weight of B]. The shader does the same (material.ts).
  */
 export function cardViews(az: readonly number[], camDeg: number, fade = CARD_FADE_DEG): [number, number, number] {
   let a = 0, b = 0, da = Infinity, db = Infinity;

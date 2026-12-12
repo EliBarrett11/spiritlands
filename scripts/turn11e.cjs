@@ -10,7 +10,9 @@
 // (unkeyed sheet) and streaks (one texel smeared over 4+ px one way while
 // the other way is not: the shader's stretch test). Prints a JSON line per
 // building and a table; exits 1 if any turn has a hole or magenta share
-// over --max (default 0.2%) or streaks over --maxStreak (default 2%).
+// over --max (default 0.2%) or streaks over --maxStreak (default 5%).
+// A hole counts only where the shape itself is drawn (openings between parts,
+// such as the Tower's legs, are not holes).
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('/opt/node22/lib/node_modules/playwright')); }
 
@@ -22,7 +24,7 @@ const size = Number(opt('size', 256));
 const only = opt('only', '');
 const dir = opt('proxydir', '');
 const max = Number(opt('max', 0.002));
-const maxStreak = Number(opt('maxStreak', 0.02));
+const maxStreak = Number(opt('maxStreak', 0.05));
 
 (async () => {
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });

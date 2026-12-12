@@ -14,7 +14,9 @@
 // check(yaw) draws every building unlit at that turn with no anti-aliasing
 // and counts, inside each outline (every pixel the background can't reach
 // from the tile's border): empty pixels (holes), magenta pixels (unkeyed
-// sheet) and streaks (the shader's stretch test, material6.ts).
+// sheet) and streaks (the shader's stretch test, material.ts). A hole is an
+// empty pixel enclosed by the picture where the shape itself is drawn (a
+// second pass without the alpha test); openings between parts don't count.
 
 import * as THREE from 'three';
 import { lighting, moonDirection } from '../shaders';
@@ -178,6 +180,16 @@ export async function startTurntable6(app: HTMLElement): Promise<void> {
       const w = renderer.domElement.width, h = renderer.domElement.height;
       const px = new Uint8Array(w * h * 4);
       gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      // uUnlit 3: where the shape itself is (no alpha test; cards left out).
+      const geo = new Uint8Array(w * h * 4);
+      for (const s of view.group.children) {
+        const m = (s as THREE.Mesh).material as THREE.ShaderMaterial;
+        if (m.uniforms?.uUnlit) m.uniforms.uUnlit.value = 3;
+        if (s.name.startsWith('cards6')) s.visible = false;
+      }
+      renderer.clear();
+      renderer.render(scene, cam);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, geo);
       // Outside: flood from the border through empty pixels.
       const outside = new Uint8Array(w * h);
       const stack: number[] = [];
@@ -198,7 +210,8 @@ export async function startTurntable6(app: HTMLElement): Promise<void> {
         if (outside[q]) continue;
         r.inside++;
         const a = px[q * 4 + 3]!;
-        if (a === 0) { r.holes++; continue; }
+        // A hole: the shape is there, enclosed, but shows nothing (an opening between parts is not one).
+        if (a === 0) { if (geo[q * 4 + 3]! > 0) r.holes++; continue; }
         const R8 = px[q * 4]!, G8 = px[q * 4 + 1]!, B8 = px[q * 4 + 2]!;
         if (R8 > 180 && B8 > 180 && G8 < 90) r.magenta++;
         if (a < 200) r.streak++;

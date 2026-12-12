@@ -229,6 +229,7 @@ const shapeVertex = /* glsl */ `
   varying vec4 vUv01;
   varying vec4 vUv23;
   varying vec4 vW;
+  varying vec4 vVis;
   ${INSTANCE_DECL}
   vec2 proj(int k, vec4 p) { return vec2(dot(uViewU[k], p), dot(uViewV[k], p)); }
   void main() {
@@ -254,6 +255,7 @@ const shapeVertex = /* glsl */ `
     // Blend by the camera's heading (B's recommendation, proxyDebug.ts cameraWeights): the views
     // that see this point, weighted by how near the camera is to each; the baked weights where none does.
     vW = aW;
+    vVis = aVis;
     if (uByCamera > 0.5) {
       vec3 o = (m * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
       vec3 rt = normalize((m * vec4(1.0, 0.0, 0.0, 0.0)).xyz), fw = normalize((m * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
@@ -275,9 +277,11 @@ const shapeFragment = /* glsl */ `
   uniform vec4 uBalloonRect[4];
   uniform float uClothPx;
   uniform float uForceView; // debug: every face from this view (-1: off)
+  uniform float uFill;      // fill holes from the other views (1)
   varying vec4 vUv01;
   varying vec4 vUv23;
   varying vec4 vW;
+  varying vec4 vVis;
   ${SHADE_GLSL}
   vec2 uvOfView(int k) { return k == 0 ? vUv01.xy : k == 1 ? vUv01.zw : k == 2 ? vUv23.xy : vUv23.zw; }
   vec4 rectOf(int k) { return k == 0 ? uViewRect[0] : k == 1 ? uViewRect[1] : k == 2 ? uViewRect[2] : uViewRect[3]; }
@@ -322,8 +326,22 @@ const shapeFragment = /* glsl */ `
     vec4 cB = sampleView(b, mB);
     vec4 c = mix(cA, cB, t);
     vec4 maps = mix(mA, mB, t);
+    // Never a hole: where the blended views show nothing on the shape, the
+    // next view that sees the point (B's vis bits; any without them) fills in.
+    if (c.a < 0.5 && uFill > 0.5) {
+      bool anyVis = dot(vVis, vec4(1.0)) > 0.5;
+      for (int k = 0; k < 4; k++) {
+        float vk = k == 0 ? vVis.x : k == 1 ? vVis.y : k == 2 ? vVis.z : vVis.w;
+        if (k == a || k == b || (anyVis && vk < 0.5)) continue;
+        vec4 mk;
+        vec4 ck = sampleView(k, mk);
+        if (ck.a > c.a) { c = ck; maps = mk; }
+        if (c.a >= 0.5) break;
+      }
+    }
     // Sharpened alpha (alpha-to-coverage smooths it over the samples).
     float alpha = (c.a - 0.5) / max(fwidth(c.a), 1e-4) + 0.5;
+    if (uUnlit > 2.5) { gl_FragColor = vec4(1.0); return; } // the turning check: where the shape is
     if (alpha <= 0.02) discard;
     // Rise: clipped from the ground up.
     if (vFx2.x < 0.999 && vHeight > vFx2.x) discard;
@@ -570,6 +588,7 @@ export function createShape6Material(o: Shape6MaterialInput, depthOnly = false):
       uBalloonLife: { value: 1 },
       uClothPx: { value: CLOTH_SWAY_V6 },
       uForceView: { value: -1 },
+      uFill: { value: 1 },
     },
     vertexShader: shapeVertex,
     fragmentShader: shapeFragment,
