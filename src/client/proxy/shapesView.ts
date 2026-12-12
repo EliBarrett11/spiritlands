@@ -29,6 +29,7 @@ import {
 import { BUMP_V6, MAX_CARDS6, createCard6Material, createShape6Material, type Shape6MaterialInput } from './material';
 import { TRIBE_LINEAR } from './material';
 import type { SunShadow } from '../sunShadow';
+import { spiritCircleScale } from '../rules6'; // 11f(R)
 
 /** Follow: the most the camera may see a building off its front before it turns with the camera (the corners are painted). */
 export const FOLLOW_MAX_DEG = 60;
@@ -225,8 +226,7 @@ export class ShapesView implements BuildingDrawer {
    * the stones.
    */
   scaleOf(t: Type6, perPx: number): number {
-    const spu = t.proxy.extra?.prayerRing?.stepsPerUnit;
-    if (spu && this.cell > 0) return spu * this.cell;
+    if (t.id === 'spirit_circle' && this.cell > 0) return spiritCircleScale(t.proxy, this.cell); // 11f(R): sized from its art (rules6)
     return (perPx / t.flatRawPerPx) * (t.proxy.views[0]!.scale || 1);
   }
 

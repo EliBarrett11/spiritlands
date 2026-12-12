@@ -12,6 +12,11 @@
 // - Spirit Circle: praying units stand just outside the stones; the worn
 //   earth ring lies under the prayer ring.
 // - Foundations fitted to each shape's footprint (round for round shapes).
+//
+// Stage 11f (R): the Spirit Circle is sized from its art (spiritCircleScale:
+// the stones reach SPIRIT_STONE_STEPS from the centre), well inside the sim's
+// prayer ring, which keeps its thin worn path (PRAYER_PATH_*); foundations
+// only in the Flat look (foundationShown).
 // - Sites: a finished building rises out of its scaffold over RISE_S.
 // - Burning: darkens with health, charred at CHARRED_AT, collapse dust.
 
@@ -19,7 +24,7 @@ import * as THREE from 'three';
 import type { Proxy6 } from './proxy/v6';
 import { activeShapes, type ShapePlacement } from './proxy/shapesView';
 import type { Type6 } from './proxy/library';
-import { drawsBuilding } from './buildings3d';
+import { drawsBuilding, type Look3D } from './buildings3d';
 import { getGraph } from '../sim/graph';
 import { PLANET_RADIUS } from './planetMesh';
 
@@ -155,15 +160,80 @@ export function updateBalloonMasks(waiting: ReadonlySet<number>, hidden: Set<num
 
 // --- Spirit Circle
 
-/** The stones' outer radius in proxy units (B's `extra.prayerRing.stoneOuterR`), if given. */
+/**
+ * The stones' outer radius in proxy units: 11f's `extra.stoneRadius` (P),
+ * else B's `extra.prayerRing.stoneOuterR` (11e), else null.
+ */
 export function stoneOuterR(p: Proxy6): number | null {
-  const r = (p.extra?.prayerRing as { stoneOuterR?: number } | undefined)?.stoneOuterR;
+  const x = p.extra as { stoneRadius?: number; prayerRing?: { stoneOuterR?: number } } | undefined;
+  const r = x?.stoneRadius ?? x?.prayerRing?.stoneOuterR;
   return typeof r === 'number' && r > 0 ? r : null;
 }
 /** A praying unit stands at least this far (cells) outside the stones' outer edge. */
 export const PRAYER_CLEAR_CELLS = 0.12;
-/** The worn earth ring: its decal's radius in typical steps (its band, 0.5 to 0.93 of it, lies under the prayer ring). */
+/** 11e: the worn earth ring's decal radius in typical steps (no longer drawn under a shape; see PRAYER_PATH_STEPS). */
 export const WORN_RING_STEPS = 3.85;
+
+// 11f(R): the Spirit Circle's size, from its art.
+
+/** The stones' outer edge, in typical steps from the centre (inside the sim's solid 1.6 to the prayer ring's 2.6). */
+export const SPIRIT_STONE_STEPS = 1.7;
+/** The stones' outer radius (proxy units) when the proxy gives none: B's 11e stones. */
+export const STONE_RADIUS_FALLBACK = 261;
+/** A typical step in cells when the cell size matches no planet size (about 1.02 at n = 64). */
+export const STEP_CELLS_FALLBACK = 1.02;
+
+/** The stones' outer radius in proxy units, with the fallback. */
+export function stoneRadius(p: Proxy6): number {
+  return stoneOuterR(p) ?? STONE_RADIUS_FALLBACK;
+}
+
+/**
+ * A typical step (world units) for a cell size (world units per grid cell,
+ * as EntityView.cell): from the planet size the cell belongs to, else
+ * STEP_CELLS_FALLBACK cells.
+ */
+export function stepOfCell(cell: number): number {
+  const n = Math.round((PLANET_RADIUS * Math.PI) / 2 / cell) + 1;
+  const exact = (PLANET_RADIUS * Math.PI) / 2 / (n - 1);
+  if (n >= 8 && n <= 1024 && Math.abs(exact - cell) <= cell * 1e-6) return (typicalStep(n) / exact) * cell;
+  return STEP_CELLS_FALLBACK * cell;
+}
+
+/**
+ * World units per proxy unit for the Spirit Circle (ShapesView.scaleOf): its
+ * stones' outer edge (`extra.stoneRadius`) at SPIRIT_STONE_STEPS typical
+ * steps from the centre. `cell` is world units per grid cell.
+ */
+export function spiritCircleScale(proxy: Proxy6, cell: number): number {
+  return (SPIRIT_STONE_STEPS * stepOfCell(cell)) / stoneRadius(proxy);
+}
+
+/** A standing stone's footprint: a disc in proxy units (centre x, z on the ground, radius). */
+export interface StoneDisc { x: number; z: number; r: number }
+
+/** The stones' footprints from the proxy's parts named `stone...` (lathes at x, z; boxes too). */
+export function stoneDiscs(p: Proxy6): StoneDisc[] {
+  const out: StoneDisc[] = [];
+  for (const q of p.parts as { name?: string; lathe?: number[][]; x?: number; z?: number; sx?: number; sz?: number; box?: number[] }[]) {
+    if (!q.name?.startsWith('stone')) continue;
+    if (q.lathe) {
+      const r = Math.max(...q.lathe.map((v) => v[0]!)) * Math.max(q.sx ?? 1, q.sz ?? 1);
+      out.push({ x: q.x ?? 0, z: q.z ?? 0, r });
+    } else if (q.box) {
+      const [x0, x1, , , z0, z1] = q.box as [number, number, number, number, number, number];
+      out.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: Math.hypot(x1 - x0, z1 - z0) / 2 });
+    }
+  }
+  return out;
+}
+
+/** The worn prayer path: its middle, in typical steps from the centre (the middle of the sim's 2.6 to 3.6 ring). */
+export const PRAYER_PATH_STEPS = 3.1;
+/** Where the path's band lies in its decal (share of the decal's radius; spriteBatch's DECAL_PRAYER_PATH). */
+export const PRAYER_PATH_BAND = 0.9;
+/** The path decal's radius in typical steps (its band at PRAYER_PATH_STEPS). */
+export const PRAYER_PATH_DECAL_STEPS = PRAYER_PATH_STEPS / PRAYER_PATH_BAND;
 
 /**
  * Pushes a praying unit's point `pos` outward from the circle's `centre`
@@ -193,6 +263,19 @@ export interface Foundation6 {
 }
 /** How far a foundation reaches past the shape's footprint (share). */
 export const FOUNDATION6_GROW = 1.08;
+
+/**
+ * 11f(R): which looks put a foundation under a finished (or charred)
+ * building: only Flat, where the old pictures fade into it. In Relief and
+ * Shapes the contact shadow grounds the building. Sites keep their scaffold
+ * ground in every look (the plot and the code site, not a foundation).
+ */
+export const FOUNDATION_LOOKS: Readonly<Record<Look3D, boolean>> = { flat: true, relief: false, shapes: false };
+
+/** Whether a building at `stage` gets a foundation in `look`. */
+export function foundationShown(look: Look3D, stage: string): boolean {
+  return FOUNDATION_LOOKS[look] && (stage === 'finished' || stage === 'charred');
+}
 
 /**
  * A v6 shape's foundation, from its footprint: a disc for a round shape, the

@@ -53,17 +53,18 @@ import { buildDepthMap, type GroundSplit, type PackedAtlas, type SpriteFrame } f
 import { FOG_SEEN, type FogMatch, type FogView } from './fogView';
 import { reachOf } from '../sim/fog';
 import { cameraAngle, chooseView, facingVector, VIEW_FADE_S, VIEW_NAMES } from './buildingViews';
-import { drawsBuilding, type PicturePoint } from './buildings3d'; // stage 11c: Shapes (and Relief) draw finished buildings
+import { drawsBuilding, getLook, type PicturePoint } from './buildings3d'; // stage 11c: Shapes (and Relief) draw finished buildings
 // 11e(D): the v6 building rules (prompt parts 5 and 6).
 import { activeShapes, setBurn, setRise, type ShapePlacement } from './proxy/shapesView';
 import type { Proxy6 } from './proxy/v6';
 import {
-  COLLAPSE_DUST_STEP, PRAYER_CLEAR_CELLS, RISE_DUST_STEPS, WORN_RING_STEPS, burnState, clearOfStones, foundation6, placedPoint, riseAt,
-  shapePlaced, stoneOuterR, typicalStep,
+  COLLAPSE_DUST_STEP, PRAYER_CLEAR_CELLS, RISE_DUST_STEPS, burnState, clearOfStones, foundation6, placedPoint, riseAt,
+  shapePlaced, stoneRadius, typicalStep,
+  PRAYER_PATH_DECAL_STEPS, foundationShown, // 11f(R)
 } from './rules6';
 import {
   DECAL_ARROW, DECAL_PLOT, DECAL_PLOT_ROUND, DECAL_FOUNDATION, DECAL_FOUNDATION_ROUND, DECAL_ASH_RING, DECAL_MUD_BANK, DECAL_WORN_RING,
-  DECAL_GHOST_PLOT, DECAL_GHOST_PLOT_ROUND, DECAL_CONTACT, DECAL_TRIBE, DECAL_ENEMY, DECAL_HOVER, DECAL_SELECT, DECAL_SHADOW, DecalBatch, GROUNDED_LEAN_DEG, SpriteBatch,
+  DECAL_GHOST_PLOT, DECAL_GHOST_PLOT_ROUND, DECAL_PRAYER_PATH, DECAL_CONTACT, DECAL_TRIBE, DECAL_ENEMY, DECAL_HOVER, DECAL_SELECT, DECAL_SHADOW, DecalBatch, GROUNDED_LEAN_DEG, SpriteBatch,
 } from './spriteBatch';
 
 const TREE_SPRITES = ['tree_orange', 'tree_spirit', 'tree_pine'];
@@ -1045,12 +1046,14 @@ export class EntityView {
         // Stage 7: a defeated tribe's circle goes dark (charred, its fire out).
         const out = (match.tribes[e.tribe]?.defeated ?? -1) >= 0;
         // Stage 11: a worn earth ring round it, where feet have walked.
-        // 11e(D): under the sim's prayer ring (the 3D circle's floor covers its inside).
+        // 11f(R): in Flat, the old ring under the picture; in Relief and Shapes, no pad, only a thin
+        // worn path of pale earth where they kneel, at the middle of the sim's prayer ring.
         this.circleOf.set(e.tribe, e.id);
-        if (FOUNDATIONS) {
-          this.groundPos(view, _dir, _pp);
-          const worn = shapePlaced(e.id, 'spirit_circle') ? WORN_RING_STEPS * typicalStep(match.planet.n) : width * 0.78;
-          decals.add(_pp, worn, DECAL_WORN_RING, 1, this.groundNormal(view, _dir, width * 0.5, _pn));
+        this.groundPos(view, _dir, _pp);
+        if (getLook() !== 'flat') {
+          decals.add(_pp, PRAYER_PATH_DECAL_STEPS * typicalStep(match.planet.n), DECAL_PRAYER_PATH, 1, this.groundNormal(view, _dir, width * 0.5, _pn));
+        } else if (FOUNDATIONS) {
+          decals.add(_pp, width * 0.78, DECAL_WORN_RING, 1, this.groundNormal(view, _dir, width * 0.5, _pn));
         }
         const b = this.drawBuilding(view, e.id, _dir, 'spirit_circle', width / cell, e.face, e.facing, camera, time, {
           tribe: e.tribe, shadow: 0.5, char: out ? 0.85 : undefined,
@@ -1355,7 +1358,8 @@ export class EntityView {
     // Stage 11: the plot and the foundation are lined up with the picture (camera-aligned), not the grid.
     if (plotAlpha > 0) this.drawPlot(view, _cdir, e.face, e.facing, fam, camera, fam.round ? DECAL_PLOT_ROUND : DECAL_PLOT, plotAlpha * 0.9, 0.1);
     // Stage 11: once finished, the building sits on an earthy foundation (it comes in as the plot fades).
-    if (FOUNDATIONS && (stage === 'finished' || stage === 'charred')) {
+    // 11f(R): only in the Flat look; in Relief and Shapes the contact shadow grounds it (no brown pad).
+    if (FOUNDATIONS && foundationShown(getLook(), stage)) {
       const kind = foundationKind(fam)!;
       const fa = 1 - (e.built && !e.wreck ? plotAlpha : 0);
       // 11e(D): under a v6 shape, fitted to its footprint (round for the round ones).
@@ -1838,13 +1842,14 @@ export class EntityView {
         base.add(_ts.subVectors(footAt, ground));
       } else base.addScaledVector(up, this.cell * TOWER_PLATFORM_CELLS);
     }
-    // 11e(D): praying at a 3D Spirit Circle: never inside a stone (the sim's ring is just outside them).
+    // 11e(D): praying at a 3D Spirit Circle: never inside a stone.
+    // 11f(R): the stones now end at 1.7 steps and the sim's ring starts at 2.6, so this only guards
+    // (it moves nobody kneeling on the ring; rules11f.test.ts checks every prayer spot).
     if (e.state === KIN_PRAYING) {
       const cid = this.circleOf.get(e.tribe);
       const pl = cid !== undefined ? shapePlaced(cid, 'spirit_circle') : null;
-      const r = pl ? stoneOuterR(pl.t.proxy) : null;
-      if (pl && r) {
-        const minR = r * pl.p.scale + this.cell * PRAYER_CLEAR_CELLS;
+      if (pl) {
+        const minR = stoneRadius(pl.t.proxy) * pl.p.scale * pl.p.sx + this.cell * PRAYER_CLEAR_CELLS;
         _ts.copy(base);
         clearOfStones(base, pl.p.origin, up, minR);
         ground.add(_ts.subVectors(base, _ts));
