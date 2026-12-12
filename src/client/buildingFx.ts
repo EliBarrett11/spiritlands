@@ -102,6 +102,8 @@ export class BuildingFx {
   private spawned = 0;
   private statT = 0;
   private carry = new Map<string, number>();
+  /** Stage 11c (relief): the 3D looks' living layers own the hut's and Ember Lodge's smoke and the doorway pools (relief/buildingLife.ts). */
+  living = false;
 
   constructor(private dust: DustPuffs, private glow: Glow) {}
 
@@ -194,9 +196,9 @@ export class BuildingFx {
       const P = FX_POINTS;
       const nt = night(_up);
       if (b.btype === BT_HUT && b.lit) {
-        if (s.smoke && this.chance(2.2, dt)) this.puff(b.at(P.hutSmoke[0], P.hutSmoke[1], _p), _up, 1, 6, 0.25);
+        if (s.smoke && !this.living && this.chance(2.2, dt)) this.puff(b.at(P.hutSmoke[0], P.hutSmoke[1], _p), _up, 1, 6, 0.25);
         // A lit doorway at night: a warm pool of light on the ground before it.
-        if (s.glows && nt > 0.05) fx.light(b.at(0.5, 0.12, _p).addScaledVector(_up, cell * 0.3), TORCH, 0.35 * nt * flick(6) * s.glow, cell * 2.2);
+        if (s.glows && !this.living && nt > 0.05) fx.light(b.at(0.5, 0.12, _p).addScaledVector(_up, cell * 0.3), TORCH, 0.35 * nt * flick(6) * s.glow, cell * 2.2);
       } else if (b.btype === BT_EMBER) {
         // The roof pit burns (real flames, sparks, light); the vents breathe smoke.
         const roof = b.at(P.emberPit[0], P.emberPit[1], _q);
@@ -205,7 +207,7 @@ export class BuildingFx {
           for (let k = this.n(`epe${b.id}`, 4, dt); k > 0; k--) { fx.embers(roof, _up, 1, cell * 1, 1.5, cell * 0.025); this.spawned++; }
           if (s.glows) fx.light(_p.copy(roof).addScaledVector(_up, cell * 0.3), FIRE_LIGHT, 1.1 * flick(0) * s.glow, cell * 3);
         }
-        if (s.smoke && this.chance(1.4, dt)) this.puff(_p.copy(roof).addScaledVector(_up, cell * 0.25), _up, 1, 4, 0.35);
+        if (s.smoke && !this.living && this.chance(1.4, dt)) this.puff(_p.copy(roof).addScaledVector(_up, cell * 0.25), _up, 1, 4, 0.35);
         if (s.smoke && this.chance(1.6, dt)) {
           const v = P.emberVents[Math.floor(Math.random() * P.emberVents.length)]!;
           this.puff(b.at(v[0], v[1], _p), _up, 1, 6, 0.2);

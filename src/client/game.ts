@@ -27,7 +27,12 @@ import { RivalAI, PHASE_ATTACK } from '../ai/rival';
 import { DIFF_NORMAL, difficultyIndex } from '../sim/difficulty';
 import { Alerts, EndScreen, MatchControls, PauseMenu, TitleScreen, matchOver, type MatchSettings } from './matchUi';
 import { packAtlas } from './spriteAtlas';
-import { EntityView, packIds, positionDir } from './entityView';
+import { EntityView, packIds, positionDir, FAMILIES, FOOT_DEPTH_BIAS_CELLS, BUILDING_DEPTH_BIAS_CELLS } from './entityView';
+// Stage 11c (relief): depth relief, contact shadows, smoke and doorway pools, and the perf page.
+import { ReliefView } from './relief/reliefView';
+import { BuildingLife } from './relief/buildingLife';
+import { PERF_SCENE, PerfCaption, applyPerfLook, buildPerfScene } from './relief/perfScene';
+import * as looks3d from './buildings3d';
 import { SelectionControl } from './selection';
 import { FloatingText } from './floatText';
 import { BuildTool, LodgeLabels } from './buildTool';
@@ -331,9 +336,15 @@ export async function startGame(container: HTMLElement): Promise<void> {
   const dust = new FxDust(); // stage 11: the old puffs, drawn by the effects engine
   scene.add(dust.points);
 
+  // Stage 11c (relief): built before EntityView, while the packed atlas still has its pixels (for the fallback depth).
+  const relief = new ReliefView(packed, atlas, [...FAMILIES.map((f) => f.finished), 'spirit_circle']);
+  const life = new BuildingLife(atlas);
   entityView = new EntityView(packed, match!.planet.n, anims);
   entityView.fog = fog;
   scene.add(entityView.sprites.mesh, entityView.silhouettes.mesh, entityView.decals.mesh);
+  entityView.relief = relief; // stage 11c (relief)
+  relief.setStage11Depth(packed.depthMap, entityView.cell * FOOT_DEPTH_BIAS_CELLS, entityView.cell * BUILDING_DEPTH_BIAS_CELLS);
+  scene.add(...relief.meshes, life.contact.mesh);
   const issue = (cmd: CommandPayload) => {
     // Stage 7: once the match is over, no more orders (the world keeps animating).
     if (matchOver(match)) return;
@@ -479,6 +490,13 @@ export async function startGame(container: HTMLElement): Promise<void> {
       .map((e) => positionDir(match!.planet.n, e.face, e.x, e.y, new THREE.Vector3()));
     controls.lookAtDirection(animsDebug.place(villageDir(match!, view!), view!, entityView.cell, trees));
     controls.targetDist = 27;
+  }
+  // Stage 11c (relief): ?debug=perf3d, 60 buildings and 400 trees on a paused world, in &look= and &quality=.
+  const perf3d = debugPage === 'perf3d' ? { caption: new PerfCaption(document.body), scene: buildPerfScene(match!), look: applyPerfLook() } : null;
+  if (perf3d) {
+    view!.markChanged(Array.from({ length: match!.planet.heights.length }, (_, k) => k));
+    controls.lookAtDirection(perf3d.scene.centre);
+    controls.dist = controls.targetDist = PERF_SCENE.cameraDist;
   }
   if (scaleDebug) {
     controls.lookAtDirection(scaleDebug.place(villageDir(match!, view!), view!, entityView.cell));
@@ -832,7 +850,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
 
   let tickMs = 0;
   /** Debug (console): stop the sim clock; `advance(n)` then steps it by hand. */
-  let paused = false;
+  let paused = !!perf3d; // stage 11c (relief): the perf page's world stands still
   const simTick = () => {
     // Input goes through the command queue, stamped INPUT_DELAY ticks ahead.
     if (!matchOver(match)) sculpt!.issueCommands(match.tick, queue);
@@ -1046,6 +1064,15 @@ export async function startGame(container: HTMLElement): Promise<void> {
     }
     // Buildings and units: fire, smoke, glows, wind, building life (buildingFx.ts).
     buildingFx.update(fxDt, (now - startTime) / 1000, entityView!, camera, (st, sp) => entityView!.sprites.setWind(st, sp));
+    // Stage 11c (relief): contact shadows, smoke and doorway pools (Relief and Shapes looks).
+    buildingFx.living = looks3d.getLook() !== 'flat' && looks3d.UPGRADES.living;
+    life.update(match, view, camera, entityView!, relief, spellFx!.fx, fxDt, (now - startTime) / 1000);
+    if (perf3d) {
+      const s = relief.stats;
+      perf3d.caption.set(`?debug=perf3d  look ${looks3d.getLook()}  quality ${quality}  ` +
+        `buildings ${perf3d.scene.buildings}  trees ${perf3d.scene.trees}\n` +
+        `relief: trees ${s.trees} (flat ${s.treesFlat}), buildings ${s.buildings}  contact ${life.stats.contact}  smoke points ${life.stats.smokePoints}`);
+    }
     labels!.update(match, entityView!.screen, hoverLodge, mouse);
     selection!.selectedLodge = trainPanel.update(match, selection!.selectedLodge);
     selPanel.patrolling = !!selection!.patrolPoints;
@@ -1166,6 +1193,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
       get match() { return match; }, get view() { return view; }, get queue() { return queue; },
       get sunPhase() { return sunPhase; }, set sunPhase(v: number) { sunPhase = v; },
       camera, controls, sculpt, scene, renderer, PLANET_RADIUS, selection, entityView, issue, build,
+      relief, life, looks3d, perf3d, // stage 11c (relief)
       spells, spellFx, unitFx, vehicles, vehicleDebug, dust, groups, saveGroup, recallGroup, focusCaller, composer, goHome, startMatch, toMenu, title, endScreen, alerts, raiseAlert,
       get rivalAI() { return rivalAI; },
       get speed() { return speed; }, set speed(v: number) { speed = v; },
@@ -1191,6 +1219,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
           unitFx!.update(TICK_MS / 1000, 0, (performance.now() - startTime) / 1000);
           // Stage 11b (art): building fire and smoke step too, so a burning building shows in a paused shot.
           buildingFx.update(TICK_MS / 1000, (performance.now() - startTime) / 1000, entityView!, camera, (st, sp) => entityView!.sprites.setWind(st, sp));
+          life.update(match, view, camera, entityView!, relief, spellFx!.fx, TICK_MS / 1000, (performance.now() - startTime) / 1000); // stage 11c (relief)
           vehicles!.updateFx(TICK_MS / 1000, (performance.now() - startTime) / 1000); // stage 11b
           dust.update(TICK_MS / 1000);
         }
