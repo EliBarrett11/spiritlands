@@ -2188,9 +2188,9 @@ Other shots:
 
 ### Tests
 
-- **`npm test`:** 580 tests in 54 files, all passing, in about 70 s (the limit is 90 s).
+- **`npm test`:** 580 tests in 54 files, all passing, in 68 s (the limit is 90 s).
   - New: `tests/tools/art11c.test.ts` (every building has its maps, every tree a depth map), `tests/client/shapes.test.ts` (every proxy loads; projection, Follow, picking and settings), `tests/client/proxyMatch.test.ts` and `tests/client/relief.test.ts`.
-- **`npm run test:full`:** 605 tests in 65 files, all passing, in 238 s.
+- **`npm run test:full`:** 605 tests in 65 files, all passing, in 229 s.
 - `npx tsc` is clean and `npm run build` works. `npm run art` rebuilds all 116 pictures with no changes.
 
 ### Known issues
