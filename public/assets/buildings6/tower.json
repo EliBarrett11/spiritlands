@@ -1,0 +1,368 @@
+{
+ "id": "tower",
+ "sheet": {
+  "file": "v6/tower_4v.png",
+  "w": 1312,
+  "h": 1199
+ },
+ "depthSource": {
+  "file": "v6/tower_4v_depth.png",
+  "computed": false
+ },
+ "atlas": {
+  "w": 2048,
+  "h": 1024,
+  "pad": 12
+ },
+ "views": [
+  {
+   "name": "front",
+   "crop": [
+    184,
+    9,
+    538,
+    544
+   ],
+   "atlasRect": [
+    12,
+    12,
+    366,
+    547
+   ],
+   "groundRow": 544,
+   "anchorGuess": [
+    326.5,
+    438.74
+   ],
+   "baseWidth": 257,
+   "tribePixels": 7828,
+   "depthAlign": {
+    "shift": [
+     0,
+     0
+    ],
+    "iou": 0.949,
+    "iouUnshifted": 0.949,
+    "found": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "name": "right",
+   "crop": [
+    761,
+    11,
+    1175,
+    563
+   ],
+   "atlasRect": [
+    390,
+    12,
+    804,
+    564
+   ],
+   "groundRow": 551,
+   "anchorGuess": [
+    897.5,
+    455.57
+   ],
+   "baseWidth": 233,
+   "tribePixels": 7514,
+   "depthAlign": {
+    "shift": [
+     0,
+     0
+    ],
+    "iou": 0.952,
+    "iouUnshifted": 0.952,
+    "found": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "name": "back",
+   "crop": [
+    122,
+    597,
+    462,
+    1130
+   ],
+   "atlasRect": [
+    828,
+    12,
+    1168,
+    545
+   ],
+   "groundRow": 1128,
+   "anchorGuess": [
+    331.5,
+    1021.1
+   ],
+   "baseWidth": 261,
+   "tribePixels": 6152,
+   "depthAlign": {
+    "shift": [
+     0,
+     0
+    ],
+    "iou": 0.959,
+    "iouUnshifted": 0.959,
+    "found": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "name": "left",
+   "crop": [
+    778,
+    582,
+    1117,
+    1138
+   ],
+   "atlasRect": [
+    1192,
+    12,
+    1531,
+    568
+   ],
+   "groundRow": 1130,
+   "anchorGuess": [
+    986.5,
+    1031.29
+   ],
+   "baseWidth": 241,
+   "tribePixels": 7097,
+   "depthAlign": {
+    "shift": [
+     1,
+     0
+    ],
+    "iou": 0.948,
+    "iouUnshifted": 0.941,
+    "found": [
+     1,
+     0
+    ]
+   }
+  }
+ ],
+ "textures": {
+  "colour": "buildings6/tower.png",
+  "relief": "buildings6/tower_relief.png",
+  "bump": "buildings6/tower_bump.png",
+  "glow": "buildings6/tower_glow.png",
+  "cloth": "buildings6/tower_cloth.png",
+  "depth": "buildings6/tower_depth.png"
+ },
+ "reliefScale": 0.36655,
+ "cloth": [
+  {
+   "view": 0,
+   "rect": [
+    104,
+    259,
+    210,
+    337
+   ],
+   "top": 259,
+   "px": 5406,
+   "what": "banner"
+  },
+  {
+   "view": 0,
+   "rect": [
+    104,
+    131,
+    206,
+    175
+   ],
+   "top": 131,
+   "px": 3530,
+   "what": "banner"
+  },
+  {
+   "view": 0,
+   "rect": [
+    256,
+    89,
+    366,
+    145
+   ],
+   "top": 89,
+   "px": 2822,
+   "what": "pennant"
+  },
+  {
+   "view": 1,
+   "rect": [
+    471,
+    253,
+    573,
+    335
+   ],
+   "top": 253,
+   "px": 6393,
+   "what": "banner"
+  },
+  {
+   "view": 1,
+   "rect": [
+    585,
+    117,
+    663,
+    169
+   ],
+   "top": 117,
+   "px": 2928,
+   "what": "banner"
+  },
+  {
+   "view": 1,
+   "rect": [
+    687,
+    87,
+    804,
+    143
+   ],
+   "top": 87,
+   "px": 3086,
+   "what": "pennant"
+  },
+  {
+   "view": 2,
+   "rect": [
+    986,
+    237,
+    1088,
+    307
+   ],
+   "top": 237,
+   "px": 5696,
+   "what": "banner"
+  },
+  {
+   "view": 2,
+   "rect": [
+    828,
+    71,
+    944,
+    133
+   ],
+   "top": 71,
+   "px": 3279,
+   "what": "pennant"
+  },
+  {
+   "view": 3,
+   "rect": [
+    1366,
+    242,
+    1458,
+    322
+   ],
+   "top": 242,
+   "px": 6744,
+   "what": "banner"
+  },
+  {
+   "view": 3,
+   "rect": [
+    1270,
+    126,
+    1354,
+    180
+   ],
+   "top": 126,
+   "px": 3210,
+   "what": "banner"
+  },
+  {
+   "view": 3,
+   "rect": [
+    1442,
+    70,
+    1531,
+    132
+   ],
+   "top": 70,
+   "px": 2529,
+   "what": "pennant"
+  }
+ ],
+ "lights": [
+  {
+   "view": 0,
+   "x": 34.53,
+   "row": 264.44,
+   "colour": "warm",
+   "kind": "lantern",
+   "px": 708,
+   "sheet": [
+    206.53,
+    261.44
+   ]
+  },
+  {
+   "view": 1,
+   "x": 412.17,
+   "row": 255.79,
+   "colour": "warm",
+   "kind": "lantern",
+   "px": 715,
+   "sheet": [
+    783.17,
+    254.79
+   ]
+  },
+  {
+   "view": 2,
+   "x": 1147.91,
+   "row": 166.25,
+   "colour": "warm",
+   "kind": "lantern",
+   "px": 358,
+   "sheet": [
+    441.91,
+    751.25
+   ]
+  },
+  {
+   "view": 3,
+   "x": 1316.06,
+   "row": 299.23,
+   "colour": "warm",
+   "kind": "lantern",
+   "px": 994,
+   "sheet": [
+    902.06,
+    869.23
+   ]
+  }
+ ],
+ "smoke": [],
+ "flat": "sprites/tower_v6.png",
+ "flatInfo": {
+  "w": 320,
+  "h": 484,
+  "rawPerPx": 1.11,
+  "sheetCrop": [
+   184,
+   9,
+   538,
+   544
+  ],
+  "baseWidthPx": 232.32,
+  "groundFromBase": {
+   "cx": 0.40254,
+   "cy": 0.19738999999999998,
+   "rx": 0.36299000000000003,
+   "ry": 0.19659000000000001
+  }
+ }
+}

@@ -1,0 +1,356 @@
+{
+ "id": "dock",
+ "sheet": {
+  "file": "v6/dock_4v.png",
+  "w": 1312,
+  "h": 1199
+ },
+ "depthSource": {
+  "file": "v6/dock_4v_depth.png",
+  "computed": false
+ },
+ "atlas": {
+  "w": 2048,
+  "h": 1024,
+  "pad": 12
+ },
+ "views": [
+  {
+   "name": "front",
+   "crop": [
+    133,
+    10,
+    474,
+    533
+   ],
+   "atlasRect": [
+    12,
+    12,
+    353,
+    535
+   ],
+   "groundRow": 532,
+   "anchorGuess": [
+    304,
+    397.66
+   ],
+   "baseWidth": 328,
+   "tribePixels": 9688,
+   "depthAlign": {
+    "shift": [
+     0,
+     0
+    ],
+    "iou": 0.984,
+    "iouUnshifted": 0.984,
+    "found": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "name": "right",
+   "crop": [
+    684,
+    23,
+    1270,
+    554
+   ],
+   "atlasRect": [
+    377,
+    12,
+    963,
+    543
+   ],
+   "groundRow": 537,
+   "anchorGuess": [
+    859,
+    393.65
+   ],
+   "baseWidth": 350,
+   "tribePixels": 12875,
+   "depthAlign": {
+    "shift": [
+     0,
+     0
+    ],
+    "iou": 0.979,
+    "iouUnshifted": 0.979,
+    "found": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "name": "back",
+   "crop": [
+    149,
+    570,
+    453,
+    1176
+   ],
+   "atlasRect": [
+    987,
+    12,
+    1291,
+    618
+   ],
+   "groundRow": 1173,
+   "anchorGuess": [
+    308.5,
+    1072.65
+   ],
+   "baseWidth": 245,
+   "tribePixels": 6380,
+   "depthAlign": {
+    "shift": [
+     0,
+     0
+    ],
+    "iou": 0.981,
+    "iouUnshifted": 0.981,
+    "found": [
+     0,
+     -1
+    ]
+   }
+  },
+  {
+   "name": "left",
+   "crop": [
+    702,
+    596,
+    1263,
+    1121
+   ],
+   "atlasRect": [
+    1315,
+    12,
+    1876,
+    537
+   ],
+   "groundRow": 1105,
+   "anchorGuess": [
+    1084.5,
+    958.78
+   ],
+   "baseWidth": 357,
+   "tribePixels": 12777,
+   "depthAlign": {
+    "shift": [
+     0,
+     0
+    ],
+    "iou": 0.98,
+    "iouUnshifted": 0.98,
+    "found": [
+     0,
+     -1
+    ]
+   }
+  }
+ ],
+ "textures": {
+  "colour": "buildings6/dock.png",
+  "relief": "buildings6/dock_relief.png",
+  "bump": "buildings6/dock_bump.png",
+  "glow": "buildings6/dock_glow.png",
+  "cloth": "buildings6/dock_cloth.png",
+  "depth": "buildings6/dock_depth.png"
+ },
+ "reliefScale": 0.23867,
+ "cloth": [
+  {
+   "view": 0,
+   "rect": [
+    147,
+    402,
+    225,
+    522
+   ],
+   "top": 402,
+   "px": 6912,
+   "what": "door banner"
+  },
+  {
+   "view": 0,
+   "rect": [
+    71,
+    380,
+    115,
+    460
+   ],
+   "top": 380,
+   "px": 3009,
+   "what": "banner"
+  },
+  {
+   "view": 0,
+   "rect": [
+    247,
+    380,
+    295,
+    460
+   ],
+   "top": 380,
+   "px": 3436,
+   "what": "banner"
+  },
+  {
+   "view": 1,
+   "rect": [
+    473,
+    387,
+    551,
+    489
+   ],
+   "top": 387,
+   "px": 6619,
+   "what": "door banner"
+  },
+  {
+   "view": 1,
+   "rect": [
+    417,
+    357,
+    457,
+    439
+   ],
+   "top": 357,
+   "px": 2988,
+   "what": "banner"
+  },
+  {
+   "view": 1,
+   "rect": [
+    559,
+    389,
+    599,
+    467
+   ],
+   "top": 389,
+   "px": 2895,
+   "what": "banner"
+  },
+  {
+   "view": 3,
+   "rect": [
+    1709,
+    374,
+    1789,
+    484
+   ],
+   "top": 374,
+   "px": 7546,
+   "what": "door banner"
+  },
+  {
+   "view": 3,
+   "rect": [
+    1793,
+    344,
+    1835,
+    428
+   ],
+   "top": 344,
+   "px": 2973,
+   "what": "banner"
+  },
+  {
+   "view": 3,
+   "rect": [
+    1649,
+    348,
+    1695,
+    426
+   ],
+   "top": 348,
+   "px": 2478,
+   "what": "banner"
+  },
+  {
+   "view": 3,
+   "rect": [
+    1519,
+    328,
+    1565,
+    416
+   ],
+   "top": 328,
+   "px": 3841,
+   "what": "banner"
+  }
+ ],
+ "lights": [
+  {
+   "view": 0,
+   "x": 293.04,
+   "row": 59.08,
+   "colour": "warm",
+   "kind": "lantern",
+   "px": 467,
+   "sheet": [
+    414.04,
+    57.08
+   ]
+  },
+  {
+   "view": 1,
+   "x": 943.69,
+   "row": 64.85,
+   "colour": "warm",
+   "kind": "lantern",
+   "px": 595,
+   "sheet": [
+    1250.69,
+    75.85
+   ]
+  },
+  {
+   "view": 2,
+   "x": 1006.09,
+   "row": 359.19,
+   "colour": "warm",
+   "kind": "lantern",
+   "px": 658,
+   "sheet": [
+    168.09,
+    917.19
+   ]
+  },
+  {
+   "view": 3,
+   "x": 1333.78,
+   "row": 66.6,
+   "colour": "warm",
+   "kind": "lantern",
+   "px": 604,
+   "sheet": [
+    720.78,
+    650.6
+   ]
+  }
+ ],
+ "smoke": [],
+ "flat": "sprites/dock_v6.png",
+ "flatInfo": {
+  "w": 320,
+  "h": 491,
+  "rawPerPx": 1.07,
+  "sheetCrop": [
+   133,
+   10,
+   474,
+   533
+  ],
+  "baseWidthPx": 307.8,
+  "groundFromBase": {
+   "cx": 0.5014700000000001,
+   "cy": 0.25909,
+   "rx": 0.48094,
+   "ry": 0.25676
+  }
+ }
+}

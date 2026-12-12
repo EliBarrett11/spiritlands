@@ -1,0 +1,416 @@
+{
+ "id": "spirit_circle",
+ "sheet": {
+  "file": "v6/spirit_circle_4v.png",
+  "w": 1312,
+  "h": 1199
+ },
+ "depthSource": {
+  "file": "v6/spirit_circle_4v_depth.png",
+  "computed": false
+ },
+ "atlas": {
+  "w": 2048,
+  "h": 2048,
+  "pad": 12
+ },
+ "views": [
+  {
+   "name": "front",
+   "crop": [
+    84,
+    12,
+    574,
+    559
+   ],
+   "atlasRect": [
+    12,
+    12,
+    502,
+    559
+   ],
+   "groundRow": 559,
+   "anchorGuess": [
+    329,
+    376.33
+   ],
+   "baseWidth": 446,
+   "tribePixels": 18437,
+   "depthAlign": {
+    "shift": [
+     -1,
+     -2
+    ],
+    "iou": 0.98,
+    "iouUnshifted": 0.978,
+    "found": [
+     -1,
+     -2
+    ]
+   }
+  },
+  {
+   "name": "right",
+   "crop": [
+    692,
+    12,
+    1208,
+    548
+   ],
+   "atlasRect": [
+    526,
+    12,
+    1042,
+    548
+   ],
+   "groundRow": 540,
+   "anchorGuess": [
+    933.5,
+    364.29
+   ],
+   "baseWidth": 429,
+   "tribePixels": 19833,
+   "depthAlign": {
+    "shift": [
+     -2,
+     -1
+    ],
+    "iou": 0.982,
+    "iouUnshifted": 0.976,
+    "found": [
+     -2,
+     -1
+    ]
+   }
+  },
+  {
+   "name": "back",
+   "crop": [
+    83,
+    627,
+    571,
+    1115
+   ],
+   "atlasRect": [
+    1066,
+    12,
+    1554,
+    500
+   ],
+   "groundRow": 1112,
+   "anchorGuess": [
+    329.5,
+    969.06
+   ],
+   "baseWidth": 349,
+   "tribePixels": 24907,
+   "depthAlign": {
+    "shift": [
+     0,
+     -2
+    ],
+    "iou": 0.981,
+    "iouUnshifted": 0.975,
+    "found": [
+     0,
+     -2
+    ]
+   }
+  },
+  {
+   "name": "left",
+   "crop": [
+    725,
+    591,
+    1244,
+    1125
+   ],
+   "atlasRect": [
+    12,
+    583,
+    531,
+    1117
+   ],
+   "groundRow": 1118,
+   "anchorGuess": [
+    1002.5,
+    943.11
+   ],
+   "baseWidth": 427,
+   "tribePixels": 20222,
+   "depthAlign": {
+    "shift": [
+     -1,
+     -2
+    ],
+    "iou": 0.981,
+    "iouUnshifted": 0.975,
+    "found": [
+     -1,
+     -2
+    ]
+   }
+  }
+ ],
+ "textures": {
+  "colour": "buildings6/spirit_circle.png",
+  "relief": "buildings6/spirit_circle_relief.png",
+  "bump": "buildings6/spirit_circle_bump.png",
+  "glow": "buildings6/spirit_circle_glow.png",
+  "cloth": "buildings6/spirit_circle_cloth.png",
+  "depth": "buildings6/spirit_circle_depth.png"
+ },
+ "reliefScale": 0.29177,
+ "cloth": [
+  {
+   "view": 2,
+   "rect": [
+    1251,
+    281,
+    1371,
+    463
+   ],
+   "top": 281,
+   "px": 13067,
+   "what": "altar banner"
+  }
+ ],
+ "lights": [
+  {
+   "view": 0,
+   "x": 257.45,
+   "row": 308.51,
+   "colour": "cyan",
+   "kind": "fire",
+   "px": 2898,
+   "sheet": [
+    329.45,
+    308.51
+   ]
+  },
+  {
+   "view": 0,
+   "x": 144.87,
+   "row": 410.75,
+   "colour": "cyan",
+   "kind": "lantern",
+   "px": 57,
+   "sheet": [
+    216.87,
+    410.75
+   ]
+  },
+  {
+   "view": 0,
+   "x": 147.64,
+   "row": 435.81,
+   "colour": "cyan",
+   "kind": "lantern",
+   "px": 848,
+   "sheet": [
+    219.64,
+    435.81
+   ]
+  },
+  {
+   "view": 0,
+   "x": 366.5,
+   "row": 410.88,
+   "colour": "cyan",
+   "kind": "lantern",
+   "px": 64,
+   "sheet": [
+    438.5,
+    410.88
+   ]
+  },
+  {
+   "view": 0,
+   "x": 366.07,
+   "row": 436.83,
+   "colour": "cyan",
+   "kind": "lantern",
+   "px": 817,
+   "sheet": [
+    438.07,
+    436.83
+   ]
+  },
+  {
+   "view": 1,
+   "x": 792.57,
+   "row": 292.75,
+   "colour": "cyan",
+   "kind": "fire",
+   "px": 2480,
+   "sheet": [
+    958.57,
+    292.75
+   ]
+  },
+  {
+   "view": 1,
+   "x": 572.02,
+   "row": 332.41,
+   "colour": "cyan",
+   "kind": "lantern",
+   "px": 747,
+   "sheet": [
+    738.02,
+    332.41
+   ]
+  },
+  {
+   "view": 1,
+   "x": 570.29,
+   "row": 306.48,
+   "colour": "cyan",
+   "kind": "lantern",
+   "px": 52,
+   "sheet": [
+    736.29,
+    306.48
+   ]
+  },
+  {
+   "view": 1,
+   "x": 690.17,
+   "row": 385.08,
+   "colour": "cyan",
+   "kind": "lantern",
+   "px": 12,
+   "sheet": [
+    856.17,
+    385.08
+   ]
+  },
+  {
+   "view": 1,
+   "x": 688.73,
+   "row": 414.96,
+   "colour": "cyan",
+   "kind": "lantern",
+   "px": 793,
+   "sheet": [
+    854.73,
+    414.96
+   ]
+  },
+  {
+   "view": 2,
+   "x": 1179.36,
+   "row": 97.21,
+   "colour": "cyan",
+   "kind": "lantern",
+   "px": 21,
+   "sheet": [
+    196.36,
+    712.21
+   ]
+  },
+  {
+   "view": 2,
+   "x": 1181.62,
+   "row": 132.57,
+   "colour": "cyan",
+   "kind": "lantern",
+   "px": 778,
+   "sheet": [
+    198.62,
+    747.57
+   ]
+  },
+  {
+   "view": 2,
+   "x": 1176.59,
+   "row": 110.74,
+   "colour": "cyan",
+   "kind": "lantern",
+   "px": 91,
+   "sheet": [
+    193.59,
+    725.74
+   ]
+  },
+  {
+   "view": 2,
+   "x": 1440.1,
+   "row": 110.77,
+   "colour": "cyan",
+   "kind": "lantern",
+   "px": 84,
+   "sheet": [
+    457.1,
+    725.77
+   ]
+  },
+  {
+   "view": 2,
+   "x": 1441.47,
+   "row": 135.13,
+   "colour": "cyan",
+   "kind": "lantern",
+   "px": 759,
+   "sheet": [
+    458.47,
+    750.13
+   ]
+  },
+  {
+   "view": 3,
+   "x": 263.01,
+   "row": 863.45,
+   "colour": "cyan",
+   "kind": "fire",
+   "px": 2508,
+   "sheet": [
+    976.01,
+    871.45
+   ]
+  },
+  {
+   "view": 3,
+   "x": 482.46,
+   "row": 900.21,
+   "colour": "cyan",
+   "kind": "lantern",
+   "px": 804,
+   "sheet": [
+    1195.46,
+    908.21
+   ]
+  },
+  {
+   "view": 3,
+   "x": 365.44,
+   "row": 984.47,
+   "colour": "cyan",
+   "kind": "lantern",
+   "px": 906,
+   "sheet": [
+    1078.44,
+    992.47
+   ]
+  }
+ ],
+ "smoke": [],
+ "flat": "sprites/spirit_circle_v6.png",
+ "flatInfo": {
+  "w": 320,
+  "h": 357,
+  "rawPerPx": 1.53,
+  "sheetCrop": [
+   84,
+   12,
+   574,
+   559
+  ],
+  "baseWidthPx": 291.27,
+  "groundFromBase": {
+   "cx": 0.5,
+   "cy": 0.33353,
+   "rx": 0.4551,
+   "ry": 0.33416
+  }
+ }
+}

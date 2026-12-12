@@ -1,0 +1,368 @@
+{
+ "id": "lodge",
+ "sheet": {
+  "file": "v6/lodge_4v.png",
+  "w": 1312,
+  "h": 1199
+ },
+ "depthSource": {
+  "file": "v6/lodge_4v_depth.png",
+  "computed": false
+ },
+ "atlas": {
+  "w": 2048,
+  "h": 2048,
+  "pad": 12
+ },
+ "views": [
+  {
+   "name": "front",
+   "crop": [
+    84,
+    20,
+    575,
+    560
+   ],
+   "atlasRect": [
+    12,
+    12,
+    503,
+    552
+   ],
+   "groundRow": 550,
+   "anchorGuess": [
+    329,
+    402.55
+   ],
+   "baseWidth": 360,
+   "tribePixels": 27104,
+   "depthAlign": {
+    "shift": [
+     0,
+     0
+    ],
+    "iou": 0.989,
+    "iouUnshifted": 0.989,
+    "found": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "name": "right",
+   "crop": [
+    735,
+    28,
+    1230,
+    555
+   ],
+   "atlasRect": [
+    527,
+    12,
+    1022,
+    539
+   ],
+   "groundRow": 549,
+   "anchorGuess": [
+    962.5,
+    383.94
+   ],
+   "baseWidth": 403,
+   "tribePixels": 27306,
+   "depthAlign": {
+    "shift": [
+     0,
+     0
+    ],
+    "iou": 0.987,
+    "iouUnshifted": 0.987,
+    "found": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "name": "back",
+   "crop": [
+    84,
+    620,
+    577,
+    1159
+   ],
+   "atlasRect": [
+    1046,
+    12,
+    1539,
+    551
+   ],
+   "groundRow": 1142,
+   "anchorGuess": [
+    330,
+    988
+   ],
+   "baseWidth": 376,
+   "tribePixels": 31297,
+   "depthAlign": {
+    "shift": [
+     0,
+     0
+    ],
+    "iou": 0.99,
+    "iouUnshifted": 0.99,
+    "found": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "name": "left",
+   "crop": [
+    731,
+    622,
+    1221,
+    1151
+   ],
+   "atlasRect": [
+    12,
+    576,
+    502,
+    1105
+   ],
+   "groundRow": 1146,
+   "anchorGuess": [
+    995.5,
+    981.76
+   ],
+   "baseWidth": 401,
+   "tribePixels": 29316,
+   "depthAlign": {
+    "shift": [
+     0,
+     0
+    ],
+    "iou": 0.985,
+    "iouUnshifted": 0.985,
+    "found": [
+     0,
+     0
+    ]
+   }
+  }
+ ],
+ "textures": {
+  "colour": "buildings6/lodge.png",
+  "relief": "buildings6/lodge_relief.png",
+  "bump": "buildings6/lodge_bump.png",
+  "glow": "buildings6/lodge_glow.png",
+  "cloth": "buildings6/lodge_cloth.png",
+  "depth": "buildings6/lodge_depth.png"
+ },
+ "reliefScale": 0.24694,
+ "cloth": [
+  {
+   "view": 0,
+   "rect": [
+    210,
+    397,
+    313,
+    552
+   ],
+   "top": 397,
+   "px": 10716,
+   "what": "door banner"
+  },
+  {
+   "view": 1,
+   "rect": [
+    530,
+    319,
+    574,
+    472
+   ],
+   "top": 319,
+   "px": 4419,
+   "what": "side banner"
+  },
+  {
+   "view": 3,
+   "rect": [
+    459,
+    889,
+    501,
+    1042
+   ],
+   "top": 889,
+   "px": 4569,
+   "what": "side banner"
+  }
+ ],
+ "lights": [
+  {
+   "view": 0,
+   "x": 120.65,
+   "row": 432.72,
+   "colour": "warm",
+   "kind": "window",
+   "px": 198,
+   "sheet": [
+    192.65,
+    440.72
+   ]
+  },
+  {
+   "view": 0,
+   "x": 126.6,
+   "row": 433.2,
+   "colour": "warm",
+   "kind": "window",
+   "px": 473,
+   "sheet": [
+    198.6,
+    441.2
+   ]
+  },
+  {
+   "view": 0,
+   "x": 434.89,
+   "row": 422.63,
+   "colour": "warm",
+   "kind": "window",
+   "px": 111,
+   "sheet": [
+    506.89,
+    430.63
+   ]
+  },
+  {
+   "view": 0,
+   "x": 387.44,
+   "row": 432.79,
+   "colour": "warm",
+   "kind": "window",
+   "px": 411,
+   "sheet": [
+    459.44,
+    440.79
+   ]
+  },
+  {
+   "view": 0,
+   "x": 329.57,
+   "row": 447.53,
+   "colour": "warm",
+   "kind": "window",
+   "px": 96,
+   "sheet": [
+    401.57,
+    455.53
+   ]
+  },
+  {
+   "view": 0,
+   "x": 442.42,
+   "row": 233.72,
+   "colour": "warm",
+   "kind": "lantern",
+   "px": 722,
+   "sheet": [
+    514.42,
+    241.72
+   ]
+  },
+  {
+   "view": 1,
+   "x": 773.03,
+   "row": 466.52,
+   "colour": "warm",
+   "kind": "window",
+   "px": 763,
+   "sheet": [
+    981.03,
+    482.52
+   ]
+  },
+  {
+   "view": 1,
+   "x": 739.77,
+   "row": 309.4,
+   "colour": "warm",
+   "kind": "lantern",
+   "px": 845,
+   "sheet": [
+    947.77,
+    325.4
+   ]
+  },
+  {
+   "view": 2,
+   "x": 1198.82,
+   "row": 447.56,
+   "colour": "warm",
+   "kind": "window",
+   "px": 676,
+   "sheet": [
+    236.82,
+    1055.56
+   ]
+  },
+  {
+   "view": 2,
+   "x": 1388.64,
+   "row": 449.58,
+   "colour": "warm",
+   "kind": "window",
+   "px": 559,
+   "sheet": [
+    426.64,
+    1057.58
+   ]
+  },
+  {
+   "view": 2,
+   "x": 1091.1,
+   "row": 178.34,
+   "colour": "warm",
+   "kind": "lantern",
+   "px": 676,
+   "sheet": [
+    129.1,
+    786.34
+   ]
+  },
+  {
+   "view": 3,
+   "x": 265.08,
+   "row": 1031.56,
+   "colour": "warm",
+   "kind": "window",
+   "px": 736,
+   "sheet": [
+    984.08,
+    1077.56
+   ]
+  }
+ ],
+ "smoke": [],
+ "flat": "sprites/lodge_v6.png",
+ "flatInfo": {
+  "w": 320,
+  "h": 352,
+  "rawPerPx": 1.53,
+  "sheetCrop": [
+   84,
+   20,
+   575,
+   560
+  ],
+  "baseWidthPx": 234.62,
+  "groundFromBase": {
+   "cx": 0.49898000000000003,
+   "cy": 0.29170999999999997,
+   "rx": 0.36660000000000004,
+   "ry": 0.273
+  }
+ }
+}

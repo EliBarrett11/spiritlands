@@ -4774,6 +4774,384 @@
       "keepFacingNote": "the dance turns on purpose",
       "mirrorNote": "fine either way",
       "anchorNote": "torso: the wide lunge (frame 4) planted the feet anchor on the back foot and the dancer jumped sideways"
+    },
+    {
+      "id": "lodge_v6",
+      "kind": "fourViews",
+      "category": "building",
+      "dir": "v6",
+      "file": "lodge_4v.png",
+      "depth": "lodge_4v_depth.png",
+      "replaces": "lodge",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "tribeEdgeBlend": 2,
+      "glow6": {
+        "boxes": [
+          { "box": [150, 415, 280, 475], "kind": "window" },
+          { "box": [385, 415, 515, 475], "kind": "window" },
+          { "box": [485, 195, 550, 275], "kind": "lantern" },
+          { "box": [940, 452, 1020, 502], "kind": "window" },
+          { "box": [918, 288, 992, 358], "kind": "lantern" },
+          { "box": [200, 1022, 275, 1082], "kind": "window" },
+          { "box": [395, 1022, 460, 1082], "kind": "window" },
+          { "box": [100, 738, 168, 812], "kind": "lantern" },
+          { "box": [945, 1045, 1020, 1100], "kind": "window" }
+        ]
+      },
+      "cloth6": [
+        { "rect": [282, 405, 385, 560], "what": "door banner" },
+        { "rect": [738, 335, 782, 488], "what": "side banner" },
+        { "rect": [1178, 935, 1220, 1088], "what": "side banner" }
+      ]
+    },
+    {
+      "id": "truth_lodge_v6",
+      "kind": "fourViews",
+      "category": "building",
+      "dir": "v6",
+      "file": "truth_lodge_4v.png",
+      "depth": "truth_lodge_4v_depth.png",
+      "replaces": "truth_lodge",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "tribeEdgeBlend": 2,
+      "glow6": {
+        "boxes": [
+          { "box": [120, 352, 178, 410], "kind": "window" },
+          { "box": [470, 352, 530, 410], "kind": "window" },
+          { "box": [818, 392, 878, 448], "kind": "window" },
+          { "box": [972, 402, 1038, 456], "kind": "window" },
+          { "box": [1104, 378, 1166, 436], "kind": "window" },
+          { "box": [124, 942, 186, 1004], "kind": "window" },
+          { "box": [468, 942, 528, 1004], "kind": "window" },
+          { "box": [792, 952, 852, 1008], "kind": "window" },
+          { "box": [912, 988, 976, 1046], "kind": "window" },
+          { "box": [1064, 968, 1126, 1026], "kind": "window" }
+        ]
+      },
+      "cloth6": [
+        { "rect": [244, 392, 302, 510], "what": "door cloth" },
+        { "rect": [328, 392, 392, 510], "what": "door cloth" },
+        { "rect": [698, 310, 752, 478], "what": "side door cloth" },
+        { "rect": [1178, 900, 1232, 1076], "what": "side door cloth" }
+      ]
+    },
+    {
+      "id": "ember_lodge_v6",
+      "kind": "fourViews",
+      "category": "building",
+      "dir": "v6",
+      "file": "ember_lodge_4v.png",
+      "depth": "ember_lodge_4v_depth.png",
+      "replaces": "ember_lodge",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "smoke": [
+        {
+          "box": [295, 10, 390, 112],
+          "from": [335, 150],
+          "what": "fire pit"
+        },
+        {
+          "box": [945, 12, 1060, 118],
+          "from": [975, 160],
+          "what": "fire pit"
+        },
+        {
+          "box": [305, 578, 390, 685],
+          "from": [335, 730],
+          "what": "fire pit"
+        },
+        {
+          "box": [895, 588, 1005, 700],
+          "from": [970, 735],
+          "what": "fire pit"
+        }
+      ],
+      "tribeEdgeBlend": 2,
+      "glow6": {
+        "boxes": [
+          { "box": [262, 112, 412, 205], "kind": "brazier" },
+          { "box": [155, 388, 225, 455], "kind": "brazier" },
+          { "box": [436, 388, 506, 455], "kind": "brazier" },
+          { "box": [112, 345, 175, 405], "kind": "fire" },
+          { "box": [432, 345, 505, 400], "kind": "fire" },
+          { "box": [895, 112, 1048, 205], "kind": "brazier" },
+          { "box": [718, 345, 775, 400], "kind": "brazier" },
+          { "box": [865, 428, 935, 478], "kind": "brazier" },
+          { "box": [995, 310, 1205, 465], "kind": "fire" },
+          { "box": [262, 682, 412, 775], "kind": "brazier" },
+          { "box": [175, 915, 485, 1012], "kind": "fire" },
+          { "box": [895, 690, 1048, 785], "kind": "brazier" },
+          { "box": [1176, 912, 1235, 965], "kind": "brazier" },
+          { "box": [1015, 968, 1085, 1022], "kind": "brazier" },
+          { "box": [755, 870, 945, 995], "kind": "fire" }
+        ]
+      },
+      "cloth6": [
+        { "rect": [284, 365, 388, 525], "what": "door banner" },
+        { "rect": [104, 285, 152, 412], "what": "corner banner" },
+        { "rect": [508, 295, 556, 412], "what": "corner banner" },
+        { "rect": [782, 325, 852, 472], "what": "door banner" },
+        { "rect": [948, 268, 992, 425], "what": "corner banner" },
+        { "rect": [703, 168, 747, 262], "what": "corner banner" },
+        { "rect": [1192, 162, 1232, 268], "what": "corner banner" },
+        { "rect": [104, 855, 152, 965], "what": "corner banner" },
+        { "rect": [508, 855, 556, 965], "what": "corner banner" },
+        { "rect": [1092, 915, 1162, 1040], "what": "door banner" },
+        { "rect": [948, 840, 992, 995], "what": "corner banner" },
+        { "rect": [708, 745, 752, 862], "what": "corner banner" },
+        { "rect": [1192, 738, 1232, 848], "what": "corner banner" }
+      ]
+    },
+    {
+      "id": "spear_lodge_v6",
+      "kind": "fourViews",
+      "category": "building",
+      "dir": "v6",
+      "file": "spear_lodge_4v.png",
+      "depth": "spear_lodge_4v_depth.png",
+      "replaces": "spear_lodge",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "tribeEdgeBlend": 2,
+      "glow6": {
+        "boxes": [
+          { "box": [222, 402, 270, 462], "kind": "brazier" },
+          { "box": [386, 402, 434, 462], "kind": "brazier" },
+          { "box": [185, 232, 235, 288], "kind": "window" },
+          { "box": [420, 232, 470, 288], "kind": "window" },
+          { "box": [88, 388, 132, 450], "kind": "window" },
+          { "box": [525, 388, 565, 450], "kind": "window" },
+          { "box": [725, 342, 775, 400], "kind": "brazier" },
+          { "box": [880, 408, 925, 470], "kind": "brazier" },
+          { "box": [898, 198, 950, 252], "kind": "window" },
+          { "box": [832, 236, 875, 295], "kind": "window" },
+          { "box": [1035, 435, 1085, 505], "kind": "window" },
+          { "box": [1145, 395, 1205, 475], "kind": "window" },
+          { "box": [222, 612, 270, 672], "kind": "brazier" },
+          { "box": [386, 612, 434, 672], "kind": "brazier" },
+          { "box": [104, 938, 155, 995], "kind": "window" },
+          { "box": [195, 982, 245, 1045], "kind": "window" },
+          { "box": [420, 982, 470, 1045], "kind": "window" },
+          { "box": [508, 938, 556, 995], "kind": "window" },
+          { "box": [1170, 892, 1215, 950], "kind": "brazier" },
+          { "box": [1035, 958, 1085, 1015], "kind": "brazier" },
+          { "box": [935, 752, 985, 808], "kind": "window" },
+          { "box": [1090, 812, 1135, 866], "kind": "window" },
+          { "box": [780, 1002, 835, 1066], "kind": "window" },
+          { "box": [875, 1022, 925, 1080], "kind": "window" }
+        ]
+      },
+      "cloth6": [
+        { "rect": [300, 182, 362, 262], "what": "door banner" },
+        { "rect": [298, 478, 362, 558], "what": "fence banner" },
+        { "rect": [996, 178, 1044, 254], "what": "door banner" },
+        { "rect": [786, 446, 834, 534], "what": "fence banner" },
+        { "rect": [298, 676, 362, 748], "what": "fence banner" },
+        { "rect": [282, 920, 378, 1062], "what": "back banner" },
+        { "rect": [852, 756, 904, 854], "what": "door banner" },
+        { "rect": [1112, 980, 1168, 1064], "what": "fence banner" }
+      ]
+    },
+    {
+      "id": "shade_lodge_v6",
+      "kind": "fourViews",
+      "category": "building",
+      "dir": "v6",
+      "file": "shade_lodge_4v.png",
+      "depth": "shade_lodge_4v_depth.png",
+      "replaces": "shade_lodge",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "smoke": [
+        {
+          "box": [320, 575, 420, 680],
+          "from": [335, 690],
+          "what": "vent"
+        },
+        {
+          "box": [775, 578, 868, 688],
+          "from": [860, 705],
+          "what": "vent"
+        }
+      ],
+      "tribeEdgeBlend": 2,
+      "glow6": {
+        "boxes": [
+          { "box": [258, 345, 412, 482], "kind": "door" },
+          { "box": [795, 325, 905, 455], "kind": "door" },
+          { "box": [1075, 885, 1185, 1045], "kind": "door" }
+        ]
+      },
+      "cloth6": [
+        { "rect": [200, 318, 262, 498], "what": "door flap" },
+        { "rect": [402, 318, 466, 498], "what": "door flap" },
+        { "rect": [742, 318, 800, 440], "what": "door flap" },
+        { "rect": [862, 330, 912, 505], "what": "door flap" },
+        { "rect": [1140, 895, 1200, 1005], "what": "door flap" }
+      ]
+    },
+    {
+      "id": "tower_v6",
+      "kind": "fourViews",
+      "category": "building",
+      "dir": "v6",
+      "file": "tower_4v.png",
+      "depth": "tower_4v_depth.png",
+      "replaces": "tower",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "tribeEdgeBlend": 2,
+      "glow6": {
+        "boxes": [
+          { "box": [180, 222, 232, 290], "kind": "lantern" },
+          { "box": [756, 212, 810, 290], "kind": "lantern" },
+          { "box": [426, 710, 464, 770], "kind": "lantern" },
+          { "box": [874, 836, 926, 905], "kind": "lantern" }
+        ]
+      },
+      "cloth6": [
+        { "rect": [276, 256, 382, 334], "what": "banner" },
+        { "rect": [276, 128, 378, 172], "what": "banner" },
+        { "rect": [428, 86, 542, 142], "what": "pennant" },
+        { "rect": [842, 252, 944, 334], "what": "banner" },
+        { "rect": [956, 116, 1034, 168], "what": "banner" },
+        { "rect": [1058, 86, 1178, 142], "what": "pennant" },
+        { "rect": [280, 822, 382, 892], "what": "banner" },
+        { "rect": [118, 656, 238, 718], "what": "pennant" },
+        { "rect": [952, 812, 1044, 892], "what": "banner" },
+        { "rect": [856, 696, 940, 750], "what": "banner" },
+        { "rect": [1028, 640, 1120, 702], "what": "pennant" }
+      ]
+    },
+    {
+      "id": "dock_v6",
+      "kind": "fourViews",
+      "category": "building",
+      "dir": "v6",
+      "file": "dock_4v.png",
+      "depth": "dock_4v_depth.png",
+      "replaces": "dock",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "tribeEdgeBlend": 2,
+      "glow6": {
+        "boxes": [
+          { "box": [392, 28, 438, 92], "kind": "lantern" },
+          { "box": [1230, 48, 1272, 108], "kind": "lantern" },
+          { "box": [146, 885, 196, 950], "kind": "lantern" },
+          { "box": [700, 618, 748, 682], "kind": "lantern" }
+        ]
+      },
+      "cloth6": [
+        { "rect": [268, 400, 346, 520], "what": "door banner" },
+        { "rect": [192, 378, 236, 458], "what": "banner" },
+        { "rect": [368, 378, 416, 458], "what": "banner" },
+        { "rect": [780, 398, 858, 500], "what": "door banner" },
+        { "rect": [724, 368, 764, 450], "what": "banner" },
+        { "rect": [866, 400, 906, 478], "what": "banner" },
+        { "rect": [1096, 958, 1176, 1068], "what": "door banner" },
+        { "rect": [1180, 928, 1222, 1012], "what": "banner" },
+        { "rect": [1036, 932, 1082, 1010], "what": "banner" },
+        { "rect": [906, 912, 952, 1000], "what": "banner" }
+      ]
+    },
+    {
+      "id": "balloon_lodge_v6",
+      "kind": "fourViews",
+      "category": "building",
+      "dir": "v6",
+      "file": "balloon_lodge_4v.png",
+      "depth": "balloon_lodge_4v_depth.png",
+      "replaces": "balloon_lodge",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "tribeEdgeBlend": 2,
+      "glow6": {
+        "boxes": [
+          { "box": [218, 330, 266, 405], "kind": "lantern" },
+          { "box": [384, 330, 436, 405], "kind": "lantern" },
+          { "box": [218, 196, 272, 254], "kind": "window" },
+          { "box": [766, 315, 814, 395], "kind": "lantern" },
+          { "box": [890, 350, 940, 425], "kind": "lantern" },
+          { "box": [876, 190, 938, 250], "kind": "window" },
+          { "box": [306, 995, 370, 1050], "kind": "window" },
+          { "box": [985, 945, 1035, 1020], "kind": "lantern" },
+          { "box": [1115, 935, 1165, 1015], "kind": "lantern" },
+          { "box": [856, 815, 914, 874], "kind": "window" }
+        ]
+      },
+      "cloth6": [
+        { "rect": [138, 392, 204, 470], "what": "fence banner" },
+        { "rect": [446, 396, 518, 470], "what": "fence banner" },
+        { "rect": [378, 296, 428, 340], "what": "basket banner" },
+        { "rect": [972, 422, 1048, 505], "what": "fence banner" },
+        { "rect": [1098, 398, 1162, 470], "what": "fence banner" },
+        { "rect": [942, 316, 992, 372], "what": "basket banner" },
+        { "rect": [148, 1016, 218, 1085], "what": "fence banner" },
+        { "rect": [296, 1036, 374, 1104], "what": "fence banner" },
+        { "rect": [436, 1016, 504, 1085], "what": "fence banner" },
+        { "rect": [776, 986, 838, 1064], "what": "fence banner" },
+        { "rect": [876, 1016, 944, 1094], "what": "fence banner" },
+        { "rect": [1036, 866, 1084, 924], "what": "basket banner" }
+      ]
+    },
+    {
+      "id": "spirit_circle_v6",
+      "kind": "fourViews",
+      "category": "building",
+      "dir": "v6",
+      "file": "spirit_circle_4v.png",
+      "depth": "spirit_circle_4v_depth.png",
+      "replaces": "spirit_circle",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "tribeEdgeBlend": 2,
+      "glow6": {
+        "boxes": [
+          { "box": [282, 232, 378, 360], "kind": "fire", "colour": "cyan" },
+          { "box": [186, 388, 244, 465], "kind": "lantern", "colour": "cyan" },
+          { "box": [410, 388, 470, 465], "kind": "lantern", "colour": "cyan" },
+          { "box": [908, 222, 1002, 340], "kind": "fire", "colour": "cyan" },
+          { "box": [710, 285, 775, 375], "kind": "lantern", "colour": "cyan" },
+          { "box": [830, 365, 886, 435], "kind": "lantern", "colour": "cyan" },
+          { "box": [175, 700, 230, 775], "kind": "lantern", "colour": "cyan" },
+          { "box": [430, 700, 490, 775], "kind": "lantern", "colour": "cyan" },
+          { "box": [928, 802, 1022, 925], "kind": "fire", "colour": "cyan" },
+          { "box": [1170, 865, 1230, 940], "kind": "lantern", "colour": "cyan" },
+          { "box": [1050, 945, 1110, 1025], "kind": "lantern", "colour": "cyan" }
+        ]
+      },
+      "cloth6": [
+        { "rect": [268, 896, 388, 1078], "what": "altar banner" }
+      ]
+    },
+    {
+      "id": "campfire_v6",
+      "kind": "fourViews",
+      "category": "building",
+      "dir": "v6",
+      "file": "campfire_4v.png",
+      "replaces": "campfire",
+      "tribeColour": true,
+      "tribeKey": "blue",
+      "tribeEdgeBlend": 2,
+      "tribeGrow": {
+        "growHue": [203, 295],
+        "growSat": 0.25,
+        "darkHue": 300
+      },
+      "glow6": {
+        "boxes": [
+          { "box": [245, 205, 395, 350], "kind": "fire" },
+          { "box": [890, 140, 1050, 345], "kind": "fire" },
+          { "box": [250, 730, 405, 945], "kind": "fire" },
+          { "box": [895, 735, 1070, 940], "kind": "fire" }
+        ]
+      },
+      "cloth6": []
     }
   ],
   "$groundComment": "Stage 11: \"ground\" on a building picture is its footprint outline in the picture (fractions of the frame: cx, rx of the width; cy, ry of the height measured up from the bottom; round for an ellipse). Below and inside it the picture is ground (it takes the depth of the ground it shows); above it the picture stands upright on the outline's far edge, so units behind are hidden and show through its gaps. Tuned on ?debug=stages."

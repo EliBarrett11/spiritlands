@@ -1,0 +1,187 @@
+{
+ "id": "campfire",
+ "sheet": {
+  "file": "v6/campfire_4v.png",
+  "w": 1312,
+  "h": 1199
+ },
+ "depthSource": {
+  "computed": true,
+  "method": "stage 11c depthMap (edge-distance bulge + brightness detail)"
+ },
+ "atlas": {
+  "w": 2048,
+  "h": 1024,
+  "pad": 12
+ },
+ "views": [
+  {
+   "name": "front",
+   "crop": [
+    71,
+    73,
+    585,
+    525
+   ],
+   "atlasRect": [
+    12,
+    12,
+    526,
+    464
+   ],
+   "groundRow": 519,
+   "anchorGuess": [
+    326,
+    365.82
+   ],
+   "baseWidth": 374,
+   "tribePixels": 10442
+  },
+  {
+   "name": "right",
+   "crop": [
+    729,
+    56,
+    1234,
+    518
+   ],
+   "atlasRect": [
+    550,
+    12,
+    1055,
+    474
+   ],
+   "groundRow": 514,
+   "anchorGuess": [
+    979,
+    364.1
+   ],
+   "baseWidth": 366,
+   "tribePixels": 10822
+  },
+  {
+   "name": "back",
+   "crop": [
+    71,
+    674,
+    583,
+    1099
+   ],
+   "atlasRect": [
+    1079,
+    12,
+    1591,
+    437
+   ],
+   "groundRow": 1094,
+   "anchorGuess": [
+    330.5,
+    950.24
+   ],
+   "baseWidth": 351,
+   "tribePixels": 10608
+  },
+  {
+   "name": "left",
+   "crop": [
+    719,
+    653,
+    1230,
+    1096
+   ],
+   "atlasRect": [
+    12,
+    498,
+    523,
+    941
+   ],
+   "groundRow": 1089,
+   "anchorGuess": [
+    976,
+    935
+   ],
+   "baseWidth": 376,
+   "tribePixels": 9086
+  }
+ ],
+ "textures": {
+  "colour": "buildings6/campfire.png",
+  "relief": "buildings6/campfire_relief.png",
+  "bump": "buildings6/campfire_bump.png",
+  "glow": "buildings6/campfire_glow.png",
+  "cloth": "buildings6/campfire_cloth.png",
+  "depth": "buildings6/campfire_depth.png"
+ },
+ "reliefScale": 0.20512,
+ "cloth": [],
+ "lights": [
+  {
+   "view": 0,
+   "x": 267.68,
+   "row": 222.19,
+   "colour": "warm",
+   "kind": "fire",
+   "px": 7779,
+   "sheet": [
+    326.68,
+    283.19
+   ]
+  },
+  {
+   "view": 1,
+   "x": 796.71,
+   "row": 220.88,
+   "colour": "warm",
+   "kind": "fire",
+   "px": 8285,
+   "sheet": [
+    975.71,
+    264.88
+   ]
+  },
+  {
+   "view": 2,
+   "x": 1342.94,
+   "row": 197.73,
+   "colour": "warm",
+   "kind": "fire",
+   "px": 6223,
+   "sheet": [
+    334.94,
+    859.73
+   ]
+  },
+  {
+   "view": 3,
+   "x": 271.81,
+   "row": 708.79,
+   "colour": "warm",
+   "kind": "fire",
+   "px": 9884,
+   "sheet": [
+    978.81,
+    863.79
+   ]
+  }
+ ],
+ "smoke": [],
+ "flat": "sprites/campfire_v6.png",
+ "flatInfo": {
+  "w": 320,
+  "h": 281,
+  "rawPerPx": 1.61,
+  "sheetCrop": [
+   71,
+   73,
+   585,
+   525
+  ],
+  "baseWidthPx": 232.84,
+  "groundFromBase": {
+   "cx": 0.49611,
+   "cy": 0.35124,
+   "rx": 0.36381,
+   "ry": 0.33938
+  }
+ }
+}
