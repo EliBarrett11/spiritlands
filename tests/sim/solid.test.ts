@@ -12,6 +12,7 @@ import {
 } from '../../src/sim/lodges';
 import { KIN_DYING, KIN_HOME, KIN_THROWN, type SimEvent } from '../../src/sim/kin';
 import { circleFootprint } from '../../src/sim/solid';
+import { claimLand } from './unitlab';
 
 function kinOf(s: MatchState): Kin[] {
   return s.entities.list.filter((e): e is Kin => e.kind === KIND_KIN && e.role === ROLE_KIN && !e.dead);
@@ -121,6 +122,8 @@ describe('solid buildings', () => {
       const s = createMatch(42);
       const at = awayFrom(s);
       shapeArea(s, at, 7);
+      // (Stage 14a: the tribe's land there, from a tower of its own.)
+      claimLand(s, 0, at.face, at.i, at.j);
       const kin = outsideKin(s, 4);
       // Stand them on the footprint (and keep them there).
       const spots = [[0, 0], [1, 0], [-1, 1], [0, -1]];

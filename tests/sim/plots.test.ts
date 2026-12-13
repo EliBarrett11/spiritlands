@@ -14,7 +14,7 @@ import {
 } from '../../src/sim/lodges';
 import { JOB_BUILD, KIN_LEVELLING, TASK_LEVEL, type SimEvent } from '../../src/sim/kin';
 import { RivalAI } from '../../src/ai/rival';
-import { N, building, lab, nodeOf, order, put, run, type Lab } from './unitlab';
+import { N, building, claimLand, lab, nodeOf, order, put, run, type Lab } from './unitlab';
 
 const hOf = (L: Lab, u: number) => nodeHeight(L.s.graph, L.s.heights, u);
 
@@ -33,6 +33,8 @@ function bumpyPlot(seed = 11): { L: Lab; site: Lodge; offs: Map<number, number> 
   const bumps: [number, number, number][] = [[19, 19, 13], [20, 19, 12], [21, 21, 7], [19, 21, 8], [21, 19, 11]];
   for (const [i, j, v] of bumps) setH(L, i, j, v);
   for (let k = 0; k < 4; k++) put(L, 0, ROLE_KIN, 16 + k, 16);
+  // (Stage 14a: the tribe's land, from a tower of its own.)
+  claimLand(L.s, 0, L.face, 20, 20);
   order(L, 0, { type: 'PlaceBuilding', building: 'lodge', face: L.face, i: 20, j: 20, facing: 0 });
   run(L, 1);
   const site = sites(L)[0]!;
@@ -45,6 +47,7 @@ describe('levelling by jumps', () => {
   it('a flat plot needs no jumps: the site goes straight on to hauling', () => {
     const L = lab();
     for (let k = 0; k < 4; k++) put(L, 0, ROLE_KIN, 16 + k, 16);
+    claimLand(L.s, 0, L.face, 20, 20);
     order(L, 0, { type: 'PlaceBuilding', building: 'lodge', face: L.face, i: 20, j: 20, facing: 0 });
     run(L, 1);
     const site = sites(L)[0]!;
@@ -185,6 +188,8 @@ describe('walkways', () => {
   it('the command refuses it too', () => {
     const L = lab();
     building(L, 0, BT_HUT, 20, 20);
+    // (Stage 14a: on its land, so the walkway is what refuses it.)
+    claimLand(L.s, 0, L.face, 23, 20, BT_HUT, 0, (i) => i < 26);
     const before = L.s.entities.list.filter((e) => e.kind === KIND_LODGE).length;
     order(L, 0, { type: 'PlaceBuilding', building: 'lodge', face: L.face, i: 23, j: 20, facing: 0 });
     run(L, 1);

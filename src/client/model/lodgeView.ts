@@ -648,7 +648,8 @@ const GHOST_FRAG = /* glsl */ `
   varying vec3 vN;
   varying vec3 vV;
   void main() {
-    float f = abs(dot(normalize(vN), normalize(vV)));
+    // (Clamped: f can come out a hair over 1, and pow() of a negative is NaN, which the bloom spreads over the whole screen.)
+    float f = min(abs(dot(normalize(vN), normalize(vV))), 1.0);
     // Lit by facing the eye, with a brighter rim so the shape reads through itself.
     vec3 c = uColour * (0.45 + 0.4 * f) + uColour * pow(1.0 - f, 3.0) * 0.6;
     gl_FragColor = vec4(c, uOpacity * (0.75 + 0.25 * (1.0 - f)));

@@ -36,7 +36,10 @@ export interface BuildingType {
   hp: number;
   /** Role it trains (ROLE_*), or -1. */
   trains: number;
-  /** Training one unit: wood (plus one Kin) and ticks. */
+  /**
+   * Training one unit: wood and ticks (and one Kin). Stage 14a: training
+   * costs no wood (0 for every type; the field is kept), only the time and the Kin.
+   */
   trainWood: number;
   trainTicks: number;
   /** Kin it houses when finished. */
@@ -49,10 +52,10 @@ const S = TICKS_PER_SECOND;
 
 export const BUILDING_TYPES: readonly BuildingType[] = [
   { name: 'lodge', width: 3, depth: 3, cost: 5, hp: 300, trains: -1, trainWood: 0, trainTicks: 0, housing: 5 },
-  { name: 'spear_lodge', width: 4, depth: 2, cost: 8, hp: 400, trains: ROLE_SPEAR, trainWood: 3, trainTicks: 15 * S, housing: 0 },
-  { name: 'ember_lodge', width: 3, depth: 3, cost: 10, hp: 400, trains: ROLE_EMBER, trainWood: 4, trainTicks: 20 * S, housing: 0 },
-  { name: 'truth_lodge', width: 3, depth: 3, cost: 10, hp: 400, trains: ROLE_TRUTH, trainWood: 4, trainTicks: 20 * S, housing: 0 },
-  { name: 'shade_lodge', width: 4, depth: 3, cost: 8, hp: 400, trains: ROLE_SHADE, trainWood: 3, trainTicks: 15 * S, housing: 0 },
+  { name: 'spear_lodge', width: 4, depth: 2, cost: 8, hp: 400, trains: ROLE_SPEAR, trainWood: 0, trainTicks: 12 * S, housing: 0 },
+  { name: 'ember_lodge', width: 3, depth: 3, cost: 10, hp: 400, trains: ROLE_EMBER, trainWood: 0, trainTicks: 16 * S, housing: 0 },
+  { name: 'truth_lodge', width: 3, depth: 3, cost: 10, hp: 400, trains: ROLE_TRUTH, trainWood: 0, trainTicks: 16 * S, housing: 0 },
+  { name: 'shade_lodge', width: 4, depth: 3, cost: 8, hp: 400, trains: ROLE_SHADE, trainWood: 0, trainTicks: 12 * S, housing: 0 },
   { name: 'tower', width: 2, depth: 2, cost: 4, hp: 250, trains: -1, trainWood: 0, trainTicks: 0, housing: 0 },
   { name: 'campfire', width: 2, depth: 2, cost: 3, hp: 150, trains: -1, trainWood: 0, trainTicks: 0, housing: 0 },
   { name: 'dock', width: 3, depth: 3, cost: 8, hp: 300, trains: -1, trainWood: 0, trainTicks: 0, housing: 0 },

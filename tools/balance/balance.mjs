@@ -44,8 +44,12 @@ const SWEEP = Array.from({ length: 20 }, (_, k) => k + 1);
  * and past 60. 34, 44 and 43 are the cheapest of seeds 21-45 to play (19,
  * 32 and 26 minutes; 0.4-0.9 ms a tick), 34 a Heron win, 43 and 44 Bison
  * wins with Land Bridges cast.
+ * Re-picked at stage 14a (training costs no wood, the land rule, outposts):
+ * 43 and 44 now run 38 minutes. 34, 38 and 28 are the cheapest of seeds
+ * 21-45 to play (22, 20 and 17 minutes; 0.5-1.3 ms a tick), 34 and 28
+ * Heron wins, 38 a Bison win.
  */
-export const QUICK = [34, 43, 44];
+export const QUICK = [34, 38, 28];
 
 const ffa = process.argv[2] === '--ffa';
 const args = process.argv.slice(ffa ? 3 : 2);

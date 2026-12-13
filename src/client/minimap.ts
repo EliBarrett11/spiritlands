@@ -14,6 +14,8 @@ import { isVehicleKind } from './vehicleLook';
 import { drawVehicleMark } from './vehicleUi';
 import { currentLayout, dock } from './ui/layout';
 import { pressKey, setTip, uiButton, type GlyphName } from './ui/kit';
+import { landEdgeNodes } from './groundMarks'; // stage 14a
+import { landVersion as simLandVersion } from './placementApi';
 
 /** The carved ring round the minimap: dark wood, a bone inlay, gold studs and tick marks. */
 const MINIMAP_RING = `<svg class="mm-ring" viewBox="0 0 244 244" aria-hidden="true">
@@ -60,6 +62,10 @@ export class Minimap {
   private right = new THREE.Vector3();
   private up = new THREE.Vector3();
   private back = new THREE.Vector3();
+  /** Stage 14a: draw the land borders (in Build mode, or always by the setting). */
+  borders = false;
+  private edges: { dir: THREE.Vector3; node: number; tribe: number }[] = [];
+  private edgesKey = '';
   /** Alert pings (stage 7): where, and seconds since. */
   private pings: { dir: THREE.Vector3; age: number; found?: boolean }[] = [];
 
@@ -209,6 +215,28 @@ export class Minimap {
 
     const n = match.planet.n;
     const d = new THREE.Vector3();
+    // Stage 14a: the land borders, faint: our land's edge, and seen enemy land's.
+    if (this.borders) {
+      const key = `${simLandVersion(match)}|${localTribe}`;
+      if (key !== this.edgesKey || match !== this.landOf) {
+        this.edgesKey = key;
+        const g0 = match.graph.g0;
+        this.edges = landEdgeNodes(match, () => true).map((e) => {
+          const g = g0[e.node]!;
+          const f = Math.floor(g / (n * n)), rem = g - f * n * n;
+          return { ...e, dir: positionDir(n, f, (rem % n) * 65536, Math.floor(rem / n) * 65536, new THREE.Vector3()) };
+        });
+      }
+      ctx.globalAlpha = 0.55;
+      for (const e of this.edges) {
+        if (e.tribe !== localTribe && known && known(e.node) === 0) continue;
+        const [x, y, z] = project(e.dir);
+        if (z <= 0) continue;
+        ctx.fillStyle = tribeCss(e.tribe);
+        ctx.fillRect(x - 0.9, y - 0.9, 1.8, 1.8);
+      }
+      ctx.globalAlpha = 1;
+    }
     // Buildings first (squares), then units (dots) on top.
     for (const pass of [0, 1, 2]) { // stage 11b: pass 2 = vehicles
       for (const e of match.entities.list) {

@@ -1,10 +1,15 @@
-// Building: the build tool (ghost building and footprint under the cursor,
-// for any of the six building types), the "Can't build here" note, and
-// labels over buildings (progress bars, occupant counts, training progress
-// and queue counts, and the hover tooltip).
+// Building: the build tool (ghost building under the cursor, for any of the
+// building types), and labels over buildings (progress bars, occupant
+// counts, training progress and queue counts, and the hover tooltip).
 //
-// The ghost's colour uses the same placement check as the sim, but the sim
-// checks again when the PlaceBuilding command is applied.
+// Stage 14a: the ghost snaps to the best spot near the cursor (snapSpot), a
+// faint mark shows where the mouse really is, the footprint and its walkway
+// ring are drawn cell by cell on the ground (green, red where a rule is
+// broken, with the reason beside the ghost) with the levelling the builders
+// will do, V or Shift+wheel turns it, Shift+click places and keeps the tool.
+// Every answer comes from the sim's own functions (placementApi.ts), so the
+// ghost agrees with the sim and with every other client online; nothing here
+// writes to the match.
 
 import * as THREE from 'three';
 import type { MatchState } from '../sim/state';
@@ -12,26 +17,39 @@ import type { CommandPayload } from '../sim/commands';
 import { type Lodge, KIND_LODGE } from '../sim/entities';
 import {
   BREED_MIN, BREED_TICKS, BUILD_WORK, LODGE_HAUL, LODGE_LEVEL, LODGE_TYPE, POPULATION_CAP,
-  SPOT_BLOCKED, SPOT_DOOR, SPOT_EDGE, SPOT_OK, SPOT_SEALS, SPOT_WALKWAY, SPOT_STEEP, SPOT_WATER, capacityOf, checkLodgeSpot, defaultFacing, housingOf, populationOf,
+  capacityOf, housingOf, populationOf,
 } from '../sim/lodges';
 import { TICK_RATE } from '../sim/state';
 import { HEIGHT_SCALE, PLANET_RADIUS, type GridLocation, type PlanetView } from './planetMesh';
-import { positionDir, type BuildGhost, type ScreenSprite } from './entityView';
-import { BT_BALLOON, BT_CAMPFIRE, BT_DOCK, BT_EMBER, BT_HUT, BT_SHADE, BT_SPEAR, BT_TOWER, BT_TRUTH, BUILDING_TYPES, FACING_DIRS, TRAIN_QUEUE_MAX, buildingTypeOf, isComingSoon, sideLo } from '../sim/buildings';
+import { footprintCentre, positionDir, type BuildGhost, type ScreenSprite } from './entityView';
+import {
+  BT_BALLOON, BT_CAMPFIRE, BT_DOCK, BT_EMBER, BT_HUT, BT_SHADE, BT_SPEAR, BT_TOWER, BT_TRUTH, BUILDING_TYPES, FACING_DIRS,
+  TRAIN_QUEUE_MAX, buildingTypeOf, footprintPoint, isComingSoon, sideLo,
+} from '../sim/buildings';
 import { ROLE_EMBER, ROLE_SHADE, ROLE_SPEAR, ROLE_TRUTH } from '../sim/entities';
 import { BUILDING_NAMES, UNIT_NAMES, unitPlural } from './names';
 import { localTribe } from './localTribe'; // stage 13: our tribe online
+import {
+  SPOT_ENEMY_LAND, SPOT_OK, checkLodgeSpot, defaultFacing, enemyLandAt, levelWork, snapSpot, spotProblems, type Snap,
+} from './placementApi';
+import { spotText } from './placementText';
+
+/** Stage 14a: a unit lodge's line in the Build menu: what it trains and how long one takes (no wood since 14a). */
+function trainsHint(btype: number, role: number): string {
+  const t = BUILDING_TYPES[btype]!;
+  return `Trains ${unitPlural(role)}: a Kin goes in and comes out trained after ${Math.round(t.trainTicks / TICK_RATE)} s.`;
+}
 
 /** What the player sees of each building type (index: BT_*). */
 export const BUILDING_INFO: readonly { label: string; hint: string }[] = [
   { label: BUILDING_NAMES[BT_HUT]!, hint: 'Houses 5 Kin; Kin inside have children.' },
-  { label: BUILDING_NAMES[BT_SPEAR]!, hint: `Trains ${unitPlural(ROLE_SPEAR)}: 1 Kin + 3 wood, 15 s.` },
-  { label: BUILDING_NAMES[BT_EMBER]!, hint: `Trains ${unitPlural(ROLE_EMBER)}: 1 Kin + 4 wood, 20 s.` },
-  { label: BUILDING_NAMES[BT_TRUTH]!, hint: `Trains ${unitPlural(ROLE_TRUTH)}: 1 Kin + 4 wood, 20 s.` },
-  { label: BUILDING_NAMES[BT_SHADE]!, hint: `Trains ${unitPlural(ROLE_SHADE)}: 1 Kin + 3 wood, 15 s.` },
-  { label: BUILDING_NAMES[BT_TOWER]!, hint: 'A lookout over the village.' },
+  { label: BUILDING_NAMES[BT_SPEAR]!, hint: trainsHint(BT_SPEAR, ROLE_SPEAR) },
+  { label: BUILDING_NAMES[BT_EMBER]!, hint: trainsHint(BT_EMBER, ROLE_EMBER) },
+  { label: BUILDING_NAMES[BT_TRUTH]!, hint: trainsHint(BT_TRUTH, ROLE_TRUTH) },
+  { label: BUILDING_NAMES[BT_SHADE]!, hint: trainsHint(BT_SHADE, ROLE_SHADE) },
+  { label: BUILDING_NAMES[BT_TOWER]!, hint: 'A lookout over the land. Finished, it claims the land round it for building.' },
   { label: BUILDING_NAMES[BT_CAMPFIRE]!, hint: 'Kin dance round it for mana (0.2 a second each, up to 8); your units resting nearby heal. One per tribe.' },
-  { label: BUILDING_NAMES[BT_DOCK]!, hint: 'Builds canoes (K). Must touch the shore, its pier over the water.' } /* stage 11b */,
+  { label: BUILDING_NAMES[BT_DOCK]!, hint: 'Builds canoes (K). Snaps to the shore, its pier over the water.' } /* stage 11b */,
   { label: BUILDING_NAMES[BT_BALLOON]!, hint: 'Builds balloons (K) that carry units over anything.' } /* stage 11b */,
 ];
 
@@ -47,34 +65,132 @@ export const SHOW_GRID_FOOTPRINT = new URLSearchParams(typeof location === 'unde
 /** Points per side of the footprint mesh, for the largest building (4 + 1). */
 const FP_MAX = 5;
 
-const REASONS: Record<number, string> = {
-  [SPOT_EDGE]: "Can't build here",
-  [SPOT_WATER]: "Can't build here: water",
-  [SPOT_STEEP]: "Can't build here: too steep",
-  [SPOT_BLOCKED]: "Can't build here: something is in the way",
-  [SPOT_DOOR]: "Can't build here: it would block a door or the prayer ring",
-  [SPOT_SEALS]: "Can't build here: it would wall off the land behind it",
-  [SPOT_WALKWAY]: 'Needs space to walk round',
-};
+/** Stage 14a: the hint beside the ghost. */
+export const TURN_HINT = 'V / Shift+wheel: turn';
+
+/** Stage 14a: one cell of the ghost's ground marks. */
+export interface GhostCell {
+  /** Grid point on the ghost's face. */
+  gi: number;
+  gj: number;
+  node: number;
+  /** In the footprint (else the walkway ring round it). */
+  inside: boolean;
+  /** SPOT_OK, or the rule this cell breaks. */
+  reason: number;
+  /** Height steps the builders will move here (footprint cells). */
+  level: number;
+}
+
+/**
+ * Stage 14a: the cells to draw for a ghost at (face, i, j, facing): its
+ * footprint and the walkway ring round it, each with the rule it breaks
+ * (spotProblems) and its levelling (levelWork). Read only.
+ */
+export function ghostCells(match: MatchState, btype: number, face: number, i: number, j: number, facing: number, tribe: number): GhostCell[] {
+  const t = BUILDING_TYPES[btype];
+  if (!t) return [];
+  const n = match.graph.n;
+  const uniq = match.graph.topo.uniqueOf;
+  const bad = new Map<number, number>();
+  for (const p of spotProblems(match, face, i, j, facing, btype, tribe)) if (!bad.has(p.node)) bad.set(p.node, p.reason);
+  const work = levelWork(match, face, i, j, facing, btype);
+  const out: GhostCell[] = [];
+  const a0 = sideLo(t.width), a1 = a0 + t.width - 1, b0 = sideLo(t.depth), b1 = b0 + t.depth - 1;
+  let k = 0;
+  // Footprint first, in the sim's order (levelWork's order), then the ring.
+  for (const ring of [false, true]) {
+    for (let b = b0 - 1; b <= b1 + 1; b++) {
+      for (let a = a0 - 1; a <= a1 + 1; a++) {
+        const inside = a >= a0 && a <= a1 && b >= b0 && b <= b1;
+        if (inside === ring) continue;
+        const [gi, gj] = footprintPoint(i, j, facing, a, b);
+        if (gi < 0 || gj < 0 || gi > n - 1 || gj > n - 1) { if (inside) k++; continue; }
+        const node = uniq[(face * n + gj) * n + gi]!;
+        out.push({ gi, gj, node, inside, reason: bad.get(node) ?? SPOT_OK, level: inside ? work[k++] ?? 0 : 0 });
+      }
+    }
+  }
+  return out;
+}
+
+/** Most cells the ghost's ground marks hold (the largest footprint and its ring, and the mouse mark). */
+const MAX_CELLS = 64;
+/** Vertices per cell: 3 x 3, so a cell follows the terrain's half-step mesh. */
+const CELL_V = 9;
+
+const CELL_VERTEX = /* glsl */ `
+  attribute vec4 cellColor;
+  attribute vec3 cellUV;
+  varying vec4 vColor;
+  varying vec3 vUV;
+  void main() {
+    vColor = cellColor;
+    vUV = cellUV;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+// cellUV: x, y across the cell (-1..1), z: 0 a cell, 1 the mouse mark, 2+ a cell with levelling (z - 2: 0..1).
+const CELL_FRAGMENT = /* glsl */ `
+  varying vec4 vColor;
+  varying vec3 vUV;
+  void main() {
+    float e = max(abs(vUV.x), abs(vUV.y));
+    float a;
+    vec3 col = vColor.rgb;
+    if (vUV.z > 0.5 && vUV.z < 1.5) {
+      float r = length(vUV.xy);
+      a = smoothstep(0.45, 0.55, r) * (1.0 - smoothstep(0.8, 0.9, r));
+      a = max(a, 1.0 - smoothstep(0.08, 0.16, r));
+    } else {
+      float rim = smoothstep(0.7, 0.86, e);
+      a = mix(0.5, 1.0, rim) * (1.0 - smoothstep(0.9, 0.97, e));
+      if (vUV.z >= 2.0) {
+        // Levelling: faint earth-coloured stripes, stronger the more to move.
+        float lv = vUV.z - 2.0;
+        float s = abs(fract((vUV.x + vUV.y) * 2.0) - 0.5);
+        float stripe = (1.0 - smoothstep(0.12, 0.2, s)) * (1.0 - smoothstep(0.6, 0.75, e));
+        col = mix(col, vec3(0.86, 0.62, 0.32), stripe * (0.5 + 0.5 * lv));
+        a = max(a, stripe * (0.35 + 0.4 * lv) / max(vColor.a, 0.01) * 0.5);
+      }
+    }
+    gl_FragColor = vec4(col, vColor.a * a);
+  }
+`;
+
+const GREEN = [0.36, 1.0, 0.45] as const;
+const RED = [1.0, 0.28, 0.2] as const;
 
 export class BuildTool {
   /** The building being placed (its PlaceBuilding name), or null when the tool is off. */
   building: string | null = null;
   /** The type B picks up again (the last one chosen). */
   lastType = LODGE_TYPE;
-  /** Grid point under the cursor (the footprint's anchor point). */
+  /** Grid point under the cursor (where the mouse really is). */
   hover: GridLocation | null = null;
-  /** Whether the spot under the cursor is valid (client-side check). */
+  /** Stage 14a: where the ghost is (snapSpot for the hover), or null. */
+  snap: Snap | null = null;
+  /** Whether the ghost's spot is valid (the sim's own check). */
   ok = false;
-  /** Placement check result for the hovered spot. */
+  /** Placement check result for the ghost's spot (SPOT_*). */
   reason = SPOT_OK;
-  /** Quarter turns (V; R before stage 9) added to the default facing, which points the door at the Spirit Circle. */
+  /** Stage 14a: the tribe whose land the ghost is on (SPOT_ENEMY_LAND), or -1. */
+  enemy = -1;
+  /** Stage 14a: the ghost's footprint and walkway cells, with their problems and levelling. */
+  cells: GhostCell[] = [];
+  /** Quarter turns (V, Shift+wheel) added to the default facing (defaultFacing). */
   turns = 0;
   /** performance.now() when the tool last closed (to swallow the closing right-click). */
   closedAt = -Infinity;
+  /** Stage 11 debug (?gridfoot): the grid-aligned footprint. */
   readonly footprint: THREE.Mesh;
+  /** Stage 14a: the ghost's cells and the mouse mark, on the ground. */
+  readonly marks: THREE.Mesh;
   private fpPos: Float32Array;
   private fpMat: THREE.MeshBasicMaterial;
+  private cellPos: Float32Array;
+  private cellCol: Float32Array;
+  private cellUV: Float32Array;
   private raycaster = new THREE.Raycaster();
   private ndc = new THREE.Vector2();
   private pointerInside = false;
@@ -82,8 +198,12 @@ export class BuildTool {
   private listeners: (() => void)[] = [];
   private note: HTMLDivElement;
   private noteTimer = 0;
+  private label: HTMLDivElement;
+  private labelHtml = '';
   private mouse = { x: 0, y: 0 };
   private indexKey = -1;
+  private wheelAcc = 0;
+  private wheelAt = 0;
 
   constructor(
     private dom: HTMLElement,
@@ -107,6 +227,32 @@ export class BuildTool {
     this.footprint.renderOrder = 4;
     this.footprint.visible = false;
 
+    // Stage 14a: the cells (3 x 3 vertices each, on the terrain's half steps).
+    this.cellPos = new Float32Array(MAX_CELLS * CELL_V * 3);
+    this.cellCol = new Float32Array(MAX_CELLS * CELL_V * 4);
+    this.cellUV = new Float32Array(MAX_CELLS * CELL_V * 3);
+    const cg = new THREE.BufferGeometry();
+    cg.setAttribute('position', new THREE.BufferAttribute(this.cellPos, 3).setUsage(THREE.DynamicDrawUsage));
+    cg.setAttribute('cellColor', new THREE.BufferAttribute(this.cellCol, 4).setUsage(THREE.DynamicDrawUsage));
+    cg.setAttribute('cellUV', new THREE.BufferAttribute(this.cellUV, 3).setUsage(THREE.DynamicDrawUsage));
+    const index: number[] = [];
+    for (let c = 0; c < MAX_CELLS; c++) {
+      for (let y = 0; y < 2; y++) {
+        for (let x = 0; x < 2; x++) {
+          const a = c * CELL_V + y * 3 + x, b = a + 1, d = a + 3, e = d + 1;
+          index.push(a, b, e, a, e, d);
+        }
+      }
+    }
+    cg.setIndex(index);
+    this.marks = new THREE.Mesh(cg, new THREE.ShaderMaterial({
+      vertexShader: CELL_VERTEX, fragmentShader: CELL_FRAGMENT, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+    }));
+    this.marks.frustumCulled = false;
+    this.marks.renderOrder = 4;
+    this.marks.visible = false;
+
     this.note = document.createElement('div');
     Object.assign(this.note.style, {
       position: 'fixed', padding: '3px 8px', background: 'rgba(40, 6, 4, 0.8)', color: '#ffb4a8',
@@ -115,6 +261,15 @@ export class BuildTool {
       transform: 'translate(-50%, -150%)', whiteSpace: 'nowrap',
     } satisfies Partial<CSSStyleDeclaration>);
     document.body.appendChild(this.note);
+    // Stage 14a: beside the ghost, the reason it won't fit and how to turn it.
+    this.label = document.createElement('div');
+    this.label.className = 'bt-ghost';
+    Object.assign(this.label.style, {
+      position: 'fixed', pointerEvents: 'none', zIndex: '11', display: 'none', transform: 'translate(0, -50%)',
+      font: 'bold 12px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', whiteSpace: 'nowrap',
+      textShadow: '0 1px 0 #000, 0 0 3px #000',
+    } satisfies Partial<CSSStyleDeclaration>);
+    document.body.appendChild(this.label);
 
     dom.addEventListener('pointermove', (e) => this.setPointer(e));
     dom.addEventListener('pointerleave', () => { this.pointerInside = false; });
@@ -127,6 +282,28 @@ export class BuildTool {
       // Right-click (without dragging much) leaves the tool.
       if (e.button === 2 && this.building) this.set(null);
     });
+    // Stage 14a: Shift+wheel turns the ghost (the camera leaves Shift+wheel alone while building: wheelTurns).
+    dom.addEventListener('wheel', (e) => {
+      if (!this.wheelTurns(e)) return;
+      e.preventDefault();
+      // Shift turns some mice's wheel sideways: take whichever moved.
+      const raw = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      const delta = e.deltaMode === 0 ? raw : raw * 40;
+      const now = e.timeStamp || 0;
+      if (now - this.wheelAt > 400) this.wheelAcc = 0;
+      this.wheelAt = now;
+      this.wheelAcc += delta;
+      // One notch (about 100 pixels, or one line step) is one quarter turn; a touchpad adds up to it.
+      if (Math.abs(this.wheelAcc) >= 60) {
+        this.rotate(this.wheelAcc > 0 ? 1 : -1);
+        this.wheelAcc = 0;
+      }
+    }, { passive: false });
+  }
+
+  /** Stage 14a: whether a wheel event turns the ghost (Shift held while building) rather than zooming. */
+  wheelTurns(e: { shiftKey: boolean }): boolean {
+    return e.shiftKey && this.building !== null;
   }
 
   get active(): boolean {
@@ -154,10 +331,16 @@ export class BuildTool {
   set(building: string | null): void {
     if (building && !this.allowed(buildingTypeOf(building))) return;
     if (this.building && !building) this.closedAt = performance.now();
+    if (building && building !== this.building) this.turns = 0;
     if (building) this.lastType = building;
     this.building = building;
     this.checkedKey = '';
     this.dom.style.cursor = building ? 'crosshair' : '';
+    if (!building) {
+      this.label.style.display = 'none';
+      this.marks.visible = false;
+      this.snap = null;
+    }
     for (const fn of this.listeners) fn();
   }
 
@@ -172,6 +355,14 @@ export class BuildTool {
     this.pointerInside = true;
   }
 
+  /** Points the tool at a grid spot as if the mouse were there (browser checks; the next update keeps it). */
+  hoverAt(loc: GridLocation | null): void {
+    this.forced = loc;
+    if (loc) this.hover = loc;
+    this.checkedKey = '';
+  }
+  private forced: GridLocation | null = null;
+
   /** Shows a short note by the cursor (or at a screen point). */
   showNote(text: string, x = this.mouse.x, y = this.mouse.y): void {
     this.note.textContent = text;
@@ -181,12 +372,14 @@ export class BuildTool {
     this.noteTimer = 1.6;
   }
 
-  private place(keep: boolean): void {
+  /** Places the ghost (Shift: keep the tool open for another of the same type). */
+  place(keep: boolean): void {
     const { match } = this.host();
     if (!this.hover) return;
     this.check(match, true);
-    if (!this.ok) {
-      this.showNote(REASONS[this.reason] ?? "Can't build here");
+    const s = this.snap;
+    if (!this.ok || !s) {
+      this.showNote(spotText(match, this.reason, this.enemy));
       return;
     }
     const tribe = match.tribes[localTribe()];
@@ -194,28 +387,35 @@ export class BuildTool {
       // Builders will chop trees for it; just say so.
       this.showNote('Not enough wood: builders will chop trees');
     }
-    this.issue({
-      type: 'PlaceBuilding', building: this.building!, face: this.hover.face, i: this.hover.i, j: this.hover.j,
-      facing: this.facing(match),
-    });
+    this.issue({ type: 'PlaceBuilding', building: this.building!, face: s.face, i: s.i, j: s.j, facing: s.facing });
     this.checkedKey = '';
     if (!keep) this.set(null);
   }
 
-  private check(match: MatchState, force = false): void {
-    if (!this.hover) return;
-    const facing = this.facing(match);
-    const key = `${this.hover.face},${this.hover.i},${this.hover.j},${facing},${this.btype},${match.tick}`;
-    if (!force && key === this.checkedKey) return;
-    this.checkedKey = key;
-    const before = this.reason;
-    this.reason = checkLodgeSpot(match, this.hover.face, this.hover.i, this.hover.j, facing, this.btype);
-    this.ok = this.reason === SPOT_OK;
-    // The red ghost says why (stage 5d), as the reason changes.
-    if (!this.ok && this.reason !== before && !force) this.showNote(REASONS[this.reason] ?? "Can't build here");
+  /** The facing asked for at the hovered spot: the default (door toward the Spirit Circle) plus the turns. */
+  wantedFacing(match: MatchState): number {
+    if (!this.hover) return this.turns & 3;
+    return (defaultFacing(match, localTribe(), this.btype, this.hover.face, this.hover.i, this.hover.j) + this.turns) & 3;
   }
 
-  /** Raycasts the cursor, checks the spot and updates the footprint. Once per frame. */
+  /** Works out the ghost's spot (snapSpot), its reason and its cells, when the hover, turn or match moved on. */
+  check(match: MatchState, force = false): void {
+    if (!this.hover) return;
+    const tribe = localTribe();
+    const facing = this.wantedFacing(match);
+    // (The sim changes at 10 ticks a second; checking every other tick is plenty for the ghost.)
+    const key = `${this.hover.face},${this.hover.i},${this.hover.j},${facing},${this.btype},${match.tick >> 1}`;
+    if (!force && key === this.checkedKey) return;
+    this.checkedKey = key;
+    const s = snapSpot(match, tribe, this.btype, this.hover.face, this.hover.i, this.hover.j, facing);
+    this.snap = s;
+    this.reason = s.reason;
+    this.ok = s.reason === SPOT_OK;
+    this.enemy = s.reason === SPOT_ENEMY_LAND ? enemyLandAt(match, s.face, s.i, s.j, s.facing, this.btype, tribe) : -1;
+    this.cells = ghostCells(match, this.btype, s.face, s.i, s.j, s.facing, tribe);
+  }
+
+  /** Raycasts the cursor, checks the spot and updates the ghost's marks and label. Once per frame. */
   update(dt: number): void {
     if (this.noteTimer > 0) {
       this.noteTimer -= dt;
@@ -223,7 +423,9 @@ export class BuildTool {
     }
     const { match, view } = this.host();
     this.hover = null;
-    if (this.building && this.pointerInside) {
+    if (this.building && this.forced) {
+      this.hover = this.forced;
+    } else if (this.building && this.pointerInside) {
       this.raycaster.setFromCamera(this.ndc, this.camera);
       const hits = this.raycaster.intersectObjects(view.patchMeshes, false);
       let point: THREE.Vector3 | null = hits[0]?.point ?? null;
@@ -241,24 +443,34 @@ export class BuildTool {
     }
     if (!this.hover) {
       this.footprint.visible = false;
+      this.marks.visible = false;
+      this.label.style.display = 'none';
+      this.snap = null;
       return;
     }
     this.check(match);
+    const s = this.snap!;
+    this.updateMarks(view, s);
+    this.updateLabel(match, view, s);
+    if (!SHOW_GRID_FOOTPRINT) {
+      this.footprint.visible = false;
+      return;
+    }
+    // ?gridfoot: the old grid-aligned footprint, for checking.
     this.fpMat.color.setHex(this.ok ? 0x50ff70 : 0xff4a3a);
     const d = new THREE.Vector3();
     let k = 0;
     const n = match.planet.n;
     const t = BUILDING_TYPES[this.btype]!;
-    const facing = this.facing(match);
     this.setIndex(t.width, t.depth);
-    const [fi, fj] = FACING_DIRS[facing]!;
-    const [pi, pj] = FACING_DIRS[(facing + 1) & 3]!;
+    const [fi, fj] = FACING_DIRS[s.facing]!;
+    const [pi, pj] = FACING_DIRS[(s.facing + 1) & 3]!;
     for (let bk = 0; bk <= t.depth; bk++) {
       for (let ak = 0; ak <= t.width; ak++) {
         const a = sideLo(t.width) - 0.5 + ak, b = sideLo(t.depth) - 0.5 + bk;
-        const x = Math.min(n - 1, Math.max(0, this.hover.i + a * pi + b * fi));
-        const y = Math.min(n - 1, Math.max(0, this.hover.j + a * pj + b * fj));
-        positionDir(n, this.hover.face, Math.round(x * 65536), Math.round(y * 65536), d);
+        const x = Math.min(n - 1, Math.max(0, s.i + a * pi + b * fi));
+        const y = Math.min(n - 1, Math.max(0, s.j + a * pj + b * fj));
+        positionDir(n, s.face, Math.round(x * 65536), Math.round(y * 65536), d);
         const r = PLANET_RADIUS + Math.max(0, view.heightAt(d)) * HEIGHT_SCALE + 0.08;
         this.fpPos[k++] = d.x * r;
         this.fpPos[k++] = d.y * r;
@@ -267,9 +479,74 @@ export class BuildTool {
     }
     this.footprint.geometry.getAttribute('position').needsUpdate = true;
     this.footprint.geometry.computeBoundingSphere();
-    // Stage 11: the ghost's plot (drawn by EntityView, lined up with the picture) shows the spot;
-    // the grid-aligned footprint looked like a diamond under the square picture.
-    this.footprint.visible = SHOW_GRID_FOOTPRINT;
+    this.footprint.visible = true;
+  }
+
+  /** Stage 14a: writes the ghost's cells (and the mouse mark, if the ghost slid away) into the marks mesh. */
+  private updateMarks(view: PlanetView, s: Snap): void {
+    const d = new THREE.Vector3();
+    let c = 0;
+    const cell = (face: number, gi: number, gj: number, rgb: readonly number[], alpha: number, style: number) => {
+      if (c >= MAX_CELLS) return;
+      for (let y = 0; y < 3; y++) {
+        for (let x = 0; x < 3; x++) {
+          const v = c * CELL_V + y * 3 + x;
+          const fi = gi + (x - 1) * 0.5, fj = gj + (y - 1) * 0.5;
+          view.gridDir(face, fi, fj, d);
+          const r = PLANET_RADIUS + Math.max(0, view.smoothHeight(face, fi, fj)) * HEIGHT_SCALE + 0.04;
+          this.cellPos[v * 3] = d.x * r;
+          this.cellPos[v * 3 + 1] = d.y * r;
+          this.cellPos[v * 3 + 2] = d.z * r;
+          this.cellCol[v * 4] = rgb[0]!;
+          this.cellCol[v * 4 + 1] = rgb[1]!;
+          this.cellCol[v * 4 + 2] = rgb[2]!;
+          this.cellCol[v * 4 + 3] = alpha;
+          this.cellUV[v * 3] = x - 1;
+          this.cellUV[v * 3 + 1] = y - 1;
+          this.cellUV[v * 3 + 2] = style;
+        }
+      }
+      c++;
+    };
+    for (const k of this.cells) {
+      const bad = k.reason !== SPOT_OK;
+      const rgb = bad ? RED : GREEN;
+      const alpha = bad ? 0.62 : k.inside ? 0.34 : 0.16;
+      const style = k.inside && k.level > 0 ? 2 + Math.min(1, k.level / 6) : 0;
+      cell(s.face, k.gi, k.gj, rgb, alpha, style);
+    }
+    // Where the mouse really is, when the ghost slid to a better spot.
+    const h = this.hover!;
+    if (s.moved) cell(h.face, h.i, h.j, [1, 1, 1], 0.5, 1);
+    const g = this.marks.geometry;
+    g.setDrawRange(0, c * 24);
+    for (const name of ['position', 'cellColor', 'cellUV']) g.getAttribute(name).needsUpdate = true;
+    this.marks.visible = c > 0;
+  }
+
+  /** Stage 14a: the label beside the ghost: the reason it won't fit (red), and how to turn it. */
+  private updateLabel(match: MatchState, view: PlanetView, s: Snap): void {
+    const [ci, cj] = footprintCentre(s.i, s.j, this.btype, s.facing);
+    const d = view.gridDir(s.face, ci, cj, new THREE.Vector3());
+    const p = d.multiplyScalar(PLANET_RADIUS + Math.max(0, view.smoothHeight(s.face, ci, cj)) * HEIGHT_SCALE).project(this.camera);
+    if (p.z > 1) { this.label.style.display = 'none'; return; }
+    const rect = this.dom.getBoundingClientRect();
+    const t = BUILDING_TYPES[this.btype]!;
+    // Just past the ghost's right side, at its scale on screen.
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
+    const edge = view.gridDir(s.face, ci, cj, new THREE.Vector3()).multiplyScalar(PLANET_RADIUS)
+      .addScaledVector(right, (Math.max(t.width, t.depth) / 2 + 0.9) * ((PLANET_RADIUS * Math.PI) / 2 / (match.planet.n - 1))).project(this.camera);
+    const x = rect.left + ((Math.max(p.x, edge.x) + 1) / 2) * rect.width;
+    const y = rect.top + ((1 - p.y) / 2) * rect.height;
+    const why = this.ok ? '' : spotText(match, this.reason, this.enemy);
+    const html = `${why ? `<div style="color:#ff9c8c">${why}</div>` : ''}<div style="color:#f4e6c8;opacity:.8">${TURN_HINT}</div>`;
+    if (html !== this.labelHtml) {
+      this.labelHtml = html;
+      this.label.innerHTML = html;
+    }
+    this.label.style.left = `${x.toFixed(0)}px`;
+    this.label.style.top = `${y.toFixed(0)}px`;
+    this.label.style.display = 'block';
   }
 
   /** Rebuilds the footprint's triangles for a width x depth footprint. */
@@ -287,23 +564,39 @@ export class BuildTool {
     this.footprint.geometry.setIndex(index);
   }
 
-  /** The ghost to draw this frame, if any. */
+  /** The ghost to draw this frame, if any: at the snapped spot. */
   ghost(): BuildGhost | null {
-    if (!this.hover) return null;
-    const { match } = this.host();
-    return { btype: this.btype, face: this.hover.face, i: this.hover.i, j: this.hover.j, facing: this.facing(match), ok: this.ok };
+    const s = this.snap;
+    if (!this.hover || !s) return null;
+    return { btype: this.btype, face: s.face, i: s.i, j: s.j, facing: s.facing, ok: this.ok };
   }
 
-  /** The facing for the hovered spot: door toward the Spirit Circle, plus the V turns. */
+  /** The facing the ghost shows (after snapping). */
   facing(match: MatchState): number {
-    const tribe = match.tribes[localTribe()];
-    if (!this.hover || !tribe) return this.turns & 3;
-    return (defaultFacing(match, tribe, this.hover.face, this.hover.i, this.hover.j) + this.turns) & 3;
+    return this.snap?.facing ?? this.wantedFacing(match);
   }
 
-  /** R: turns the ghost a quarter turn (counter-clockwise seen from above). */
-  rotate(): void {
-    this.turns = (this.turns + 1) & 3;
+  /**
+   * V or Shift+wheel: turns the ghost a quarter turn (dir 1 counter-clockwise
+   * seen from above, -1 back). A Dock turns to the next facing that works
+   * where it stands, if there is one.
+   */
+  rotate(dir = 1): void {
+    const step = dir < 0 ? 3 : 1;
+    const { match } = this.host();
+    const s = this.snap;
+    if (this.btype === BT_DOCK && s && this.hover) {
+      for (let k = 1; k <= 3; k++) {
+        const f = (s.facing + step * k) & 3;
+        if (checkLodgeSpot(match, s.face, s.i, s.j, f, BT_DOCK, localTribe()) !== SPOT_OK) continue;
+        const base = defaultFacing(match, localTribe(), BT_DOCK, this.hover.face, this.hover.i, this.hover.j);
+        this.turns = (f - base) & 3;
+        this.checkedKey = '';
+        return;
+      }
+    }
+    this.turns = (this.turns + step) & 3;
+    this.checkedKey = '';
   }
 }
 
@@ -429,7 +722,7 @@ function tooltip(match: MatchState, l: Lodge): string {
   if (t.trains >= 0) {
     const unit = UNIT_NAMES[t.trains] ?? 'unit';
     const now = l.queue <= 0 ? 'idle' : l.trainTimer > 0 ? `${unit} ready in ${seconds(l.trainTimer)}` : 'waiting for a free Kin';
-    return `${name}\n${hp}\nqueue ${l.queue}/${TRAIN_QUEUE_MAX}: ${now}\nselect it to train (1 Kin + ${t.trainWood} wood each)`;
+    return `${name}\n${hp}\nqueue ${l.queue}/${TRAIN_QUEUE_MAX}: ${now}\nselect it to train (a Kin goes in, ${seconds(t.trainTicks)} each)`;
   }
   if (t.housing <= 0) return `${name}\n${hp}`;
   const cap = capacityOf(l);
