@@ -8,12 +8,17 @@
 // the sprites' key); the window and lantern show their glow maps.
 // &scale=k sets the zoom (default 1 for tiles, 2 for rope; 4 or 5 for decals; device pixels double it).
 //
+// 11i(1): a before/after row for the decals tools/art7.mjs cleans up after
+// the shrink (window and lantern sharpened; feathers with a dark rim and a
+// lighter spine): the plain shrink (compare/<id>.png) beside the result, and
+// links to ?debug=model with the 11i(1) shader fixes on and off.
+//
 // window.texturesDebug: { ready, count }.
 
 import { ASSET_BASE } from '../assets';
 import { TRIBE_RGB } from '../spriteBatch';
 
-interface TexEntry { file: string; size: [number, number]; mask?: string; glow?: string; glowColour?: 'self'; wrap?: 'x'; steps?: number; seam?: { before: Record<string, number[]>; after: Record<string, number[]> } }
+interface TexEntry { file: string; size: [number, number]; mask?: string; glow?: string; glowColour?: 'self'; wrap?: 'x'; steps?: number; before?: string; seam?: { before: Record<string, number[]>; after: Record<string, number[]> } }
 interface TexturesJson { palette: string[]; decalTexelsPerStep: number; tribeKeyLevel: number; tiles: Record<string, TexEntry>; decals: Record<string, TexEntry> }
 
 const BASE = `${ASSET_BASE}buildings7/`;
@@ -114,6 +119,29 @@ export async function startTexturesDebug(app: HTMLElement): Promise<void> {
   palNote.style.cssText = 'font:11px sans-serif;color:#aab';
   palNote.textContent = `palette: ${json.palette.length} colours from the v6 building sheets`;
   app.append(pal, palNote);
+
+  // 11i(1): before / after.
+  const cleaned = Object.entries(json.decals).filter(([, e]) => e.before);
+  if (cleaned.length) {
+    heading(app, '11i(1): small decals, before / after (plain shrink | sharpened, or rim and spine)');
+    const row = document.createElement('div');
+    row.id = 'before-after';
+    row.style.cssText = 'display:inline-block;padding:8px;background:#2c313b';
+    for (const [id, e] of cleaned) {
+      const before = pixels(await loadImage(BASE + e.before!));
+      const after = pixels(await loadImage(BASE + e.file));
+      const s = zoom || Math.max(1, Math.min(5, Math.floor(300 / Math.max(e.size[0], e.size[1]))));
+      card(row, id, `${e.size.join('×')}: before, after; at 1×: before, after`, [view(before, 1, 1, s), view(after, 1, 1, s), view(before, 1, 1, 1), view(after, 1, 1, 1)]);
+    }
+    app.appendChild(row);
+    const links = document.createElement('div');
+    links.style.cssText = 'font:12px sans-serif;margin:6px 0 10px';
+    links.innerHTML = 'Shader fixes (rope strands, bark bump and log tint, night glow halo) on the models: ' +
+      ['lodge', 'tower', 'spear_lodge'].map((b) => `${b} <a href="?debug=model&building=${b}&dist=14&painted=0">on</a> / <a href="?debug=model&building=${b}&dist=14&painted=0&fx11i=0">off</a>` +
+        ` (night <a href="?debug=model&building=${b}&dist=14&painted=0&sun=night">on</a> / <a href="?debug=model&building=${b}&dist=14&painted=0&sun=night&fx11i=0">off</a>)`).join('; ');
+    links.querySelectorAll('a').forEach((a) => { a.style.color = '#9cf'; });
+    app.appendChild(links);
+  }
 
   const key = json.tribeKeyLevel;
   const red = TRIBE_RGB[0]!, blue = TRIBE_RGB[1]!;

@@ -11,6 +11,7 @@
 // URL: &yaw=0 &dist=55 &pitch=0 (degrees; 0: the globe camera's for the distance) &sun=noon|dusk|night &tribe=0|1|-1 &crisp=0 &stepped=0
 // &outline=0|2 &half=1 &shadows=0 &tps=213 &progress=1 &kin=0 &painted=0 &panel=0
 // &w=1280&h=800 (the canvas, css px) &anim=1 (keep animating).
+// 11i(1): &fx11i=0 turns off the weak-texture shader fixes (texFx11i.ts) to compare.
 //
 // window.model11g: { ready, render(), set(o), measure(frames), info }.
 //
@@ -94,6 +95,8 @@ export interface ModelDebugSettings {
   kin: boolean; crisp: boolean; stepped: boolean; outline: number; half: boolean; shadows: boolean; tps: number;
   /** 11h(F): the registry id shown. */
   building: string;
+  /** 11i(1): the weak-texture shader fixes (texFx11i.ts). */
+  fx11i: boolean;
 }
 
 export async function startModelDebug(app: HTMLElement): Promise<void> {
@@ -105,6 +108,7 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
     crisp: params.get('crisp') !== '0', stepped: params.get('stepped') !== '0', outline: num('outline', 1),
     half: params.get('half') === '1', shadows: params.get('shadows') !== '0', tps: num('tps', TEXELS_PER_STEP),
     building: params.get('building') ?? 'lodge',
+    fx11i: params.get('fx11i') !== '0', // 11i(1)
   };
   let GAP = gapOf(S.building);
   document.body.style.cssText = 'margin:0;background:#15171c;overflow:hidden';
@@ -262,6 +266,7 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
     PIXEL_LOOK.halfRes = S.half;
     PIXEL_LOOK.shadows = S.shadows;
     PIXEL_LOOK.texelsPerStep = S.tps;
+    PIXEL_LOOK.fx11i = S.fx11i; // 11i(1)
     applyPixelLook(atlas);
     outline.enabled = S.outline > 0;
     outline.show = S.outline;
@@ -347,7 +352,7 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
     i.oninput = () => { S[key] = Number(i.value); render(); };
     row(label, i);
   };
-  const check = (label: string, key: 'crisp' | 'stepped' | 'half' | 'shadows' | 'painted') => {
+  const check = (label: string, key: 'crisp' | 'stepped' | 'half' | 'shadows' | 'painted' | 'fx11i') => {
     const i = Object.assign(document.createElement('input'), { type: 'checkbox', checked: S[key] });
     i.onchange = () => { S[key] = i.checked; render(); };
     row(label, i);
@@ -371,6 +376,7 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
   check('half resolution', 'half');
   check('sun shadows', 'shadows');
   check('painted 11f shape', 'painted');
+  check('11i(1) texture fixes', 'fx11i');
   select('building', MODEL_IDS.map((id) => [id, id] as [string, string]), () => S.building, () => undefined);
   {
     const sel = panel.querySelectorAll('select');
