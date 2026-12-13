@@ -86,6 +86,14 @@ export function free(w: World, u: number): boolean {
 export function nearestFree(w: World, u: number): number {
   if (free(w, u)) return u;
   let found = -1;
+  // Stage 14a: over land first (through buildings, not across water), so a
+  // unit put out of a new building never lands on an island it can't walk off.
+  bfs(w.graph, u, EVICT_STEPS, (v) => {
+    if (found >= 0) return false;
+    if (free(w, v)) { found = v; return false; }
+    return v === u || nodeHeight(w.graph, w.heights, v) > 0;
+  });
+  if (found >= 0) return found;
   bfs(w.graph, u, EVICT_STEPS, (v) => {
     if (found >= 0) return false;
     if (free(w, v)) { found = v; return false; }
@@ -125,11 +133,13 @@ export function pathCrosses(path: readonly number[], from: number, nodes: Readon
  * over free land from the first of them stops as soon as all are found, so
  * the usual case looks at a few dozen nodes.
  */
-export function wouldSeal(w: World, nodes: readonly number[]): boolean {
+export function wouldSeal(w: World, nodes: readonly number[], walls: ReadonlySet<number> | null = null): boolean {
   const { graph } = w;
   const inside = new Set(nodes);
   const ring: number[] = [];
-  const isFree = (u: number) => !inside.has(u) && free(w, u);
+  // (Stage 14a: `walls`, if given, are walls too: the footprints of sites still
+  // being levelled, which are open ground now but won't be once level.)
+  const isFree = (u: number) => !inside.has(u) && free(w, u) && !(walls && walls.has(u));
   const seenRing = new Set<number>();
   for (const u of nodes) {
     const base = u * MAX_NEIGHBOURS;
@@ -156,4 +166,50 @@ export function wouldSeal(w: World, nodes: readonly number[]): boolean {
     }
   }
   return true;
+}
+
+// Stage 14a: which stretch of land each point is on (walking over land, through
+// buildings: a builder or trainee must be able to walk to its building).
+
+interface LandParts { land: Uint8Array; label: Int32Array }
+const parts = new WeakMap<object, LandParts>();
+
+/**
+ * The land mass node `u` is on (a label shared by every land point joined to
+ * it over land), or -1 for water. Worked out again whenever any point has
+ * turned from land to water or back since the last time; always what the
+ * current heights give.
+ */
+export function landPart(w: World, u: number): number {
+  const N = w.graph.topo.uniqueCount;
+  let p = parts.get(w);
+  let stale = !p || p.land.length !== N;
+  if (p && !stale) {
+    for (let v = 0; v < N; v++) {
+      if ((nodeHeight(w.graph, w.heights, v) > 0 ? 1 : 0) !== p.land[v]) { stale = true; break; }
+    }
+  }
+  if (stale) {
+    const land = new Uint8Array(N);
+    for (let v = 0; v < N; v++) land[v] = nodeHeight(w.graph, w.heights, v) > 0 ? 1 : 0;
+    const label = new Int32Array(N).fill(-1);
+    const queue: number[] = [];
+    for (let v = 0; v < N; v++) {
+      if (!land[v] || label[v]! >= 0) continue;
+      label[v] = v;
+      queue.length = 0;
+      queue.push(v);
+      for (let q = 0; q < queue.length; q++) {
+        const x = queue[q]!;
+        const base = x * MAX_NEIGHBOURS;
+        for (let s = 0; s < w.graph.count[x]!; s++) {
+          const y = w.graph.nbr[base + s]!;
+          if (land[y] && label[y]! < 0) { label[y] = v; queue.push(y); }
+        }
+      }
+    }
+    p = { land, label };
+    parts.set(w, p);
+  }
+  return p!.label[u] ?? -1;
 }

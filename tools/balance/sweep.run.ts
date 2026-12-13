@@ -15,6 +15,7 @@ import { KIND_KIN, KIND_LODGE, ROLE_KIN } from '../../src/sim/entities';
 import { BT_CAMPFIRE } from '../../src/sim/buildings';
 import { KIN_DANCING } from '../../src/sim/kin';
 import { SECOND, manaIncome } from '../../src/sim/spirit';
+import { isWarrior } from '../../src/sim/combat';
 
 const seeds = (process.env.SEEDS ?? '1').split(',').map(Number);
 const out = process.env.OUT ?? 'balance.jsonl';
@@ -42,6 +43,8 @@ it.skipIf(process.env.FFA === '1')('sweep', () => {
     const maxDancers = m.tribes.map(() => 0);
     const fightBacks = m.tribes.map(() => 0);
     const clubKills = m.tribes.map(() => 0);
+    // Stage 14a: warriors per tribe at 10, 20 and 30 minutes (-1: the match was over).
+    const army = m.tribes.map(() => [-1, -1, -1]);
     const t0 = performance.now();
     while (m.result.winner === RESULT_NONE && m.tick < MAX) {
       for (const ai of ais) for (const c of ai.think(m)) q.push(c as Command);
@@ -74,6 +77,10 @@ it.skipIf(process.env.FFA === '1')('sweep', () => {
           if (m.tick % (60 * SECOND) === 0 && m.tick <= 20 * 60 * SECOND) earnedByMin[t.id]!.push(Math.floor(earned[t.id]! / 100));
         }
       }
+      if (m.tick % (10 * 60 * SECOND) === 0 && m.tick <= 30 * 60 * SECOND) {
+        const k = m.tick / (10 * 60 * SECOND) - 1;
+        for (const t of m.tribes) army[t.id]![k] = m.entities.list.filter((e) => e.kind === KIND_KIN && !e.dead && e.tribe === t.id && isWarrior(e)).length;
+      }
       if (m.tick % 100 === 0) {
         const n = m.tribes.map(() => 0);
         for (const e of m.entities.list) if (e.kind === KIND_KIN && e.state === KIN_DANCING && e.tribe >= 0) n[e.tribe]!++;
@@ -82,7 +89,7 @@ it.skipIf(process.env.FFA === '1')('sweep', () => {
     }
     const ms = (performance.now() - t0) / Math.max(1, m.tick);
     const row = {
-      seed, winner: m.result.winner, end: m.result.winner === RESULT_NONE ? -1 : m.result.endTick, ms: +ms.toFixed(2),
+      seed, winner: m.result.winner, army, end: m.result.winner === RESULT_NONE ? -1 : m.result.endTick, ms: +ms.toFixed(2),
       casts, charged, chargingTicks, earned: earned.map((e) => Math.floor(e / 100)), earnedAt10, earnedByMin, covers, chants, stats: m.tribes.map((t) => t.stats),
       campfires, maxDancers, fightBacks, clubKills, kinDefences: ais.map((ai) => ai.kinDefences),
       // Stage 11b: waves sent by canoe and balloon raids landed, per side.

@@ -24,7 +24,7 @@ import { MANA_BASE, MANA_PER_KIN, MAX_HP, manaIncome } from '../../src/sim/spiri
 import { addWood } from '../../src/sim/woodpiles';
 import { chord2 } from '../../src/sim/topology';
 import { RivalAI } from '../../src/ai/rival';
-import { building, lab, N, nodeOf, order, put, run, type Lab } from './unitlab';
+import { building, claimLand, lab, N, nodeOf, order, put, run, type Lab } from './unitlab';
 
 const events = <T extends SimEvent['type']>(L: Lab, type: T) => L.events.filter((e): e is Extract<SimEvent, { type: T }> => e.type === type);
 
@@ -280,6 +280,9 @@ describe('the Dock and the Balloon Lodge (coming soon)', () => {
       const L = lakeLab();
       L.s.comingSoon = soon;
       addWood(L.s, L.s.tribes[0]!, 25);
+      // (Stage 14a: on the tribe's land, from towers of its own.)
+      claimLand(L.s, 0, L.face, 38, 30, BT_DOCK, 0, (i, j) => i >= 36 || Math.abs(j - 30) < 3);
+      claimLand(L.s, 0, L.face, 20, 20, BT_BALLOON, 0);
       order(L, 0, { type: 'PlaceBuilding', building: 'dock', face: L.face, i: 38, j: 30, facing: 0 });
       order(L, 0, { type: 'PlaceBuilding', building: 'balloon_lodge', face: L.face, i: 20, j: 20, facing: 0 });
       run(L, 3);

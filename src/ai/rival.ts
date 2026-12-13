@@ -147,7 +147,10 @@ import {
   JOB_ATTACK, JOB_DANCE, JOB_FLEE, JOB_GATHER, JOB_MOVE, JOB_NONE, JOB_PRAY, JOB_TOWER, KIN_CARRYING, KIN_FIGHTING, KIN_HOME,
   KIN_IDLE, KIN_SABOTAGE, KIN_TOWER, stepsChord2, KIN_ABOARD, JOB_BOARD,
 } from '../sim/kin';
-import { SPOT_OK, checkLodgeSpot, defaultFacing, levelJumpsAt, pierNode, lodgeById } from '../sim/lodges';
+import {
+  SPOT_OK, type SpotContext, checkLodgeSpot, defaultFacing, footprintAt, levelJumpsAt, pierNode, lodgeById, spotContext,
+} from '../sim/lodges';
+import { LAND_CIRCLE, LAND_TOWER } from '../sim/territory';
 import { BALLOON_WOOD, CANOE_MAX, CANOE_WOOD, vehicleById, vehicleCount, wrecked } from '../sim/vehicles';
 import { MAX_NEIGHBOURS } from '../sim/graph';
 import type { Tribe } from '../sim/kin';
@@ -375,6 +378,24 @@ export const RAID_BOARD_WAIT = 30 * SECOND;
 export const RAID_FLY_WAIT = 120 * SECOND;
 /** A balloon within this many cells of its lodge is at home. */
 export const BALLOON_NEAR = 8;
+/**
+ * Stage 14a, claiming land: towers it puts up away from home (more than
+ * LAND_CIRCLE + OUTPOST_GAP cells out) to build round, at most MAX_OUTPOSTS
+ * (MAX_OUTPOSTS_CRAMPED when there is no room left at home).
+ */
+export const OUTPOST_GAP = 2;
+export const MAX_OUTPOSTS = 2;
+export const MAX_OUTPOSTS_CRAMPED = 4;
+/** How far (steps from home) it looks for an outpost's spot, and how near home at least. */
+export const OUTPOST_SEARCH = 28;
+export const OUTPOST_MIN = LAND_CIRCLE + 1;
+/** Fewer grown trees than this within FOREST_NEAR cells of home: it claims a forest farther out. */
+export const FOREST_LOW = 12;
+export const FOREST_NEAR = 12;
+/** Finished huts before it goes for a far forest. */
+export const FOREST_HUTS = 4;
+/** Ticks between looks for an outpost spot that found none. */
+export const OUTPOST_RETRY = 60 * SECOND;
 
 export interface RivalOptions {
   /** Difficulty index (difficulty.ts). Default Normal. */
@@ -487,6 +508,10 @@ export class RivalAI {
   private seaAt = -1;
   /** Stage 11b: the tick the last look for a Dock spot failed (-1: none). */
   private noDockAt = -1;
+  /** Stage 14a: the tick the last look for an outpost spot failed (-1: none). */
+  private noOutpostAt = -1;
+  /** Stage 14a: outpost towers it has placed (for tests and the sweep). */
+  outposts = 0;
   /** Stage 11b: this wave goes by canoe, in these canoes. */
   bySea = false;
   boats: number[] = [];
@@ -586,20 +611,45 @@ export class RivalAI {
     // Stage 11b: whether the target is across water (or a long way round).
     this.seaCheck(m, tribe.id, tribe.homeNode);
     if (!site && kin.length > 0) {
-      let want = this.nextBuilding(lodges, huts.length, builtHuts);
+      // Stage 14a: everything but a tower or Campfire must go on its own land;
+      // to build somewhere new it puts up a tower there first (an outpost),
+      // and builds there once the tower is finished.
+      const ctx = spotContext(m);
+      const outposts = lodges.filter((l) => l.btype === BT_TOWER && this.isOutpost(m, tribe.homeNode, l));
+      let want = this.nextBuilding(lodges.filter((l) => !outposts.includes(l)), huts.length, builtHuts);
       // Stage 11b: the Dock (Normal and Hard) or the Balloon Lodge (Hard) first, when wanted.
       const yard = this.boatyard(m, lodges);
       let dock: { face: number; i: number; j: number; facing: number } | null = null;
+      let claim: { face: number; i: number; j: number; facing: number } | null = null;
+      const towerCost = BUILDING_TYPES[BT_TOWER]!.cost;
       if (yard === BT_DOCK && tribe.wood >= BUILDING_TYPES[BT_DOCK]!.cost) {
-        dock = this.dockSpot(m, tribe.homeNode, this.seaNode);
+        dock = this.dockSpot(m, tribe.homeNode, this.seaNode, tribe.id, ctx, true);
         if (dock) want = BT_DOCK;
-        else this.noDockAt = m.tick;
+        else {
+          // (A coast it can use outside its land: a tower by it first.)
+          const far = outposts.length < MAX_OUTPOSTS_CRAMPED ? this.dockSpot(m, tribe.homeNode, this.seaNode, tribe.id, ctx, false) : null;
+          if (far) claim = this.claimNear(m, tribe.id, far, ctx);
+          if (!claim) this.noDockAt = m.tick;
+        }
       } else if (yard === BT_BALLOON) want = BT_BALLOON;
-      if (want >= 0 && tribe.wood >= BUILDING_TYPES[want]!.cost) {
-        const spot = dock ?? this.buildSpot(m, tribe.homeNode, tribe.id, want);
+      const forestLow = builtHuts >= FOREST_HUTS && this.forestLow(m, tribe.homeNode);
+      if (claim) {
+        if (tribe.wood >= towerCost) this.placeOutpost(claim, out);
+      } else if (want >= 0 && tribe.wood >= BUILDING_TYPES[want]!.cost) {
+        const spot = dock ?? this.buildSpot(m, tribe.homeNode, tribe.id, want, ctx, forestLow ? outposts : []);
         if (spot) out.push({ type: 'PlaceBuilding', building: BUILDING_TYPES[want]!.name, ...spot });
+        else if (outposts.length < MAX_OUTPOSTS_CRAMPED) {
+          // No room left on its land: it claims more (the nearest open ground, by trees if it can).
+          const at = this.outpostSpot(m, tribe.id, tribe.homeNode, ctx);
+          if (at) this.placeOutpost(at, out);
+        }
         // Stage 9: out of flat land, the Spiritcaller levels some.
         this.noRoom = !spot;
+      } else if (forestLow && outposts.length < MAX_OUTPOSTS && !outposts.some((l) => this.nearForest(m, l.node))
+        && tribe.wood >= towerCost + BUILDING_TYPES[BT_HUT]!.cost) {
+        // The trees near home are running out: a tower by a forest farther out, to build and gather round.
+        const at = this.outpostSpot(m, tribe.id, tribe.homeNode, ctx);
+        if (at) this.placeOutpost(at, out);
       }
     }
 
@@ -615,7 +665,6 @@ export class RivalAI {
       const r = ROLE_LODGES.indexOf(l.btype as (typeof ROLE_LODGES)[number]);
       if (r >= 0) { counts[r]! += l.queue; total += l.queue; }
     }
-    let wood = tribe.wood;
     const free = lodges.filter((l) => l.built && l.queue === 0 && ROLE_LODGES.includes(l.btype as (typeof ROLE_LODGES)[number]));
     // (Stage 9b: the dancers aren't counted among the workers kept back.)
     const dancing = kin.filter((k) => k.job === JOB_DANCE).length;
@@ -629,16 +678,14 @@ export class RivalAI {
       }
       if (pick < 0) break;
       const l = free.find((x) => x.btype === ROLE_LODGES[pick])!;
-      const cost = BUILDING_TYPES[l.btype]!.trainWood;
-      if (wood < cost) break;
+      // (Stage 14a: training costs no wood; the wood is kept for buildings, boats and balloons.)
       out.push({ type: 'Train', building: l.id, count: 1 });
       free.splice(free.indexOf(l), 1);
-      wood -= cost;
       counts[pick]!++;
       total++;
     }
     // Stage 11b: canoes at the Dock, balloons at the Balloon Lodge.
-    wood = this.buildBoats(m, tribe.id, lodges, wood, out);
+    this.buildBoats(m, tribe.id, lodges, tribe.wood, out);
 
     // Stage 9b: the last defence, Kin with clubs, when there are no warriors at all.
     const defending = army.length === 0 ? this.kinDefence(m, tribe.id, tribe.homeNode, kin, out) : new Set<number>();
@@ -677,7 +724,8 @@ export class RivalAI {
     }
 
     // The tower by home: kept manned (an Emberthrower if one is home, else a Spearbearer).
-    const towers = lodges.filter((l) => l.btype === BT_TOWER && l.built);
+    // (Stage 14a: not its outposts, away from home.)
+    const towers = lodges.filter((l) => l.btype === BT_TOWER && l.built && !this.isOutpost(m, tribe.homeNode, l));
     const climbing = new Set(atHome.filter((k) => k.job === JOB_TOWER).map((k) => k.site));
     const posted = new Set<number>();
     for (const t of towers) {
@@ -2404,7 +2452,9 @@ export class RivalAI {
    * nearest the target first, its pier over water that reaches the target
    * (within SEA_REACH cells of it); null if there is none.
    */
-  private dockSpot(m: MatchState, home: number, target: number): { face: number; i: number; j: number; facing: number } | null {
+  private dockSpot(
+    m: MatchState, home: number, target: number, tribe: number, ctx: SpotContext, onLand: boolean,
+  ): { face: number; i: number; j: number; facing: number } | null {
     const topo = m.graph.topo;
     const coast: number[] = [];
     bfs(m.graph, home, DOCK_SEARCH, (u) => {
@@ -2433,7 +2483,9 @@ export class RivalAI {
         tried.add(u);
         const { face, i, j } = gridOf(m, u);
         for (let f = 0; f < 4; f++) {
-          if (checkLodgeSpot(m, face, i, j, f, BT_DOCK) !== SPOT_OK) continue;
+          // (Stage 14a: on its land; or, looking for a coast to claim, anywhere but another tribe's land.)
+          if (onLand ? checkLodgeSpot(m, face, i, j, f, BT_DOCK, tribe, ctx) !== SPOT_OK
+            : !this.claimable(m, tribe, face, i, j, f, BT_DOCK, ctx)) continue;
           const pier = pierNode(m, face, i, j, f);
           if (pier < 0 || dry.has(pier)) continue;
           if (target >= 0 && !this.seaReaches(m, pier, target, dry)) continue;
@@ -2775,25 +2827,37 @@ export class RivalAI {
     return best;
   }
 
-  private buildSpot(m: MatchState, home: number, tribe: number, btype: number):
+  private buildSpot(m: MatchState, home: number, tribe: number, btype: number, ctx: SpotContext, first: readonly Lodge[] = []):
     { face: number; i: number; j: number; facing: number } | null {
     const t = m.tribes[tribe]!;
     const minD = stepsChord2(m.graph, BUILD_MIN * 10);
     let found: { face: number; i: number; j: number; facing: number } | null = null;
     let bestJumps = 0, seen = 0;
+    // Stage 14a: round home, and round its finished outposts (round those
+    // first when `first` names them: the trees at home are running out).
     const cands: number[] = [];
-    bfs(m.graph, home, BUILD_RADIUS, (u) => {
+    const round = (from: number, radius: number) => bfs(m.graph, from, radius, (u) => {
       if (!land(m, u)) return false;
       cands.push(u);
       return true;
     });
+    const outposts: Lodge[] = [];
+    for (const e of m.entities.list) {
+      if (e.kind === KIND_LODGE && !e.dead && !e.wreck && e.built && e.tribe === tribe && e.btype === BT_TOWER && this.isOutpost(m, home, e)) outposts.push(e);
+    }
+    for (const l of first) if (l.built && !l.wreck) round(l.node, LAND_TOWER);
+    round(home, BUILD_RADIUS);
+    for (const l of outposts) if (!first.includes(l)) round(l.node, LAND_TOWER);
+    const tried = new Set<number>();
     for (const u of cands) {
+      if (tried.has(u)) continue;
+      tried.add(u);
       if (chord2(m.graph.topo, home, u) < minD) continue;
       const { face, i, j } = gridOf(m, u);
       // Every other point, so buildings leave lanes between them.
       if (((i + j) & 1) !== 0) continue;
       const facing = defaultFacing(m, t, face, i, j);
-      if (checkLodgeSpot(m, face, i, j, facing, btype) === SPOT_OK) {
+      if (checkLodgeSpot(m, face, i, j, facing, btype, tribe, ctx) === SPOT_OK) {
         // Stage 10: of the first BUILD_CHOICES valid spots, the one needing the fewest jumps to level.
         const jumps = levelJumpsAt(m, face, i, j, btype, facing);
         if (!found || jumps < bestJumps) {
@@ -2804,6 +2868,123 @@ export class RivalAI {
       }
     }
     return found;
+  }
+
+  // --- Stage 14a: claiming land with towers
+
+  /** Whether a tower of its own stands away from home (an outpost, more than LAND_CIRCLE + OUTPOST_GAP cells out). */
+  private isOutpost(m: MatchState, home: number, l: Lodge): boolean {
+    return chord2(m.graph.topo, home, l.node) > stepsChord2(m.graph, (LAND_CIRCLE + OUTPOST_GAP) * 10);
+  }
+
+  private placeOutpost(at: { face: number; i: number; j: number; facing: number }, out: CommandPayload[]): void {
+    out.push({ type: 'PlaceBuilding', building: BUILDING_TYPES[BT_TOWER]!.name, ...at });
+    this.outposts++;
+  }
+
+  /**
+   * Whether a building could go here once the tribe's land reached it: the
+   * spot is fine but for the land rule (checked without it), and none of it
+   * is on ground it hasn't explored or on another tribe's land.
+   */
+  private claimable(m: MatchState, tribe: number, face: number, i: number, j: number, facing: number, btype: number, ctx: SpotContext): boolean {
+    if (checkLodgeSpot(m, face, i, j, facing, btype, -1, ctx) !== SPOT_OK) return false;
+    const nodes = footprintAt(m, face, i, j, btype, facing);
+    if (!nodes) return false;
+    const own = 1 << tribe;
+    return nodes.every((u) => (ctx.land[u]! & ~own) === 0 && explored(m, tribe, u));
+  }
+
+  /**
+   * A spot for a tower that will give land to the building spot `want` (a
+   * Dock, say): 3 to 6 steps from it, clear of its footprint and walkway,
+   * nearest first; null if there is none.
+   */
+  private claimNear(m: MatchState, tribe: number, want: { face: number; i: number; j: number; facing: number }, ctx: SpotContext):
+    { face: number; i: number; j: number; facing: number } | null {
+    const n = m.graph.n;
+    const anchor = m.graph.topo.uniqueOf[(want.face * n + want.j) * n + want.i]!;
+    const keep = new Set(footprintAt(m, want.face, want.i, want.j, BT_DOCK, want.facing) ?? []);
+    const wide = new Set<number>();
+    for (const u of keep) {
+      wide.add(u);
+      const base = u * MAX_NEIGHBOURS;
+      for (let k = 0; k < m.graph.count[u]!; k++) {
+        const v = m.graph.nbr[base + k]!;
+        wide.add(v);
+        for (let q = 0; q < m.graph.count[v]!; q++) wide.add(m.graph.nbr[v * MAX_NEIGHBOURS + q]!);
+      }
+    }
+    const cands: number[] = [];
+    bfs(m.graph, anchor, 6, (u, depth) => {
+      if (depth >= 3 && land(m, u)) cands.push(u);
+      return true;
+    });
+    const t = m.tribes[tribe]!;
+    for (const u of cands) {
+      const { face, i, j } = gridOf(m, u);
+      const facing = defaultFacing(m, t, face, i, j);
+      if (checkLodgeSpot(m, face, i, j, facing, BT_TOWER, tribe, ctx) !== SPOT_OK) continue;
+      const nodes = footprintAt(m, face, i, j, BT_TOWER, facing)!;
+      if (nodes.some((v) => wide.has(v))) continue;
+      return { face, i, j, facing };
+    }
+    return null;
+  }
+
+  /** Whether fewer than FOREST_LOW grown trees stand within FOREST_NEAR cells of `node`. */
+  private forestLow(m: MatchState, node: number): boolean {
+    const r2 = stepsChord2(m.graph, FOREST_NEAR * 10);
+    let trees = 0;
+    for (const e of m.entities.list) {
+      if (e.kind !== KIND_TREE || e.dead || e.growth !== TREE_FULL || e.logs <= 0) continue;
+      if (chord2(m.graph.topo, node, e.node) <= r2 && ++trees >= FOREST_LOW) return false;
+    }
+    return true;
+  }
+
+  private nearForest(m: MatchState, node: number): boolean {
+    return !this.forestLow(m, node);
+  }
+
+  /**
+   * A spot for an outpost tower: on explored land OUTPOST_MIN to
+   * OUTPOST_SEARCH steps from home, outside its own land and off every other
+   * tribe's, where the most grown trees stand within 6 cells (then the
+   * nearest home). At most one look every OUTPOST_RETRY that finds nothing.
+   */
+  private outpostSpot(m: MatchState, tribe: number, home: number, ctx: SpotContext):
+    { face: number; i: number; j: number; facing: number } | null {
+    if (this.noOutpostAt >= 0 && m.tick - this.noOutpostAt < OUTPOST_RETRY) return null;
+    const depthOf = new Map<number, number>();
+    bfs(m.graph, home, OUTPOST_SEARCH, (u, depth) => {
+      if (!land(m, u)) return false;
+      if (depth >= OUTPOST_MIN && ctx.land[u] === 0 && explored(m, tribe, u)) depthOf.set(u, depth);
+      return true;
+    });
+    const trees: number[] = [];
+    for (const e of m.entities.list) {
+      if (e.kind === KIND_TREE && !e.dead && e.growth === TREE_FULL && e.logs > 0) trees.push(e.node);
+    }
+    const near2 = stepsChord2(m.graph, 60);
+    // Candidates every third point (by node id order within each depth), scored by trees round them.
+    const cands = [...depthOf.keys()].filter((u) => u % 3 === 0).sort((a, b) => depthOf.get(a)! - depthOf.get(b)! || a - b);
+    const t = m.tribes[tribe]!;
+    let best: { face: number; i: number; j: number; facing: number } | null = null;
+    let bestScore = -1, looked = 0;
+    for (const u of cands) {
+      let score = 0;
+      for (const v of trees) if (chord2(m.graph.topo, u, v) <= near2) score++;
+      if (score <= bestScore) continue;
+      const { face, i, j } = gridOf(m, u);
+      const facing = defaultFacing(m, t, face, i, j);
+      if (checkLodgeSpot(m, face, i, j, facing, BT_TOWER, tribe, ctx) !== SPOT_OK) continue;
+      best = { face, i, j, facing };
+      bestScore = score;
+      if (++looked >= 40) break;
+    }
+    if (!best) this.noOutpostAt = m.tick;
+    return best;
   }
 }
 

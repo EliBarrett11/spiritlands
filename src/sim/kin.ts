@@ -213,6 +213,8 @@ export type SimEvent =
   | { type: 'birth'; lodge: number; unit: number; node: number }
   | { type: 'trainQueued' | 'trainFailed' | 'trainStart'; lodge: number; node: number }
   | { type: 'trained'; lodge: number; unit: number; node: number }
+  /** Stage 14a: a unit lodge was wrecked while training: the Kin inside (`unit`, a new entity) comes out of the door, still a Kin. */
+  | { type: 'trainCancelled'; lodge: number; unit: number; node: number }
   | { type: 'castStart'; unit: number; spell: number; node: number }
   | { type: 'spellRelease'; unit: number; spell: number; node: number; from: number; tribe: number }
   | { type: 'fizzle'; unit: number; node: number }
