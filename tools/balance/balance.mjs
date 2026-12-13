@@ -36,9 +36,13 @@ const SWEEP = Array.from({ length: 20 }, (_, k) => k + 1);
  * Re-picked at stage 12 (charging, the full spell book): 24 and 31 now run
  * 40 and 49 minutes. 23 and 34 are the cheapest of seeds 21-45 to play (17
  * and 18 minutes, Heron wins) and 21 is the cheapest Bison win (28 minutes).
- * To be picked again after the stage 12 balance step.
+ * Re-picked after the stage 12 balance step (charging plans, the new spell
+ * rules, 2 tier-3 spells a wave on Normal): 21 and 23 now run 42 minutes
+ * and past 60. 34, 44 and 43 are the cheapest of seeds 21-45 to play (19,
+ * 32 and 26 minutes; 0.4-0.9 ms a tick), 34 a Heron win, 43 and 44 Bison
+ * wins with Land Bridges cast.
  */
-export const QUICK = [21, 23, 34];
+export const QUICK = [34, 43, 44];
 
 const only = process.argv[2] ? process.argv[2].split(',').map(Number) : null;
 // (QUICK_TRY=21,22,...: extra seeds to play while choosing new quick seeds; they go into latest.jsonl only.)

@@ -28,7 +28,7 @@ export const QUICK: Record<number, Recorded> = Object.fromEntries(
   Object.entries(recorded.quick).map(([k, v]) => [Number(k), v as Recorded]),
 );
 
-/** Each tribe wins 8-12 of the 20, and at least 18 end within 60 minutes. */
+/** Each tribe wins 8-12 of the 20, and all 20 end within 60 minutes (the target; stage 11 and before allowed 18). */
 export function meetsTarget(table: Record<number, Recorded>): { wins: number[]; ended: number } {
   const rows = Object.values(table);
   const wins = [0, 1].map((t) => rows.filter((r) => r.winner === t).length);
