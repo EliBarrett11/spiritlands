@@ -27,6 +27,7 @@ import { TICK_RATE } from '../sim/state';
 import { UNIT_NAMES } from './names';
 import { PANEL_KINDS } from './armyControl';
 import { ASSET_BASE } from './assets';
+import { vehiclePortrait } from './model/vehicles/registry'; // 14a
 import { GLYPHS, type GlyphName } from './ui/glyphs';
 import { glyph, h, setTip, uiButton, type TipContent } from './ui/kit';
 import { ensureTheme } from './ui/theme';
@@ -281,10 +282,12 @@ export class VehiclePanel {
     const b = VEHICLE_BUILD[v.kind]!;
     const title = b.name;
     if (this.title.textContent !== title) this.title.textContent = title;
-    const picId = v.kind === KIND_CANOE ? 'boat' : 'balloon';
-    if (this.pic.dataset.id !== picId) {
-      this.pic.dataset.id = picId;
-      this.pic.innerHTML = `<img src="${ASSET_BASE}sprites/${picId}.png" alt="">`;
+    // 14a: the model's portrait (made at load, like the buildings'), not the old picture.
+    const picId = v.kind === KIND_CANOE ? 'canoe' : 'balloon';
+    const url = vehiclePortrait(picId);
+    if (this.pic.dataset.id !== picId + (url ? '' : '-')) {
+      this.pic.dataset.id = picId + (url ? '' : '-');
+      this.pic.innerHTML = url ? `<img src="${url}" alt="">` : '';
     }
     const max = vehicleMaxHp(v.kind);
     const hpText = `${Math.max(0, v.hp)} / ${max}`;
@@ -414,10 +417,6 @@ export class VehicleClient {
   /** Effects for the frame (after the effects engine has begun it). */
   updateFx(dt: number, time: number): void {
     this.fx.update(dt, this.view.drawn, time);
-  }
-
-  finish(camera: THREE.Camera): void {
-    this.view.finish(camera);
   }
 
   /** U: unload the selected vehicle. Returns whether one was selected (else U is a spell key). */

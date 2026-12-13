@@ -32,6 +32,7 @@
 import * as THREE from 'three';
 import type { BuildingModel } from './building';
 import { BUILDING_MODELS } from './registry';
+import { VEHICLE_MODELS } from './vehicles/registry';
 import { loadModelAtlas, type ModelAtlas } from './atlas';
 import {
   applyPixelLook, MODEL_LAYER, modelMaterials, useAtlas, useModelPass, type ModelMeshKind,
@@ -161,6 +162,8 @@ export interface LodgeFx {
   hide?: boolean;
   /** 11h(H): always the full model (the debug pages, the portraits). */
   full?: boolean;
+  /** 14a: its height scaled by this (a falling balloon sags); 1 or unset: as built. */
+  stretch?: number;
 }
 
 /**
@@ -249,7 +252,7 @@ export type ModelBuilder = (seed: number) => BuildingModel;
  * have a model, and how to build it: the registry (registry.ts; the Lodge
  * and, until 11h fills them in, placeholder boxes for the rest).
  */
-export const DEFAULT_MODEL_LOOKUP = (type: string): ModelBuilder | null => BUILDING_MODELS[type]?.build ?? null;
+export const DEFAULT_MODEL_LOOKUP = (type: string): ModelBuilder | null => BUILDING_MODELS[type]?.build ?? VEHICLE_MODELS[type]?.build ?? null; // 14a: + the vehicles
 
 /** Replaces the lookup (tests). */
 export function setModelLookup(f: (type: string) => ModelBuilder | null): void {
@@ -534,7 +537,9 @@ export class ModelBuildingView {
     p.type = type;
     p.hide = !!look.hide; // 11i(3)
     lodgePlacement(ground, normal, facing, modelWorldPerStep(cell, type), p);
-    t.inst.add(id, placementMatrix(p, _m), look);
+    placementMatrix(p, _m);
+    if (look.stretch !== undefined && look.stretch !== 1) { const e = _m.elements; e[4]! *= look.stretch; e[5]! *= look.stretch; e[6]! *= look.stretch; } // 14a
+    t.inst.add(id, _m, look);
     const k = p.scale;
     // The box the camera sees: across the screen and up the ground normal.
     const up = p.up.clone();

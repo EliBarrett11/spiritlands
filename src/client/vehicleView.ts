@@ -1,27 +1,27 @@
 // Stage 11b: drawing the canoe and the balloon (client only; it reads the
-// sim's Vehicle entities and never changes them).
+// sim's Vehicle entities and never changes them). Stage 14a: both are real
+// 3D models (model/vehicles/), drawn by the buildings' instanced model view
+// (model/lodgeView.ts) with the same atlas, pixel look, outline, light and
+// tribe colours; the old pictures are gone.
 //
-// The canoe lies on the water like a building picture (grounded, leaned back
-// at the buildings' angle), mirrored and turned in its plane so its long axis
-// follows its heading on screen (vehicleLook.ts: canoeScreenPose), and bobs.
-// Its passengers sit in a row along the deck on their idle picture, cut off
-// at the hull, rocking with a short paddle stroke while it moves. An empty
-// canoe rocks at its pier. Sinking, it tilts and slides under (the bottom of
-// the picture is cut away as it goes down), and its passengers are thrown
-// out, ragdolling, into a splash.
+// The canoe lies on the water along its heading (no mirroring), sits low,
+// pitches and rolls on the waves and bobs; an empty one rocks at its pier.
+// Its passengers sit in a row on the thwarts, each its picture's top half
+// with its depth at its seat, so the hull's near side hides the hips; each
+// paddles with a modelled paddle (its own instance), the blades dipping in
+// turn. Sinking (the sim's 3 s), it tips bow down, rolls and slides forward
+// and under the water, and its passengers are thrown out, ragdolling.
 //
-// The balloon is a standing picture floating about six Kin heights over the
-// ground, following the ground's height smoothly, swaying, tilting into its
-// heading. Its passengers' heads show over the basket's rim. A soft shadow
-// on the ground marks exactly where it is, with the selection ring round it.
-// Balloons are drawn in their own batch after every ground sprite (no depth
-// test), so buildings and trees never cover them; one round the back of the
-// planet is skipped on the CPU. Lowering follows the sim's 2 s timer down;
-// falling sags, spins about itself and tips over on the way down.
+// The balloon floats with its basket about six Kin heights over the ground
+// (Vehicle.alt), following the ground's height smoothly, turned to its
+// heading, swaying and tilting into its movement. Its passengers' heads and
+// shoulders show over the basket's rim. A soft shadow on the ground marks
+// where it is, with the selection ring round it. Lowering follows the sim's
+// 2 s timer down; falling (2.5 s) it sags, spins about itself and tips over.
 //
 // Every frame this fills `drawn` (where each is, its wake and paddle points,
 // its burner) for vehicleFx.ts, and pushes screen boxes (for picking: the
-// balloon's whole picture in the air), health bars and decals into the
+// balloon's whole shape in the air), health bars and decals into the
 // EntityView it draws beside.
 
 import * as THREE from 'three';
@@ -34,24 +34,22 @@ import {
 } from '../sim/entities';
 import { KIN_ABOARD } from '../sim/kin';
 import { HEIGHT_SCALE, PLANET_RADIUS, type PlanetView } from './planetMesh';
-import { type EntityView, ROLE_ART, ROLE_SCALE, positionDir } from './entityView';
+import { type EntityView, FOOT_DEPTH_BIAS_CELLS, ROLE_ART, ROLE_SCALE, positionDir } from './entityView';
 // 11e(D): a new canoe or balloon waits at its yard; 11h(H): its lodge's model hides its own balloon or canoe meanwhile.
 import { YARD_CELLS, balloonWaitPoint, canoeWaitPoint, vehicleWaiting, waitWeight } from './model/buildingRules';
-import { modelBuildings } from './model/lodgeView';
+import { modelBuildings, placeToWorld, type ModelBuildingView, type LodgePlacement } from './model/lodgeView';
+import { CANOE, PADDLE, canoeSeatPoint } from './model/vehicles/canoe';
+import { BALLOON } from './model/vehicles/balloon';
 import type { PackedAtlas, SpriteFrame } from './spriteAtlas';
-import { DECAL_HOVER, DECAL_SELECT, DECAL_SHADOW, DECAL_TRIBE, GROUNDED_LEAN_DEG, SpriteBatch } from './spriteBatch';
+import { DECAL_HOVER, DECAL_SELECT, DECAL_SHADOW, DECAL_TRIBE } from './spriteBatch';
 import { FOG_SEEN } from './fogView';
-import { lighting } from './shaders';
 import { type AnimLibrary, frameSlot, ragdollTime } from './anims';
 import {
-  BALLOON_CRUISE_KIN, BALLOON_FALL_TICKS, BALLOON_HEAD_SHARE, BALLOON_HEIGHT_KIN, BALLOON_LOWER_TICKS, BALLOON_POINTS, BALLOON_SWAY,
-  CANOE_ANCHOR, CANOE_BOB, CANOE_CELLS, CANOE_ROCK, CANOE_SINK_TICKS, CANOE_SITTER_SHARE,
-  anchored, approachAltitude, balloonCruise, balloonFall, balloonSeat, canoeScreenPose, canoeSeat, canoeSink, cropFrame,
+  BALLOON_CRUISE_KIN, BALLOON_FALL_TICKS, BALLOON_HEAD_SHARE, BALLOON_LOWER_TICKS, BALLOON_SWAY,
+  CANOE_DRAFT, CANOE_ROCK, CANOE_SINK_TICKS, CANOE_SITTER_SHARE, CANOE_WAVES, PADDLE_STROKE,
+  approachAltitude, balloonCruise, balloonFall, canoeSink,
   fallAltitude, lowerAltitude, topOf, vehicleMaxHp, wreckProgress,
 } from './vehicleLook';
-
-/** Stage 11b (merge): how much of the shared moonlight balloons get. */
-const AIR_MOON = 0.3;
 
 /** A vehicle as drawn this frame (for the effects). */
 export interface DrawnVehicle {
@@ -130,17 +128,14 @@ const SWIMMER_SHARE = 0.4;
 
 const _p = new THREE.Vector3();
 const _q = new THREE.Vector3();
-const _n = new THREE.Vector3();
 const _up = new THREE.Vector3();
-const _away = new THREE.Vector3();
-const _tall = new THREE.Vector3();
 const _right = new THREE.Vector3();
 const _view = new THREE.Vector3();
-const _cu = new THREE.Vector3();
 const _ndc = new THREE.Vector3();
-const _sort = new THREE.Vector3();
 const _h = new THREE.Vector3();
 const _s = new THREE.Vector3();
+const _qa = new THREE.Quaternion();
+const _qb = new THREE.Quaternion();
 
 /** The heading of a vehicle (its 16.16 unit step on its face) as a world direction along the ground at `up`. */
 export function headingOf(v: Vehicle, up: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 | null {
@@ -154,8 +149,6 @@ export function headingOf(v: Vehicle, up: THREE.Vector3, out: THREE.Vector3): TH
 }
 
 export class VehicleView {
-  /** Balloons: drawn after every ground sprite, in front of them all. */
-  readonly air: SpriteBatch;
   readonly drawn: DrawnVehicle[] = [];
   /** Debug pages' fake vehicles (null: none). */
   extras: VehicleExtras | null = null;
@@ -171,18 +164,11 @@ export class VehicleView {
   /** 11h(H): the lodges with their vehicle waiting (their model's balloon or canoe hidden; EntityView reads it). */
   private waiting = new Set<number>();
 
+  /** 14a: the paddles drawn last frame (model ids), to forget the ones no longer drawn. */
+  private paddles = new Set<number>();
+  private paddlesNow = new Set<number>();
+
   constructor(private atlas: PackedAtlas, private anims: AnimLibrary, private ev: EntityView) {
-    this.air = new SpriteBatch(atlas.texture);
-    const m = this.air.mesh.material as THREE.ShaderMaterial;
-    // Over every ground sprite: no depth test or write (the planet's far side is culled on the CPU).
-    m.depthTest = false;
-    m.depthWrite = false;
-    this.air.mesh.renderOrder = 1.95;
-    // Stage 11b (merge): balloons get a dimmer moon of their own (set each frame
-    // from the shared one). The full moonlight and rim washed the light envelope
-    // out pale at night; ground sprites keep the shared uniform.
-    m.uniforms.uMoonColor = { value: new THREE.Color() };
-    this.air.sortByBase = false;
     this.kinH = (KIN_HEIGHT_MILLI / 1000) * ev.cell;
     const kf = atlas.has('kin_idle') ? atlas.get('kin_idle').frames[0]! : null;
     this.kinPx = kf ? this.kinH / kf.h : 0;
@@ -242,15 +228,13 @@ export class VehicleView {
     match: MatchState, view: PlanetView, camera: THREE.PerspectiveCamera, alpha: number, time: number, w: number, h: number,
     opts: VehicleDrawOptions,
   ): void {
-    this.air.beginFrom(camera.position);
-    ((this.air.mesh.material as THREE.ShaderMaterial).uniforms.uMoonColor!.value as THREE.Color)
-      .copy(lighting.uMoonColor.value).multiplyScalar(AIR_MOON);
     this.drawn.length = 0;
+    const ml = modelBuildings();
+    this.paddlesNow.clear();
     this.thrown.clear();
     const dt = this.lastTime < 0 ? 0 : Math.min(0.25, Math.max(0, time - this.lastTime));
     this.lastTime = time;
     const seen = new Set<number>();
-    const balloons: { v: Vehicle; dir: THREE.Vector3; dist: number }[] = [];
     const waiting = this.waiting; // 11h(H): Balloon Lodges and Docks with their vehicle waiting
     waiting.clear();
     this.ev.hiddenParts = waiting;
@@ -263,14 +247,14 @@ export class VehicleView {
       if (v.tribe !== this.ev.localTribe && this.ev.known(match, v.node) < FOG_SEEN && !this.extras?.vehicles.includes(v)) continue;
       const dir = this.dirOf(match, v, alpha, new THREE.Vector3());
       if (this.waitAtYard(match, v, dir)) waiting.add(v.home);
-      if (v.kind === KIND_CANOE) this.drawCanoe(match, view, camera, v, dir, alpha, time, dt, w, h, opts);
-      else balloons.push({ v, dir, dist: camera.position.distanceToSquared(dir.clone().multiplyScalar(PLANET_RADIUS)) });
+      if (!ml?.ready) continue;
+      if (v.kind === KIND_CANOE) this.drawCanoe(match, view, camera, ml, v, dir, alpha, time, dt, w, h, opts);
+      else this.drawBalloon(match, view, camera, ml, v, dir, alpha, time, dt, w, h, opts);
     }
     this.drawSwimmers(match, view, camera, alpha, time);
-    // Far balloons first, so nearer ones cover them.
-    balloons.sort((a, b) => b.dist - a.dist);
-    for (const b of balloons) this.drawBalloon(match, view, camera, b.v, b.dir, alpha, time, dt, w, h, opts);
-    for (const id of this.tracks.keys()) if (!seen.has(id)) { this.tracks.delete(id); this.prev.delete(id); }
+    for (const id of this.tracks.keys()) if (!seen.has(id)) { this.tracks.delete(id); this.prev.delete(id); ml?.forget(id); }
+    for (const id of this.paddles) if (!this.paddlesNow.has(id)) ml?.forget(id);
+    [this.paddles, this.paddlesNow] = [this.paddlesNow, this.paddles];
     for (const id of this.born.keys()) if (!seen.has(id)) this.born.delete(id); // 11e(D)
   }
 
@@ -305,12 +289,6 @@ export class VehicleView {
       this.track(v.id).heading.copy(pl.fwd);
     }
     return vehicleWaiting({ idle: v.state === VEH_IDLE, alt: v.kind === KIND_BALLOON ? v.alt : 0, distCells: dist });
-  }
-
-  /** Uploads the balloons' batch (call with EntityView.finish). */
-  finish(camera: THREE.Camera): void {
-    this.air.end();
-    this.air.setCamera(camera);
   }
 
   /** Common per-frame bookkeeping: the drawn speed and the hits (for the health bar). */
@@ -415,11 +393,49 @@ export class VehicleView {
 
   // --- the canoe
 
+  /** A model's placement axes turned by pitch (about its right: + tips the front down) and roll (about its front). */
+  private tilt(up: THREE.Vector3, fwd: THREE.Vector3, pitch: number, roll: number, outUp: THREE.Vector3, outFwd: THREE.Vector3): void {
+    _right.crossVectors(up, fwd).normalize();
+    _qa.setFromAxisAngle(_right, pitch);
+    _qb.setFromAxisAngle(fwd, roll);
+    _qa.multiply(_qb);
+    outUp.copy(up).applyQuaternion(_qa);
+    outFwd.copy(fwd).applyQuaternion(_qa);
+  }
+
+  /** Whether a heading points left on screen (the sitters' pictures face it), with a little hold near straight on. */
+  private facesLeft(t: Track, pos: THREE.Vector3, heading: THREE.Vector3, camera: THREE.Camera, w: number, h: number): boolean {
+    if (this.project(pos, camera, w, h)) {
+      const x0 = _ndc.x;
+      if (this.project(_p.copy(pos).addScaledVector(heading, this.ev.cell), camera, w, h)) {
+        const dx = _ndc.x - x0;
+        if (Math.abs(dx) > 2) t.flip = dx < 0;
+      }
+    }
+    return t.flip;
+  }
+
+  /** The screen box round a placed model's box (steps), or null off screen. */
+  private screenBox(p: LodgePlacement, min: readonly number[], max: readonly number[], camera: THREE.Camera, w: number, h: number): { x0: number; x1: number; y0: number; y1: number } | null {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let k = 0; k < 8; k++) {
+      placeToWorld(p, k & 1 ? max[0]! : min[0]!, k & 2 ? max[1]! : min[1]!, k & 4 ? max[2]! : min[2]!, _q);
+      if (!this.project(_q, camera, w, h)) continue;
+      x0 = Math.min(x0, _ndc.x); x1 = Math.max(x1, _ndc.x); y0 = Math.min(y0, _ndc.y); y1 = Math.max(y1, _ndc.y);
+    }
+    if (!(x1 > x0) || x1 < -50 || x0 > w + 50 || y1 < -50 || y0 > h + 50) return null;
+    return { x0, x1, y0, y1 };
+  }
+
+  /** The point a sitter's depth is taken at: `at`, pushed back from the camera by the sprites' foot bias (so the depth is `at`'s own). */
+  private depthAt(at: THREE.Vector3, camera: THREE.Camera): THREE.Vector3 {
+    return at.clone().addScaledVector(_view.subVectors(camera.position, at).normalize(), -FOOT_DEPTH_BIAS_CELLS * this.ev.cell);
+  }
+
   private drawCanoe(
-    match: MatchState, view: PlanetView, camera: THREE.PerspectiveCamera, v: Vehicle, dir: THREE.Vector3,
+    match: MatchState, view: PlanetView, camera: THREE.PerspectiveCamera, ml: ModelBuildingView, v: Vehicle, dir: THREE.Vector3,
     alpha: number, time: number, dt: number, w: number, h: number, opts: VehicleDrawOptions,
   ): void {
-    if (!this.atlas.has('boat')) return;
     const { ev } = this;
     const cell = ev.cell;
     const t = this.track(v.id);
@@ -428,80 +444,44 @@ export class VehicleView {
     const surface = ev.groundPos(view, dir, new THREE.Vector3(), 0);
     const overWater = view.heightAt(dir) <= 0.05;
     this.follow(t, v, surface, dt, time);
-    const heading = this.heading(v, t, up, camera);
+    const heading = this.heading(v, t, up, camera).clone();
     const wrecked = v.state === VEH_WRECKED;
     const sinkT = wrecked ? wreckProgress(v.timer, CANOE_SINK_TICKS, alpha) : 0;
     const sink = canoeSink(sinkT);
     const empty = v.passengers.length === 0;
     const moving = v.state === VEH_MOVING || t.speed > 0.15;
-    // The bob, and an empty canoe's rocking at the pier.
-    const bob = Math.sin(time * CANOE_BOB.rate + t.phase * 6.3) * cell * CANOE_BOB.lift * (1 - sinkT);
-    const pos = surface.clone().addScaledVector(up, bob);
-    // How the heading looks on screen: its angle, and how foreshortened it is.
-    let sdx = 0, sdy = 0, fore = 1;
-    if (this.project(pos, camera, w, h)) {
-      const x0 = _ndc.x, y0 = _ndc.y;
-      if (this.project(_p.copy(pos).addScaledVector(heading, cell), camera, w, h)) {
-        sdx = _ndc.x - x0; sdy = y0 - _ndc.y;
-        const side = _s.crossVectors(up, heading).normalize();
-        if (this.project(_p.copy(pos).addScaledVector(side, cell), camera, w, h)) {
-          const sl = Math.hypot(_ndc.x - x0, _ndc.y - y0);
-          fore = sl > 1e-6 ? Math.hypot(sdx, sdy) / sl : 1;
-        }
-      }
-    }
-    const pose = canoeScreenPose(sdx, sdy, fore, t.flip);
-    t.flip = pose.flip;
-    let rot = pose.rot;
-    rot += Math.sin(time * CANOE_BOB.rate * 0.7 + t.phase * 3) * CANOE_BOB.roll * (1 - sinkT);
-    if (empty && !moving && !wrecked) rot += Math.sin(time * CANOE_ROCK.rate + t.phase * 4) * CANOE_ROCK.angle;
-    // Sinking: the bow goes down first (the leading end tips toward the water).
-    const lead = pose.frontU >= 0.5 !== pose.flip ? -1 : 1; // which way "bow down" turns on screen
-    rot += lead * sink.tilt;
-
-    const base = this.atlas.get('boat').frames[0]!;
-    const frame0 = anchored(base, CANOE_ANCHOR[0], CANOE_ANCHOR[1]);
-    const height = (CANOE_CELLS * cell * base.h) / base.w;
-    // The grounded picture's axes (as the sprite shader lays it): right along the ground, tall leaning back.
-    this.groundedAxes(pos, camera);
-    const right = _right.clone(), tall = _tall.clone();
-    const at = (u: number, vv: number, out: THREE.Vector3, r = rot, sx = pose.sx): THREE.Vector3 => {
-      const lx = (pose.flip ? frame0.anchorX - u : u - frame0.anchorX) * height * (base.w / base.h) * sx;
-      const ly = (vv - frame0.anchorY) * height;
-      const c = Math.cos(r), sn = Math.sin(r);
-      return out.copy(pos).addScaledVector(right, lx * c - ly * sn).addScaledVector(tall, lx * sn + ly * c);
-    };
-    // Sliding under: the picture moves down its own plane and its bottom is cut away at the waterline.
-    let frame = frame0;
-    let drawH = height;
-    const drawPos = pos.clone();
-    if (sink.under > 0) {
-      frame = cropFrame(frame0, sink.under);
-      drawH = height * (1 - sink.under);
-      drawPos.addScaledVector(tall, -height * sink.under * 0.85);
-      frame = { ...frame, anchorY: (frame0.anchorY - sink.under * 0.15) / (1 - sink.under) };
-    }
-    const toCam = _view.subVectors(camera.position, pos).normalize();
-    const hullSort = _sort.copy(pos).addScaledVector(toCam, cell * 0.6).clone();
+    const calm = 1 - sinkT;
+    // The waves: a bob, a pitch and a roll, out of step; an empty canoe at its pier rocks more.
+    const ph = t.phase * 6.3, W = CANOE_WAVES;
+    let pitch = Math.sin(time * W.rate * 0.8 + ph) * W.pitch * calm + sink.pitch;
+    let roll = Math.sin(time * W.rate * 1.1 + ph * 1.7) * W.roll * calm + sink.roll * (t.phase > 0.5 ? 1 : -1);
+    if (empty && !moving && !wrecked) roll += Math.sin(time * CANOE_ROCK.rate + ph) * CANOE_ROCK.angle;
+    if (moving && !wrecked) pitch -= 0.025; // the bow lifts a little under way
+    const lift = Math.sin(time * W.rate + ph) * W.lift * calm - (empty ? CANOE_DRAFT.empty : CANOE_DRAFT.loaded) - sink.under;
+    const origin = surface.clone().addScaledVector(up, lift * cell).addScaledVector(heading, sink.slide * cell);
+    const mUp = new THREE.Vector3(), mFwd = new THREE.Vector3();
+    this.tilt(up, heading, pitch, roll, mUp, mFwd);
     const selected = opts.selected === v.id;
     const hover = opts.hover === v.id;
-    ev.sprites.add(drawPos, frame, drawH, pose.flip, selected ? 0.2 : hover ? 0.3 : 0, 0, up, { // stage 11b: soft, or a selected canoe washes out at night
-      grounded: true, tribe: v.tribe, pose: { sx: pose.sx, sy: 1, shear: 0, rot }, sortPos: hullSort, opacity: sink.opacity,
+    ml.draw('canoe', v.id, origin, mUp, mFwd, camera, cell, {
+      tribe: v.tribe, highlight: selected ? 0.2 : hover ? 0.3 : 0, opacity: sink.opacity,
     });
+    const pl = ml.placed.get(v.id)!;
+    const side = pl.right.clone();
+    const toCam = _view.subVectors(camera.position, surface).normalize().clone();
 
-    // The passengers, in a row along the deck, cut off at the hull.
+    // The passengers, in a row on the thwarts, their hips inside the hull.
     const aboard = this.aboard(match, v, t);
     const strokes: THREE.Vector3[] = [];
     const landed: { pos: THREE.Vector3; water: boolean }[] = [];
-    const side = _s.crossVectors(up, heading).normalize().clone();
-    const facingLeft = pose.frontU < 0.5 !== pose.flip ? true : false;
+    const left = this.facesLeft(t, surface, heading, camera, w, h);
     for (const { k, seat } of aboard) {
       const still = this.still(k);
       if (!still) continue;
       const scale = ROLE_SCALE[k.role] ?? 1;
       const kh = still.h * this.kinPx * scale;
-      const [su, sv] = canoeSeat(seat, pose.frontU);
-      const seatPt = at(su, sv, new THREE.Vector3());
+      const sp = canoeSeatPoint(Math.min(seat, CANOE.seats - 1));
+      const seatPt = placeToWorld(pl, sp[0], sp[1], sp[2], new THREE.Vector3());
       if (wrecked) {
         // Thrown out as it goes down: an arc to the side, ragdolling, into a splash.
         const s = t.wreckAt >= 0 ? time - t.wreckAt - seat * 0.06 : 0;
@@ -529,104 +509,75 @@ export class VehicleView {
         });
         continue;
       }
-      // Paddling: a short stroke, the paddlers alternating sides.
-      const stroke = time * 2.6 + seat * 1.4 + t.phase * 6;
-      const paddling = moving && !wrecked;
-      const lean = paddling ? 0.13 * Math.sin(stroke) : 0.015 * Math.sin(time * 0.9 + seat);
+      // Sitting: the top of the picture from the hips, leaning with the stroke.
+      const stroke = time * PADDLE_STROKE.rate + seat * 1.4 + t.phase * 6;
+      const paddling = moving;
+      const lean = paddling ? 0.1 * Math.sin(stroke) : 0.015 * Math.sin(time * 0.9 + seat);
       const sitter = topOf(still, CANOE_SITTER_SHARE);
-      const sortP = _p.copy(seatPt).addScaledVector(toCam, cell * 0.75).clone();
-      ev.sprites.add(seatPt, sitter, kh * CANOE_SITTER_SHARE, facingLeft, 0, 0, up, {
-        tribe: k.tribe, sortPos: sortP, pose: { sx: 1, sy: 1 + (paddling ? 0.02 * Math.cos(stroke) : 0), shear: 0, rot: facingLeft ? -lean : lean },
+      ev.sprites.add(seatPt, sitter, kh * CANOE_SITTER_SHARE, left, 0, 0, mUp, {
+        tribe: k.tribe, sortPos: this.depthAt(seatPt, camera), pose: { sx: 1, sy: 1 + (paddling ? 0.02 * Math.cos(stroke) : 0), shear: 0, rot: left ? -lean : lean },
       });
-      if (paddling && this.atlas.has('fx_pole')) {
-        // The paddle: a short pole swept back along the hull, its blade dipping on the stroke.
-        const pole = this.atlas.get('fx_pole').frames[0]!;
-        const sideSign = seat % 2 === 0 ? 1 : -1;
-        const sweep = Math.sin(stroke);
-        const grip = seatPt.clone().addScaledVector(up, kh * 0.18).addScaledVector(side, sideSign * cell * 0.12);
-        const tilt = (facingLeft ? -1 : 1) * (0.55 + 0.4 * sweep);
-        ev.sprites.add(grip, { ...pole, anchorY: 0.85 }, kh * 0.55, false, 0, 0, up, {
-          sortPos: _p.copy(grip).addScaledVector(toCam, cell * (sideSign > 0 ? 0.8 : 0.7)).clone(),
-          pose: { sx: 1, sy: 1, shear: 0, rot: tilt },
-        });
+      // The paddle (its own model): held at chest height on the paddler's side (sides alternate down
+      // the row), swept fore and aft with the stroke, the blade dipping in; resting, it lies back along the hull.
+      const sideSign = seat % 2 === 0 ? 1 : -1;
+      const sweep = paddling ? Math.sin(stroke) : -0.9;
+      const dip = paddling ? Math.max(0, Math.cos(stroke)) : 0;
+      const grip = placeToWorld(pl, sideSign * 0.1, sp[1] + 0.2 + 0.03 * dip, sp[2] + 0.04 * sweep, new THREE.Vector3());
+      // The shaft runs from the grip down past the gunwale: outward, and back along the hull with the sweep.
+      const out = paddling ? PADDLE_STROKE.out + 0.15 * dip : 1.15;
+      const back = sweep * PADDLE_STROKE.sweep;
+      const shaft = _s.copy(mUp).multiplyScalar(-Math.cos(out)).addScaledVector(side, sideSign * Math.sin(out))
+        .addScaledVector(mFwd, -Math.sin(back)).normalize();
+      const pUp = shaft.clone().negate();
+      const pFwd = new THREE.Vector3().crossVectors(mFwd, pUp);
+      const pid = -(v.id * 8 + seat) - 1;
+      this.paddlesNow.add(pid);
+      ml.draw('paddle', pid, grip, pUp, pFwd, camera, cell, { tribe: v.tribe });
+      if (paddling) {
         // The blade enters the water as the stroke starts.
         const prev = t.strokes[seat];
-        const ph = ((stroke / (Math.PI * 2)) % 1 + 1) % 1;
-        if (prev !== undefined && prev > 0.7 && ph < 0.3) {
-          const blade = seatPt.clone().addScaledVector(side, sideSign * cell * 0.42).addScaledVector(heading, cell * 0.15);
-          blade.setLength(surface.length());
-          strokes.push(blade);
+        const phs = ((stroke / (Math.PI * 2)) % 1 + 1) % 1;
+        if (prev !== undefined && prev > 0.7 && phs < 0.3) {
+          strokes.push(grip.clone().addScaledVector(shaft, PADDLE.length * cell).setLength(surface.length()));
         }
-        t.strokes[seat] = ph;
+        t.strokes[seat] = phs;
       }
     }
 
-    // On the water: a soft shadow, the tribe's mark, and the selection or hover ring.
-    const ringR = cell * CANOE_CELLS * 0.5;
-    ev.decals.add(surface, ringR * 0.7, DECAL_SHADOW, 0.55 * sink.opacity, up, heading, 2.2);
-    // (No tribe pad under a canoe: its hull band and bow cloths carry the tribe colour, and a pad reads as a halo on water.)
-    if (selected) ev.decals.add(surface, ringR * 0.6, DECAL_SELECT, 1, up, heading, 1.9);
-    else if (hover) ev.decals.add(surface, ringR * 0.6, DECAL_HOVER, 1, up, heading, 1.9);
+    // On the water: a soft shadow along the hull, and the selection or hover ring.
+    const half = CANOE.length / 2;
+    ev.decals.add(surface, cell * half * 0.62, DECAL_SHADOW, 0.45 * sink.opacity, up, heading, 3.2);
+    if (selected) ev.decals.add(surface, cell * half * 0.7, DECAL_SELECT, 1, up, heading, 3.0);
+    else if (hover) ev.decals.add(surface, cell * half * 0.7, DECAL_HOVER, 1, up, heading, 3.0);
 
-    // Picking: the picture's box on screen.
-    if (!wrecked && this.facing(pos, camera)) {
-      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-      for (const [u, vv] of [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0.5]] as const) {
-        if (!this.project(at(u, vv, _p), camera, w, h)) continue;
-        x0 = Math.min(x0, _ndc.x); x1 = Math.max(x1, _ndc.x); y0 = Math.min(y0, _ndc.y); y1 = Math.max(y1, _ndc.y);
-      }
-      if (x1 > x0 && x1 > -50 && x0 < w + 50 && y1 > -50 && y0 < h + 50) {
-        // Units in it count as on it: the box reaches up over their heads.
-        const top = aboard.length > 0 ? y0 - (y1 - y0) * 0.25 : y0;
-        ev.screen.push({ id: v.id, kind: KIND_CANOE, x: (x0 + x1) / 2, y: y1, top, halfW: (x1 - x0) / 2, depth: camera.position.distanceTo(pos) });
+    // Picking: the model's box on screen (units in it count as on it: the box reaches over their heads).
+    if (!wrecked && this.facing(surface, camera)) {
+      const top = aboard.length > 0 ? CANOE.rim + 0.38 : CANOE.postTop;
+      const bx = this.screenBox(pl, [-CANOE.beam / 2, CANOE.keel, -half], [CANOE.beam / 2, top, half], camera, w, h);
+      if (bx) {
+        ev.screen.push({ id: v.id, kind: KIND_CANOE, x: (bx.x0 + bx.x1) / 2, y: bx.y1, top: bx.y0, halfW: (bx.x1 - bx.x0) / 2, depth: camera.position.distanceTo(surface) });
         const max = vehicleMaxHp(KIND_CANOE);
         const a = v.hp < max ? this.barAlpha(t, time, selected) : 0;
-        if (a > 0) ev.bars.push({ x: (x0 + x1) / 2, y: top - 4, hp: Math.max(0, v.hp) / max, convert: -1, caller: false, tribe: v.tribe, alpha: a, wide: true });
+        if (a > 0) ev.bars.push({ x: (bx.x0 + bx.x1) / 2, y: bx.y0 - 4, hp: Math.max(0, v.hp) / max, convert: -1, caller: false, tribe: v.tribe, alpha: a, wide: true });
       }
     }
-    const bow = at(pose.frontU, 0.5, new THREE.Vector3()).setLength(surface.length());
-    const stern = at(1 - pose.frontU, 0.5, new THREE.Vector3()).setLength(surface.length());
+    const bow = placeToWorld(pl, 0, 0, half, new THREE.Vector3()).setLength(surface.length());
+    const stern = placeToWorld(pl, 0, 0, -half, new THREE.Vector3()).setLength(surface.length());
     const ended = wrecked && sinkT >= 0.98 && !t.ended;
     if (ended) t.ended = true;
     this.drawn.push({
       id: v.id, kind: KIND_CANOE, tribe: v.tribe, state: v.state, pos: surface.clone(), ground: surface.clone(), up: up.clone(),
       heading: heading.clone(), speed: wrecked ? 0 : t.speed, t: sinkT, overWater, bow, stern, side, strokes,
-      burner: surface.clone(), burn: 0, envelope: surface.clone(), alt: 0, height, landed, ended,
+      burner: surface.clone(), burn: 0, envelope: surface.clone(), alt: 0, height: CANOE.postTop * cell, landed, ended,
     });
-  }
-
-  /** The grounded picture's right and tall axes at `pos` (as spriteBatch.ts's shader lays a building), into _right and _tall. */
-  private groundedAxes(pos: THREE.Vector3, camera: THREE.Camera): void {
-    const up = _n.copy(pos).normalize();
-    _cu.setFromMatrixColumn(camera.matrixWorld, 1);
-    _away.copy(_cu).addScaledVector(up, -_cu.dot(up));
-    const back = (GROUNDED_LEAN_DEG * Math.PI) / 180;
-    if (_away.lengthSq() > 1e-6) _away.normalize().negate();
-    else _away.subVectors(camera.position, pos).addScaledVector(up, -_q.subVectors(camera.position, pos).dot(up)).normalize();
-    _tall.copy(up).multiplyScalar(Math.cos(back)).addScaledVector(_away, -Math.sin(back)).normalize();
-    _right.crossVectors(up, _away).normalize();
-  }
-
-  /** A standing picture's right and tall axes at `pos` (as the shader leans units toward the screen's up), into _right and _tall. */
-  private standingAxes(pos: THREE.Vector3, camera: THREE.Camera): void {
-    const up = _n.copy(pos).normalize();
-    const view = _view.subVectors(camera.position, pos).normalize();
-    const elev = view.dot(up);
-    const lean = 0.85 * THREE.MathUtils.smoothstep(elev, 0.3, 0.9);
-    _cu.setFromMatrixColumn(camera.matrixWorld, 1);
-    _cu.addScaledVector(view, -_cu.dot(view));
-    _tall.copy(up);
-    if (_cu.lengthSq() > 1e-6) _tall.lerp(_cu.normalize(), lean).normalize();
-    _right.crossVectors(_tall, view).normalize();
   }
 
   // --- the balloon
 
   private drawBalloon(
-    match: MatchState, view: PlanetView, camera: THREE.PerspectiveCamera, v: Vehicle, dir: THREE.Vector3,
+    match: MatchState, view: PlanetView, camera: THREE.PerspectiveCamera, ml: ModelBuildingView, v: Vehicle, dir: THREE.Vector3,
     alpha: number, time: number, dt: number, w: number, h: number, opts: VehicleDrawOptions,
   ): void {
-    if (!this.atlas.has('balloon')) return;
     const { ev, kinH } = this;
     const cell = ev.cell;
     const t = this.track(v.id);
@@ -653,105 +604,96 @@ export class VehicleView {
     }
     const climb = dt > 0 && t.lastAlt >= 0 ? (t.alt - t.lastAlt) / dt : 0;
     t.lastAlt = t.alt;
-    const heading = this.heading(v, t, up, camera);
-    const swayS = Math.sin(time * BALLOON_SWAY.rate + t.phase * 6.3);
+    const heading = this.heading(v, t, up, camera).clone();
     const base = up.clone().multiplyScalar(t.ground + t.alt * kinH);
-    // A slow drift with the sway.
-    const sideW = _s.setFromMatrixColumn(camera.matrixWorld, 0);
-    base.addScaledVector(sideW, swayS * cell * 0.06 * (1 - fallT));
     this.follow(t, v, base, dt, time);
     if (!this.facing(base, camera)) {
       this.drawn.push(this.drawnBalloon(v, t, base, groundPt, up, heading, overWater, fallT, 0, base, base, 0, [], false));
       return;
     }
 
-    const frame = this.atlas.get('balloon').frames[0]!;
-    const height = BALLOON_HEIGHT_KIN * kinH;
-    // Tilt into its heading on screen (the top leans the way it goes), the sway, and a fall's spin and sag.
-    let lean = 0;
-    if (t.speed > 0.1 && this.project(base, camera, w, h)) {
-      const x0 = _ndc.x;
-      if (this.project(_p.copy(base).addScaledVector(heading, cell), camera, w, h)) {
-        const sx = _ndc.x - x0;
-        lean = -Math.sign(sx) * Math.min(1, Math.abs(sx) / 30) * BALLOON_SWAY.tilt * Math.min(1, t.speed / 0.8);
-      }
-    }
-    let rot = swayS * BALLOON_SWAY.angle + lean;
-    let sx = 1, sy = 1, flip = false;
+    // The sway (about both axes, out of step), the tilt into its movement, and a fall's spin, sag and tip.
+    const ph = t.phase * 6.3;
+    const S = BALLOON_SWAY;
+    const air = Math.min(1, t.alt / 1.5); // on the ground it stands still
+    let pitch = (Math.sin(time * S.rate + ph) * S.angle + S.tilt * Math.min(1, t.speed / 0.8)) * air;
+    let roll = Math.sin(time * S.rate * 0.77 + ph * 1.9) * S.angle * air;
+    let fwd = heading;
+    let stretch = 1, opacity = 1;
     if (wrecked) {
       const f = balloonFall(fallT, t.phase > 0.5 ? 1 : -1);
-      sx = f.sx; sy = f.sy; flip = f.flip; rot += f.rot;
+      fwd = heading.clone().applyAxisAngle(up, f.spin);
+      roll += f.tip;
+      pitch *= 1 - fallT;
+      stretch = f.sag;
+      opacity = f.opacity;
     }
+    const mUp = new THREE.Vector3(), mFwd = new THREE.Vector3();
+    this.tilt(up, fwd, pitch, roll, mUp, mFwd);
     const selected = opts.selected === v.id;
     const hover = opts.hover === v.id;
-    this.air.add(base, frame, height, flip, selected ? 0.2 : hover ? 0.3 : 0, 0, up, { // stage 11b: soft, or a selected balloon washes out at night
-      tribe: v.tribe, pose: { sx, sy, shear: 0, rot }, opacity: wrecked && fallT > 0.97 ? 0 : 1,
+    ml.draw('balloon', v.id, base, mUp, mFwd, camera, cell, {
+      tribe: v.tribe, highlight: selected ? 0.2 : hover ? 0.3 : 0, opacity, stretch,
     });
-    this.standingAxes(base, camera);
-    const right = _right.clone(), tall = _tall.clone();
-    const at = (u: number, vv: number, out: THREE.Vector3): THREE.Vector3 => {
-      const lx = (flip ? frame.anchorX - u : u - frame.anchorX) * height * (frame.w / frame.h) * sx;
-      const ly = (vv - frame.anchorY) * height * sy;
-      const c = Math.cos(rot), sn = Math.sin(rot);
-      return out.copy(base).addScaledVector(right, lx * c - ly * sn).addScaledVector(tall, lx * sn + ly * c);
-    };
-    // Heads over the rim.
+    const pl = ml.placed.get(v.id)!;
+    const B = BALLOON;
+    const at = (x: number, y: number, z: number, out = new THREE.Vector3()) => placeToWorld(pl, x, y * stretch, z, out);
+
+    // Heads and shoulders over the rim (their depth at the rim, inside the basket).
     const aboard = this.aboard(match, v, t);
     const landed: { pos: THREE.Vector3; water: boolean }[] = [];
+    const left = this.facesLeft(t, base, heading, camera, w, h);
+    const q = B.half * 0.42;
+    const spots: [number, number][] = [[-q, q], [q, -q], [q, q], [-q, -q]];
     aboard.forEach(({ k }, idx) => {
       const still = this.still(k);
       if (!still) return;
       const kh = still.h * this.kinPx * (ROLE_SCALE[k.role] ?? 1);
-      if (wrecked) {
-        // Falling with it, thrown clear near the bottom: they ragdoll down to the ground.
-        if (fallT < 0.82) {
-          const head = topOf(still, BALLOON_HEAD_SHARE + 0.1);
-          this.air.add(at(balloonSeat(idx, aboard.length), BALLOON_POINTS.rim, new THREE.Vector3()), head, kh * (BALLOON_HEAD_SHARE + 0.1), idx % 2 === 1, 0, 0, up, {
-            tribe: k.tribe, pose: { sx: 1, sy: 1, shear: 0, rot: rot + 0.4 * Math.sin(time * 9 + idx) },
-          });
-        } else if (!t.ejected.has(k.id)) {
+      const [sx, sz] = spots[idx % 4]!;
+      // The cut (the share shown from the top) sits a little under the rim.
+      const cutY = B.floor + (kh / cell) * (1 - BALLOON_HEAD_SHARE);
+      const pos = at(sx, cutY, sz);
+      if (wrecked && fallT >= 0.82) {
+        if (!t.ejected.has(k.id)) {
           t.ejected.add(k.id);
-          landed.push({ pos: groundPt.clone().addScaledVector(sideW, (idx - 1.5) * cell * 0.5), water: overWater });
+          landed.push({ pos: groundPt.clone().addScaledVector(pl.right, (idx - 1.5) * cell * 0.5), water: overWater });
         }
         return;
       }
-      const head = topOf(still, BALLOON_HEAD_SHARE);
-      const bob = 0.012 * Math.sin(time * 1.3 + idx * 1.7);
-      this.air.add(at(balloonSeat(idx, aboard.length), BALLOON_POINTS.rim + bob, new THREE.Vector3()), head, kh * BALLOON_HEAD_SHARE, idx % 2 === 1, 0, 0, up, {
-        tribe: k.tribe, pose: { sx: 1, sy: 1, shear: 0, rot: rot * 0.8 },
+      const shake = wrecked ? 0.4 * Math.sin(time * 9 + idx) : 0.04 * Math.sin(time * 1.3 + idx * 1.7);
+      ev.sprites.add(pos, topOf(still, BALLOON_HEAD_SHARE), kh * BALLOON_HEAD_SHARE, idx % 2 === 1 ? !left : left, 0, 0, mUp, {
+        tribe: k.tribe, sortPos: this.depthAt(pos, camera), pose: { sx: 1, sy: 1, shear: 0, rot: shake },
       });
     });
 
     // On the ground: the shadow right under it (smaller and fainter the higher it is), and the rings.
     const hi = Math.min(1, t.alt / BALLOON_CRUISE_KIN);
     const nrm = ev.groundNormal(view, dir, cell * 0.8, new THREE.Vector3());
-    ev.decals.add(groundPt, cell * (1.35 - 0.35 * hi), DECAL_SHADOW, 1 - 0.3 * hi, nrm);
+    ev.decals.add(groundPt, cell * (1.35 - 0.35 * hi), DECAL_SHADOW, (1 - 0.3 * hi) * opacity, nrm);
     if (!wrecked) ev.decals.add(groundPt, cell * 0.35, DECAL_TRIBE + Math.max(0, v.tribe), ev.markerStrength * 0.7, nrm);
     if (selected) ev.decals.add(groundPt, cell * 0.95, DECAL_SELECT, 1, nrm);
     else if (hover) ev.decals.add(groundPt, cell * 0.95, DECAL_HOVER, 1, nrm);
 
-    // Picking: the whole picture in the air (and its shadow below, see selection.ts).
-    if (!wrecked && this.project(base, camera, w, h)) {
-      const bx = _ndc.x, by = _ndc.y;
-      if (this.project(at(0.5, 1, _p), camera, w, h)) {
-        const top = _ndc.y;
-        const halfW = Math.abs(by - top) * (frame.w / frame.h) * 0.5;
-        if (bx > -80 && bx < w + 80 && by > -80 && top < h + 80) {
-          ev.screen.push({ id: v.id, kind: KIND_BALLOON, x: bx, y: by, top, halfW, depth: camera.position.distanceTo(base) * 0.98 });
-          const max = vehicleMaxHp(KIND_BALLOON);
-          const a = v.hp < max ? this.barAlpha(t, time, selected) : 0;
-          if (a > 0) ev.bars.push({ x: bx, y: top - 4, hp: Math.max(0, v.hp) / max, convert: -1, caller: false, tribe: v.tribe, alpha: a, wide: true });
-        }
+    // Picking: the whole balloon in the air (and its shadow below, see selection.ts).
+    if (!wrecked) {
+      const bx = this.screenBox(pl, [-B.maxR, 0, -B.maxR], [B.maxR, B.top, B.maxR], camera, w, h);
+      if (bx && this.project(base, camera, w, h)) {
+        const by = _ndc.y, cx = _ndc.x;
+        ev.screen.push({ id: v.id, kind: KIND_BALLOON, x: cx, y: by, top: bx.y0, halfW: (bx.x1 - bx.x0) / 2, depth: camera.position.distanceTo(base) * 0.98 });
+        const max = vehicleMaxHp(KIND_BALLOON);
+        const a = v.hp < max ? this.barAlpha(t, time, selected) : 0;
+        if (a > 0) ev.bars.push({ x: cx, y: bx.y0 - 4, hp: Math.max(0, v.hp) / max, convert: -1, caller: false, tribe: v.tribe, alpha: a, wide: true });
       }
     }
     // The burner: steady when floating, brighter while it climbs, out when it falls.
     const burn = wrecked ? Math.max(0, 0.6 - fallT * 2) : Math.min(1, 0.35 + Math.max(0, climb) * 0.45 + (lowering ? -0.2 : 0));
-    const burner = at(BALLOON_POINTS.burner[0], BALLOON_POINTS.burner[1], new THREE.Vector3());
-    const envelope = at(BALLOON_POINTS.envelope[0], BALLOON_POINTS.envelope[1], new THREE.Vector3());
+    const ex = ml.modelOf('balloon')!.anchors.extra!;
+    const burner = at(ex.burner![0], ex.burner![1], ex.burner![2]);
+    const envelope = at(ex.envelope![0], ex.envelope![1], ex.envelope![2]);
     const ended = wrecked && fallT >= 0.97 && !t.ended;
     if (ended) t.ended = true;
     this.drawn.push(this.drawnBalloon(v, t, base, groundPt, up, heading, overWater, wrecked ? fallT : lowering ? wreckProgress(v.timer, BALLOON_LOWER_TICKS, alpha) : 0,
-      burn, burner, envelope, height, landed, ended));
+      burn, burner, envelope, B.top * cell, landed, ended));
   }
 
   private drawnBalloon(

@@ -160,10 +160,11 @@ export function untouchedParts(m: BuildingModel): string[] {
 }
 
 /** Vertices outside ±footprint/2 on x or z (strict), or below -0.1. */
-export function fitsFootprint(m: BuildingModel, footprint: [number, number] = m.size.footprint): string[] {
+export function fitsFootprint(m: BuildingModel, footprint: [number, number] = m.size.footprint, outside: (p: BuildingPart) => boolean = () => false): string[] {
   const out: string[] = [];
   const hw = footprint[0] / 2, hd = footprint[1] / 2;
   for (const p of m.parts) {
+    if (outside(p)) continue;
     if (p.min[0] <= -hw || p.max[0] >= hw) out.push(`${p.name}: x ${p.min[0].toFixed(3)}..${p.max[0].toFixed(3)} outside ±${hw}`);
     if (p.min[2] <= -hd || p.max[2] >= hd) out.push(`${p.name}: z ${p.min[2].toFixed(3)}..${p.max[2].toFixed(3)} outside ±${hd}`);
     if (p.min[1] < -0.1) out.push(`${p.name}: y ${p.min[1].toFixed(3)} below -0.1`);
@@ -228,6 +229,8 @@ export interface CheckOptions {
   doorNode?: [number, number, number];
   /** Seed for the build (default 1). */
   seed?: number;
+  /** Stage 14a: parts allowed past the footprint (the Dock's canoe, out on the water where a built one waits). */
+  outside?: (p: BuildingPart) => boolean;
 }
 
 /**
@@ -238,7 +241,7 @@ export function checkBuilding(name: string, build: (seed: number) => BuildingMod
   describe(`modelled building ${name}: the standard checks`, () => {
     const m = build(o.seed ?? 1);
     it('has geometry', () => expect(m.solid.getAttribute('position').count).toBeGreaterThan(0));
-    it('fits its footprint', () => expect(fitsFootprint(m, o.footprint ?? m.size.footprint)).toEqual([]));
+    it('fits its footprint', () => expect(fitsFootprint(m, o.footprint ?? m.size.footprint, o.outside)).toEqual([]));
     if (o.doorNode) it('has a door one Kin tall at the sim door node', () => expect(doorProblems(m, o.doorNode!)).toEqual([]));
     it('every part touches what it rests on', () => expect(untouchedParts(m)).toEqual([]));
     it('has nothing above its top', () => expect(aboveTop(m)).toEqual([]));

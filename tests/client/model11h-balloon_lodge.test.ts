@@ -18,7 +18,8 @@ describe('stage 11h: the Balloon Lodge rules', () => {
     expect(cut.cloth.getIndex()!.count).toBeLessThan(m.cloth.getIndex()!.count);
     expect(cut.solid.getIndex()!.count).toBeLessThan(m.solid.getIndex()!.count);
     expect(cut.solid.getIndex()!.count).toBeGreaterThan(0);
-    expect(cut.feathers.getIndex()!.count).toBe(m.feathers.getIndex()!.count);
+    // 14a: the shared balloon's ropes bow in the wind (feathers mesh); the mast's feather crown stays.
+    expect(cut.feathers.getIndex()!.count).toBeGreaterThan(0);
   });
 
   it('waits a built balloon in front of the ramp, outside the footprint, on the door node line', () => {
@@ -51,7 +52,8 @@ describe('stage 11h: the Balloon Lodge rules', () => {
     // The railing comes to about a Kin's waist; the hut is lower than the mast; the crown is the top.
     expect(part('rail0').max[1]).toBeGreaterThan(0.3);
     expect(part('rail0').max[1]).toBeLessThan(0.5);
-    expect(m.anchors.top).toBeLessThan(2.2);
+    // 14a: the shared balloon (envelope 3 Kin tall) stands full on the deck: the top.
+    expect(m.anchors.top).toBeLessThan(3.0);
     expect(m.anchors.top).toBeGreaterThan(1.2);
   });
 });

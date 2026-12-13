@@ -223,6 +223,7 @@ const FRAG = /* glsl */ `
   uniform float uKeyGrey;     // the tribe key's grey (linear)
   uniform vec3 uKeyTint;      // the colour of untribed masked texels (the painted blue)
   uniform float uGlow;
+  uniform float uSeaR; // 14a: the sea's radius (0: no sea): no outline below it (a canoe's keel, a sinking hull, a Dock's stilts)
   uniform float uUnlit;
   varying vec2 vUv;
   varying vec4 vRect;
@@ -297,6 +298,7 @@ const FRAG = /* glsl */ `
       gl_FragColor = vec4(1.0);
       return;
     #elif defined(PASS_NORMAL)
+      if (length(vWorld) < uSeaR) discard; // 14a: under the water the outline would draw over it
       vec3 sn = normalize(vShellV);
       if (!gl_FrontFacing) sn = -sn;
       // Octahedral normal, view depth, outline group.
@@ -381,6 +383,8 @@ export const MODEL_UNIFORMS = {
   uKeyGrey: { value: 0.35 },
   uKeyTint: { value: TRIBE_LINEAR[1]!.clone() },
   uGlow: { value: MODEL_GLOW },
+  /** 14a: the sea's radius in world units (the game sets it; 0 on the debug pages). */
+  uSeaR: { value: 0 },
   uUnlit: { value: 0 },
   uFx11i: { value: 1 }, // 11i(1)
 };

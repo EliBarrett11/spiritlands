@@ -66,9 +66,12 @@ export const WAIT_FAR_CELLS = 2.2;
  */
 export const YARD_CELLS = 4.5;
 
-/** Where a new canoe waits: on the water at the Dock's pier node (`extra.pier`), on the ground plane. Null without it. */
+/**
+ * Where a new canoe waits: on the water where the Dock model's own canoe lies (`extra.canoe`; stage 14a: the
+ * shared canoe model, just past the pier node `extra.pier`), on the ground plane. Null without either.
+ */
 export function canoeWaitPoint(m: BuildingModel, p: LodgePlacement, out = new THREE.Vector3()): THREE.Vector3 | null {
-  const a = m.anchors.extra?.pier;
+  const a = m.anchors.extra?.canoe ?? m.anchors.extra?.pier;
   return a ? placeToWorld(p, a[0], 0, a[2], out) : null;
 }
 
