@@ -148,7 +148,7 @@ import {
   KIN_IDLE, KIN_SABOTAGE, KIN_TOWER, stepsChord2, KIN_ABOARD, JOB_BOARD,
 } from '../sim/kin';
 import {
-  SPOT_OK, type SpotContext, checkLodgeSpot, defaultFacing, footprintAt, levelJumpsAt, pierNode, lodgeById, spotContext,
+  SPOT_OK, SPOT_TERRITORY, type SpotContext, checkLodgeSpot, defaultFacing, footprintAt, levelJumpsAt, pierNode, lodgeById, spotContext,
 } from '../sim/lodges';
 import { LAND_CIRCLE, LAND_TOWER } from '../sim/territory';
 import { BALLOON_WOOD, CANOE_MAX, CANOE_WOOD, vehicleById, vehicleCount, wrecked } from '../sim/vehicles';
@@ -512,6 +512,10 @@ export class RivalAI {
   private noOutpostAt = -1;
   /** Stage 14a: outpost towers it has placed (for tests and the sweep). */
   outposts = 0;
+  /** Stage 14a: the tick it last placed one (-1: never); a lost one is put up again only after OUTPOST_RETRY. */
+  private outpostAt = -1;
+  /** Stage 14a: the Dock spot a claiming tower was put up for: the Dock goes there once the land is its own. */
+  private dockPlan: { face: number; i: number; j: number; facing: number } | null = null;
   /** Stage 11b: this wave goes by canoe, in these canoes. */
   bySea = false;
   boats: number[] = [];
@@ -622,34 +626,48 @@ export class RivalAI {
       let dock: { face: number; i: number; j: number; facing: number } | null = null;
       let claim: { face: number; i: number; j: number; facing: number } | null = null;
       const towerCost = BUILDING_TYPES[BT_TOWER]!.cost;
-      if (yard === BT_DOCK && tribe.wood >= BUILDING_TYPES[BT_DOCK]!.cost) {
+      const dockCost = BUILDING_TYPES[BT_DOCK]!.cost;
+      if (lodges.some((l) => l.btype === BT_DOCK)) this.dockPlan = null;
+      if (this.dockPlan && tribe.wood >= dockCost) {
+        // (The Dock it claimed a shore for, once the tower there is finished,
+        // whatever the sea check says by then. Anything but the land in the
+        // way: the plan is dropped and it looks again.)
+        const p = this.dockPlan;
+        const r = checkLodgeSpot(m, p.face, p.i, p.j, p.facing, BT_DOCK, tribe.id, ctx);
+        if (r === SPOT_OK) { dock = p; want = BT_DOCK; }
+        else if (r !== SPOT_TERRITORY) this.dockPlan = null;
+      }
+      if (dock) {
+        // (the planned Dock)
+      } else if (yard === BT_DOCK && tribe.wood >= dockCost) {
         dock = this.dockSpot(m, tribe.homeNode, this.seaNode, tribe.id, ctx, true);
         if (dock) want = BT_DOCK;
         else {
           // (A coast it can use outside its land: a tower by it first.)
           const far = outposts.length < MAX_OUTPOSTS_CRAMPED ? this.dockSpot(m, tribe.homeNode, this.seaNode, tribe.id, ctx, false) : null;
-          if (far) claim = this.claimNear(m, tribe.id, far, ctx);
-          if (!claim) this.noDockAt = m.tick;
+          if (far && this.outpostReady(m)) claim = this.claimNear(m, tribe.id, far, ctx);
+          if (claim) this.dockPlan = far;
+          else this.noDockAt = m.tick;
         }
       } else if (yard === BT_BALLOON) want = BT_BALLOON;
       const forestLow = builtHuts >= FOREST_HUTS && this.forestLow(m, tribe.homeNode);
       if (claim) {
-        if (tribe.wood >= towerCost) this.placeOutpost(claim, out);
+        if (tribe.wood >= towerCost) this.placeOutpost(m, claim, out);
       } else if (want >= 0 && tribe.wood >= BUILDING_TYPES[want]!.cost) {
         const spot = dock ?? this.buildSpot(m, tribe.homeNode, tribe.id, want, ctx, forestLow ? outposts : []);
         if (spot) out.push({ type: 'PlaceBuilding', building: BUILDING_TYPES[want]!.name, ...spot });
-        else if (outposts.length < MAX_OUTPOSTS_CRAMPED) {
+        else if (outposts.length < MAX_OUTPOSTS_CRAMPED && this.outpostReady(m)) {
           // No room left on its land: it claims more (the nearest open ground, by trees if it can).
           const at = this.outpostSpot(m, tribe.id, tribe.homeNode, ctx);
-          if (at) this.placeOutpost(at, out);
+          if (at) this.placeOutpost(m, at, out);
         }
         // Stage 9: out of flat land, the Spiritcaller levels some.
         this.noRoom = !spot;
-      } else if (forestLow && outposts.length < MAX_OUTPOSTS && !outposts.some((l) => this.nearForest(m, l.node))
+      } else if (forestLow && outposts.length < MAX_OUTPOSTS && this.outpostReady(m) && !outposts.some((l) => this.nearForest(m, l.node))
         && tribe.wood >= towerCost + BUILDING_TYPES[BT_HUT]!.cost) {
         // The trees near home are running out: a tower by a forest farther out, to build and gather round.
         const at = this.outpostSpot(m, tribe.id, tribe.homeNode, ctx);
-        if (at) this.placeOutpost(at, out);
+        if (at) this.placeOutpost(m, at, out);
       }
     }
 
@@ -2877,9 +2895,19 @@ export class RivalAI {
     return chord2(m.graph.topo, home, l.node) > stepsChord2(m.graph, (LAND_CIRCLE + OUTPOST_GAP) * 10);
   }
 
-  private placeOutpost(at: { face: number; i: number; j: number; facing: number }, out: CommandPayload[]): void {
+  private placeOutpost(m: MatchState, at: { face: number; i: number; j: number; facing: number }, out: CommandPayload[]): void {
     out.push({ type: 'PlaceBuilding', building: BUILDING_TYPES[BT_TOWER]!.name, ...at });
     this.outposts++;
+    this.outpostAt = m.tick;
+  }
+
+  /**
+   * Whether it may put up an outpost now: not within OUTPOST_RETRY of the
+   * last (one whose site was torn down is not put straight back up where
+   * the enemy stands).
+   */
+  private outpostReady(m: MatchState): boolean {
+    return this.outpostAt < 0 || m.tick - this.outpostAt >= OUTPOST_RETRY;
   }
 
   /**

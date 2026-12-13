@@ -3,7 +3,9 @@
 // them asked what a client asks on the way (the land, the ghost's snapping)
 // as the territory overlay and the ghost would. No AI sits on wood with
 // nowhere legal to build: none goes more than STUCK_MAX ticks with wood for a
-// hut and neither a site of its own nor a PlaceBuilding.
+// hut and neither a site of its own nor a PlaceBuilding, nor that long
+// wanting a building it has the wood for and finding no room (noRoom) with
+// no site of its own (an outpost tower's included) going up.
 
 import { describe, expect, it } from 'vitest';
 import { checksumState, createMatch, step, type MatchState } from '../../src/sim/state';
@@ -29,6 +31,7 @@ describe('stage 14a lockstep', () => {
     const a = side(14), b = side(14);
     const hut = BUILDING_TYPES[BT_HUT]!.cost;
     const idle = a.m.tribes.map(() => 0), worst = a.m.tribes.map(() => 0);
+    const cramped = a.m.tribes.map(() => 0), worstCramped = a.m.tribes.map(() => 0);
     for (let t = 0; t < TICKS; t++) {
       for (const s of [a, b]) for (const ai of s.ais) for (const c of ai.think(s.m)) s.q.push(c);
       const ca = a.q.take(a.m.tick), cb = b.q.take(b.m.tick);
@@ -41,12 +44,14 @@ describe('stage 14a lockstep', () => {
         const placed = ca.some((c) => c.type === 'PlaceBuilding' && c.player === tr.player);
         if (tr.defeated || tr.wood < hut || site || placed) idle[tr.id] = 0;
         else worst[tr.id] = Math.max(worst[tr.id]!, ++idle[tr.id]!);
+        if (tr.defeated || !a.ais[tr.id]!.noRoom || site || placed) cramped[tr.id] = 0;
+        else worstCramped[tr.id] = Math.max(worstCramped[tr.id]!, ++cramped[tr.id]!);
       }
     }
     expect(checksumState(b.m)).toBe(checksumState(a.m));
     expect(Array.from(landMap(b.m))).toEqual(Array.from(landMap(a.m)));
-    console.log(`longest with wood and no site, per tribe (ticks): ${worst.join(', ')}`);
-    for (const w of worst) expect(w).toBeLessThanOrEqual(STUCK_MAX);
+    console.log(`longest with wood and no site, per tribe (ticks): ${worst.join(', ')}; with no room and no site: ${worstCramped.join(', ')}`);
+    for (const w of [...worst, ...worstCramped]) expect(w).toBeLessThanOrEqual(STUCK_MAX);
   }, 600_000);
 });
 
