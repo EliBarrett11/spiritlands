@@ -542,7 +542,7 @@ body.ui-themed { font-family: var(--f-text); }
 .mu-title-screen.lobby-mode .title-vignette { background: radial-gradient(ellipse at center, rgba(3, 4, 8, .35) 30%, rgba(3, 4, 8, .8) 100%); }
 .lobby-panel { position: relative; width: 900px; padding: 18px 30px 22px; text-align: left; background-color: rgba(30, 20, 12, .92); }
 .lb-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
-.lb-title { margin: 0 0 4px; justify-content: flex-start; font-size: 30px; }
+.lb-title { margin: 0 0 4px; justify-content: flex-start; font-size: 30px; white-space: nowrap; }
 .lb-code { font: 700 14px/1 var(--f-display); letter-spacing: .14em; color: var(--bone-2); text-transform: uppercase; }
 .lb-code b { font-size: 26px; color: var(--spirit-2); letter-spacing: .22em; margin-left: 8px; text-shadow: 0 0 12px rgba(63, 232, 216, .45); }
 .lb-body { display: grid; grid-template-columns: 1fr 250px; gap: 28px; }

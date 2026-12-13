@@ -114,8 +114,15 @@ export class OnlineSession {
     this.phase = 'closed';
   }
 
-  /** Close without telling the relay (a test hook: the relay counts it as a drop). */
-  drop(): void {
+  /**
+   * Close without telling the relay (a test hook: the relay counts it as a
+   * drop). `stay` keeps it closed (no reconnect), as if the network were gone.
+   */
+  drop(stay = false): void {
+    if (stay) {
+      this.done = true;
+      this.cancelTimer();
+    }
     this.conn.close();
   }
 

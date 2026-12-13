@@ -67,7 +67,8 @@ import { FloatingText } from './floatText';
 import { BuildTool, LodgeLabels } from './buildTool';
 import { KIND_CIRCLE, KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_KIN, ROLE_SPEAR, ROLE_WANDERER, type Kin } from '../sim/entities';
 import { KIN_HOME, KIN_IDLE, KIN_MOVING, JOB_NONE } from '../sim/kin';
-import { housingOf } from '../sim/lodges';
+import { SPOT_OK, checkLodgeSpot, housingOf } from '../sim/lodges';
+import { buildingTypeOf } from '../sim/buildings';
 import { BUILDING_TYPES, TRAIN_QUEUE_MAX } from '../sim/buildings';
 import { TrainPanel } from './trainPanel';
 import { BuildingFx } from './buildingFx';
@@ -175,6 +176,8 @@ const HOME_ARMY_CELLS = 40;
 /** ...and again for that tribe only after its army has been gone this long (seconds). */
 const HOME_ARMY_EVERY_S = 60;
 /** Dev only, ?debug=desync[&desyncAt=N]: this client knocks hp off a Kin at tick N (default 300), to see the desync screen. */
+/** While catching up by fast replay, draw the world this often (ms). */
+const CATCH_UP_DRAW_MS = 500;
 const DEBUG_DESYNC_AT = (() => {
   if (!import.meta.env.DEV || typeof location === 'undefined') return -1;
   const q = new URLSearchParams(location.search);
@@ -441,7 +444,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   /** Why an online order went nowhere. */
   const noOrdersWhy = (lc: LockstepClient): string =>
     lc.myTribe < 0 ? 'You are watching this match' : lc.desync ? 'The match has stopped' : lc.paused ? 'The match is paused'
-      : lc.replaying ? 'Still rejoining…' : lc.myStatus === 'ai' ? 'The AI has your tribe until you catch up'
+      : lc.replaying ? (rejoining ? 'Still rejoining…' : 'Catching up…') : lc.myStatus === 'ai' ? 'The AI has your tribe until you catch up'
         : match.tribes[lc.myTribe]?.defeated !== undefined && match.tribes[lc.myTribe]!.defeated >= 0 ? 'Your tribe is gone: you are watching' : 'Orders are off';
   selection = new SelectionControl(
     renderer.domElement, camera,
@@ -927,6 +930,10 @@ export async function startGame(container: HTMLElement): Promise<void> {
   /** The relay's last `players` view (for the pings). */
   let lastPlayers: PlayerView[] = [];
   let desyncShown = false;
+  /** Set when a match (re)starts here: its first fast replay is a rejoin, shown as "Rejoining… 64%".
+   *  A later replay is only a lag catch-up: the world keeps being drawn, under the "Catching up" banner. */
+  let rejoining = false;
+  let catchUpDrawAt = -1e9;
   let report: { builder: ReportBuilder; name: string } | null = null;
   /** Our tribe: who we command and see the world as (selection, brush, effects, fog, HUD). */
   const setLocal = (t: number) => {
@@ -954,6 +961,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     pauseMenu.hide();
     desyncScreen.hide();
     desyncShown = false;
+    rejoining = true;
     report = null;
     controls!.keySpin.set(0, 0);
     fogOn = !lc.start.reveal;
@@ -1017,7 +1025,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
   });
   /** Every frame of an online match: the banner, the rejoin progress, the desync screen, the players panel, chat. */
   const netFrame = (lc: LockstepClient, nowS: number) => {
-    if (lc.replaying) rejoinOverlay.show(lc.progress);
+    if (!lc.replaying) rejoining = false;
+    if (rejoining) rejoinOverlay.show(lc.progress);
     else if (rejoinOverlay.visible) rejoinOverlay.hide();
     playersPanel.update(playerRows(lc));
     matchChat.update(nowS);
@@ -1043,7 +1052,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
       }
     }
     // The banner: a pause, our tribe in the AI's hands, catching up, watching.
-    if (lc.paused) {
+    if (lc.desync) netBanner.set('');
+    else if (lc.paused) {
       const by = lc.paused.by;
       const who = by >= 0 ? colourLabel(tribeColourOf(lc, by)) : 'The relay';
       const left = lc.myTribe >= 0 ? lc.paused.left[lc.myTribe] ?? 0 : -1;
@@ -1555,11 +1565,18 @@ export async function startGame(container: HTMLElement): Promise<void> {
       lc.frame(now);
       net!.session.pump();
       netFrame(lc, nowS);
-      if (lc.replaying) {
+      if (rejoining) {
         // "Rejoining… 64%": the world isn't drawn until the replay has caught up.
         requestAnimationFrame(frame);
         return;
       }
+      // A lag catch-up (fast replay on a slow page): the world is drawn twice a second,
+      // so the replay's slices get most frames and it can actually catch up.
+      if (lc.replaying && now - catchUpDrawAt < CATCH_UP_DRAW_MS) {
+        requestAnimationFrame(frame);
+        return;
+      }
+      catchUpDrawAt = now;
     }
     const menuUp = title.visible || (pauseMenu.visible && !lc);
     let alpha: number;
@@ -1841,8 +1858,34 @@ export async function startGame(container: HTMLElement): Promise<void> {
         get session() { return net?.session ?? null; }, get lc() { return net?.lc ?? null; },
         joinLobby, leaveOnline, openOnline, showPlayPanel, playPanel, playersPanel, matchChat, desyncScreen,
         /** Closes the socket without a word (the relay counts it as a drop). */
-        drop: () => net?.session.drop(),
+        drop: (stay = false) => net?.session.drop(stay),
         latency: () => net?.lc?.latency() ?? null,
+        /**
+         * Browser check: a few real orders through issue() (as the UI sends them):
+         * 'move' some of our Kin a few cells off, or 'build' a Lodge on the first
+         * free spot near home. Returns the command, or null.
+         */
+        order: (what: 'move' | 'build'): CommandPayload | null => {
+          const t = match.tribes[LOCAL_PLAYER];
+          if (!t || !net?.lc?.canCommand) return null;
+          const home = locOfNode(match, t.homeNode);
+          let cmd: CommandPayload | null = null;
+          if (what === 'move') {
+            const units = match.entities.list.filter((e) => e.kind === KIND_KIN && e.tribe === LOCAL_PLAYER && e.role === ROLE_KIN && isActive(e)).slice(0, 4).map((e) => e.id);
+            const k = match.tick % 4;
+            if (units.length) cmd = { type: 'MoveUnits', units, face: home.face, i: home.i + (k < 2 ? 4 : -4), j: home.j + (k % 2 ? 4 : -4) };
+          } else {
+            const bt = buildingTypeOf('lodge');
+            for (let r = 5; r < 14 && !cmd; r++) {
+              for (let a = 0; a < 16 && !cmd; a++) {
+                const i = home.i + Math.round(r * Math.cos((a * Math.PI) / 8)), j = home.j + Math.round(r * Math.sin((a * Math.PI) / 8));
+                if (checkLodgeSpot(match, home.face, i, j, 0, bt) === SPOT_OK) cmd = { type: 'PlaceBuilding', building: 'lodge', face: home.face, i, j, facing: 0 };
+              }
+            }
+          }
+          if (cmd) issue(cmd);
+          return cmd;
+        },
       },
       spells, spellFx, unitFx, vehicles, vehicleDebug, dust, groups, saveGroup, recallGroup, focusCaller, composer, goHome, startMatch, toMenu, title, endScreen, alerts, raiseAlert,
       get rivalAI() { return rivalAIs[0]?.ai ?? null; },
