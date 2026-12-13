@@ -25,13 +25,13 @@ export const CONTACT_SHADOW = true;
 export const CONTACT = {
   /** 11f(R): ×1.2 (was 0.75). */
   strength: 0.9,
-  /** 11f(R): the blur outside the edge, as a share of the footprint's shorter half side (was 0.42 cells). */
-  blurShare: 0.12,
+  /** 11f(R): the blur outside the edge, as a share of the footprint's shorter half side (was 0.42 cells). 11i(2): 0.16 (was 0.12). */
+  blurShare: 0.16,
   inner: 0.55,
-  /** The band's edge, as a share of the footprint (a little inside it: walls stand inside the plot's edge). 11f(R): was 0.92. */
-  fit: 0.93,
+  /** The band's edge, as a share of the footprint (a little inside it: walls stand inside the plot's edge). 11f(R): was 0.92. 11i(2): 0.98 (was 0.93): the models' footing stones stand at the edge, and the band stopped short of them. */
+  fit: 0.98,
   /** 11f(R): how far the soft edge reaches, as a share of the footprint (fit + blurShare). */
-  reach: 1.05,
+  reach: 1.14,
   /** Corner rounding, as a share of the shorter half side. */
   corner: 0.35,
 } as const;

@@ -29,6 +29,7 @@ import { KIN_HEIGHT_MILLI } from '../../sim/entities';
 import { ATLAS_MAX_LOD, type ModelAtlas } from './atlas';
 import { SLOTS } from './kit';
 import { FX11I_FRAG, FX11I_VERT_DECL, FX11I_VERT_MAIN } from './texFx11i'; // 11i(1)
+import { POLISH11I_FRAG } from './polish11i'; // 11i(2)
 
 /** A Kin sprite's height in atlas pixels (atlas.json `unitHeight`: kin_idle is 128 px tall). */
 export const KIN_SPRITE_PX = 128;
@@ -46,7 +47,7 @@ export const LIGHT_STEP_EDGE = 0.1;
 /** Below this mip level (log2 texels per pixel) the atlas is read at level 0 (crisp); above it, mipmapped. */
 export const MIP_START_LOD = 1.0;
 /** Outline colour: the colour under it × this. */
-export const OUTLINE_DARKEN = 0.35;
+export const OUTLINE_DARKEN = 0.25; // 11i(4): was 0.35 (closer to the unit sprites' dark outlines)
 /** Outline: a depth jump bigger than this share of the depth, or this many steps, is an edge. */
 export const OUTLINE_DEPTH_REL = 0.012;
 export const OUTLINE_DEPTH_STEPS = 0.05;
@@ -56,7 +57,7 @@ export const OUTLINE_GROUP_CREASE_DEG = 28;
 /** Half resolution: off by default (see the notes for the cost). */
 export const HALF_RES_DEFAULT = false;
 /** Glow brightness at full night (windows, lantern). */
-export const MODEL_GLOW = 1.2;
+export const MODEL_GLOW = 1.7; // 11i(3): was 1.2
 /** Feather sway (steps at the tip at wind strength 2.6) and cloth sway (steps at the hem). */
 export const FEATHER_SWAY = 0.035;
 export const CLOTH_SWAY = 0.03;
@@ -237,6 +238,7 @@ const FRAG = /* glsl */ `
   varying vec4 vFx;
   varying vec4 vFx2;
   ${FX11I_FRAG}
+  ${POLISH11I_FRAG}
 
   // One light term in soft steps.
   float stepL(float x) {
@@ -304,7 +306,7 @@ const FRAG = /* glsl */ `
       return;
     #else
     vec4 maps = textureLod(uMaps, a, lod);
-    vec3 rgb = fx11iSurface(c.rgb, mode, vRect, f, sizePx, lod); // 11i(1)
+    vec3 rgb = polishSurface(fx11iSurface(c.rgb, mode, vRect, f, sizePx, lod), mode); // 11i(1), 11i(2)
     // Tribe colour: masked texels are baked grey.
     if (maps.g > 0.01) {
       vec3 tint = vTint.w > 0.5 ? vTint.rgb : uKeyTint;
@@ -333,6 +335,7 @@ const FRAG = /* glsl */ `
     vec3 lg = lightStepped(normalize(vGroundN), up, sh, V);
     vec3 lf = lightStepped(n, up, sh, V);
     vec3 lit = nightGrade(rgb, up) * mix(lg, lf, uLightMix);
+    lit *= polishBaseAO(vLocalY, n, normalize(vGroundN)); // 11i(2): dark where walls meet the ground
     lit += rgb * fxPointLights(vWorld, n);
     if (uGlow > 0.0 && maps.r > 0.004 && burn < 0.5) {
       float dusk = 1.0 - smoothstep(-0.12, 0.28, dot(up, uSunDir));
