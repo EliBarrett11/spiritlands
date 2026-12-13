@@ -99,3 +99,41 @@ Every vertex is inside radius 2.6 (tested), and every standing stone vertex is b
 - The stone texture is cooler and greyer than the painting's warm sandstone.
 - No braids hang from the totem's headdress, and it has no bone tusks.
 - From the default camera the totem's face is seen from above, so its glow reads less than in the painting.
+
+## Campfire (2×2)
+
+`src/client/model/buildings/campfire.ts`, `buildCampfire(seed)`, test `tests/client/model11h-campfire.test.ts`. An extra lower shot: `campfire_low_front.jpg`.
+
+Built bottom up: the ring stones, the trodden earth, the embers, the log seat and its wrap, the bundles and their ropes, the fire logs, the forked sticks, the spit rod, and last the roast.
+
+### Measured sizes (steps)
+
+| Part | Size |
+| --- | --- |
+| Ring | 10 `stones`, size 0.16, at r 0.68 (outer edge under 0.95, tested) |
+| Earth | a `sand` disc r 0.62 |
+| Embers | a low `clay_hot` mound r 0.20, 0.035 tall (its cracks glow at night) |
+| Fire logs | 6 `bark` logs, r 0.03, from r 0.24 on the ground crossing at 0.17 |
+| Log seat | `bark`, 0.60 long, r 0.095 (about a third of a Kin tall), at z 0.40, a 0.24-wide `band_blue` wrap |
+| Bundles | 2 `cloth_blue` bundles, 0.24 × r 0.10 and 0.22 × r 0.088, two rope ties each, to the right |
+| Spit | 2 forked sticks at x ±0.36, z -0.36, 0.40 tall with prongs to 0.48; a rod across at 0.44; a `clay` roast 0.16 long with bone ends |
+| Top | 0.49 |
+
+### Anchors
+
+- `anchors.fire[0]` = (0, 0.10, 0): the logs' crossing, the existing fire effect's heart (buildingFx.ts `campfire`).
+- `anchors.smoke[0]` = (0, 0.55, 0): above the flame tops (the old `campfireTop`).
+- `anchors.extra.seat` (the seat's top) and `extra.spit` (the rod's middle).
+
+### Decisions
+
+- **The fire is not modelled.** It stays the existing live effect; the model gives it logs and a bed of glowing embers to burn on.
+- **10 ring stones** as listed, a little bigger than the plan's so the ring reads closed. The painting has more and smaller stones.
+- **Kept inside about ±0.95** (tested), so the dancers on the ring at ±1.5 stay clear.
+- **All solid:** the bundles are tribe-masked `cloth_blue` but don't sway (they are tied bundles lying on the ground), so they are on the solid mesh.
+
+### What's weak
+
+- The stones lack the painting's blue painted diamonds and zigzags (no plain-paint decal in the atlas; `diamond_glyph` glows cyan, wrong for a campfire).
+- No feathers hang from the forked sticks.
+- The earth disc is more orange than the painting's brown.

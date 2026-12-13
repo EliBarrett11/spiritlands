@@ -16,6 +16,7 @@ import { buildLodge } from './lodge';
 import { buildPlaceholder } from './buildings/placeholder';
 import { buildBalloonLodge } from './buildings/balloon_lodge';
 import { buildSpiritCircle } from './buildings/spirit_circle';
+import { buildCampfire } from './buildings/campfire';
 
 export interface RegistryEntry {
   build(seed: number): BuildingModel;
@@ -62,9 +63,8 @@ BUILDING_MODELS.balloon_lodge = { build: buildBalloonLodge, door: false, paintin
 // --- spirit_circle (round, not a BUILDING_TYPES entry): Spirit Circle
 BUILDING_MODELS.spirit_circle = { build: buildSpiritCircle, door: false, paintingId: 'spirit_circle' };
 
-// --- campfire (2×2): Campfire
-// TODO 11h: replace with buildCampfire from './buildings/campfire'.
-BUILDING_MODELS.campfire = { build: (seed) => buildPlaceholder(footprintOf('campfire'), seed), door: false, paintingId: 'campfire', placeholder: true };
+// --- campfire (2×2): Campfire (the fire is the existing effect at anchors.fire[0])
+BUILDING_MODELS.campfire = { build: buildCampfire, door: false, paintingId: 'campfire' };
 
 // ---------------------------------------------------------------------------
 
