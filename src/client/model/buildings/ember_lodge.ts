@@ -16,7 +16,7 @@
 
 import { DOOR_H, doorNodeOf, footprintOf, partsOf, topOf, type BuildingModel } from '../building';
 import {
-  GeoBuilder, MODE_DECAL, MODE_STRIP, add, beam, box, clothQuad, decalQuad, gableEnd, gemKnob, hipRoof, lathe, mul, norm,
+  GeoBuilder, MODE_STRIP, add, beam, box, clothQuad, decalQuad, gableEnd, gemKnob, glowDisc, hipRoof, lathe, mul, norm,
   orientedSurface, rng, stone, tube, type Rand, type V3,
 } from '../kit';
 
@@ -32,25 +32,6 @@ export const EMBER = {
   brazier: { x: 0.5, r: 0.085, h: 0.17 },
   banner: { w: 0.2, h: 0.34 },
 } as const;
-
-/** The lantern decal's glowing core (texels of its 33 × 77 image): bright warm glow for embers and vent mouths. */
-const CORE = { w: 33, h: 77, cx: 16.5, cy: 30, r: 4.5 };
-
-/** A glowing disc (the lantern's core mapped flat), centre `c`, facing `n`. */
-function glowDisc(b: GeoBuilder, c: V3, n: V3, radius: number, bulge = 0): void {
-  const nn = norm(n);
-  const ref: V3 = Math.abs(nn[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
-  const e1 = norm([ref[1] * nn[2] - ref[2] * nn[1], ref[2] * nn[0] - ref[0] * nn[2], ref[0] * nn[1] - ref[1] * nn[0]]);
-  const e2: V3 = [nn[1] * e1[2] - nn[2] * e1[1], nn[2] * e1[0] - nn[0] * e1[2], nn[0] * e1[1] - nn[1] * e1[0]];
-  const at = (u: number, v: number): V3 => {
-    const a = u * Math.PI * 2, rr = radius * (1 - v);
-    return add(add(c, add(mul(e1, Math.cos(a) * rr), mul(e2, Math.sin(a) * rr))), mul(nn, bulge * (1 - (1 - v) ** 2)));
-  };
-  orientedSurface(b, 12, 2, at, (u, v) => {
-    const a = u * Math.PI * 2;
-    return [(CORE.cx + Math.cos(a) * CORE.r * (1 - v)) / CORE.w, (CORE.cy + Math.sin(a) * CORE.r * (1 - v)) / CORE.h];
-  }, nn, { slot: 'lantern', mode: MODE_DECAL, closedU: true });
-}
 
 export function buildEmberLodge(seed: number): BuildingModel {
   const r: Rand = rng(seed * 7919 + 223);

@@ -817,3 +817,25 @@ export function gableEnd(b: GeoBuilder, a: V3, c: V3, top: V3, out: V3, slot: Sl
   const n = cross(sub(c, a), sub(top, a));
   b.faceted([dot(n, out) >= 0 ? [a, c, top] : [a, top, c]], slot);
 }
+
+/** 11h(B1): the lantern decal's glowing core (texels of its 33 × 77 image): bright warm glow for embers and vent mouths. */
+export const LANTERN_CORE = { w: 33, h: 77, cx: 16.5, cy: 30, r: 4.5 };
+
+/**
+ * 11h(B1): glowDisc: a glowing disc (the lantern's core mapped flat), centre `c`, facing `n`:
+ * embers, coals, torch flames' beds and vent mouths glow warm at night.
+ */
+export function glowDisc(b: GeoBuilder, c: V3, n: V3, radius: number, bulge = 0): void {
+  const nn = norm(n);
+  const ref: V3 = Math.abs(nn[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+  const e1 = norm([ref[1] * nn[2] - ref[2] * nn[1], ref[2] * nn[0] - ref[0] * nn[2], ref[0] * nn[1] - ref[1] * nn[0]]);
+  const e2: V3 = [nn[1] * e1[2] - nn[2] * e1[1], nn[2] * e1[0] - nn[0] * e1[2], nn[0] * e1[1] - nn[1] * e1[0]];
+  const at = (u: number, v: number): V3 => {
+    const a = u * Math.PI * 2, rr = radius * (1 - v);
+    return add(add(c, add(mul(e1, Math.cos(a) * rr), mul(e2, Math.sin(a) * rr))), mul(nn, bulge * (1 - (1 - v) ** 2)));
+  };
+  orientedSurface(b, 12, 2, at, (u, v) => {
+    const a = u * Math.PI * 2;
+    return [(LANTERN_CORE.cx + Math.cos(a) * LANTERN_CORE.r * (1 - v)) / LANTERN_CORE.w, (LANTERN_CORE.cy + Math.sin(a) * LANTERN_CORE.r * (1 - v)) / LANTERN_CORE.h];
+  }, nn, { slot: 'lantern', mode: MODE_DECAL, closedU: true });
+}

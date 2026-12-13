@@ -62,3 +62,28 @@ Weak:
 - **Vents:** still long and log-like next to the painting's stubby tubes.
 - **Walls:** they show only as a band from the default camera (the porch and posts take most of the front).
 - **Kerb:** it is busy at the close zoom.
+
+## War Lodge (`spear_lodge`, 4×2)
+
+Measured: 3.9 wide at the eaves (±1.95) × 1.9 deep, top 1.64 (the feather crest). The back wing is 0.72 to its eave and 1.1 to its ridge; the side wings are 0.58 and 0.93; the raised gable reaches 1.3. The door is 0.6 tall × 0.36 wide at x = -0.5, matching the sim node (-0.5, 1.5).
+
+- **Yard:** a `sand` floor (2.6 × 0.85) between the wings.
+- **Fence:** a log fence along the front (z 0.86) with rails and rope wraps. Its gate at x = -0.5 has two log leaves standing open inward.
+- **Torches:** 2 torch posts flank the gate, each with a rope bowl and glowing coals. They are the fire anchors and the lanterns.
+- **Wings:** three log wings in a U (walls in `logs`, bark corner posts with rope wraps, blue bands low on the outer walls, 9 glowing windows). The back wing is taller, with a hip roof. The side wings have lower hip roofs whose back ends run under the back roof. Blue bands run along the yard-side slopes.
+- **Gable:** a raised gable over the back door (ridge along z, hipped into the main roof at the back, a plank gable end at the front), carried on two door posts and a plank gable wall over the lintel.
+- **Over the door:** `crossed_spears` on the gable end and `banner_tall` hanging on the gable wall. A fixed crest of 11 feathers sits on a rope knot with a turquoise bead on the gable ridge.
+- **Props in the yard:** a `target` (the decal with its stand, a double-sided card), a practice dummy (a woven body and head on a post, cross feet, arms, rope wraps) and a spear rack (A-frames, a crossbar, 4 spears with stone tips).
+
+Decisions:
+- **The door node:** the node is at (-0.5, 1.5), one step in front of the fence and half a step left of centre. The door the sim uses is the back wing's door, so the door, the gate, the gable, the crest and the banner all sit on the node's line at x = -0.5. The wings stay symmetric about the footprint centre so the U fills the 4-wide footprint. The off-centre gable reads as a feature from the default camera.
+- **Back wing front:** it sits at z = +0.04, so the door is on the node's side of the centre (the door check). That leaves the yard 0.82 deep, about the painting's yard-to-wing ratio.
+- **The gate:** its leaves stand open so the way from the node to the door is clear. The props are kept clear of that path (tested).
+- **Torches:** the warm glow is the shared `glowDisc` (moved to the kit). The flames are the existing fire effect at `anchors.fire`.
+- **No smoke:** the painting shows none (`smoke: []`).
+
+Weak:
+- **Roofs:** the painting's wings are one continuous rounded thatch U. Here they are three hip roofs that intersect at the corners, so they read square. From the back, the back roof is a big plain slope.
+- **Depth:** the 2-deep footprint makes the whole lodge shallower than the painting, which looks deeper.
+- **Target:** it is a flat card (fine from the front, thin from the side).
+- **Torches by day:** the coals read as pale balls until the fire effect is drawn on them.
