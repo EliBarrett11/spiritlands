@@ -48,8 +48,8 @@ const DESPILL_RAMP = 25;
 /** Opaque islands smaller than this fraction of the image area are treated as noise. */
 const SPECK_FRACTION = 0.00003;
 
-import { processSheet, processStages, autoBase, WIND_ALPHA_MIN, WIND_ALPHA_MAX } from './anim-sheets.mjs';
-import { buildings3d, buildings6, propDepth, unitDepthStrip } from './art3d.mjs';
+import { processSheet, autoBase, WIND_ALPHA_MIN, WIND_ALPHA_MAX } from './anim-sheets.mjs';
+import { propDepth, unitDepthStrip } from './art3d.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -1001,8 +1001,6 @@ export async function processArt({ raw, out, manifest, art }) {
 
   for (const sub of ['textures', 'sprites', 'anims', 'icons', 'portraits', 'depth', 'buildings6']) rmSync(join(out, sub), { recursive: true, force: true });
   rmSync(join(artDir, 'depth'), { recursive: true, force: true });
-  const lib3d = { savePng, loadImage, keyMagenta, contentBounds, toSmoothArt, markTribeColour, tribeOptions, warn };
-  const on3d = (ctx) => buildings3d({ ...ctx, rawDir: raw, outDir: out, artDir, lib: lib3d });
   mkdirSync(out, { recursive: true });
 
   const atlas = {
@@ -1025,27 +1023,10 @@ export async function processArt({ raw, out, manifest, art }) {
   const sheetReports = [];
 
   for (const item of man.items) {
-    if (item.kind === 'views') {
-      await processViews(item, raw, out, atlas, report, on3d);
-      continue;
-    }
-    if (item.kind === 'fourViews') {
-      // Stage 11e: a v6 four-view sheet (tools/art3d.mjs buildings6); its front view becomes the flat picture.
-      try {
-        await processFourViews(item, raw, out, atlas, report, artDir);
-      } catch (err) {
-        warn(`${item.id}: failed to process the four-view sheet: ${err.message}`);
-        atlas.missing.push({ id: item.id, file: join(item.dir ?? '', item.file), kind: 'fourViews', error: err.message });
-      }
-      continue;
-    }
-    if (item.kind === 'stages') {
-      try {
-        await processStages(item, raw, out, atlas, report, { loadImage, toSmoothArt, findRawFile, BUILDING_WIDTH, readdirSync, existsSync, buildings3d: on3d });
-      } catch (err) {
-        warn(`${item.id}: failed to process stages: ${err.message}`);
-        atlas.missing.push({ id: item.id, file: item.dir ?? '', kind: 'stages', error: err.message });
-      }
+    // Stage 11h: buildings are models (src/client/model/); their pictures (views, v6 four-view
+    // sheets, stage pictures) are no longer processed. The art stays in art/raw/.
+    if (item.kind === 'views' || item.kind === 'fourViews' || item.kind === 'stages') {
+      warn(`${item.id}: building pictures are no longer processed (stage 11h: modelled buildings); remove it from the manifest`);
       continue;
     }
     const itemDir = item.dir ? join(raw, item.dir) : raw;
@@ -1554,155 +1535,6 @@ export function findBase(img) {
   return { y: b.y + b.h - 1, x: b.x + b.w / 2, run: 0 };
 }
 
-/** Horizontal centre of the content bounds of the lower half of the content. */
-export function lowerHalfCentre(img) {
-  const b = contentBounds(img);
-  if (!b) return null;
-  let x0 = img.w, x1 = -1;
-  for (let y = b.y + (b.h >> 1); y < b.y + b.h; y++) {
-    for (let x = b.x; x < b.x + b.w; x++) {
-      if (img.data[(y * img.w + x) * 4 + 3] > 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
-    }
-  }
-  return x1 < 0 ? null : (x0 + x1) / 2;
-}
-
-async function processViews(item, raw, out, atlas, report, on3d) {
-  const dir = join(raw, item.dir ?? '');
-  const files = existsSync(dir) ? readdirSync(dir) : [];
-  const names = {};
-  const missing = [];
-  for (const [view, file] of Object.entries(item.views)) {
-    const name = findRawFile(file, files, `${item.id}_${view}`);
-    if (name) names[view] = name;
-    else missing.push(view);
-  }
-  for (const view of missing) {
-    warn(`${item.id}: ${view} view "${item.views[view]}" not found in ${dir}`);
-    atlas.missing.push({ id: `${item.id}_${view}`, file: join(item.dir ?? '', item.views[view]), kind: 'views' });
-  }
-  if (!names.front) {
-    warn(`${item.id}: no front view; the game keeps the old art for it`);
-    return;
-  }
-  try {
-    const imgs = {};
-    for (const [view, name] of Object.entries(names)) {
-      imgs[view] = await loadImage(join(dir, name));
-      keyMagenta(imgs[view]);
-    }
-    // The front view sets the grid size and the scale for every view.
-    const front = imgs.front;
-    const grid = detectGrid(front);
-    const canvasW = front.w;
-    // Every view set shares one output resolution (VIEW_CANVAS_PX across the
-    // raw canvas), so world sizes compare between buildings. The front
-    // view's grid is used when its whole steps land near that cell size;
-    // otherwise even cells of that size.
-    const target = canvasW / (item.canvasPx ?? VIEW_CANVAS_PX);
-    let k = Math.max(1, Math.round(target / Math.max(1, grid.size)));
-    let cell = grid.size * k;
-    const useGrid = !item.smooth && grid.size > 1.5 && Math.abs(cell - target) <= target * 0.2;
-    if (!useGrid) { cell = target; k = 1; }
-    const small = {};
-    if (item.smooth) {
-      // Detailed art: every view scaled smoothly by one factor, set by the
-      // front view's content width (BUILDING_WIDTH), so views share a scale.
-      const fb = contentBounds(front);
-      cell = fb.w / BUILDING_WIDTH;
-      k = 1;
-    }
-    for (const [view, img] of Object.entries(imgs)) {
-      if (item.smooth) {
-        const b = contentBounds(img);
-        const sm = await toSmoothArt(img, Math.round(b.w / cell), { byWidth: true });
-        small[view] = sm.img;
-        continue;
-      }
-      let xs, ys;
-      if (useGrid && Math.abs(img.w - canvasW) <= 1) {
-        const dMin = Math.floor(grid.size), dMax = Math.max(dMin, Math.ceil(grid.size));
-        xs = view === 'front' ? grid.xs : bestCuts(edgeEnergy(img, 0), dMin, dMax).cuts;
-        ys = view === 'front' ? grid.ys : bestCuts(edgeEnergy(img, 1), dMin, dMax).cuts;
-        xs = mergeCuts(xs, k); ys = mergeCuts(ys, k);
-      } else {
-        xs = evenCuts(img.w, cell); ys = evenCuts(img.h, cell);
-      }
-      small[view] = pixelDownsample(img, xs, ys);
-      removeSpecks(small[view], 3);
-    }
-    // Line every view's base centre up on one anchor.
-    const bases = {};
-    let left = 0, right = 0, up = 0, down = 0;
-    for (const [view, img] of Object.entries(small)) {
-      const b = findBase(img);
-      if (!b) throw new Error(`${view} view is empty`);
-      // A building with one view centres on its lower half (smoke and tall
-      // tops ignored); with several views, on the base so views line up.
-      const single = Object.keys(small).length === 1;
-      const lower = single ? lowerHalfCentre(img) : null;
-      const bx = Math.round((lower ?? b.x) + 0.5); // base centre as a pixel edge
-      const by = b.y + 1; // bottom edge of the base row
-      bases[view] = { x: bx, y: by, run: b.run, img };
-      const cb = contentBounds(img);
-      left = Math.max(left, bx - cb.x);
-      right = Math.max(right, cb.x + cb.w - bx);
-      up = Math.max(up, by - cb.y);
-      down = Math.max(down, cb.y + cb.h - by);
-    }
-    const fw = left + right, fh = up + down;
-    const outViews = {};
-    let extra3d, notes3d = [];
-    const caughtAll = new Map();
-    let tribePixels = 0;
-    for (const [view, b] of Object.entries(bases)) {
-      const frame = makeImage(fw, fh);
-      blit(frame, b.img, left - b.x, up - b.y);
-      if (item.tribeColour) {
-        const t = markTribeColour(frame, false, tribeOptions(item, view));
-        tribePixels += t.count;
-        for (const [key, n] of t.caught) caughtAll.set(key, (caughtAll.get(key) ?? 0) + n);
-      }
-      const file = `sprites/${item.id}_${view}.png`;
-      await savePng(frame, join(out, file));
-      outViews[view] = { file, baseRun: b.run };
-      // Stage 11c: the raw block, maps and living layers of a smooth picture with a measured view angle (tools/art3d.mjs).
-      if (view === 'front' && item.smooth && on3d && item.viewAngleDeg !== undefined) {
-        const r3 = await on3d({
-          item, id: item.id, rawFile: join(item.dir ?? '', names.front), raw: imgs.front, b: contentBounds(imgs.front),
-          size: [b.img.w, b.img.h], offset: [left - b.x, up - b.y], frameSize: [fw, fh], frame, cell,
-        });
-        extra3d = r3.add;
-        notes3d = r3.notes;
-      }
-    }
-    // Colours caught as tribe colour that are far from the key, for the build log.
-    const far = [...caughtAll.entries()]
-      .map(([key, n]) => ({ rgb: key.split(',').map(Number), n }))
-      .filter(({ rgb }) => Math.hypot(rgb[0] - TRIBE_KEY[0], rgb[1] - TRIBE_KEY[1], rgb[2] - TRIBE_KEY[2]) > 60)
-      .sort((a, b) => b.n - a.n)
-      .slice(0, 8);
-    atlas.views[item.id] = {
-      category: item.category ?? 'building',
-      w: fw, h: fh, anchor: [left, up],
-      rawPerPx: round2(cell), canvasPx: round2(canvasW / cell),
-      pixelBlock: round2(grid.size), blocksPerPixel: k,
-      worldScale: item.worldScale ?? 1,
-      leanDeg: item.leanDeg ?? null,
-      views: outViews,
-      mirrored: item.mirrored ?? {},
-      tribePixels,
-      tribeCaughtFar: far,
-      // Stage 11: the picture's ground split (its footprint outline; see entityView groundSplits).
-      ground: item.ground ?? undefined,
-      ...(extra3d ?? {}),
-    };
-    report.push(`${item.id}: ${Object.keys(names).join('/')} views ${front.w}x${front.h}, art pixels ${grid.size.toFixed(2)} px x${k} -> ${fw}x${fh}, anchor ${left},${up}, ${tribePixels} tribe px${notes3d.length ? `, ${notes3d.join(', ')}` : ''}`);
-  } catch (err) {
-    warn(`${item.id}: failed to process views: ${err.message}`);
-    atlas.missing.push({ id: item.id, file: item.dir ?? '', kind: 'views', error: err.message });
-  }
-}
 
 /**
  * Stage 11e: one v6 four-view sheet. tools/art3d.mjs (buildings6) writes
@@ -1712,53 +1544,6 @@ async function processViews(item, raw, out, atlas, report, on3d) {
  * v5 picture's own frame is kept under `v5` (its 11c blocks raw, back, maps,
  * cloth and living were measured on it and are stale for the v6 picture).
  */
-/**
- * Stage 11e: the v6 picture's footprint ellipse. Its centre is the v6 front
- * view's anchor guess; its size is the v5 picture's tuned ellipse, kept the
- * same in world terms (shares of the frame scale by the frame sizes and
- * structPx), so a building keeps its ground size. With no v5 ellipse, the v6
- * ellipse measured from the base line is used whole.
- */
-function keepGroundSize(f, old, structPx) {
-  const g = old.ground;
-  if (!g) return f.ground;
-  const r3 = (x) => Math.round(x * 1000) / 1000;
-  const s = structPx / (old.structPx ?? old.w);
-  return {
-    cx: r3(f.ground.cx), cy: r3(f.ground.cy),
-    rx: r3((g.rx * old.w * s) / f.w), ry: r3((g.ry * old.h * s) / f.h),
-    ...(g.round || f.ground.round ? { round: true } : {}),
-  };
-}
-
-async function processFourViews(item, raw, out, atlas, report, artDir) {
-  const lib = {
-    loadImage, keyMagenta, removeSpecks, contentBounds, toSmoothArt, markTribeColour, tribeOptions, savePng,
-    autoBase, WIND_ALPHA_MIN, WIND_ALPHA_MAX, BUILDING_WIDTH, warn,
-  };
-  const res = await buildings6({ item, rawDir: raw, outDir: out, artDir, lib });
-  const id = res.json.id;
-  const old = atlas.views[id];
-  if (!old) throw new Error(`views.${id} (the v5 picture it replaces) is not in the atlas yet`);
-  const f = res.flat;
-  // structPx: the picture's width that is `cells` wide in the world (entityView BUILDING_ART). A
-  // manifest `flatStructScale` keeps the v5 footprint size where the v6 drawing is framed differently.
-  const structPx = Math.round(f.structPx * (item.flatStructScale ?? 1));
-  atlas.views[id] = {
-    ...old,
-    w: f.w, h: f.h, anchor: f.anchor, rawPerPx: f.rawPerPx, base: f.base, structPx,
-    views: { front: { file: f.file, baseRun: 0 } }, mirrored: {}, tribePixels: f.tribePixels,
-    ground: keepGroundSize(f, old, structPx),
-    padDebug: undefined,
-    v6: `buildings6/${id}.json`,
-    v5: {
-      file: old.views.front.file, w: old.w, h: old.h, anchor: old.anchor, rawPerPx: old.rawPerPx, base: old.base,
-      structPx: old.structPx, ground: old.ground,
-      note: 'Stage 11e: raw, back, maps, cloth, living and viewAngleDeg in this entry were measured on this v5 picture; they are stale for the v6 front.',
-    },
-  };
-  report.push(`${id}: v6 four views from ${item.file}: ${res.notes.join(', ')}`);
-}
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   processArt(parseArgs(process.argv.slice(2))).catch((err) => {

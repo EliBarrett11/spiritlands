@@ -2,7 +2,7 @@
 // the sim, and the randomness is the client's own.
 //
 // - Fire: a burning building's flames, embers and smoke, rising as it burns.
-// - Smoke: the hut's smoke hole while it is lived in, the Ember Lodge's
+// - Smoke (11h: chimney smoke and doorway pools are model/buildingLife.ts's): the Ember Lodge's
 //   roof fire (smoke and sparks), the Shade Lodge's dark wisp.
 // - Wind: marked cloth (pennants, feathers, the Truthsinger crown) flutters
 //   in the sprite shader (spriteBatch.ts); strength and speed come from here.
@@ -21,35 +21,14 @@ import * as THREE from 'three';
 import type { DustPuffs } from './sculptTool';
 import type { SpellFx } from './spellFx';
 import type { EntityView } from './entityView';
-import { BT_EMBER, BT_HUT, BT_SHADE, BT_TRUTH } from '../sim/buildings';
+import { BT_EMBER, BT_TRUTH } from '../sim/buildings';
 import { lighting } from './shaders';
 import { FIRE_LIGHT } from './fx/engine';
 import { RAMP } from './fx/textures';
+import { modelBuildings, placeToWorld } from './model/lodgeView';
 
 /** Stage 9b: the Campfire's building type (BT_CAMPFIRE in sim/buildings.ts). */
 const BT_CAMPFIRE_FX = 6;
-
-/**
- * Stage 9b: points on the v5 pictures (fractions of the picture's width from
- * the left and of its height from the top), measured from art/raw/v5.
- */
-export const FX_POINTS = {
-  /** The hut's roof: the framed diamond in the middle of the thatch (smoke). */
-  hutSmoke: [0.48, 0.27],
-  /** The Ember Lodge's roof pit (fire, sparks) and its four vents (smoke). */
-  emberPit: [0.485, 0.31],
-  emberVents: [[0.2, 0.39], [0.485, 0.16], [0.76, 0.39], [0.485, 0.56]],
-  /** The Truth Lodge's medallion, its cap and the gem over the door (spirit glow). */
-  truthMedallion: [0.485, 0.26],
-  truthCap: [0.485, 0.08],
-  truthGem: [0.495, 0.76],
-  /** The Shade Lodge's top knot (a dark wisp). */
-  shadeKnot: [0.405, 0.1],
-  /** The Campfire's fire: its heart and the flame tops. */
-  campfire: [0.46, 0.375],
-  campfireTop: [0.46, 0.25],
-} as const;
-
 
 export interface FxSettings {
   fire: boolean;
@@ -80,7 +59,6 @@ type Glow = SpellFx['glow'];
 
 const ZERO = new THREE.Vector3();
 const FIRE = new THREE.Color(1.0, 0.55, 0.16);
-const TORCH = new THREE.Color(1.0, 0.7, 0.3);
 const SPIRIT = new THREE.Color(0.3, 1.0, 0.85);
 const CROWN = new THREE.Color(0.75, 0.95, 1.0);
 const CRYSTAL = new THREE.Color(0.45, 1.0, 0.95);
@@ -102,8 +80,6 @@ export class BuildingFx {
   private spawned = 0;
   private statT = 0;
   private carry = new Map<string, number>();
-  /** Stage 11c (relief): the 3D looks' living layers own the buildings' chimney smoke (hut, Ember roof and vents, Shade wisp, Campfire) and the doorway pools (relief/buildingLife.ts). */
-  living = false;
 
   constructor(private dust: DustPuffs, private glow: Glow) {}
 
@@ -193,52 +169,49 @@ export class BuildingFx {
       }
       if (b.stage !== 'finished') continue;
       const flick = (k: number) => 0.85 + 0.1 * Math.sin(time * 11 + k * 1.7 + b.id) + 0.05 * Math.sin(time * 23 + k);
-      const P = FX_POINTS;
       const nt = night(_up);
-      if (b.btype === BT_HUT && b.lit) {
-        if (s.smoke && !this.living && this.chance(2.2, dt)) this.puff(b.at(P.hutSmoke[0], P.hutSmoke[1], _p), _up, 1, 6, 0.25);
-        // A lit doorway at night: a warm pool of light on the ground before it.
-        if (s.glows && !this.living && nt > 0.05) fx.light(b.at(0.5, 0.12, _p).addScaledVector(_up, cell * 0.3), TORCH, 0.35 * nt * flick(6) * s.glow, cell * 2.2);
-      } else if (b.btype === BT_EMBER) {
-        // The roof pit burns (real flames, sparks, light); the vents breathe smoke.
-        const roof = b.at(P.emberPit[0], P.emberPit[1], _q);
+      // 11h(H): the effects sit on the model's anchors, where it was placed this frame
+      // (smoke, doorway and lantern pools and the small fires are model/buildingLife.ts's).
+      const ml = modelBuildings();
+      const mp = ml?.placed.get(b.id);
+      const m = mp ? ml!.modelOf(mp.type) : null;
+      if (!mp || !m) continue;
+      const a = m.anchors;
+      const at = (q: readonly number[], out: THREE.Vector3) => placeToWorld(mp, q[0]!, q[1]!, q[2]!, out);
+      if (b.btype === BT_EMBER) {
+        // The roof pit burns (real flames, sparks, light).
+        const roof = at(a.extra?.pit ?? a.smoke[0] ?? [0, m.size.height * 0.8, 0], _q);
         if (s.fire) {
           for (let k = this.n(`ep${b.id}`, 12, dt); k > 0; k--) { fx.flames(roof, _up, 1, cell * 0.16, 0.5, cell * 0.12, 1, 1.2); this.spawned++; }
           for (let k = this.n(`epe${b.id}`, 4, dt); k > 0; k--) { fx.embers(roof, _up, 1, cell * 1, 1.5, cell * 0.025); this.spawned++; }
           if (s.glows) fx.light(_p.copy(roof).addScaledVector(_up, cell * 0.3), FIRE_LIGHT, 1.1 * flick(0) * s.glow, cell * 3);
         }
-        if (s.smoke && !this.living && this.chance(1.4, dt)) this.puff(_p.copy(roof).addScaledVector(_up, cell * 0.25), _up, 1, 4, 0.35);
-        if (s.smoke && !this.living && this.chance(1.6, dt)) {
-          const v = P.emberVents[Math.floor(Math.random() * P.emberVents.length)]!;
-          this.puff(b.at(v[0], v[1], _p), _up, 1, 6, 0.2);
-        }
         this.hold(roof, FIRE, 0.4 * flick(0), dt);
       } else if (b.btype === BT_TRUTH) {
-        this.hold(b.at(P.truthMedallion[0], P.truthMedallion[1], _p), CROWN, 0.3 * (0.8 + 0.2 * Math.sin(time * 1.6 + b.id)), dt);
-        this.hold(b.at(P.truthCap[0], P.truthCap[1], _p), SPIRIT, 0.18 * flick(2), dt);
-        const gem = b.at(P.truthGem[0], P.truthGem[1], _p);
+        // The medallion on the dome's top, and the gem over the door.
+        this.hold(at([0, a.top - 0.12, 0], _p), CROWN, 0.3 * (0.8 + 0.2 * Math.sin(time * 1.6 + b.id)), dt);
+        const d = a.door ?? [0, 0, m.size.footprint[1] * 0.3];
+        const gem = at([d[0], (a.doorTop ?? 0.6) + 0.1, d[2]], _p);
         this.hold(gem, SPIRIT, 0.2 * flick(3), dt);
         if (s.glows) fx.light(_q.copy(gem).addScaledVector(_up, cell * 0.2), SPIRIT, 0.5 * flick(3) * s.glow, cell * 2);
         if (s.smoke && this.chance(0.8, dt)) this.spark(gem, _v.copy(_up).multiplyScalar(0.35), SPIRIT, 0.06, 1.3, -0.1);
-      } else if (b.btype === BT_SHADE && s.smoke) {
-        if (!this.living && this.chance(0.9, dt)) this.puff(b.at(P.shadeKnot[0], P.shadeKnot[1], _p), _up, 1, 4, 0.2);
       } else if (b.btype === BT_CAMPFIRE_FX && s.fire) {
-        // The Campfire burns live: layered flames over the painted fire, sparks
-        // and embers, smoke, and a warm pool of light that grows at night.
-        const heart = b.at(P.campfire[0], P.campfire[1], _q);
+        // The Campfire burns live over the model's logs (anchors.fire[0]): layered flames,
+        // sparks and embers, smoke, and a warm pool of light that grows at night.
+        const heart = at(a.fire[0] ?? [0, 0.1, 0], _q);
+        const top = a.smoke[0] ?? [0, 0.55, 0];
         for (let k = this.n(`cf${b.id}`, 26, dt); k > 0; k--) {
-          _p.copy(heart).addScaledVector(_side, (Math.random() - 0.5) * b.width * 0.12);
-          fx.flames(_p, _up, 1, b.width * 0.07, 0.55, 0, 1.1, 1.5);
+          _p.copy(heart).addScaledVector(_side, (Math.random() - 0.5) * cell * 0.25);
+          fx.flames(_p, _up, 1, cell * 0.15, 0.55, 0, 1.1, 1.5);
           this.spawned++;
         }
         for (let k = this.n(`cfe${b.id}`, 7, dt); k > 0; k--) { fx.embers(heart, _up, 1, cell * 1.1, 1.8, cell * 0.025); this.spawned++; }
-        if (s.smoke && !this.living && this.chance(1.2, dt)) this.puff(b.at(P.campfireTop[0], P.campfireTop[1], _p), _up, 1, 4, 0.3);
+        if (s.smoke && this.chance(1.2, dt)) this.puff(at(top, _p), _up, 1, 4, 0.3);
         this.hold(heart, FIRE, (0.3 + 0.2 * nt) * flick(4), dt);
         if (s.glows) fx.light(_p.copy(heart).addScaledVector(_up, cell * 0.3), FIRE_LIGHT, (1.2 + 0.4 * nt) * flick(5) * s.glow, cell * 4);
-        if (dt > 0 && Math.random() < dt * 2) fx.heat(b.at(P.campfireTop[0], P.campfireTop[1], _p), b.width * 0.15, 0.35, 1, cell * 0.8);
+        if (dt > 0 && Math.random() < dt * 2) fx.heat(at(top, _p), cell * 0.3, 0.35, 1, cell * 0.8);
       }
     }
-
     // Building sites: dust kicked up by the builders.
     if (s.life) {
       for (const st of ev.sites) {

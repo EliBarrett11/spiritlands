@@ -29,7 +29,7 @@ const { chromium } = require('playwright');
 const sharp = require('sharp');
 const fs = require('fs');
 const path = require('path');
-const { open, advance } = require('./shots11f.cjs');
+const { open, advance } = require('./stage.cjs');
 
 const [out, ...want] = process.argv.slice(2);
 const STYLE = process.env.STYLE ?? 'painted';

@@ -4,7 +4,7 @@
 // (src/client/model/registry.ts: lodge, truth_lodge, ember_lodge, spear_lodge,
 // shade_lodge, tower, dock, balloon_lodge, spirit_circle, campfire).
 // Writes JPEG (quality 90) shots into <outdir>:
-//   <id>_side_by_side.jpg        the model beside its painted 11f shape and v6 painting, default camera;
+//   <id>_side_by_side.jpg        the model beside its v6 painting (inset), default camera (11h(H): the painted 11f shape is gone);
 //   <id>_turn_{000,090,180}_{day,night}.jpg   the turntable, close, a Kin at the door;
 //   <id>_assembly_{000,050,100}.jpg           the site assembling.
 const { chromium } = require('playwright');
@@ -16,7 +16,7 @@ const id = process.argv[2] || 'lodge';
 const out = process.argv[3] || `docs/screenshots/stage-11h/${id}`;
 fs.mkdirSync(out, { recursive: true });
 
-const DEFAULTS = { kin: true, yaw: 0, dist: 55, pitch: 0, sun: 'noon', tribe: 1, progress: 1, painted: true, crisp: true, stepped: true, outline: 1, half: false, shadows: true, tps: 213.33, time: 3 };
+const DEFAULTS = { kin: true, yaw: 0, dist: 55, pitch: 0, sun: 'noon', tribe: 1, progress: 1, painted: false, crisp: true, stepped: true, outline: 1, half: false, shadows: true, tps: 213.33, time: 3 };
 
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });

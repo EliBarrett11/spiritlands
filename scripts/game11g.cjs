@@ -15,7 +15,7 @@
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
-const { open, advance } = require('./shots11f.cjs');
+const { open, advance } = require('./stage.cjs');
 
 const [out, ...want] = process.argv.slice(2);
 const QUALITY = 90;

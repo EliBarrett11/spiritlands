@@ -1,17 +1,12 @@
-// Stage 11: plots and foundations lined up with the picture (the camera's
-// turn, not the grid), foundations on and off with their constant, and the
-// two-layer split (ground and upright) of every building picture.
+// Stage 11: plots lined up with the camera's turn (not the grid), and the
+// sprites' two-layer depth fill. (11h: the building pictures, their ground
+// splits and the foundations are gone with the Flat look; plots are the
+// sim footprint, round for the round buildings.)
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import * as THREE from 'three';
-import {
-  CIRCLE_SPLIT_FAMILY, FAMILIES, FOUNDATIONS, alignedPlot, defaultSplit, foundationKind, registerFamilyArt, BUILDING_ART,
-} from '../../src/client/entityView';
-import { fillDepth, type PackedAtlas } from '../../src/client/spriteAtlas';
-import { DECAL_ASH_RING, DECAL_FOUNDATION, DECAL_FOUNDATION_ROUND, DECAL_MUD_BANK } from '../../src/client/spriteBatch';
-
-const atlasJson = JSON.parse(readFileSync(join(__dirname, '..', '..', 'public/assets/atlas.json'), 'utf8'));
+import { alignedPlot, plotOf } from '../../src/client/entityView';
+import { fillDepth } from '../../src/client/spriteAtlas';
+import { BUILDING_TYPES } from '../../src/sim/buildings';
 
 /** The grid's axes at a point on the planet (up = +y here), turned `grid` radians. */
 function axes(grid: number) {
@@ -64,53 +59,17 @@ describe('plots follow the camera', () => {
   });
 });
 
-describe('foundations', () => {
-  it('are on by default, and off with the constant', () => {
-    expect(FOUNDATIONS).toBe(true);
-    for (const fam of FAMILIES) {
-      expect(foundationKind(fam)).not.toBeNull();
-      expect(foundationKind(fam, false)).toBeNull();
-    }
-  });
-  it('are packed dirt, a ring of ash at the Campfire and a muddy bank at the Dock', () => {
-    const kinds = FAMILIES.map((f) => foundationKind(f));
-    expect(kinds[0]).toBe(DECAL_FOUNDATION);
-    expect(kinds[6]).toBe(DECAL_ASH_RING);
-    expect(kinds[7]).toBe(DECAL_MUD_BANK);
-    expect(kinds[3]).toBe(DECAL_FOUNDATION_ROUND);
+describe('plots', () => {
+  it("are every type's sim footprint, round for the round buildings", () => {
+    BUILDING_TYPES.forEach((t, k) => {
+      const p = plotOf(k);
+      expect(p.footprint).toEqual([t.width, t.depth]);
+      expect(p.round, t.name).toBe(t.name === 'truth_lodge' || t.name === 'campfire');
+    });
   });
 });
 
-describe('two layers for every building', () => {
-  // registerFamilyArt sets each picture's scale from the atlas (as the game does).
-  const viewSets = new Map(Object.entries(atlasJson.views as Record<string, { structPx?: number }>));
-  registerFamilyArt({ viewSets } as unknown as PackedAtlas);
-
-  it('every building picture has a ground split inside its frame', () => {
-    for (const fam of [...FAMILIES, CIRCLE_SPLIT_FAMILY]) {
-      const vs = atlasJson.views[fam.finished];
-      expect(vs, fam.finished).toBeTruthy();
-      const anchorX = vs.anchor[0] / vs.w, anchorY = (vs.h - vs.anchor[1]) / vs.h;
-      const s = defaultSplit(vs.w, vs.h, anchorX, anchorY, BUILDING_ART[fam.finished]?.structPx ?? vs.w, fam);
-      // Its outline starts near the picture's bottom and leaves an upright part above it.
-      expect(s.rx, fam.finished).toBeGreaterThan(vs.w * 0.2);
-      expect(s.ry, fam.finished).toBeGreaterThan(0);
-      expect(s.cy - s.ry, fam.finished).toBeLessThan(vs.h * 0.25);
-      expect(s.cy + s.ry, fam.finished).toBeLessThan(vs.h);
-      expect(s.round).toBe(!!fam.round);
-    }
-  });
-
-  it('every building picture carries its tuned split in the atlas (from art/manifest.json)', () => {
-    for (const fam of [...FAMILIES, CIRCLE_SPLIT_FAMILY]) {
-      const g = atlasJson.views[fam.finished].ground;
-      expect(g, fam.finished).toBeTruthy();
-      for (const k of ['cx', 'cy', 'rx', 'ry']) expect(g[k], `${fam.finished}.${k}`).toBeGreaterThan(0);
-      expect(g.cy + g.ry, fam.finished).toBeLessThan(1);
-      expect(!!g.round, fam.finished).toBe(!!fam.round);
-    }
-  });
-
+describe('two layers', () => {
   it('upright pixels stand on the far edge of the ground layer; ground pixels on themselves', () => {
     // A 4 x 10 frame, fully opaque; the ground outline covers rows 0..4 (cy 2.5, ry 2.5).
     const W = 4, H = 10;

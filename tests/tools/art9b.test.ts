@@ -15,13 +15,12 @@ const atlas = JSON.parse(readFileSync(join(assets, 'atlas.json'), 'utf8'));
 const items: { id: string; dir?: string; kind: string; tribeColour?: boolean; tribeKey?: string }[] = manifest.items;
 const byId = new Map(items.map((i) => [i.id, i]));
 
-const V5_BUILDINGS = ['lodge', 'spirit_circle', 'tower', 'spear_lodge', 'truth_lodge', 'ember_lodge', 'shade_lodge', 'campfire', 'dock', 'balloon_lodge'];
 const V5_KIN = ['kin_idle', 'kin_idle_loop', 'kin_walk', 'kin_carry_walk', 'kin_chop', 'kin_build', 'kin_pray', 'kin_attack', 'kin_hurt', 'kin_die', 'kin_jump', 'kin_ragdoll', 'kin_land', 'kin_dance', 'kin_turn'];
 const V5_CALLER = ['spiritcaller_idle', 'spiritcaller_idle_loop', 'spiritcaller_walk', 'spiritcaller_turn', 'spiritcaller_pray', 'spiritcaller_attack', 'spiritcaller_hurt', 'spiritcaller_die', 'spiritcaller_ragdoll', 'spiritcaller_land', 'spiritcaller_dance', 'spiritcaller_cast', 'spiritcaller_cast_big'];
 
 describe('v5 art manifest', () => {
   it('names every v5 picture, from art/raw/v5, with the blue tribe key', () => {
-    for (const id of [...V5_BUILDINGS, ...V5_KIN, ...V5_CALLER]) {
+    for (const id of [...V5_KIN, ...V5_CALLER]) {
       const it = byId.get(id);
       expect(it, id).toBeDefined();
       expect(it!.dir, id).toBe('v5');
@@ -33,14 +32,6 @@ describe('v5 art manifest', () => {
     for (const it of items) if (it.tribeColour && it.dir !== 'v5' && it.dir !== 'v6') expect(it.tribeKey, it.id).toBe('red');
     // (Stage 11b: the Wanderer and Truthsinger stills are v5 now.)
     for (const id of ['kin_carry_idle', 'lodge_s', 'tower_v4']) expect(byId.get(id)?.dir, id).not.toBe('v5');
-  });
-  it('puts every v5 building in the atlas, 320 px wide, with tribe pixels', () => {
-    for (const id of V5_BUILDINGS) {
-      const v = atlas.views[id];
-      expect(v, id).toBeDefined();
-      expect(v.w, id).toBe(320);
-      expect(v.tribePixels, id).toBeGreaterThan(0);
-    }
   });
   it('has every sheet data-file frame inside its picture in the atlas', () => {
     for (const id of [...V5_KIN, ...V5_CALLER].filter((i) => byId.get(i)!.kind === 'anim')) {

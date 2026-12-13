@@ -122,14 +122,13 @@ function boxBlurMasked(src: Float32Array, mask: Uint8Array, w: number, h: number
 }
 
 /** Where each relief picture's depth comes from: the pipeline's map (a path under the assets) or 'fallback'. */
-export function depthSources(atlas: Atlas | null, buildings: readonly string[]): Map<string, string> {
+export function depthSources(atlas: Atlas | null): Map<string, string> {
   const out = new Map<string, string>();
   const mapOf = (e: unknown): string | null => {
     const m = (e as { maps?: { depth?: unknown } } | undefined)?.maps?.depth;
     return typeof m === 'string' && m.length > 0 ? m : null;
   };
   for (const id of RELIEF_PROPS) out.set(id, mapOf(atlas?.sprites?.[id]) ?? 'fallback');
-  for (const id of buildings) out.set(`${id}.front`, mapOf(atlas?.views?.[id]) ?? 'fallback');
   return out;
 }
 
@@ -148,11 +147,11 @@ export interface ReliefDepth {
  * the packed atlas still has its pixels (before EntityView builds the
  * stage 11 depth map, which drops them).
  */
-export function buildReliefDepth(packed: PackedAtlas, atlas: Atlas | null, buildings: readonly string[]): ReliefDepth {
+export function buildReliefDepth(packed: PackedAtlas, atlas: Atlas | null): ReliefDepth {
   const W = packed.width, H = packed.height;
   const data = new Uint8Array(W * H);
   const frames = new Set<SpriteFrame>();
-  const sources = depthSources(atlas, buildings);
+  const sources = depthSources(atlas);
   const px = packed.pixels;
   const regions: { id: string; f: SpriteFrame; x0: number; y0: number }[] = [];
   for (const id of sources.keys()) {

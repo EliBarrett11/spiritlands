@@ -12,7 +12,7 @@
 //
 // Light: the normal comes from the depth's slope (four depth samples in the
 // fragment shader, so every distance step lights alike), and the unit is lit
-// with the 11c buildings' light (proxy/material.ts lightOn: sun, moon,
+// with the 11c buildings' light (model/light.ts LIGHT_ON_GLSL: sun, moon,
 // hemisphere ambient) and the stage 11 effect light pools:
 //   lit = flat sprite's colour + picture x (light on the relief - light on the plane) x UNIT_LIGHT_MIX
 // (the picture's painted shading stays in charge: a part of the picture
@@ -36,7 +36,7 @@
 
 import * as THREE from 'three';
 import { COMMON, lighting } from '../shaders';
-import { LIGHT_ON_GLSL } from '../proxy/material';
+import { LIGHT_ON_GLSL } from '../model/light';
 import { TRIBE_RGB, type SpriteExtra } from '../spriteBatch';
 import type { SpriteFrame } from '../spriteAtlas';
 import { UNIT_DEPTH_MAX } from './unitDepth';

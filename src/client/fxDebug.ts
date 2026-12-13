@@ -17,7 +17,8 @@
 
 import * as THREE from 'three';
 import { PLANET_RADIUS, type PlanetView } from './planetMesh';
-import { FAMILIES, type EntityView } from './entityView';
+import type { EntityView } from './entityView';
+import { BUILDING_TYPES } from '../sim/buildings';
 import type { BuildingFx, FxSettings } from './buildingFx';
 import { BUILDING_INFO } from './buildTool';
 import { FxSpellPanel } from './fx/fxPanel';
@@ -88,13 +89,13 @@ export class FxDebug {
     this.readout.style.marginTop = '6px';
     this.panel.appendChild(this.readout);
     parent.appendChild(this.panel);
-    for (let k = 0; k <= FAMILIES.length; k++) {
+    for (let k = 0; k <= BUILDING_TYPES.length; k++) {
       const l = document.createElement('div');
       Object.assign(l.style, {
         position: 'fixed', transform: 'translate(-50%, 4px)', font: '11px ui-monospace, Menlo, monospace', color: '#fff',
         textShadow: '0 1px 2px #000, 0 0 4px #000', pointerEvents: 'none', zIndex: '11', whiteSpace: 'nowrap',
       } satisfies Partial<CSSStyleDeclaration>);
-      l.textContent = k < FAMILIES.length ? BUILDING_INFO[k]!.label : 'burning';
+      l.textContent = k < BUILDING_TYPES.length ? BUILDING_INFO[k]!.label : 'burning';
       parent.appendChild(l);
       this.labels.push(l);
     }
@@ -153,12 +154,11 @@ export class FxDebug {
     const cell = entities.cell;
     const step = cell / PLANET_RADIUS;
     const d = new THREE.Vector3(), ndc = new THREE.Vector3();
-    const n = FAMILIES.length + 1;
+    const n = BUILDING_TYPES.length + 1;
     const gap = 4.4;
     for (let k = 0; k < n; k++) {
-      const burning = k === FAMILIES.length;
+      const burning = k === BUILDING_TYPES.length;
       const btype = burning ? 0 : k;
-      const fam = FAMILIES[btype]!;
       // Two rows: the hut, Spear, Ember and Truthsinger lodges; then the Shade Lodge, the tower and the fire.
       const row = k < 4 ? 0 : 1;
       const col = row === 0 ? k - 1.5 : k - 5;
@@ -167,11 +167,11 @@ export class FxDebug {
         .addScaledVector(this.down, (row - 0.5) * 5.2 * step)
         .normalize();
       const burn = burning ? ((time % BURN_S) / BURN_S) : 0;
-      const b = entities.drawBuilding(view, ID_BASE - k, d, burn > 0.85 ? fam.charred ?? fam.finished : fam.finished, fam.cells,
-        0, 0, camera, time, {
-          tribe: 0, shadow: 0.5, char: burning && burn <= 0.85 ? Math.min(1, burn / 0.5) : 0, crossfade: false,
-          fx: { btype, stage: burning ? 'burning' : 'finished', lit: true, burn, hurt: 0 },
-        });
+      const b = entities.drawBuilding(view, ID_BASE - k, d, BUILDING_TYPES[btype]!.name, 0, 0, camera, time, {
+        tribe: 0, shadow: 0.5,
+        fx: { btype, stage: burning ? 'burning' : 'finished', lit: true, burn, hurt: 0 },
+        model: { burn: burning ? Math.min(1, burn / 0.5) : 0, charred: burn > 0.85 },
+      });
       ndc.copy(b.pos).project(camera);
       const l = this.labels[k]!;
       l.style.display = ndc.z < 1 ? 'block' : 'none';

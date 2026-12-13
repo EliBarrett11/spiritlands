@@ -674,7 +674,7 @@ export const DECAL_WORN_RING = 31;
 /** Stage 11: the build ghost's plot, green (fits) or red (doesn't): square, then round. */
 export const DECAL_GHOST_PLOT = 32;
 export const DECAL_GHOST_PLOT_ROUND = 34;
-/** 11f(R): the Spirit Circle's worn prayer path: a thin circle of pale trodden earth (its band at 0.9 of the radius; rules6 PRAYER_PATH_BAND). */
+/** 11f(R): the Spirit Circle's worn prayer path: a thin circle of pale trodden earth (its band at 0.9 of the radius; model/buildingRules PRAYER_PATH_BAND). */
 export const DECAL_PRAYER_PATH = 36;
 
 const decalVertex = /* glsl */ `

@@ -7,10 +7,10 @@
 // (ui/deck.ts) and the cards in their own dock over the middle of the screen.
 
 import { BRUSH_SIZES, TOOL_COLORS, type SculptTool, type Tool } from './sculptTool';
+import { buildingPortraitImg } from './model/portraits';
 import type { BuildTool } from './buildTool';
 import { BUILDING_INFO } from './buildTool';
 import { BUILDING_TYPES } from '../sim/buildings';
-import { ASSET_BASE } from './assets';
 import { deck } from './ui/deck';
 import { dock } from './ui/layout';
 import { h, keycap, setTip, uiButton, type GlyphName } from './ui/kit';
@@ -85,7 +85,7 @@ export function createToolbar(_parent: HTMLElement, sculpt: SculptTool, build: B
     const b = document.createElement('button');
     b.type = 'button';
     b.className = `bcard${soon ? ' soon' : ''}`;
-    b.innerHTML = `<div class="pic"><img src="${ASSET_BASE}sprites/${t.name}_front.png" alt=""></div>` +
+    b.innerHTML = `<div class="pic">${buildingPortraitImg(t.name)}</div>` +
       `<div class="nm">${info.label}</div><div class="cost">${soon ? 'soon' : `${t.cost} wood`}</div>${keycap(String(k + 1), 'corner')}`;
     setTip(b, {
       name: info.label, key: String(k + 1),

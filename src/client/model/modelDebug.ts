@@ -1,5 +1,4 @@
-// Stage 11g (M): ?debug=model. The Modelled Lodge beside the painted 11f
-// Lodge (the baked Shapes look, at its in-game size), on a patch of ground at
+// Stage 11g (M): ?debug=model. The Modelled Lodge on a patch of ground at
 // the planet's surface, seen from the game's camera (fov 50, the globe
 // camera's pitch for the distance; the default zoom is the game's start
 // distance, 55). A Kin stands in each doorway.
@@ -9,15 +8,17 @@
 // the TEXELS_PER_STEP slider and the assembly progress (by aOrder).
 //
 // URL: &yaw=0 &dist=55 &pitch=0 (degrees; 0: the globe camera's for the distance) &sun=noon|dusk|night &tribe=0|1|-1 &crisp=0 &stepped=0
-// &outline=0|2 &half=1 &shadows=0 &tps=213 &progress=1 &kin=0 &painted=0 &panel=0
+// &outline=0|2 &half=1 &shadows=0 &tps=213 &progress=1 &kin=0 &panel=0
 // &w=1280&h=800 (the canvas, css px) &anim=1 (keep animating).
 // 11i(1): &fx11i=0 turns off the weak-texture shader fixes (texFx11i.ts) to compare.
 //
 // window.model11g: { ready, render(), set(o), measure(frames), info }.
 //
 // 11h(F): &building=<id> (any registry id, registry.ts; default lodge) shows
-// that building's model beside its painted 11f shape and its v6 painting
-// (inset); window.model11g.set({ building }) switches it (scripts/model11h.cjs).
+// that building's model beside its v6 painting (inset);
+// window.model11g.set({ building }) switches it (scripts/model11h.cjs).
+// 11h(H): the painted 11f shape beside it is gone (with the Shapes look);
+// &painted= is ignored.
 
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -28,9 +29,6 @@ import { PLANET_RADIUS } from '../planetMesh';
 import { PLANET_N } from '../../sim/planet';
 import { ASSET_BASE } from '../assets';
 import { SunShadow } from '../sunShadow';
-import { drawScaleOf } from '../buildingScale';
-import { loadLibrary6, ensureType, type Type6 } from '../proxy/library';
-import { ShapesView, type ShapePlacement } from '../proxy/shapesView';
 import { KIN_H } from './lodge';
 import type { BuildingModel } from './building';
 import { MODEL_IDS, modelEntry, modelFootprint } from './registry';
@@ -46,12 +44,8 @@ const CELL = (PLANET_RADIUS * Math.PI) / 2 / (PLANET_N - 1);
 /** The game's camera distance at the start (game.ts START_DIST) and the globe camera's zoom range. */
 const START_DIST = 55;
 const MIN_DIST = 4.5, MAX_DIST = 420;
-/** The two buildings' centres are ±gap steps from the middle (1.75 for the Lodge; 11h: wider for wider buildings). */
-const gapOf = (id: string) => { const f = modelFootprint(id); return Math.max(1.75, Math.max(f[0], f[1]) / 2 + 0.25); };
-/** 11h(F): the painted 11f shapes' picture width in cells (entityView's families), for their in-game size. */
-const PAINT_CELLS: Record<string, number> = {
-  lodge: 2.75, spear_lodge: 3.9, ember_lodge: 2.8, truth_lodge: 2.85, shade_lodge: 3.3, tower: 1.75, campfire: 1.95, dock: 2.7, balloon_lodge: 3.9, spirit_circle: 3,
-};
+/** 11h(H): the model stands in the middle (the painted shape beside it is gone). */
+const gapOf = (_id: string) => 0;
 
 const SUNS: Record<string, THREE.Vector3> = {
   noon: new THREE.Vector3(0.45, 0.85, 0.3).normalize(),
@@ -104,7 +98,7 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
   const num = (k: string, d: number) => (params.get(k) !== null ? Number(params.get(k)) : d);
   const S: ModelDebugSettings = {
     yaw: num('yaw', 0), dist: num('dist', START_DIST), pitch: num('pitch', 0), sun: params.get('sun') ?? 'noon', tribe: num('tribe', 1),
-    progress: num('progress', 1), kin: params.get('kin') !== '0', painted: params.get('painted') !== '0', time: num('time', 3),
+    progress: num('progress', 1), kin: params.get('kin') !== '0', painted: false, time: num('time', 3),
     crisp: params.get('crisp') !== '0', stepped: params.get('stepped') !== '0', outline: num('outline', 1),
     half: params.get('half') === '1', shadows: params.get('shadows') !== '0', tps: num('tps', TEXELS_PER_STEP),
     building: params.get('building') ?? 'lodge',
@@ -121,7 +115,7 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
 
   // Elliott's v6 front painting, for reference (the Flat look's picture).
   const inset = Object.assign(document.createElement('img'), { title: 'v6 front painting' });
-  const setInset = () => { inset.src = `${ASSET_BASE}sprites/${modelEntry(S.building).paintingId}_v6.png`; };
+  const setInset = () => { inset.src = `${ASSET_BASE}v6insets/${modelEntry(S.building).paintingId}.png`; };
   setInset();
   if (params.get('inset') !== '0') {
     inset.style.cssText = 'position:absolute;right:8px;bottom:8px;height:200px;z-index:2;background:#0006;border:1px solid #fff3';
@@ -170,27 +164,6 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
   const meshes = [modelMesh(model.solid, 'solid'), modelMesh(model.feathers, 'feathers'), modelMesh(model.cloth, 'cloth')];
   modelled.add(...meshes);
 
-  // The painted 11f Lodge (Shapes look), at its in-game size.
-  const lib = await loadLibrary6();
-  const shapes = new ShapesView(lib);
-  let t6: Type6 | undefined;
-  scene.add(shapes.group);
-  // EntityView.drawBuilding: world per frame px = cells × cell × draw scale / structPx (LODGE_FAMILY.cells 2.75, atlas structPx 320).
-  let perPx = 0;
-  const loadPainted = async () => {
-    const id = modelEntry(S.building).paintingId;
-    t6 = lib.get(id);
-    perPx = ((PAINT_CELLS[id] ?? 2.75) * CELL * drawScaleOf(id)) / 320;
-    const t = t6;
-    if (t) {
-      await new Promise<void>((resolve) => {
-        const poll = () => (ensureType(t, shapes.lod, shapes.relief()) || t.state[shapes.lod] === 'failed' ? resolve() : setTimeout(poll, 100));
-        poll();
-      });
-    }
-  };
-  await loadPainted();
-
   // Kin standing in the doorways: camera-facing quads (so they can hide the outline behind them).
   const kinTex = await new THREE.TextureLoader().loadAsync(`${ASSET_BASE}sprites/kin_idle.png`).catch(() => null);
   if (kinTex) kinTex.colorSpace = THREE.SRGBColorSpace;
@@ -212,16 +185,6 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
     const a = (S.yaw * Math.PI) / 180;
     modelled.rotation.set(0, a, 0);
     modelled.updateMatrixWorld(true);
-    shapes.begin();
-    if (t6 && S.painted) {
-      const p: ShapePlacement = {
-        origin: new THREE.Vector3(GAP * CELL, R, 0), up: new THREE.Vector3(0, 1, 0),
-        right: new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)), fwd: new THREE.Vector3(Math.sin(a), 0, Math.cos(a)),
-        scale: shapes.scaleOf(t6, perPx), sx: 1, sy: 1,
-      };
-      shapes.add(t6, p, { tribe: S.tribe }, 1);
-    }
-    shapes.end();
     // Kin in each doorway (a little in front of the opening), facing the camera.
     // 11h(F): a building with no door has its Kin beside the front, on the sim's door node line.
     const fp = model.size.footprint;
@@ -292,9 +255,8 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
     } else lighting.uFxLightCount.value = 0;
     // Sun shadows: both Lodges cast; everything receives.
     if (S.shadows && sun.fit(new THREE.Vector3(0, R, 0), sd, 8)) {
-      if (S.painted) shapes.renderShadow(renderer, sun);
       useModelPass(modelled, 'depth');
-      sun.render(renderer, modelled, !S.painted);
+      sun.render(renderer, modelled, true);
       useModelPass(modelled, 'colour');
     } else sun.on = false;
     sun.setSampling(S.shadows && sun.on);
@@ -331,7 +293,6 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
     gm.uniforms.uGap!.value = GAP * CELL;
     gm.uniforms.uPatch!.value = (Math.max(...modelFootprint(id)) / 2) * 0.833 * CELL;
     setInset();
-    await loadPainted();
     describeInfo();
   };
 
@@ -375,7 +336,6 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
   check('stepped light', 'stepped');
   check('half resolution', 'half');
   check('sun shadows', 'shadows');
-  check('painted 11f shape', 'painted');
   check('11i(1) texture fixes', 'fx11i');
   select('building', MODEL_IDS.map((id) => [id, id] as [string, string]), () => S.building, () => undefined);
   {
@@ -398,7 +358,7 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
       size: model.size, anchors: model.anchors, cell: CELL,
     });
     const v = (info.vertices as number[]).reduce((a, b) => a + b, 0), t = (info.triangles as number[]).reduce((a, b) => a + b, 0);
-    head.textContent = `Modelled ${S.building}${info.placeholder ? ' (TODO 11h: placeholder)' : ''} (left) vs painted 11f (right). atlas: ${atlas.source} ${atlas.width}x${atlas.height}; ` +
+    head.textContent = `Modelled ${S.building}${info.placeholder ? ' (TODO 11h: placeholder)' : ''}. atlas: ${atlas.source} ${atlas.width}x${atlas.height}; ` +
       `${v} verts, ${t} tris; ${model.size.eaves !== undefined ? `eaves ${model.size.eaves.toFixed(2)}, ` : ''}height ${model.size.height.toFixed(2)} steps`;
   };
   describeInfo();
@@ -411,12 +371,13 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
   (window as unknown as { model11g: unknown }).model11g = {
     ready: true,
     render,
-    // 11h(F): set({ building }) is async (it loads the painted shape): await it.
+    // 11h(F): set({ building }) is async: await it.
     set: async (o: Partial<ModelDebugSettings> & { seed?: number }) => {
       const { building, ...rest } = o;
       if (building !== undefined) await setBuilding(building);
       if (o.seed !== undefined) rebuild(o.seed);
       Object.assign(S, rest);
+      S.painted = false; // 11h(H): no painted shape any more
       render();
     },
     measure,

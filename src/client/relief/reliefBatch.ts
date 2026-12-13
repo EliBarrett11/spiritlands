@@ -25,7 +25,7 @@ import { TRIBE_RGB } from '../spriteBatch';
 
 /** Grid cells a side: trees and props, and buildings. */
 export const TREE_RELIEF_GRID = 32;
-export const BUILDING_RELIEF_GRID = 40;
+
 /** Share of the picture's height (from the anchor up) over which the push grows from 0: the base stays planted. */
 export const RELIEF_PLANT = 0.12;
 /** How much the relief's own surface normal shapes its lighting (0: lit exactly like the flat sprite). */

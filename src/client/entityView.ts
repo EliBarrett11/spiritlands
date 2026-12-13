@@ -10,10 +10,10 @@
 // (poses.ts). The random phase per unit is visual only and never touches the sim.
 //
 // Units and trees are billboards facing the camera with their base pinned to
-// the ground. Buildings lie leaned back 55 degrees (the angle the art is
-// drawn from) straight on the terrain (stage 5d: no pad), with only a soft
-// contact shadow. A lodge shows its stage pictures: site, frame, finished,
-// and charred after a fire. Every sprite is sorted by its base point.
+// the ground; every sprite is sorted by its base point. Stage 11h: every
+// building (each type, the Spirit Circle, the Campfire) is its model
+// (model/lodgeView.ts), assembling bottom up as it is built, burning,
+// charred and caving in, with a soft contact shadow.
 
 import { emberHandPoints } from './fx/emberHands';
 import type { ReliefView } from './relief/reliefView'; // stage 11c (relief)
@@ -49,25 +49,25 @@ import {
 } from './anims';
 import { SPELLS } from '../sim/spells';
 import { HEIGHT_SCALE, PLANET_RADIUS, type PlanetView } from './planetMesh';
-import { buildDepthMap, type GroundSplit, type PackedAtlas, type SpriteFrame } from './spriteAtlas';
+import { buildDepthMap, type PackedAtlas, type SpriteFrame } from './spriteAtlas';
 import { FOG_SEEN, type FogMatch, type FogView } from './fogView';
 import { reachOf } from '../sim/fog';
-import { cameraAngle, chooseView, facingVector, VIEW_FADE_S, VIEW_NAMES } from './buildingViews';
-import { drawsBuilding, getLook, type PicturePoint } from './buildings3d'; // stage 11c: Shapes (and Relief) draw finished buildings
-// 11e(D): the v6 building rules (prompt parts 5 and 6).
-import { activeShapes, setBurn, setRise, type ShapePlacement } from './proxy/shapesView';
-import type { Proxy6 } from './proxy/v6';
-import { drawScaleOf } from './buildingScale'; // 11f(Z)
-import { modelBuildings, collapseProgress, modelBuildProgress, type LodgeFx } from './model/lodgeView'; // 11g(G)
-import { lodgeStyleSwitch } from './lodgeStyle'; // 11g(G)
+import { facingVector } from './buildingViews';
 import {
-  COLLAPSE_DUST_STEP, PRAYER_CLEAR_CELLS, RISE_DUST_STEPS, burnState, clearOfStones, foundation6, placedPoint, riseAt,
-  shapePlaced, stoneRadius, typicalStep,
-  PRAYER_PATH_DECAL_STEPS, foundationShown, // 11f(R)
-} from './rules6';
+  COLLAPSED_PROGRESS, FALL_BAND, SETTLE_BAND, collapseProgress, lodgePlacement, modelBuildProgress, modelBuildings, modelWorldPerStep, newPlacement,
+  type LodgeFx,
+} from './model/lodgeView';
+import { modelFootprint } from './model/registry';
 import {
-  DECAL_ARROW, DECAL_PLOT, DECAL_PLOT_ROUND, DECAL_FOUNDATION, DECAL_FOUNDATION_ROUND, DECAL_ASH_RING, DECAL_MUD_BANK, DECAL_WORN_RING,
-  DECAL_GHOST_PLOT, DECAL_GHOST_PLOT_ROUND, DECAL_PRAYER_PATH, DECAL_CONTACT, DECAL_TRIBE, DECAL_ENEMY, DECAL_HOVER, DECAL_SELECT, DECAL_SHADOW, DecalBatch, GROUNDED_LEAN_DEG, SpriteBatch,
+  PRAYER_CLEAR_CELLS, PRAYER_PATH_DECAL_STEPS, burnState, circleStoneRadius, clearOfStones, towerStandPoint, typicalStep,
+} from './model/buildingRules';
+
+/** Where a point of a building's box is (fractions of its width from the left and of its height from the top, as the camera sees it). */
+export type PicturePoint = (fx: number, fy: number, out?: THREE.Vector3) => THREE.Vector3;
+const _ghostPlace = newPlacement();
+import {
+  DECAL_ARROW, DECAL_PLOT, DECAL_PLOT_ROUND,
+  DECAL_GHOST_PLOT, DECAL_GHOST_PLOT_ROUND, DECAL_PRAYER_PATH, DECAL_CONTACT, DECAL_TRIBE, DECAL_ENEMY, DECAL_HOVER, DECAL_SELECT, DECAL_SHADOW, DecalBatch, SpriteBatch,
 } from './spriteBatch';
 
 const TREE_SPRITES = ['tree_orange', 'tree_spirit', 'tree_pine'];
@@ -162,60 +162,7 @@ export const TRIBE_MARKER_CELLS_FAR = 0.6;
 /** Stage 11: depth pulled toward the camera at a unit's feet, and at a building pixel's ground point (cells). */
 export const FOOT_DEPTH_BIAS_CELLS = 0.15;
 export const BUILDING_DEPTH_BIAS_CELLS = 0.3;
-/** Stage 11: the Spirit Circle's picture, for its ground split (it has no family). */
-export const CIRCLE_SPLIT_FAMILY: BuildingFamily = { finished: 'spirit_circle', cells: 3, footprint: [3, 3], frontCells: 0.4, round: true };
-
-/**
- * Stage 11: the ground split of every building picture (see buildDepthMap):
- * its footprint's outline in the picture, worked out from how the building
- * is drawn (its width in cells, where its base line lies, its lean), or
- * given in the art manifest ("ground": cx, cy, rx, ry as shares of the
- * frame, round), tuned on ?debug=stages.
- */
-export function groundSplits(atlas: PackedAtlas): Map<string, GroundSplit> {
-  const out = new Map<string, GroundSplit>();
-  for (const fam of [...FAMILIES, CIRCLE_SPLIT_FAMILY]) {
-    const vs = atlas.viewSets.get(fam.finished);
-    if (!vs) continue;
-    const meas = BUILDING_ART[fam.finished];
-    for (const view of [...Object.keys(vs.views), ...Object.keys(vs.mirrored ?? {})]) {
-      const id = `${fam.finished}.${view}`;
-      const f = atlas.sets.get(id)?.frames[0];
-      if (!f) continue;
-      const given = (vs as { ground?: { cx: number; cy: number; rx: number; ry: number; round?: boolean } }).ground;
-      if (given) {
-        out.set(id, { cx: given.cx * f.w, cy: given.cy * f.h, rx: given.rx * f.w, ry: given.ry * f.h, round: given.round ?? !!fam.round });
-        continue;
-      }
-      out.set(id, defaultSplit(f.w, f.h, f.anchorX, f.anchorY, meas?.structPx ?? f.w, fam));
-    }
-  }
-  return out;
-}
-
-/** A building picture's footprint outline, from how it is drawn: see groundSplits. Exported for tests. */
-export function defaultSplit(w: number, h: number, anchorX: number, anchorY: number, structPx: number, fam: BuildingFamily): GroundSplit {
-  const pxPerCell = structPx / fam.cells;
-  // The art is drawn from about the lean angle above: ground depth shows foreshortened by its sine.
-  const sinA = Math.sin(((fam.leanDeg ?? GROUNDED_LEAN_DEG) * Math.PI) / 180);
-  const [fw, fd] = fam.footprint;
-  return {
-    cx: anchorX * w,
-    cy: anchorY * h + (fam.frontCells ?? 0.6) * pxPerCell * sinA,
-    rx: (fw / 2) * pxPerCell,
-    ry: (fd / 2) * pxPerCell * sinA,
-    round: !!fam.round,
-  };
-}
-
-/** Stage 11: an earthy foundation under every finished building; false turns them off. */
-export const FOUNDATIONS = true;
-/** Stage 11: the ground mark a finished building sits on (null with foundations off). */
-export function foundationKind(fam: BuildingFamily, on = FOUNDATIONS): number | null {
-  if (!on) return null;
-  return fam.ground === 'ash' ? DECAL_ASH_RING : fam.ground === 'mud' ? DECAL_MUD_BANK : fam.round ? DECAL_FOUNDATION_ROUND : DECAL_FOUNDATION;
-}
-/** Stage 11: how far past the footprint a foundation may reach (cells); the walkway ring is 1 cell. */
+/** Stage 11: how far past the footprint a plot mark may reach (cells); the walkway ring is 1 cell. */
 export const FOUNDATION_MARGIN_CELLS = 0.85;
 
 /**
@@ -252,69 +199,23 @@ export const SILHOUETTES = true;
 /** How long a burnt-out lodge's charred remains stay after the sim removes it (seconds), and their fade. */
 const RUIN_S = 12;
 const RUIN_FADE_S = 3;
-/** A lodge settling as its picture changes stage: how long, and how much it stretches. */
-const SETTLE_S = 0.55;
-const SETTLE_AMOUNT = 0.045;
 
 // --- building sizes
 
 /** Every lodge reserves a 3 x 3 cell square (its 3 x 3 grid points and half a cell around them). */
 export const LODGE_FOOTPRINT_CELLS = 3;
-/** Share of the footprint's width the hut fills (there is one lodge size). */
-export const LODGE_FILL = 0.8;
-/**
- * The watchtower stands more upright than the other buildings: leaned back
- * the usual 55 degrees its tall legs look squat from the game's camera.
- */
-export const TOWER_LEAN_DEG = 40;
 
-/**
- * Measurements of each building picture, in its own pixels: the width of
- * its main structure (the dome, the longhouse, or the pad for a bare site),
- * and how far in front of the footprint's centre its base line lies. Stages
- * of one building are scaled so their main structures match. Measured by
- * eye from the art; tune with ?debug=stages.
- */
-export const BUILDING_ART: Record<string, { structPx: number; frontPx: number; leanDeg?: number }> = {
-  // The lodge's stages share lodge_s's frame, scale and base point (stage 5d).
-  lodge_s: { structPx: 300, frontPx: 112 },
-  lodge_site: { structPx: 300, frontPx: 112 },
-  lodge_frame: { structPx: 300, frontPx: 112 },
-  lodge_charred: { structPx: 300, frontPx: 112 },
-  spirit_circle: { structPx: 300, frontPx: 40 },
-};
-
-/** The pictures of one building's stages. */
-export interface BuildingFamily {
-  finished: string;
-  /** Stage pictures; absent for buildings whose stages are drawn in code. */
-  site?: string;
-  frame?: string;
-  charred?: string;
-  /** World width of the main structure, in cells. */
-  cells: number;
-  /** Footprint in cells (across, deep). */
+/** 11h(H): a building's plot mark (site, ghost): its sim footprint (cells), round for the round buildings. */
+export interface BuildingPlot {
   footprint: readonly [number, number];
-  /** How far in front of the footprint's middle the picture's base line lies, in cells. */
-  frontCells?: number;
-  /** Lean back from upright, if not the usual 55 degrees. */
-  leanDeg?: number;
-  /** Stage 11: a round building: its plot and foundation are round. */
-  round?: boolean;
-  /** Stage 11: what its foundation is (default packed dirt and flat stones). */
-  ground?: 'dirt' | 'ash' | 'mud';
+  round: boolean;
 }
-
-/**
- * Stage 9b: v5 art. Every building has one finished picture; its site, its
- * rise behind a scaffold and its burning ruin are drawn in code from it
- * (CODE_STAGES). `cells` is the picture's full width in cells (roofs
- * overhang the footprint a little); `frontCells` how far in front of the
- * footprint's middle the picture's bottom edge lies.
- */
-export const LODGE_FAMILY: BuildingFamily = {
-  finished: 'lodge', cells: 2.75, footprint: [LODGE_FOOTPRINT_CELLS, LODGE_FOOTPRINT_CELLS], frontCells: 1.15,
-};
+const ROUND_PLOTS = new Set(['truth_lodge', 'campfire']);
+/** The plot mark of a building type (BT_* in sim/buildings.ts). */
+export function plotOf(btype: number): BuildingPlot {
+  const t = BUILDING_TYPES[btype] ?? BUILDING_TYPES[0]!;
+  return { footprint: [t.width, t.depth], round: ROUND_PLOTS.has(t.name) };
+}
 
 /** Which stage picture a lodge shows: site while levelling and hauling, frame while building, then the hut. */
 export function lodgeStage(l: Lodge, alpha = 0): 'site' | 'frame' | 'finished' | 'charred' {
@@ -324,70 +225,7 @@ export function lodgeStage(l: Lodge, alpha = 0): 'site' | 'frame' | 'finished' |
 }
 /** How far a fire has burnt (lodgeLook's char) when the hut gives way to the charred picture. */
 const CHARRED_AT = 0.85;
-/** The War Lodge (stage 11b: the v5 compound round an open training yard; its front fence sits on the footprint's front edge). */
-export const SPEAR_FAMILY: BuildingFamily = { finished: 'spear_lodge', cells: 3.9, footprint: [4, 2], frontCells: 0.95 };
-/** The Ember Lodge: fire pit and vents on the roof. */
-export const EMBER_FAMILY: BuildingFamily = { finished: 'ember_lodge', cells: 2.8, footprint: [3, 3], frontCells: 1.15 };
-/** The round Truth Lodge with its medallion. */
-export const TRUTH_FAMILY: BuildingFamily = { finished: 'truth_lodge', cells: 2.85, footprint: [3, 3], frontCells: 1.15, round: true };
-/** The blue tent of the Shade Lodge. */
-export const SHADE_FAMILY: BuildingFamily = { finished: 'shade_lodge', cells: 3.3, footprint: [4, 3], frontCells: 1.1 };
-/** The watchtower: tall and narrow, standing more upright than the rest. */
-export const TOWER_FAMILY: BuildingFamily = {
-  finished: 'tower', cells: 1.75, footprint: [2, 2], frontCells: 0.75, leanDeg: TOWER_LEAN_DEG,
-};
-/** Stage 9b: the Campfire (Kin dance round it). */
-export const CAMPFIRE_FAMILY: BuildingFamily = { finished: 'campfire', cells: 1.95, footprint: [2, 2], frontCells: 0.7, round: true, ground: 'ash' };
-/** Stage 9b: the Dock (coming soon): the pier reaches out over the water in front. */
-export const DOCK_FAMILY: BuildingFamily = { finished: 'dock', cells: 2.7, footprint: [3, 3], frontCells: 1.6, ground: 'mud' };
-/** Stage 9b: the Balloon Lodge (coming soon). */
-export const BALLOON_FAMILY: BuildingFamily = { finished: 'balloon_lodge', cells: 3.9, footprint: [4, 2], frontCells: 0.8 };
-/** Every building's family, by type (BT_* in sim/buildings.ts). */
-export const FAMILIES: readonly BuildingFamily[] = [
-  LODGE_FAMILY, SPEAR_FAMILY, EMBER_FAMILY, TRUTH_FAMILY, SHADE_FAMILY, TOWER_FAMILY, CAMPFIRE_FAMILY, DOCK_FAMILY, BALLOON_FAMILY,
-];
-export function familyOf(btype: number): BuildingFamily {
-  return FAMILIES[btype] ?? LODGE_FAMILY;
-}
-/** Stage 9b: whether a family's site, frame and ruin are drawn in code (no stage pictures). */
-export function codeStages(fam: BuildingFamily): boolean {
-  return !fam.site && !fam.frame;
-}
 
-/**
- * The v4 buildings with their stage pictures (stage 5d/5e), retired by the
- * v5 art in stage 9b; ?debug=stages still shows them in a "v4" row.
- */
-export const V4_FAMILIES: readonly BuildingFamily[] = [
-  { finished: 'lodge_s', site: 'lodge_site', frame: 'lodge_frame', charred: 'lodge_charred',
-    cells: LODGE_FOOTPRINT_CELLS * LODGE_FILL, footprint: [LODGE_FOOTPRINT_CELLS, LODGE_FOOTPRINT_CELLS] },
-  { finished: 'spear_lodge_v4', site: 'spear_lodge_site', frame: 'spear_lodge_frame', charred: 'spear_lodge_charred',
-    cells: 3.8, footprint: [4, 2], frontCells: 0.62 },
-  { finished: 'ember_lodge_v4', site: 'ember_lodge_site', frame: 'ember_lodge_frame', charred: 'ember_lodge_charred',
-    cells: 2.75, footprint: [3, 3], frontCells: 0.9 },
-  { finished: 'truth_lodge_v4', site: 'truth_lodge_site', frame: 'truth_lodge_frame', charred: 'truth_lodge_charred',
-    cells: 2.75, footprint: [3, 3], frontCells: 0.9 },
-  { finished: 'shade_lodge_v4', site: 'shade_lodge_site', frame: 'shade_lodge_frame', charred: 'shade_lodge_charred',
-    cells: 3.7, footprint: [4, 3], frontCells: 0.85 },
-  { finished: 'tower_v4', site: 'tower_site', frame: 'tower_frame', cells: 1.7, footprint: [2, 2], frontCells: 0.55, leanDeg: 40 },
-];
-
-/**
- * The stage 5e families share one frame per building (the pipeline fits
- * every stage into it), so every stage uses the finished picture's
- * structure width and base point: one scale and one anchor per building.
- */
-export function registerFamilyArt(atlas: PackedAtlas): void {
-  for (const fam of [...FAMILIES, ...V4_FAMILIES]) {
-    // The v4 hut's stages keep their hand-measured sizes (BUILDING_ART).
-    if (fam.finished === 'lodge_s') continue;
-    const structPx = atlas.viewSets.get(fam.finished)?.structPx ?? 320;
-    const frontPx = ((fam.frontCells ?? 0.6) * structPx) / fam.cells;
-    for (const id of [fam.finished, fam.site, fam.frame, fam.charred]) {
-      if (id) BUILDING_ART[id] = { structPx, frontPx, leanDeg: fam.leanDeg };
-    }
-  }
-}
 
 /**
  * Grid coordinates (floats) of the middle of a building's footprint: its
@@ -459,6 +297,8 @@ export interface DrawnBuilding {
   height: number;
   opacity: number;
   at: (fx: number, fy: number, out?: THREE.Vector3) => THREE.Vector3;
+  /** 11h(H): its model's type (the registry key): its anchors place the effects (ModelBuildingView.placed has where). */
+  type: string;
 }
 
 /** Where a sprite ended up on screen this frame, for picking. */
@@ -550,7 +390,7 @@ export function scaleOfId(id: string): number {
 /** How see-through our own hidden Shades are drawn (the shimmer swings round this). */
 export const SHADE_HIDDEN_OPACITY = 0.5;
 /** A unit in a tower stands this many cells up (on its platform). */
-export const TOWER_PLATFORM_CELLS = 1.7;
+export const TOWER_PLATFORM_CELLS = 1.3;
 
 /** A building being placed: its type, anchor grid point, facing, and whether the spot is valid. */
 export interface BuildGhost {
@@ -618,8 +458,6 @@ export class EntityView {
   /** Stage 11: own units' silhouettes, drawn only where something nearer covers them. */
   readonly silhouettes: SpriteBatch;
   readonly decals: DecalBatch;
-  /** Stage 11: building picture sets that have a depth map (two layers). */
-  private depthSets = new Set<string>();
   /** World size of one grid step. */
   readonly cell: number;
   /** Screen positions of units, trees and buildings drawn this frame. */
@@ -707,10 +545,6 @@ export class EntityView {
   private treeHit = new Map<number, number>();
   /** Each lodge's stage picture and when it changed (for the settle and dust). */
   private stageAt = new Map<number, { stage: string; since: number }>();
-  /** 11e(D), debug (console, screenshots): hold every building that is rising at this much risen (null: off). */
-  debugRise: number | null = null;
-  /** 11e(D): when each building finished (it rises out of its site), and the dust steps puffed so far. */
-  private risenAt = new Map<number, { t0: number; dust: number }>();
   /** 11e(D): each tribe's Spirit Circle entity (praying units stand clear of its stones). */
   private circleOf = new Map<number, number>();
   /** Burning lodges seen last frame, so their remains can stay once the sim removes them. */
@@ -751,9 +585,6 @@ export class EntityView {
   private kinPxScale: number;
   private treePxScale: number;
   private pose = emptyPose();
-  /** Last view of each building (for hysteresis), and its picture with any cross-fade. */
-  private lastView = new Map<number, number>();
-  private pictures = new Map<number, { cur: Picture; prev: Picture | null; t0: number }>();
   /** Stage 11b: the sabotage frame drawn this frame, and the seconds left of it (for the spark at the hands). */
   private sabotageRaw = new Map<number, { raw: number; left: number }>();
   /** Stage 11b: the drink frame drawn this frame, and last frame (a scoop starts on the change). */
@@ -762,12 +593,9 @@ export class EntityView {
 
   constructor(private atlas: PackedAtlas, n: number, anims: AnimLibrary = new Map()) {
     this.anims = anims;
-    registerFamilyArt(atlas);
     this.cell = (PLANET_RADIUS * Math.PI) / 2 / (n - 1);
-    // Stage 11: each building picture split into its ground layer and upright layer.
-    const splits = groundSplits(atlas);
-    for (const id of splits.keys()) this.depthSets.add(id);
-    const depthMap = atlas.depthMap ?? buildDepthMap(atlas, splits);
+    // Stage 11: the sprites' depth map (11h: no building pictures, so no ground splits).
+    const depthMap = atlas.depthMap ?? buildDepthMap(atlas, new Map());
     this.sprites = new SpriteBatch(atlas.texture, depthMap);
     this.sprites.setDepth(null, this.cell * FOOT_DEPTH_BIAS_CELLS, this.cell * BUILDING_DEPTH_BIAS_CELLS);
     this.silhouettes = new SpriteBatch(atlas.texture, depthMap, true);
@@ -795,8 +623,6 @@ export class EntityView {
     this.prev.clear();
     this.facingLeft.clear();
     this.smooth.clear();
-    this.lastView.clear();
-    this.pictures.clear();
     this.drawn.clear();
     this.walked.clear();
     this.poseState.clear();
@@ -1055,23 +881,17 @@ export class EntityView {
         const width = (CIRCLE_WIDTH_MILLI / 1000) * cell;
         // Stage 7: a defeated tribe's circle goes dark (charred, its fire out).
         const out = (match.tribes[e.tribe]?.defeated ?? -1) >= 0;
-        // Stage 11: a worn earth ring round it, where feet have walked.
-        // 11f(R): in Flat, the old ring under the picture; in Relief and Shapes, no pad, only a thin
-        // worn path of pale earth where they kneel, at the middle of the sim's prayer ring.
+        // Stage 11: a thin worn path of pale earth where they kneel, at the middle of the sim's prayer ring.
         this.circleOf.set(e.tribe, e.id);
         this.groundPos(view, _dir, _pp);
-        if (getLook() !== 'flat') {
-          decals.add(_pp, PRAYER_PATH_DECAL_STEPS * typicalStep(match.planet.n), DECAL_PRAYER_PATH, 1, this.groundNormal(view, _dir, width * 0.5, _pn));
-        } else if (FOUNDATIONS) {
-          // 11f(Z): under the circle as drawn.
-          decals.add(_pp, width * 0.78 * drawScaleOf('spirit_circle'), DECAL_WORN_RING, 1, this.groundNormal(view, _dir, width * 0.5, _pn));
-        }
-        const b = this.drawBuilding(view, e.id, _dir, 'spirit_circle', width / cell, e.face, e.facing, camera, time, {
-          tribe: e.tribe, shadow: 0.5, char: out ? 0.85 : undefined,
+        decals.add(_pp, PRAYER_PATH_DECAL_STEPS * typicalStep(match.planet.n), DECAL_PRAYER_PATH, 1, this.groundNormal(view, _dir, width * 0.5, _pn));
+        // 11h(H): a defeated tribe's circle stands dark and grey, its lights out.
+        if (out) sprites.grey = Math.max(sprites.grey, 0.8);
+        const b = this.drawBuilding(view, e.id, _dir, 'spirit_circle', e.face, e.facing, camera, time, {
+          tribe: e.tribe, shadow: 0.5, model: out ? { burn: 0.6 } : undefined,
         });
         // On screen too (not for picking): it can hide units behind it, for silhouettes.
-        const cf = atlas.get(b.set).frames[0]!;
-        this.addScreen(e, b.pos, b.height * 0.8, (cf.w / cf.h) / 0.8, camera, screenW, screenH);
+        this.addScreen(e, b.pos, b.height * 0.8, b.width / b.height / 0.8, camera, screenW, screenH);
         sprites.grey = 0;
       } else if (e.kind === KIND_WOODPILE) {
         const k = e.tribe === this.localTribe ? FOG_SEEN : this.known(match, e.node);
@@ -1092,7 +912,8 @@ export class EntityView {
     this.drawRemembered(match, view, camera, screenW, screenH, time, alpha, opts.hoverEnemy ?? -1);
     this.drawRuins(match, view, camera, time);
     this.drawCorpses(match, time);
-    if (opts.ghost) this.drawGhost(match, view, opts.ghost, camera, time);
+    modelBuildings()?.ghost.begin();
+    if (opts.ghost) this.drawGhost(match, view, opts.ghost, camera);
     if (SILHOUETTES) this.drawSilhouettes();
   }
 
@@ -1172,23 +993,14 @@ export class EntityView {
       const age = time - r.t0;
       if (age > RUIN_S || age < 0) {
         this.ruins.delete(id);
-        activeShapes()?.forget(id); // 11e(D)
         modelBuildings()?.forget(id); // 11g(G)
         continue;
       }
-      setBurn(id, 1, true); // 11e(D): the remains: fully dark, the roof sunk
-      const fam = familyOf(r.btype);
+      // The remains: charred, caved in to the wall stumps, fading.
       const opacity = Math.min(1, (RUIN_S - age) / RUIN_FADE_S);
-      if (fam.charred) {
-        this.drawBuilding(view, id, r.dir, fam.charred, fam.cells, r.face, r.facing, camera, time, {
-          tribe: r.tribe, crossfade: false, opacity, shadow: 0.4, modelType: BUILDING_TYPES[r.btype]?.name, // 11g(G)
-        });
-      } else {
-        // No charred picture: a burnt heap of the finished one, caved in.
-        this.drawBuilding(view, id, r.dir, fam.finished, fam.cells, r.face, r.facing, camera, time, {
-          tribe: r.tribe, crossfade: false, opacity, shadow: 0.4, char: 1.85, stand: 0.3, modelType: BUILDING_TYPES[r.btype]?.name, // 11g(G)
-        });
-      }
+      this.drawBuilding(view, id, r.dir, BUILDING_TYPES[r.btype]?.name ?? 'lodge', r.face, r.facing, camera, time, {
+        tribe: r.tribe, opacity, shadow: 0.4, model: { burn: 1, charred: true, progress: COLLAPSED_PROGRESS },
+      });
     }
   }
 
@@ -1210,276 +1022,109 @@ export class EntityView {
   }
 
   /**
-   * Draws one building picture standing on the footprint centred at `dir`:
-   * planted at the lowest ground under it, its bottom edge at the front of
-   * the base (toward the camera), leaned back like the art. Returns the
-   * sprite's base position and world height.
+   * Draws one building (11h: always its model, model/lodgeView.ts) standing
+   * on the footprint centred at `dir`: the footprint centre on the lowest
+   * ground under it, up along the ground normal, its door along the sim's
+   * facing. `type` is the registry's key (the sim type's name, or
+   * 'spirit_circle'). Returns the box round the model (its base toward the
+   * camera, width and height) and where points of that box are, for
+   * effects and picking.
    */
   drawBuilding(
-    view: PlanetView, id: number, dir: THREE.Vector3, art: string, cells: number, face: number, facing: number,
-    camera: THREE.Camera, time: number,
+    view: PlanetView, id: number, dir: THREE.Vector3, type: string, face: number, facing: number,
+    camera: THREE.Camera, _time: number,
     o: {
-      tribe?: number; highlight?: number; ghost?: number; shadow?: number; crossfade?: boolean;
-      reveal?: number; char?: number; stand?: number; opacity?: number;
-      /** A settle after a stage change: vertical stretch (1: none). */
-      settle?: number;
+      tribe?: number; highlight?: number; shadow?: number; opacity?: number;
       /** Report it for building effects. */
       fx?: { btype: number; stage: string; lit: boolean; burn: number; hurt: number };
-      /** 11g(G): the sim type's name (the model registry's key); only buildings given one are drawn modelled. */
-      modelType?: string;
-      /** 11g(G): the model's state (build progress, burn, charred); without it a modelled building is a ghost or a ruin. */
+      /** The model's state (build progress, burn, charred, part motion, hidden parts). */
       model?: LodgeFx;
     } = {},
-  ): { pos: THREE.Vector3; width: number; height: number; set: string; at: (fx: number, fy: number, out?: THREE.Vector3) => THREE.Vector3; modelled?: boolean } {
+  ): { pos: THREE.Vector3; width: number; height: number; at: PicturePoint } {
     const { cell } = this;
-    const meas = BUILDING_ART[art] ?? { structPx: 200, frontPx: 90 };
-    const v = this.pickView(view, id, art, face, facing, dir, camera);
-    const frame = this.atlas.get(v.set).frames[0]!;
-    // 11f(Z): drawn smaller than the sim footprint (buildingScale.ts); everything below follows perPx.
-    const k = drawScaleOf(art);
-    const perPx = (cells * cell * k) / meas.structPx;
-    const width = frame.w * perPx;
-    const height = frame.h * perPx;
-    const nrm = this.groundNormal(view, dir, cells * cell * 0.5, _bn);
-    this.lowestGround(view, dir, cells * cell * 0.35, _bp);
-    // 11g(G): the Modelled Lodge (model/lodgeView.ts) in place of the painted one.
-    const ml = !o.ghost && o.modelType && this.modelledType(o.modelType) ? modelBuildings() : null;
-    if (ml) return this.drawModelled(ml, o.modelType!, id, art, cells, face, facing, camera, nrm, o);
-    // Stage 11c: a 3D look (buildings3d.ts) draws finished and burning
-    // buildings; sites, frames, build ghosts and the faint ghost-to-come stay flat.
-    const drawer = !o.ghost && o.reveal === undefined && !(o.crossfade === false && o.char === undefined && o.opacity !== undefined)
-      ? drawsBuilding({ art }) : null;
-    const ground = drawer ? _bg.copy(_bp) : null;
-    if (o.shadow && !drawer?.castsShadows?.()) this.decals.add(_bp, cells * cell * k * o.shadow, DECAL_SHADOW, 0.85 * (o.opacity ?? 1), nrm);
-    if (CONTACT_SHADOWS) this.decals.add(_bp, cells * cell * k * 0.44, DECAL_CONTACT, 0.6 * (o.opacity ?? 1), nrm);
-    // Sorted by the middle of the footprint: a unit beside the hut isn't hidden
-    // by it, one behind it is.
-    const sortAt = _bs.copy(_bp);
-    // The bottom edge of the picture is the front of the building's base:
-    // toward the viewer along the camera's view (as the sprite shader faces it).
-    _t1.setFromMatrixColumn(camera.matrixWorld, 1).negate();
-    _top.copy(_bp).normalize();
-    _t1.addScaledVector(_top, -_t1.dot(_top));
-    if (_t1.lengthSq() > 1e-10) _bp.addScaledVector(_t1.normalize(), meas.frontPx * perPx);
-    const settle = o.settle ?? 1;
-    const leanRad = meas.leanDeg !== undefined ? (meas.leanDeg * Math.PI) / 180 : undefined;
-    const pic: Picture = { set: v.set, flip: v.flip, height, tribe: o.tribe, char: o.char, settle, leanRad };
-    const look = o.reveal !== undefined || o.stand !== undefined || o.opacity !== undefined;
-    let shapeAt: PicturePoint | void = undefined;
-    if (drawer && ground) {
-      const up = _bu.copy(ground).normalize();
-      shapeAt = drawer.draw?.({
-        art, id, ground, normal: nrm, facing: facingVector(face, facing, up, _bf), camera, perPx, frontPx: meas.frontPx,
-        tribe: o.tribe, highlight: o.highlight, opacity: o.opacity, char: o.char, stand: (o.stand ?? 1), settle, grey: this.sprites.grey,
-      });
-    } else if (o.ghost) {
-      this.sprites.add(_bp, frame, height, v.flip, 0, o.ghost, nrm, { tribe: o.tribe ?? 0, grounded: true, sortPos: sortAt, leanRad, depthMap: this.depthSets.has(v.set) });
-    } else if (o.crossfade === false || look) {
-      // Caving in: squashed down and spread a little, leaning as it goes.
-      const stand = (o.stand ?? 1) * settle;
-      const pose = stand !== 1 ? { sx: 1 + (1 - stand) * 0.25, sy: stand, shear: Math.max(0, 1 - stand) * 0.25, rot: 0 } : undefined;
-      if ((o.reveal ?? 1) > 0.001) {
-        this.sprites.add(_bp, frame, height, v.flip, o.highlight ?? 0, 0, nrm, {
-          tribe: o.tribe, grounded: true, reveal: o.reveal, char: o.char, pose, opacity: o.opacity, sortPos: sortAt, leanRad,
-          depthMap: this.depthSets.has(v.set),
-        });
-      }
-    } else {
-      this.drawPicture(id, _bp, pic, time, o.highlight ?? 0, nrm, sortAt);
-    }
-    // Where points of the picture are, leaned as the shader leans it.
-    let at: (fx: number, fy: number, out?: THREE.Vector3) => THREE.Vector3;
-    {
-      const up = _bp.clone().normalize();
-      const camUp = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
-      const away = camUp.addScaledVector(up, -camUp.dot(up));
-      const g = away.lengthSq() > 1e-8 ? away.normalize().negate() : new THREE.Vector3(1, 0, 0);
-      const back = leanRad ?? THREE.MathUtils.degToRad(GROUNDED_LEAN_DEG);
-      const tall = up.clone().multiplyScalar(Math.cos(back)).addScaledVector(g, -Math.sin(back));
-      const right = new THREE.Vector3().crossVectors(up, g).normalize();
-      const base = _bp.clone();
-      const ax = v.flip ? 1 - frame.anchorX : frame.anchorX, ay = frame.anchorY;
-      const stand = (o.stand ?? 1) * settle;
-      at = shapeAt ?? ((fx, fy, out = new THREE.Vector3()) => out.copy(base)
-        .addScaledVector(right, ((v.flip ? 1 - fx : fx) - ax) * width)
-        .addScaledVector(tall, (1 - fy - ay) * height * stand));
-      if (o.fx) {
-        this.buildingsDrawn.push({
-          id, btype: o.fx.btype, stage: o.fx.stage, lit: o.fx.lit, burn: o.fx.burn, hurt: o.fx.hurt, pos: base, width, height,
-          opacity: o.opacity ?? 1, at,
-        });
-      }
-    }
-    return { pos: _bp, width, height, set: v.set, at };
-  }
-
-  /** 11g(G): whether buildings are drawn modelled now (the Lodge style is Modelled and the atlas is loaded). */
-  lodgeModelled(): boolean {
-    const ml = modelBuildings();
-    return !!ml && lodgeStyleSwitch.modelled && ml.ready;
-  }
-
-  /** 11g(G): whether buildings of this sim type are drawn modelled now (modelled, and the type has a model). */
-  modelledType(type: string): boolean {
-    return this.lodgeModelled() && modelBuildings()!.has(type);
-  }
-
-  /**
-   * 11g(G): one Modelled Lodge, standing where the painted one would (the
-   * lowest ground under the footprint, in _bp; the ground normal `nrm`; its
-   * sim facing). The 11f contact shadow stays and there is no foundation.
-   * Without `o.model` it is a stand-in: the faint ghost of a site to come
-   * (not drawn: the site's own stones show), or a ruin (charred, caved in,
-   * the parts going as it fades).
-   */
-  private drawModelled(
-    ml: NonNullable<ReturnType<typeof modelBuildings>>, type: string, id: number, art: string, cells: number, face: number, facing: number,
-    camera: THREE.Camera, nrm: THREE.Vector3,
-    o: { tribe?: number; highlight?: number; shadow?: number; crossfade?: boolean; char?: number; stand?: number; opacity?: number;
-      fx?: { btype: number; stage: string; lit: boolean; burn: number; hurt: number }; model?: LodgeFx },
-  ): { pos: THREE.Vector3; width: number; height: number; set: string; at: PicturePoint; modelled: boolean } {
-    const { cell } = this;
-    const k = drawScaleOf(art);
-    let look = o.model;
-    if (!look) {
-      if (o.char === undefined && o.opacity !== undefined) look = { progress: 0 }; // the faint ghost of a site to come
-      else look = { tribe: o.tribe, burn: 1, charred: true, progress: collapseProgress(o.stand ?? 1) * Math.min(1, (o.opacity ?? 1) * 1.5) };
-    }
+    const ml = modelBuildings()!;
+    const fp = modelFootprint(type);
+    const span = Math.max(fp[0], fp[1]) * cell;
+    const nrm = this.groundNormal(view, dir, span * 0.5, _bn);
+    this.lowestGround(view, dir, span * 0.35, _bp);
+    const look: LodgeFx = { tribe: o.tribe, highlight: o.highlight, grey: this.sprites.grey, opacity: o.opacity, ...o.model };
     const up = _bu.copy(_bp).normalize();
-    const d = ml.draw(type, id, _bp, nrm, facingVector(face, facing, up, _bf), camera, cell, {
-      tribe: o.tribe, highlight: o.highlight, ...look,
-    });
-    // The blob shadow only without sun shadows; the 11f contact shadow always.
-    if (o.shadow && !(this.sunShadowOn?.() ?? false)) this.decals.add(_bp, cells * cell * k * o.shadow, DECAL_SHADOW, 0.85 * (o.opacity ?? 1), nrm);
-    if (CONTACT_SHADOWS && (look.progress ?? 1) > 0) this.decals.add(_bp, cells * cell * k * 0.44, DECAL_CONTACT, 0.6 * (o.opacity ?? 1), nrm);
+    const d = ml.draw(type, id, _bp, nrm, facingVector(face, facing, up, _bf), camera, cell, look);
+    const k = modelWorldPerStep(cell);
+    const fade = o.opacity ?? 1;
+    const shown = (look.progress ?? 1) > 0.02;
+    // The blob shadow only without sun shadows; the contact shadow under the model's footing always.
+    if (o.shadow && shown && !(this.sunShadowOn?.() ?? false)) this.decals.add(_bp, span * o.shadow * 0.75, DECAL_SHADOW, 0.85 * fade, nrm);
+    if (CONTACT_SHADOWS && shown) this.decals.add(_bp, ml.contactR(type) * k * 1.1, DECAL_CONTACT, 0.6 * fade, nrm);
     for (const p of d.drops) this.puffs.push({ pos: p, width: d.width * 0.35 });
     if (o.fx) {
       this.buildingsDrawn.push({
         id, btype: o.fx.btype, stage: o.fx.stage, lit: o.fx.lit, burn: o.fx.burn, hurt: o.fx.hurt, pos: d.pos.clone(), width: d.width, height: d.height,
-        opacity: o.opacity ?? 1, at: d.at,
+        opacity: fade, at: d.at, type,
       });
     }
     _bp.copy(d.pos);
-    return { pos: _bp, width: d.width, height: d.height, set: art, at: d.at, modelled: true };
+    return { pos: _bp, width: d.width, height: d.height, at: d.at };
   }
 
   /** 11g(G): whether the sun's shadow map is drawn this frame (set by game.ts). */
   sunShadowOn: (() => boolean) | null = null;
 
+  /** 11h(H): buildings whose hideable parts are hidden this frame (a built balloon or canoe waits there; set by VehicleView). */
+  hiddenParts: ReadonlySet<number> | null = null;
+
   /**
-   * Draws a lodge at its current stage picture (site, frame, finished,
-   * charred), straight on the ground. Each change of picture cross-fades with
-   * a puff of dust and a gentle settle; a wrecked lodge darkens as it burns,
-   * then shows its charred picture.
+   * Draws a building from its sim state: its model assembling bottom up as
+   * the site goes up, burning (darker, glowing edges), charred (the roof
+   * sunk) and caving in (the parts dropping in order with dust).
    */
   private drawLodge(
     match: MatchState, view: PlanetView, e: Lodge, camera: THREE.PerspectiveCamera, w: number, h: number, hover: boolean, time: number,
     alpha: number, selected = false, enemy = false,
   ): void {
     const look = lodgeLook(e, alpha);
-    const fam = familyOf(e.btype);
+    const fam = plotOf(e.btype);
+    const bt = BUILDING_TYPES[e.btype]!;
     const stage = lodgeStage(e, alpha);
-    const art = fam[stage] ?? fam.finished;
-    // Without a charred picture the finished one burns, breaks up and caves in, in code.
-    const codeFire = stage === 'charred' && !fam.charred;
-    // Stage 9b: v5 buildings have no stage pictures: the site is the bottom
-    // of the finished picture, the frame is it rising behind a scaffold.
-    const code = codeStages(fam);
-    const reveal = !code ? undefined : stage === 'site' ? SITE_REVEAL : stage === 'frame' ? look.reveal : undefined;
+    // Past charcoal the ruin caves in: its parts drop from the top.
+    const caving = stage === 'charred';
     let st = this.stageAt.get(e.id);
     const changed = !!st && st.stage !== stage;
-    // 11e(D): finishing (from its site or frame), the shape rises out of the scaffold.
-    if (changed && stage === 'finished' && (st!.stage === 'site' || st!.stage === 'frame')) this.risenAt.set(e.id, { t0: time, dust: 0 });
     if (!st || changed) this.stageAt.set(e.id, (st = { stage, since: changed ? time : -99 }));
-    const rising = this.risenAt.get(e.id);
-    const rise = rising ? this.debugRise ?? riseAt(time - rising.t0) : 1;
-    if (rising && ((rise >= 1 && this.debugRise === null) || stage !== 'finished')) this.risenAt.delete(e.id);
-    setRise(e.id, rise);
-    // 11e(D): burning on the shape: set alight but standing, darker as its health falls; wrecked, lodgeLook's burn, charred at the end.
-    {
-      const max = Math.max(1, BUILDING_TYPES[e.btype]!.hp);
-      const fire = !e.wreck && e.fire > 0 ? Math.min(0.6, 0.15 + 0.6 * (1 - e.hp / max)) : 0;
-      const bs = e.wreck ? burnState(look.char, CHARRED_AT) : { level: fire, charred: false };
-      setBurn(e.id, bs.level, bs.charred);
-    }
     const age = time - st.since;
-    // Settle: the new picture starts a touch stretched and eases down with a small bounce.
-    const settle = age >= 0 && age < SETTLE_S
-      ? 1 + SETTLE_AMOUNT * Math.cos((age / SETTLE_S) * Math.PI * 1.5) * (1 - age / SETTLE_S) : 1;
-    // The finished hut darkens as it burns; the charred picture is already burnt.
-    // Stage 9b: past charcoal (char above 1) the ruin breaks up: holes and scorched edges.
-    const char = stage === 'finished' || codeFire ? look.char + (codeFire ? look.holes ?? 0 : 0) : 0;
     buildingDir(match.planet.n, e.face, e.gi, e.gj, e.btype, e.facing, _cdir);
-    // 11g(G): the Modelled Lodge: assembled by build progress, burnt, charred, caving in from the top.
-    const modelType = BUILDING_TYPES[e.btype]!.name;
-    const modelled = this.modelledType(modelType);
-    let model: LodgeFx | undefined;
-    if (modelled) {
-      const max = Math.max(1, BUILDING_TYPES[e.btype]!.hp);
-      const bs = e.wreck ? burnState(look.char, CHARRED_AT) : { level: !e.wreck && e.fire > 0 ? Math.min(0.6, 0.15 + 0.6 * (1 - e.hp / max)) : 0, charred: false };
-      model = {
-        progress: e.wreck ? (codeFire ? collapseProgress(look.stand) : 1) : modelBuildProgress(e, BUILDING_TYPES[e.btype]?.cost ?? 5),
-        burn: bs.level, charred: bs.charred,
-      };
-    }
-    const b = this.drawBuilding(view, e.id, _cdir, art, fam.cells, e.face, e.facing, camera, time, {
-      model, modelType, // 11g(G)
-      tribe: e.tribe, highlight: selected ? 0.45 : hover ? 0.3 : 0, shadow: stage === 'site' ? 0 : 0.55, char, settle, reveal,
-      stand: codeFire ? look.stand : stage === 'charred' ? Math.max(0.8, look.stand) : undefined,
+    const max = Math.max(1, bt.hp);
+    const bs = e.wreck ? burnState(look.char, CHARRED_AT) : { level: e.fire > 0 ? Math.min(0.6, 0.15 + 0.6 * (1 - e.hp / max)) : 0, charred: false };
+    const progress = e.wreck ? (caving ? collapseProgress(look.stand) : 1) : modelBuildProgress(e, bt.cost ?? 5);
+    const model: LodgeFx = {
+      progress, burn: bs.level, charred: bs.charred,
+      band: e.wreck ? (caving ? FALL_BAND : 0) : e.built ? 0 : -SETTLE_BAND,
+      hide: this.hiddenParts?.has(e.id) ?? false,
+    };
+    const b = this.drawBuilding(view, e.id, _cdir, bt.name, e.face, e.facing, camera, time, {
+      model,
+      tribe: e.tribe, highlight: selected ? 0.45 : hover ? 0.3 : 0, shadow: stage === 'site' ? 0 : 0.55,
       fx: { btype: e.btype, stage, lit: !!e.built && !e.wreck && (e.occupants > 0 || e.queue > 0 || e.btype !== BT_HUT), burn: e.wreck ? look.char : 0,
         // Stage 11b: set alight (a Shade's sabotage, a fireball): the building fire burns while it does.
-        hurt: e.wreck ? 0 : Math.max(e.fire > 0 ? 0.7 : 0, 1 - e.hp / Math.max(1, BUILDING_TYPES[e.btype]!.hp)) },
+        hurt: e.wreck ? 0 : Math.max(e.fire > 0 ? 0.7 : 0, 1 - e.hp / max) },
     });
-    if (changed) this.puffs.push({ pos: b.pos.clone(), width: b.width });
-    // 11e(D): a little dust round the foot as it rises.
-    const placed = modelled ? undefined : shapePlaced(e.id, art); // 11g(G): the model has no rise
-    if (rising && placed && rise < 1) {
-      const step = Math.floor(rise * RISE_DUST_STEPS);
-      if (step > rising.dust) {
-        rising.dust = step;
-        this.puffs.push({ pos: b.at(0.2 + 0.6 * ((step * 0.37) % 1), 0.97, new THREE.Vector3()), width: b.width * 0.5 });
-      }
-    }
-    // Stage 10: the plot, a chalky patch with a dashed outline, while it goes up; it fades once finished.
-    const plotAlpha = !e.built && !e.wreck ? 1 : stage === 'finished' && !e.wreck && age >= 0 && age < PLOT_FADE_S ? 1 - age / PLOT_FADE_S : 0;
-    // Stage 11: the plot and the foundation are lined up with the picture (camera-aligned), not the grid.
-    if (plotAlpha > 0) this.drawPlot(view, _cdir, e.face, e.facing, fam, camera, fam.round ? DECAL_PLOT_ROUND : DECAL_PLOT, plotAlpha * 0.9, 0.1);
-    // Stage 11: once finished, the building sits on an earthy foundation (it comes in as the plot fades).
-    // 11f(R): only in the Flat look; in Relief and Shapes the contact shadow grounds it (no brown pad).
-    if (FOUNDATIONS && foundationShown(getLook(), stage) && !modelled) { // 11g(G): no foundation under the model
-      const kind = foundationKind(fam)!;
-      const fa = 1 - (e.built && !e.wreck ? plotAlpha : 0);
-      // 11e(D): under a v6 shape, fitted to its footprint (round for the round ones).
-      if (!placed || !this.drawFoundation6(placed, fam, fa)) this.drawPlot(view, _cdir, e.face, e.facing, fam, camera, kind, fa, 0.2, true);
-    }
-    // ... and until work starts, a faint ghost of the building to come.
-    if (!e.built && !e.wreck && e.phase === LODGE_LEVEL && e.workers === 0 && !modelled) { // 11g(G): the model's site shows its own parts
-      const keep = b.pos.clone(); // (b.pos is shared scratch, reused by drawBuilding)
-      this.drawBuilding(view, -1000 - e.id, _cdir, fam.finished, fam.cells, e.face, e.facing, camera, time, {
-        tribe: e.tribe, opacity: 0.16, crossfade: false,
-      });
-      b.pos.copy(keep);
-    }
-    // 11e(D): the scaffold stays up while the finished shape rises out of it.
-    if (code && rising && placed && rise < 1) this.drawCodeSite(view, _cdir, e.face, e.facing, 0, 0, fam, b, 1);
-    if (code && !e.built && !e.wreck) {
-      this.drawCodeSite(view, _cdir, e.face, e.facing, BUILDING_TYPES[e.btype]?.cost ?? 5, e.delivered, fam, b, stage === 'frame' ? look.reveal : 0);
-    }
-    // Caving in (stage 9b): a burst of dust as the ruin comes down.
-    if (codeFire && look.stand < 0.97) {
+    // Finishing: a puff of dust as the last parts go on.
+    if (changed && stage === 'finished') this.puffs.push({ pos: b.pos.clone(), width: b.width });
+    // 11h(H): the plot, drawn minimally: a faint dashed outline while it is levelled and built (the
+    // model's own parts show the progress), fading once finished.
+    const plotAlpha = !e.built && !e.wreck ? (e.phase === LODGE_LEVEL ? 0.7 : 0.35)
+      : stage === 'finished' && !e.wreck && age >= 0 && age < PLOT_FADE_S ? 0.35 * (1 - age / PLOT_FADE_S) : 0;
+    if (plotAlpha > 0) this.drawPlot(view, _cdir, e.face, e.facing, fam, camera, fam.round ? DECAL_PLOT_ROUND : DECAL_PLOT, plotAlpha, 0.1);
+    // Caving in: a burst of dust as the ruin starts to come down (each part dropping puffs its own).
+    if (caving && look.stand < 0.97) {
       const was = this.caving.get(e.id) ?? 1;
       if (was >= 0.97) this.puffs.push({ pos: b.pos.clone(), width: b.width * 1.2 });
-      // 11e(D): and it breaks into dust as it comes down: more puffs, spread over the falling shape.
-      else if (Math.floor(was / COLLAPSE_DUST_STEP) !== Math.floor(look.stand / COLLAPSE_DUST_STEP)) {
-        this.puffs.push({ pos: b.at(0.25 + 0.5 * ((look.stand * 7.3) % 1), 0.6, new THREE.Vector3()), width: b.width * 0.8 });
-      }
       this.caving.set(e.id, look.stand);
     }
     if (selected || (enemy && !e.wreck)) {
       // A selection ring round the footprint's middle (red for an enemy building under the cursor).
       this.groundPos(view, _cdir, _pos);
-      // 11f(Z): round the building as drawn (buildingScale.ts).
-      this.decals.add(_pos, this.cell * Math.max(fam.footprint[0], fam.footprint[1]) * 0.3 * drawScaleOf(fam.finished), selected ? DECAL_SELECT : DECAL_ENEMY, 1,
+      this.decals.add(_pos, this.cell * Math.max(fam.footprint[0], fam.footprint[1]) * 0.3, selected ? DECAL_SELECT : DECAL_ENEMY, 1,
         this.groundNormal(view, _cdir, this.cell, _nrm));
     }
     // Stage 8: set alight by a fireball or a Shade, it burns until the fire's damage is done.
@@ -1490,18 +1135,15 @@ export class EntityView {
     }
     if (!e.built && !e.wreck) {
       const busy = e.phase === LODGE_BUILD && e.workers > 0 || e.phase === LODGE_LEVEL;
-      // Stage 9b: where the rising wall's top edge is, for dust and chips off it.
-      const edge = code && stage === 'frame' ? b.at(0.5, 1 - look.reveal) : undefined;
+      // Dust and chips off the newest parts: the assembled height's top edge.
+      const edge = e.phase === LODGE_BUILD ? b.at(0.5, 1 - Math.max(0.1, progress) * 0.9) : undefined;
       this.sites.push({ pos: b.pos.clone(), width: b.width, busy, edge });
     }
-    const frame = this.atlas.get(b.set).frames[0]!;
-    const shown = stage === 'site' ? 0.45 : stage === 'frame' ? 0.8 : 1;
-    // 11g(G): a modelled Lodge is picked by the box round the model (its lower 60%, as the picture's).
-    const aspect = b.modelled ? b.width / b.height / 0.6 : frame.w / frame.h / 0.6;
-    const scr = this.addScreen(e, b.pos, Math.max(b.height * 0.6 * shown, this.cell), aspect, camera, w, h);
+    const shown = !e.built && !e.wreck ? Math.max(0.35, progress) : 1;
+    // Picked by the box round the model (its lower 60%).
+    const scr = this.addScreen(e, b.pos, Math.max(b.height * 0.6 * shown, this.cell), b.width / b.height / 0.6, camera, w, h);
     if (scr && e.btype === BT_CAMPFIRE) scr.low = true;
     // Stage 8: a health bar over a hurt building, in its tribe's colour, fading after the last hit.
-    const max = BUILDING_TYPES[e.btype]!.hp;
     const last = this.lastHp.get(e.id);
     if (last !== undefined && e.hp < last) this.hitTime.set(e.id, time);
     this.lastHp.set(e.id, e.hp);
@@ -1512,127 +1154,22 @@ export class EntityView {
   }
 
   /**
-   * Scaffolding drawn in code: poles standing in a ring round a site, more
-   * of them as construction goes on (`amount` 0..1), a little taller than the hut.
-   */
-  drawScaffold(view: PlanetView, dir: THREE.Vector3, cells: number, hutHeight: number, amount: number): void {
-    const pole = this.atlas.get('fx_pole').frames[0]!;
-    const t1 = _n1.crossVectors(dir, Math.abs(dir.y) < 0.9 ? _Y : _X).normalize();
-    const t2 = _n2.crossVectors(dir, t1);
-    const r = (cells * this.cell * 0.5) / PLANET_RADIUS;
-    const count = Math.round(SCAFFOLD_POLES * amount);
-    for (let k = 0; k < count; k++) {
-      const a = (k / SCAFFOLD_POLES) * Math.PI * 2 + 0.4;
-      _gd.copy(dir).addScaledVector(t1, Math.cos(a) * r).addScaledVector(t2, Math.sin(a) * r).normalize();
-      this.groundPos(view, _gd, _pos);
-      const hgt = hutHeight * (0.62 + 0.08 * ((k * 7) % 3));
-      this.sprites.add(_pos, pole, hgt, (k & 1) === 1, 0, 0, undefined, { pose: { sx: 1, sy: 1, shear: 0, rot: (k % 3 - 1) * 0.05 } });
-    }
-  }
-
-  /**
-   * Stage 9b: a v5 building site, drawn in code round the finished picture
-   * (which drawLodge reveals from the bottom up). While levelling and
-   * hauling: a short stake at each corner of the footprint and the logs
-   * brought so far, stacked beside it. While building: a scaffold of poles
-   * round the footprint (those at the back stand behind the picture, those
-   * at the front before it) with two rails across the front, one at the
-   * rising wall's top edge; the stack shrinks as the logs go in.
-   */
-  drawCodeSite(
-    view: PlanetView, dir: THREE.Vector3, face: number, facing: number, cost: number, delivered: number, fam: BuildingFamily,
-    b: { pos: THREE.Vector3; width: number; height: number; at: (fx: number, fy: number, out?: THREE.Vector3) => THREE.Vector3 },
-    rise: number,
-  ): void {
-    const centre = _sc.copy(dir);
-    const fv = facingVector(face, facing, centre, _fv2);
-    const sv = _sv.crossVectors(centre, fv).normalize();
-    const ks = drawScaleOf(fam.finished); // 11f(Z): the stakes round the building as drawn
-    const hw = ((fam.footprint[0] * 0.5 * ks + 0.08) * this.cell) / PLANET_RADIUS;
-    const hd = ((fam.footprint[1] * 0.5 * ks + 0.08) * this.cell) / PLANET_RADIUS;
-    const pole = this.atlas.get('fx_pole').frames[0]!;
-    const kinH = this.kinHeight;
-    const building = rise > 0;
-    if (!building) {
-      // The site: a stake at each corner of the footprint.
-      ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).forEach(([a, c], k) => {
-        _gd.copy(centre).addScaledVector(sv, a * hw).addScaledVector(fv, c * hd).normalize();
-        this.groundPos(view, _gd, _pos);
-        this.sprites.add(_pos, pole, kinH * 0.5 * (0.9 + 0.06 * ((k * 5) % 3)), (k & 1) === 1, 0, 0, undefined, {
-          pose: { sx: 1, sy: 1, shear: 0, rot: ((k % 3) - 1) * 0.04 },
-        });
-      });
-    } else {
-      // The scaffold, pinned to the picture so it frames what has risen: four
-      // poles along the front, two at the back corners of the rising edge.
-      const top = Math.min(1, rise + 0.12);
-      const frontH = Math.max(kinH * 1.1, b.height * top * 0.62);
-      ([[0.03, 0.985], [0.36, 0.99], [0.64, 0.99], [0.97, 0.985]] as const).forEach(([fx, fy], k) => {
-        b.at(fx, fy, _lp);
-        b.at(fx, 0.999, _ls);
-        this.sprites.add(_lp, pole, frontH * (0.94 + 0.05 * ((k * 5) % 3)), (k & 1) === 1, 0, 0, undefined, {
-          pose: { sx: 1, sy: 1, shear: 0, rot: ((k % 3) - 1) * 0.03 }, sortPos: _ls,
-        });
-      });
-      ([0.06, 0.94] as const).forEach((fx, k) => {
-        b.at(fx, Math.max(0.05, 1 - rise * 0.8), _lp);
-        this.sprites.add(_lp, pole, kinH * 0.9, k === 1, 0, 0, undefined, {
-          pose: { sx: 1, sy: 1, shear: 0, rot: (k ? 1 : -1) * 0.03 },
-        });
-      });
-    }
-    if (building) {
-      // Rails: lashed across the front, one at the wall's rising top edge.
-      for (const y of [Math.min(0.92, rise * 0.98), rise * 0.45]) {
-        if (y < 0.08) continue;
-        b.at(0.02, 1 - y, _lp);
-        b.at(0.5, 0.97, _ls);
-        this.sprites.add(_lp, pole, b.width * 0.96, false, 0, 0, undefined, {
-          pose: { sx: 0.9, sy: 1, shear: 0, rot: -Math.PI / 2 }, sortPos: _ls,
-        });
-      }
-    }
-    // The logs at the site: those brought so far while hauling, then fewer as the walls go up.
-    const logs = Math.max(0, Math.min(10, building ? Math.round(cost * (1 - rise)) : delivered));
-    if (logs > 0) {
-      const log = this.atlas.get('fx_log').frames[0]!;
-      _gd.copy(centre).addScaledVector(sv, -hw * 1.2).addScaledVector(fv, hd * 0.9).normalize();
-      this.groundPos(view, _gd, _pos);
-      const up = _lu.copy(_pos).normalize();
-      const lh = kinH * 0.2;
-      for (let k = 0; k < logs; k++) {
-        const row = Math.floor(k / 3), col = k % 3;
-        _lp.copy(_pos).addScaledVector(sv, (col - 1) * lh * 0.55).addScaledVector(up, row * lh * 0.45);
-        this.sprites.add(_lp, log, lh, (k & 1) === 1, 0, 0, undefined);
-      }
-    }
-  }
-
-  /**
-   * Stage 11: a plot-shaped ground mark under a building (its plot,
-   * foundation or ghost plot), lined up with the picture: along the camera's
-   * right, covering the footprint at every camera turn, `grow` cells past it
-   * (kept within the walkway ring).
+   * Stage 11: a plot-shaped ground mark under a building (its plot or the
+   * build ghost's plot), lined up with the camera's right, covering the
+   * footprint at every camera turn, `grow` cells past it (kept within the
+   * walkway ring).
    */
   private drawPlot(
-    view: PlanetView, centre: THREE.Vector3, face: number, facing: number, fam: BuildingFamily, camera: THREE.Camera,
-    kind: number, alpha: number, grow: number, hug = false, drawn = true,
+    view: PlanetView, centre: THREE.Vector3, face: number, facing: number, fam: BuildingPlot, camera: THREE.Camera,
+    kind: number, alpha: number, grow: number,
   ): void {
     if (alpha <= 0.002) return;
     const up = _pu.copy(centre).normalize();
     facingVector(face, facing, up, _pfv);
     _psv.crossVectors(up, _pfv).normalize();
     _pcr.setFromMatrixColumn(camera.matrixWorld, 0);
-    // 11f(Z): the site plot and foundation fit the building as drawn; the build ghost's plot keeps the sim footprint.
-    const ks = drawn ? drawScaleOf(fam.finished) : 1;
-    const fw = fam.footprint[0] * ks, fd = fam.footprint[1] * ks;
-    let { hx, hy } = alignedPlot(up, _psv, _pfv, _pcr, fw, fd, !!fam.round, _pax);
-    if (hug) {
-      // A foundation hugs the picture: no wider than the building is drawn, and as deep for its shape.
-      const half = (fam.cells * ks) / 2;
-      hx = Math.min(hx, half);
-      hy = Math.min(hy, fam.round ? half : half * Math.min(1, fd / fw) + 0.25 * ks);
-    }
+    const fw = fam.footprint[0], fd = fam.footprint[1];
+    const { hx, hy } = alignedPlot(up, _psv, _pfv, _pcr, fw, fd, fam.round, _pax);
     const cap = Math.max(fam.footprint[0], fam.footprint[1]) / 2 + FOUNDATION_MARGIN_CELLS; // (the walkway ring round the sim footprint)
     const gx = Math.min(cap, hx + grow), gy = Math.min(cap, hy + grow);
     this.groundPos(view, centre, _pp);
@@ -1640,36 +1177,25 @@ export class EntityView {
   }
 
   /**
-   * 11e(D): a v6 shape's foundation, fitted to its footprint (rules6.ts
-   * foundation6): round under a round shape, its rectangle turned with it
-   * otherwise. False if the shape has no footprint (the caller draws the
-   * picture-aligned plot instead).
+   * The build ghost: the model, see-through, tinted green where it fits and
+   * red where it doesn't (ModelGhost), over its plot, and an arrow on the
+   * ground for its door.
    */
-  private drawFoundation6(pl: { t: { proxy: Proxy6 }; p: ShapePlacement }, fam: BuildingFamily, alpha: number): boolean {
-    const f = foundation6(pl.t.proxy);
-    if (!f || alpha <= 0.002) return !!f;
-    const { p } = pl;
-    const kind = fam.ground === 'ash' ? DECAL_ASH_RING : fam.ground === 'mud' ? DECAL_MUD_BANK : f.round ? DECAL_FOUNDATION_ROUND : DECAL_FOUNDATION;
-    placedPoint({ ...p, sy: 0 }, [f.cx, 0, f.cz], _fd);
-    this.decals.add(_fd, f.hz * p.scale * p.sx, kind, alpha, p.up, p.right, f.hx / f.hz);
-    return true;
-  }
-
-  /** Stage 11: a finished building's foundation at `centre`, for the debug pages. */
-  drawFoundation(view: PlanetView, centre: THREE.Vector3, fam: BuildingFamily, camera: THREE.Camera): void {
-    const kind = foundationKind(fam);
-    if (kind !== null) this.drawPlot(view, centre, 0, 0, fam, camera, kind, 1, 0.2, true);
-  }
-
-  /** The build ghost: a see-through small lodge, and an arrow on the ground for its door. */
-  private drawGhost(match: MatchState, view: PlanetView, g: BuildGhost, camera: THREE.Camera, time: number): void {
-    const fam = familyOf(g.btype);
+  private drawGhost(match: MatchState, view: PlanetView, g: BuildGhost, camera: THREE.Camera): void {
+    const fam = plotOf(g.btype);
+    const type = BUILDING_TYPES[g.btype]?.name ?? 'lodge';
     const centre = buildingDir(match.planet.n, g.face, g.i, g.j, g.btype, g.facing, _cdir);
-    // Stage 11: its plot under it, lined up with the picture, green where it fits and red where it doesn't.
-    this.drawPlot(view, centre, g.face, g.facing, fam, camera, (fam.round ? DECAL_GHOST_PLOT_ROUND : DECAL_GHOST_PLOT) + (g.ok ? 0 : 1), 0.95, 0.05, false);
-    this.drawBuilding(view, GHOST_ID, centre, fam.finished, fam.cells, g.face, g.facing, camera, time, {
-      ghost: g.ok ? 1 : 2, tribe: 0,
-    });
+    // Its plot under it, green where it fits and red where it doesn't.
+    this.drawPlot(view, centre, g.face, g.facing, fam, camera, (fam.round ? DECAL_GHOST_PLOT_ROUND : DECAL_GHOST_PLOT) + (g.ok ? 0 : 1), 0.95, 0.05);
+    const ml = modelBuildings();
+    if (ml) {
+      const fp = modelFootprint(type);
+      const span = Math.max(fp[0], fp[1]) * this.cell;
+      const nrm = this.groundNormal(view, centre, span * 0.5, _bn);
+      this.lowestGround(view, centre, span * 0.35, _bp);
+      const up = _bu.copy(_bp).normalize();
+      ml.ghost.show(type, lodgePlacement(_bp, nrm, facingVector(g.face, g.facing, up, _bf), modelWorldPerStep(this.cell), _ghostPlace), g.ok);
+    }
     // The door arrow, just outside the footprint on the door side.
     facingVector(g.face, g.facing, centre, _fv);
     const off = (fam.footprint[1] * 0.5 + 0.45) * this.cell / PLANET_RADIUS;
@@ -1677,64 +1203,6 @@ export class EntityView {
     this.groundPos(view, _gd, _pos);
     const nrm = this.groundNormal(view, _gd, this.cell * 0.4, _nrm);
     this.decals.add(_pos, this.cell * 0.42, DECAL_ARROW, 1, nrm, _fv);
-  }
-
-  /**
-   * The view of a building for this camera: front, right, back or left
-   * (right mirrored), with hysteresis, keeping the last view when looking
-   * straight down. The v3 art has only a front view, so for now every angle
-   * shows the front; views added to the manifest are picked up here.
-   */
-  private pickView(
-    view: PlanetView, id: number, setId: string, face: number, facing: number, dir: THREE.Vector3, camera: THREE.Camera,
-  ): { set: string; flip: boolean; view: number } {
-    const vs = this.atlas.viewSets.get(setId);
-    if (!vs) return { set: setId, flip: false, view: 0 };
-    if (Object.keys(vs.views).length === 1 && Object.keys(vs.mirrored).length === 0) {
-      return { set: `${setId}.front`, flip: false, view: 0 };
-    }
-    this.groundPos(view, dir, _g1);
-    const { angle, topDown } = cameraAngle(face, facing, dir, _g1, camera.position);
-    const v = chooseView(angle, this.lastView.get(id) ?? -1, topDown);
-    this.lastView.set(id, v);
-    const name = VIEW_NAMES[v];
-    if (vs.views[name]) return { set: `${setId}.${name}`, flip: false, view: v };
-    const src = vs.mirrored[name];
-    if (src && vs.views[src]) return { set: `${setId}.${src}`, flip: true, view: v };
-    return { set: `${setId}.front`, flip: false, view: v };
-  }
-
-  /**
-   * Draws a building's picture, cross-fading (dithered) from the last one
-   * when it changes: a new view, a new size or a new stage.
-   */
-  private drawPicture(
-    id: number, pos: THREE.Vector3, pic: Picture, time: number, highlight: number, nrm?: THREE.Vector3,
-    sortPos?: THREE.Vector3,
-  ): void {
-    let st = this.pictures.get(id);
-    if (!st) this.pictures.set(id, (st = { cur: pic, prev: null, t0: -1 }));
-    else if (st.cur.set !== pic.set || st.cur.flip !== pic.flip) {
-      st.prev = st.cur;
-      st.t0 = time;
-    }
-    st.cur = pic;
-    const t = st.prev ? (time - st.t0) / STAGE_FADE_S : 1;
-    if (t >= 1) st.prev = null;
-    const draw = (p: Picture, fade: number, fadeOut: boolean) => {
-      const sy = p.settle ?? 1;
-      this.sprites.add(pos, this.atlas.get(p.set).frames[0]!, p.height, p.flip, highlight, 0, nrm, {
-        fade, fadeOut, tribe: p.tribe, grounded: true, char: p.char, sortPos, leanRad: p.leanRad, depthMap: this.depthSets.has(p.set),
-        pose: sy !== 1 ? { sx: 1 / Math.sqrt(sy), sy, shear: 0, rot: 0 } : undefined,
-      });
-    };
-    if (st.prev) {
-      const f = Math.max(0, Math.min(1, t));
-      draw(st.prev, f, true);
-      draw(pic, f, false);
-    } else {
-      draw(pic, 1, false);
-    }
   }
 
   /** Uploads this frame's instances (after any extra decals were added). */
@@ -1923,28 +1391,27 @@ export class EntityView {
       pose.rot += 0.04 * Math.sin(time * 1.3 + phase * 5);
     }
     // Stage 8: a unit in a tower stands on its platform.
-    // 11e(D): on the fitted platform's floor (the proxy's `stand`) when the Tower is drawn as a shape.
-    // 11e(D): a manning unit takes its depth (and shadow) from the deck it stands on, not the ground under the Tower.
+    // 11h(H): on the model's deck (`extra.stand`, placed as the Tower was drawn); it takes its depth
+    // (and shadow) from the deck it stands on, not the ground under the Tower.
     let footAt = ground;
     if (e.state === KIN_TOWER) {
       const tw = match.entities.byId.get(e.lodge);
-      const pl = tw && tw.kind === KIND_LODGE ? shapePlaced(tw.id, familyOf(tw.btype).finished) : null;
-      const stand = pl?.t.proxy.anchors?.stand;
-      if (pl && stand) {
-        footAt = placedPoint(pl.p, stand, _tf);
+      const stand = tw && tw.kind === KIND_LODGE ? towerStandPoint(modelBuildings(), tw.id, _tf) : null;
+      if (stand) {
+        footAt = stand;
         base.add(_ts.subVectors(footAt, ground));
-      } else base.addScaledVector(up, this.cell * TOWER_PLATFORM_CELLS * drawScaleOf(TOWER_FAMILY.finished)); // 11f(Z)
+      } else base.addScaledVector(up, this.cell * TOWER_PLATFORM_CELLS);
     }
-    // 11e(D): praying at a 3D Spirit Circle: never inside a stone.
-    // 11f(R): the stones now end at 1.7 steps and the sim's ring starts at 2.6, so this only guards
-    // (it moves nobody kneeling on the ring; rules11f.test.ts checks every prayer spot).
+    // Praying at the Spirit Circle: never inside a stone (the sim's ring is outside them; this only guards).
     if (e.state === KIN_PRAYING) {
       const cid = this.circleOf.get(e.tribe);
-      const pl = cid !== undefined ? shapePlaced(cid, 'spirit_circle') : null;
-      if (pl) {
-        const minR = stoneRadius(pl.t.proxy) * pl.p.scale * pl.p.sx + this.cell * PRAYER_CLEAR_CELLS;
+      const ml = modelBuildings();
+      const pl = cid !== undefined ? ml?.placed.get(cid) : undefined;
+      const m = ml?.modelOf('spirit_circle');
+      if (pl && m) {
+        const minR = circleStoneRadius(m) * pl.scale + this.cell * PRAYER_CLEAR_CELLS;
         _ts.copy(base);
-        clearOfStones(base, pl.p.origin, up, minR);
+        clearOfStones(base, pl.origin, up, minR);
         ground.add(_ts.subVectors(base, _ts));
       }
     }
@@ -2510,34 +1977,22 @@ const _Y = new THREE.Vector3(0, 1, 0);
 const _n1 = new THREE.Vector3();
 const _n2 = new THREE.Vector3();
 const _g0 = new THREE.Vector3();
-const _g1 = new THREE.Vector3();
 const _bp = new THREE.Vector3();
-const _bg = new THREE.Vector3();
 const _bu = new THREE.Vector3();
 const _bf = new THREE.Vector3();
 const _bn = new THREE.Vector3();
 const _fv = new THREE.Vector3();
-const _fv2 = new THREE.Vector3();
-const _sv = new THREE.Vector3();
-const _sc = new THREE.Vector3();
-const _ls = new THREE.Vector3();
-const _lu = new THREE.Vector3();
-/** Stage 9b: share of the finished picture a v5 site shows from the bottom (its floor and the foot of its walls). */
-export const SITE_REVEAL = 0.1;
 /** Stage 10: seconds for a finished building's plot to fade. */
 const PLOT_FADE_S = 3;
 const _rUp = new THREE.Vector3(), _rT1 = new THREE.Vector3(), _rT2 = new THREE.Vector3(), _rD = new THREE.Vector3(), _rP = new THREE.Vector3(), _rN = new THREE.Vector3();
 const _kg = new THREE.Vector3();
 const _ts = new THREE.Vector3(); // 11e(D)
 const _tf = new THREE.Vector3(); // 11e(D): a manning unit's foot on the deck
-const _fd = new THREE.Vector3(); // 11e(D)
 const _ku = new THREE.Vector3();
 /** Units face the other way only when moving at least this sideways on screen (share of their motion). */
 const FLIP_SIDEWAYS = 0.35;
 /** How quickly drawn units catch up with their path (per second); lower rounds corners more. */
 const CORNER_EASE = 10;
-/** Scaffolding poles round a lodge site when construction is well under way. */
-const SCAFFOLD_POLES = 6;
 /** Height of a thrown unit's arc, in cells. */
 const THROW_ARC_CELLS = 1.1;
 /** Stage 9b: the ragdoll sheet's anchor (the body's middle) sits this share of its height above the throw arc. */
@@ -2545,23 +2000,6 @@ const RAGDOLL_LIFT = 0.42;
 /** Stage 9b: how near its Spirit Circle (cells) the Spiritcaller kneels to pray when left idle. */
 const CALLER_PRAY_CELLS = 3.2;
 const _j1 = new THREE.Vector3(), _j2 = new THREE.Vector3(), _j3 = new THREE.Vector3();
-/** Cross-fade time when a building's picture changes (a new stage or size). */
-const STAGE_FADE_S = Math.max(VIEW_FADE_S, 0.35);
-/** View-state key for the build ghost (never an entity id). */
-const GHOST_ID = -2;
-
-/** One picture of a building: the sprite set, mirrored or not, and its world height. */
-interface Picture {
-  set: string;
-  flip: boolean;
-  height: number;
-  tribe?: number;
-  char?: number;
-  /** Vertical stretch while settling after a stage change (1: none). */
-  settle?: number;
-  /** Lean back, if not the usual. */
-  leanRad?: number;
-}
 
 /** What a unit showed in one frame (a sheet frame or a still), for cross-fades. */
 interface Shown {
@@ -2587,7 +2025,6 @@ const _pose = { sx: 1, sy: 1, shear: 0, rot: 0 };
 const HAMMER_PERIOD_S = 0.9;
 /** Stand-in data for a missing sheet (never drawn). */
 const EMPTY: AnimData = { id: '', mode: 'once', frameW: 1, frameH: 1, anchor: [0, 0], frames: [], report: { steps: [] } };
-const _bs = new THREE.Vector3();
 // Stage 11: drawPlot's scratch.
 const _pu = new THREE.Vector3(), _pfv = new THREE.Vector3(), _psv = new THREE.Vector3(), _pcr = new THREE.Vector3();
 const _pax = new THREE.Vector3(), _pp = new THREE.Vector3(), _pn = new THREE.Vector3();

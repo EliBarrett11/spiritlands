@@ -1,15 +1,13 @@
 // Stage 11: the settings panel, opened from the title screen and the pause
 // menu. Graphics quality, Night brightness (dark .. bright, the middle is the
-// designed look), camera shake, the building look (stage 11c), unit relief (stage 11d), the sound volumes (placeholders until the
+// designed look), camera shake, unit relief (stage 11d), the sound volumes (placeholders until the
 // sound stage) and the list of keys. Everything is saved at once by the
 // settings store (src/client/settings.ts); Esc or Done closes it.
 
 import { DEFAULT_SETTINGS, settings, type ClientSettings } from '../settings';
 import { KEY_HELP } from '../hud';
-import { getLook, LOOK_NAMES, LOOKS, setLook } from '../buildings3d'; // 11f(K): no Building turning row (Follow is gone)
 import { glyph, h, keycap, uiButton } from './kit';
 import { unitReliefSwitch } from '../relief/unitReliefSetting';
-import { LODGE_STYLES, LODGE_STYLE_NAMES, lodgeStyleSwitch } from '../lodgeStyle'; // 11g(G)
 import { ensureTheme } from './theme';
 import { sfx } from './sfx';
 
@@ -140,13 +138,8 @@ export class SettingsPanel {
       })), 'How much you can see at night. The mark is the designed look.'),
       this.row('Camera shake', this.bind(segmented(['on', 'off'] as const, ['On', 'Off'], () => (settings.cameraShake ? 'on' : 'off'), (v) => { settings.cameraShake = v === 'on'; })),
         'A rumble while shaping the land and for big spells.'),
-      this.row('Buildings', this.bind(segmented(LOOKS, LOOKS.map((l) => LOOK_NAMES[l]), getLook, setLook)),
-        'Flat pictures, pictures with relief, or solid shapes with the pictures on them. (Shift+B)'),
       this.row('Unit relief', this.bind(segmented(['on', 'off'] as const, ['On', 'Off'], () => (unitReliefSwitch.get() ? 'on' : 'off'), (v) => unitReliefSwitch.set(v === 'on'))),
         'Units drawn softly rounded and lit from the side the light is on, casting their real shadows. Off: the flat pictures.'),
-      // 11g(G): the modelled Lodge trial.
-      this.row('Lodge style', this.bind(segmented(LODGE_STYLES, LODGE_STYLES.map((l) => LODGE_STYLE_NAMES[l]), () => lodgeStyleSwitch.get(), (v) => lodgeStyleSwitch.set(v))),
-        'Painted: the Lodge as a shape with its paintings on it. Modelled: a Lodge built from logs, thatch and stones at its true size, drawn as pixel art.'),
     );
     const icons = p.querySelector('.ui-slider');
     if (icons) {

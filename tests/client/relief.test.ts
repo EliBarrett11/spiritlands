@@ -1,6 +1,7 @@
 // Stage 11c (relief): the relief grid keeps every vertex's uv and plants
 // its base, every tree and prop has a depth map (or the fallback), the tree
-// relief's distance switch, the Follow rule, and the contact shadow sizes.
+// relief's distance switch, the Follow rule, and the contact shadow sizes
+// (11h: fitted to every building model's footing).
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,10 +12,9 @@ import {
 } from '../../src/client/relief/reliefBatch';
 import { RELIEF_PROPS, depthSources, fallbackDepth } from '../../src/client/relief/reliefDepth';
 import { TREE_RELIEF_FADE, TREE_RELIEF_FAR, followFacing, treeReliefShare } from '../../src/client/relief/reliefView';
-import { CONTACT, contactAlpha, contactShadowSize } from '../../src/client/relief/contactShadow';
-import { CIRCLE_SPLIT_FAMILY, FAMILIES } from '../../src/client/entityView';
+import { CONTACT, contactAlpha, modelContactSize } from '../../src/client/model/contactShadow';
 import type { Atlas } from '../../src/client/assets';
-import { livingToFrame, type LivingPoint } from '../../src/client/relief/buildingLife';
+import { MODEL_IDS, modelEntry, modelFootprint } from '../../src/client/model/registry';
 
 const root = join(__dirname, '..', '..');
 const atlas = JSON.parse(readFileSync(join(root, 'public/assets/atlas.json'), 'utf8')) as Atlas;
@@ -70,18 +70,17 @@ describe('relief grid', () => {
 
 describe('relief depth', () => {
   it('gives every tree, stump and woodpile a depth map or the fallback', () => {
-    const src = depthSources(atlas, ['lodge']);
+    const src = depthSources(atlas);
     for (const id of RELIEF_PROPS) {
       expect(atlas.sprites[id], id).toBeTruthy();
       const s = src.get(id)!;
       expect(s === 'fallback' || s.endsWith('.png'), `${id}: ${s}`).toBe(true);
     }
-    expect(src.has('lodge.front')).toBe(true);
   });
 
   it('takes the pipeline map when the atlas has one', () => {
     const withMap = { ...atlas, sprites: { ...atlas.sprites, tree_pine: { ...atlas.sprites.tree_pine, maps: { depth: 'sprites/tree_pine.depth.png' } } } } as Atlas;
-    expect(depthSources(withMap, []).get('tree_pine')).toBe('sprites/tree_pine.depth.png');
+    expect(depthSources(withMap).get('tree_pine')).toBe('sprites/tree_pine.depth.png');
   });
 
   it('builds a fallback that bulges inside the picture and is zero outside', async () => {
@@ -132,25 +131,20 @@ describe('Follow rule', () => {
 
 describe('contact shadows', () => {
   const cell = 0.5;
-  it('hug each footprint, a little inside it', () => {
-    for (const fam of FAMILIES) {
-      const s = contactShadowSize(fam, cell);
-      const [fw, fd] = fam.footprint;
-      if (fam.round) {
-        expect(s.round).toBe(true);
-        expect(s.hx).toBe(s.hy);
-        expect(s.hx * 2).toBeLessThanOrEqual(Math.max(fw, fd) * cell);
-      } else {
-        expect(s.round).toBe(false);
-        expect(s.hx).toBeCloseTo((fw / 2) * CONTACT.fit * cell, 9);
-        expect(s.hy).toBeCloseTo((fd / 2) * CONTACT.fit * cell, 9);
-        expect(s.corner).toBeLessThan(Math.min(s.hx, s.hy));
-      }
-      // The soft edge reaches past the footprint by less than a cell.
-      expect(s.hx + s.blur).toBeLessThan((Math.max(fw, fd) / 2 + 1) * cell);
+  it("hug each model's footing, inside its footprint", () => {
+    for (const id of MODEL_IDS) {
+      const m = modelEntry(id).build(1);
+      const round = id === 'spirit_circle' || id === 'truth_lodge' || id === 'campfire';
+      const { size: s } = modelContactSize(m, cell, round);
+      const [fw, fd] = modelFootprint(id);
+      expect(s.round, id).toBe(round);
+      if (round) expect(s.hx).toBe(s.hy);
+      else expect(s.corner).toBeLessThan(Math.min(s.hx, s.hy));
+      expect(s.hx, id).toBeGreaterThan(0);
+      // Inside the footprint (plus the soft edge, by less than a cell).
+      expect(s.hx + s.blur, id).toBeLessThan((Math.max(fw, fd) / 2 + 1) * cell);
       expect(s.blur).toBeGreaterThan(0);
     }
-    expect(contactShadowSize(CIRCLE_SPLIT_FAMILY, cell).round).toBe(true);
   });
 
   it('is darkest at the wall, fading to nothing outside', () => {
@@ -163,25 +157,5 @@ describe('contact shadows', () => {
       const a = contactAlpha(d, b);
       if (d > 0) { expect(a).toBeLessThanOrEqual(last + 1e-9); last = a; }
     }
-  });
-});
-
-describe('living points', () => {
-  it("land on the raw picture pixel the art pipeline measured them at", () => {
-    let n = 0;
-    for (const [id, v] of Object.entries(atlas.views as Record<string, any>)) {
-      const raw = v.raw, living = v.living;
-      if (!raw || !living) continue;
-      const f = { w: v.w, h: v.h, anchor: v.anchor, rawPerPx: v.rawPerPx, angle: THREE.MathUtils.degToRad(raw.angleDeg ?? 55), frontPx: 0, raw };
-      for (const p of [...living.smoke, ...living.glowLights] as (LivingPoint & { raw?: [number, number] })[]) {
-        if (!p.raw) continue;
-        const o = livingToFrame(p, f, { fx: 0, fy: 0 });
-        const [x0, y0, x1, y1] = raw.crop;
-        expect(x0 + o.fx * (x1 - x0), id).toBeCloseTo(p.raw[0], 0);
-        expect(y0 + o.fy * (y1 - y0), id).toBeCloseTo(p.raw[1], 0);
-        n++;
-      }
-    }
-    expect(n).toBeGreaterThan(5);
   });
 });
