@@ -9,7 +9,7 @@ import { scripted } from './script';
 import { SUM_EVERY } from '../../src/net/protocol';
 
 // 3,000 ticks in test:full; 1,500 in `npm test` (stage 13: under 90 s).
-const TICKS = process.env.SPIRIT_FULL ? 3_000 : 1_500;
+const TICKS = process.env.SPIRIT_FULL ? 3_000 : 1_000; // (stage 14a: 1000 in npm test, was 1500)
 
 describe('lockstep end to end', () => {
   it(`4 clients, 2 scripted humans and 2 AIs, ${TICKS} ticks in step through the relay`, () => {

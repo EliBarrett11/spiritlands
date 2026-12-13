@@ -482,22 +482,26 @@ function runScript(seed: number, ticks: number): { sums: number[]; state: MatchS
 }
 
 describe('lodge determinism', () => {
-  it('a 5000-tick run with buildings, sculpting and orders replays identically', () => {
-    const a = runScript(42, 5000);
-    const b = runScript(42, 5000);
+  // (Stage 14a, npm test under 90 s: 2500 ticks here, 5000 in test:full.)
+  const REPLAY_TICKS = process.env.SPIRIT_FULL ? 5000 : 2500;
+  it(`a ${REPLAY_TICKS}-tick run with buildings, sculpting and orders replays identically`, () => {
+    const a = runScript(42, REPLAY_TICKS);
+    const b = runScript(42, REPLAY_TICKS);
     expect(b.sums).toEqual(a.sums);
     expect(checksumState(b.state)).toBe(checksumState(a.state));
     // Sites were built along the way.
     expect(lodgesOf(a.state).filter((l) => l.built).length).toBeGreaterThan(2);
   }, 60000);
 
+  // (Stage 14a, npm test under 90 s: 2500 ticks here, 5000 in test:full.)
+  const STEP_TICKS = process.env.SPIRIT_FULL ? 5000 : 2500;
   it('two separate sims fed the same commands stay in step', () => {
     const s1 = createMatch(9);
     const s2 = createMatch(9);
-    const cmds = script(s1, 10, 5000);
+    const cmds = script(s1, 10, STEP_TICKS);
     const q1 = new CommandQueue(), q2 = new CommandQueue();
     for (const c of cmds) { q1.push({ ...c }); q2.push({ ...c }); }
-    for (let t = 0; t < 5000; t++) {
+    for (let t = 0; t < STEP_TICKS; t++) {
       const x = step(s1, q1.take(s1.tick));
       const y = step(s2, q2.take(s2.tick));
       if (x !== y) throw new Error(`diverged on tick ${t}`);

@@ -394,6 +394,8 @@ describe('building determinism', () => {
     expect(kinOf(a.state).some((k) => k.role !== ROLE_KIN && k.role !== 1)).toBe(true);
   }, 90000);
 
+  // (Stage 14a, npm test under 90 s: 2000 ticks here, 4000 in test:full.)
+  const STEP_TICKS = process.env.SPIRIT_FULL ? 4000 : 2000;
   it('two separate sims fed the same commands stay in step, trained units included', () => {
     const s1 = createMatch(9);
     const s2 = createMatch(9);
@@ -408,7 +410,7 @@ describe('building determinism', () => {
     }
     const ids = lodgesOf(s1).filter((l) => l.btype !== BT_HUT).map((l) => l.id);
     // (No new sites here: builders aren't free Kin, and training needs one.)
-    const cmds: Command[] = [...script(s1, 10, 4000, false)];
+    const cmds: Command[] = [...script(s1, 10, STEP_TICKS, false)];
     for (const id of ids) cmds.push({ type: 'Train', tick: 2, player: 0, building: id, count: 3 });
     // (Stage 10: the script's moves take Kin out of the lines, and Kin sent
     // somewhere wait there rather than count as free, so some are sent to queue
@@ -420,7 +422,7 @@ describe('building determinism', () => {
     const q1 = new CommandQueue(), q2 = new CommandQueue();
     for (const c of cmds) { q1.push({ ...c }); q2.push({ ...c }); }
     let trained = 0;
-    for (let t = 0; t < 4000; t++) {
+    for (let t = 0; t < STEP_TICKS; t++) {
       const x = step(s1, q1.take(s1.tick));
       const y = step(s2, q2.take(s2.tick));
       trained += s1.events.filter((e) => e.type === 'trained').length;

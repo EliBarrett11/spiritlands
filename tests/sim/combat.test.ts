@@ -370,12 +370,14 @@ describe('stage 6 determinism and speed', () => {
     for (let k = 0; k < a.sums.length; k += 97) expect(b.sums[k]).toBe(a.sums[k]);
   }, 300000);
 
+  // (Stage 14a, npm test under 90 s: 2500 ticks here, 4000 in test:full.)
+  const STEP_TICKS = process.env.SPIRIT_FULL ? 4000 : 2500;
   it('two sims fed the same commands stay in step', () => {
     const s1 = createMatch(7, { rival: true });
     const s2 = createMatch(7, { rival: true });
     const q1 = new CommandQueue(), q2 = new CommandQueue();
     const ai = new RivalAI(1);
-    for (let t = 0; t < 4000; t++) {
+    for (let t = 0; t < STEP_TICKS; t++) {
       // One AI drives both: the commands it gives from s1 go into both queues.
       if (ai.due(s1)) for (const c of ai.think(s1)) { q1.push(c); q2.push({ ...c }); }
       if (t === 500) {
