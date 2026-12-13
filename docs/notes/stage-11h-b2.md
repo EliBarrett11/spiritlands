@@ -46,3 +46,52 @@ No slots were added.
 - The default camera looks nearly straight down, so the tent reads mostly as its roof. The painting's big front valance and diamond motif don't show. The `cloth_blue` wave pattern looks noisy at the close zoom.
 - No big diamond motif on the roof faces (no suitable non-glowing decal; `diamond_glyph` glows cyan).
 - The inside glow is small: at night it shows only beside a Kin in the doorway.
+
+## Tower (2×2)
+
+**Measured sizes (steps):**
+
+| What | Size |
+| --- | --- |
+| Centre | x = -0.25 (`TOWER_X`), z = 0 |
+| Legs | 4, radius 0.068, from feet at ±0.47 to tops at ±0.40 round the centre (splayed), each on a footing stone |
+| Deck | `planks` box 1.0 × 1.0 × 0.06, its top at **1.30** (the brief's 1.6 × 0.8 = 1.28) |
+| Rail | 4 corner posts (to 1.71), top rail at 1.63, 0.33 above the deck: a Kin's waist. Nothing between the deck and the rail. |
+| Ladder | 2 rails and 8 rungs, from the ground at (-0.5, 0, 0.86) to the deck's front edge |
+| Pole | back-right, from the rail top up 0.82 (to about 2.48), a gem bead, a `pennant` flying to +x, 7 crown feathers; top about 2.72 |
+
+**Anchors:**
+- `extra.stand` = (-0.25, 1.30, 0): the deck's top centre, where the manning unit is drawn.
+- `extra.ladderFoot` (-0.5, 0, 0.86) and `extra.ladderTop`.
+- `lanterns` = [the lantern on the front-left post].
+- No door, smoke or fire.
+
+**Parts, in assembly order:** footing stones → legs (rope wraps) → X braces on the right, back and left, and a tie beam across the front → the ladder → the deck frame → the deck → rope at the leg tops → the front banner (`banner_tall`, cloth, under the deck's front edge, right of the ladder) → the 4 rail posts → the 4 rails → the back banner (on the back rail) → the pole → the bead → the pennant (cloth) → the lantern arm and lantern → its tassel → the feather crown.
+
+**Tests** (`tests/client/model11h-tower.test.ts`):
+- The stand is on the deck's top (exactly) and inside it.
+- It is more than 0.15 from every rail post's inner face (room for a Kin).
+- Every rail is above a standing unit's knee (0.28 × 0.6, the 11e `KNEE_SHARE`) and below 0.75 of its height.
+- The front banner hangs under the deck.
+- The ladder's foot is on the door node's line (x = -0.5) at the front.
+
+**How 11e/11f drew the manned Tower, and what the game must change:**
+- Today, `entityView.ts` (about line 1840, `e.state === KIN_TOWER`) looks up the Tower's 11e shape placement with `shapePlaced(tw.id, ...)`. It takes `pl.t.proxy.anchors.stand` and moves the unit's foot there with `placedPoint(pl.p, stand)`. With no shape, it lifts the unit by `TOWER_PLATFORM_CELLS` (1.7 cells) × the draw scale. The unit's depth and shadow come from that foot point (`footAt`). `rules6.ts towerDeck` and `KNEE_SHARE` are the 11e checks.
+- The modelled Tower needs the same code path, fed from the model:
+  - Take `modelEntry('tower').build(seed).anchors.extra.stand`, the same seed the Tower's model was built with (or cache it per type).
+  - Turn it into world space with the model's placement: the origin at the footprint centre (half a step off the anchor node for the even size), +x = across, +z = facing (x = up × front, as `doorNodeOf`), 1 step = 1 cell × the model's scale.
+  - Keep using it as `footAt`.
+  - Replace the `TOWER_PLATFORM_CELLS` fallback with `stand[1]` (1.30 steps) × the cell, or drop it once every Tower is modelled.
+  - When `src/client/proxy/` goes, `towerDeck` can read the model's rails instead (the lowest rail's `min[1]` − `stand[1]` is the rail gap; here 0.30, more than the knee's 0.17).
+- The debug page (`modelDebug.ts`, marked `11h(B2)`) now stands its Kin on `extra.stand` for any building that has one, so the turntable shots show the Tower manned.
+
+**Decisions:**
+- **The ladder and the deck's place:** the ladder is on the door node's line, x = -0.5. The tower is centred at x = -0.25, so the ladder sits left of the middle, as in the painting's three-quarter views, and the tower stays near the footprint's middle.
+- **The stand:** the deck's top centre, not the sim's anchor node (-0.5, -0.5). The sim's node would put the unit at the deck's back-left corner, against the posts.
+- **Banners:** the painting has a banner on the front rail. Here the front banner hangs under the deck's front edge, so nothing hides the manning unit; the back banner stays on the back rail.
+- **The pennant decal brings its own staff:** its staff (about u = 0.12) sits on the pole, and the flag flies to +x. Its sway grows toward the fly end.
+
+**Weak:**
+- At night the lantern glows only faintly (as the 11g Lodge's does: the shared glow strength, 11i's night item).
+- From the side (yaw 90) the pennant is edge-on and disappears.
+- From the default camera the deck is a small square: the Tower reads by its ladder and pole more than by its height.

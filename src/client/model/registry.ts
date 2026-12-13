@@ -15,6 +15,7 @@ import { type BuildingModel, footprintOf, SPIRIT_CIRCLE } from './building';
 import { buildLodge } from './lodge';
 import { buildPlaceholder } from './buildings/placeholder';
 import { buildShadeLodge } from './buildings/shade_lodge';
+import { buildTower } from './buildings/tower';
 
 export interface RegistryEntry {
   build(seed: number): BuildingModel;
@@ -47,8 +48,7 @@ BUILDING_MODELS.spear_lodge = { build: (seed) => buildPlaceholder(footprintOf('s
 BUILDING_MODELS.shade_lodge = { build: buildShadeLodge, door: true, paintingId: 'shade_lodge' };
 
 // --- tower (2×2): Lookout Tower (a ladder, no door)
-// TODO 11h: replace with buildTower from './buildings/tower'.
-BUILDING_MODELS.tower = { build: (seed) => buildPlaceholder(footprintOf('tower'), seed), door: false, paintingId: 'tower', placeholder: true };
+BUILDING_MODELS.tower = { build: buildTower, door: false, paintingId: 'tower' };
 
 // --- dock (3×3): Dock (the shed's door faces inland, -z; the pier is the sim's door node, +z)
 // TODO 11h: replace with buildDock from './buildings/dock'.
