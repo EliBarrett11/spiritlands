@@ -1,11 +1,7 @@
 // The planet view: fixed-tick simulation loop plus rendering at display rate.
 
-import { cycleLook, getLook, lookFromUrl, LOOK_NAMES, setLook } from './buildings3d'; // 11f(K): setTurning gone (Follow removed)
-import { loadLibrary6, setMaxAnisotropy } from './proxy/library'; // 11e(C): the v6 four-view buildings
-import { ShapesView } from './proxy/shapesView';
 import { ModelBuildingView, modelWorldPerStep, setModelBuildings } from './model/lodgeView'; // 11g(G)
 import { ModelOutlinePass, PIXEL_LOOK, setModelWind } from './model/pixelLook'; // 11g(G)
-import { lodgeStyleSwitch } from './lodgeStyle'; // 11g(G)
 import { SunShadow, SUN_SHADOW_MAX, SUN_SHADOW_MIN, SUN_SHADOW_REACH } from './sunShadow';
 import * as THREE from 'three';
 import { setFxNightBoost, FX_NIGHT_BOOST } from './fx/lights';
@@ -34,12 +30,12 @@ import { RivalAI, PHASE_ATTACK } from '../ai/rival';
 import { DIFF_NORMAL, difficultyIndex } from '../sim/difficulty';
 import { Alerts, EndScreen, MatchControls, PauseMenu, TitleScreen, matchOver, type MatchSettings } from './matchUi';
 import { packAtlas } from './spriteAtlas';
-import { EntityView, packIds, positionDir, FAMILIES, FOOT_DEPTH_BIAS_CELLS, BUILDING_DEPTH_BIAS_CELLS } from './entityView';
+import { EntityView, packIds, positionDir, FOOT_DEPTH_BIAS_CELLS, BUILDING_DEPTH_BIAS_CELLS } from './entityView';
 // Stage 11c (relief): depth relief, contact shadows, smoke and doorway pools, and the perf page.
 import { ReliefView } from './relief/reliefView';
-import { BuildingLife } from './relief/buildingLife';
-import { PERF_SCENE, PerfCaption, applyPerfLook, buildPerfScene } from './relief/perfScene';
-import * as looks3d from './buildings3d';
+import { BuildingLife } from './model/buildingLife';
+import { renderBuildingPortraits, setBuildingPortraits } from './model/portraits';
+import { PERF_SCENE, PerfCaption, buildPerfScene } from './relief/perfScene';
 // Stage 11d: units drawn as lit relief.
 import { buildUnitDepth } from './relief/unitDepth';
 import { UNIT_BLOB_SHADOWED, UnitRelief } from './relief/unitRelief';
@@ -66,7 +62,6 @@ import { KIN_ABOARD } from '../sim/kin'; // stage 11b
 import { ControlGroups, GroupTabs, SelectionPanel, groupCentre } from './armyControl';
 import { SpiritHud, UnitBarsOverlay } from './spiritHud';
 import { SpellBar } from './spellBar';
-import { StagesDebug } from './stagesDebug';
 import { ScaleDebug } from './scaleDebug';
 import { AnimsDebug } from './animsDebug';
 import { FxDebug } from './fxDebug';
@@ -350,8 +345,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
   scene.add(dust.points);
 
   // Stage 11c (relief): built before EntityView, while the packed atlas still has its pixels (for the fallback depth).
-  const relief = new ReliefView(packed, atlas, [...FAMILIES.map((f) => f.finished), 'spirit_circle']);
-  const life = new BuildingLife(atlas);
+  const relief = new ReliefView(packed, atlas);
+  const life = new BuildingLife();
   // Stage 11d: the unit depth texture also needs the atlas's pixels (the fallback depth).
   const unitDepth = buildUnitDepth(packed, atlas);
   const unitRelief = new UnitRelief(packed.texture, unitDepth);
@@ -368,27 +363,16 @@ export async function startGame(container: HTMLElement): Promise<void> {
   unitReliefSwitch.fromUrl(location.search);
   unitRelief.on = unitReliefSwitch.get();
   unitReliefSwitch.onChange((on) => { unitRelief.on = on; });
-  // Stage 11c: the Shapes look: each building a 3D proxy painted from its pictures, with real sun shadows.
-  lookFromUrl(location.search);
-  setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy()); // 11e(C)
-  const shapes = new ShapesView(await loadLibrary6()); // 11e(C): v6 proxies (the files load lazily per type)
-  shapes.register();
-  shapes.cell = entityView.cell; // 11e(C): the Spirit Circle's scale is given in steps (B's extra.prayerRing)
-  scene.add(shapes.group);
   const sunShadow = new SunShadow();
-  shapes.shadow = sunShadow;
-  (window as unknown as { shapes?: ShapesView }).shapes = shapes;
-  life.shapes = shapes; // stage 11c (relief): smoke and doorway pools on the proxies
-  (window as unknown as { looks?: object }).looks = { setLook }; // 11f(K)
-  // 11g(G): the Modelled Lodge (Lodge style, remembered; ?lodge=modelled for one visit). Its model and atlas load the first time it is chosen.
+  // 11h(H): every building is its model (model/lodgeView.ts); the atlas loads before the first frame.
   const modelView = new ModelBuildingView();
   setModelBuildings(modelView);
-  scene.add(modelView.group);
+  scene.add(modelView.group, modelView.ghost.group);
   entityView.sunShadowOn = () => sunShadow.on;
-  lodgeStyleSwitch.fromUrl(location.search);
-  const loadModel = () => { if (lodgeStyleSwitch.modelled) void modelView.load(); };
-  loadModel();
-  lodgeStyleSwitch.onChange(loadModel);
+  if (new URLSearchParams(location.search).get('lowdetail') === '0') modelView.lowDetail = false;
+  await modelView.load();
+  // The Build menu's and building panel's portraits: each model rendered small, once, into an atlas.
+  setBuildingPortraits(renderBuildingPortraits(renderer, modelView));
   const issue = (cmd: CommandPayload) => {
     // Stage 7: once the match is over, no more orders (the world keeps animating).
     if (matchOver(match)) return;
@@ -531,7 +515,6 @@ export async function startGame(container: HTMLElement): Promise<void> {
   const spellBar = new SpellBar(document.body, pickSpell);
   const unitBars = new UnitBarsOverlay(document.body);
   const debugPage = new URLSearchParams(location.search).get('debug');
-  const stagesDebug = debugPage === 'stages' ? new StagesDebug(document.body) : null;
   const scaleDebug = debugPage === 'scale' ? new ScaleDebug(document.body) : null;
   const animsDebug = debugPage === 'anims' ? new AnimsDebug(document.body) : null;
   const fxDebug = debugPage === 'fx' ? new FxDebug(document.body, buildingFx) : null;
@@ -554,8 +537,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
     controls.lookAtDirection(animsDebug.place(villageDir(match!, view!), view!, entityView.cell, trees));
     controls.targetDist = 27;
   }
-  // Stage 11c (relief): ?debug=perf3d, 60 buildings and 400 trees on a paused world, in &look= and &quality=.
-  const perf3d = debugPage === 'perf3d' ? { caption: new PerfCaption(document.body), scene: buildPerfScene(match!), look: applyPerfLook() } : null;
+  // Stage 11c (relief): ?debug=perf3d, 60 buildings and 400 trees on a paused world, in &quality= (11h: &lowdetail=0).
+  const perf3d = debugPage === 'perf3d' ? { caption: new PerfCaption(document.body), scene: buildPerfScene(match!) } : null;
   if (perf3d) {
     view!.markChanged(Array.from({ length: match!.planet.heights.length }, (_, k) => k));
     controls.lookAtDirection(perf3d.scene.centre);
@@ -574,14 +557,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     controls.lookAtDirection(scaleDebug.place(villageDir(match!, view!), view!, entityView.cell));
     controls.targetDist = 17;
   }
-  if (stagesDebug) {
-    camera.updateMatrixWorld();
-    controls.update(0);
-    camera.updateMatrixWorld();
-    const at = stagesDebug.place(villageDir(match!, view!), camera, view!, entityView.cell);
-    controls.lookAtDirection(at);
-    controls.targetDist = stagesDebug.only === null ? 62 : 26;
-  }
+
   labels = new LodgeLabels(document.body);
   // Stage 7: the match flow (title, pause, end screen, alerts, speed).
   alerts = new Alerts(document.body, (t) => controls!.flyTo(t as THREE.Vector3));
@@ -780,12 +756,6 @@ export async function startGame(container: HTMLElement): Promise<void> {
       case 'z': case 'Z': armPatrol(); break;
       case 's': case 'S': toggleStand(); break;
       case 'b': case 'B':
-        // Stage 11c: Shift+B cycles the building look (flat, relief, shapes).
-        if (e.shiftKey) {
-          const l = cycleLook();
-          build.showNote(`Buildings: ${LOOK_NAMES[l]}`);
-          break;
-        }
         sculpt!.setTool(null);
         spells!.set(0);
         build.toggle();
@@ -1105,10 +1075,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
     // Stage 10: with our Spiritcaller selected, her guards show a shield.
     const ourCaller = caller();
     entityView!.guardIcon = !!ourCaller && selection!.selected.has(ourCaller.id);
-    shapes.begin();
     modelView.begin(); // 11g(G)
     unitRelief.low = quality === 'low'; // stage 11d
-    shapes.low = quality === 'low'; // 11e(C): the coarser bins on Low
     unitRelief.begin(camera);
     entityView!.update(match, view, camera, alpha, (now - startTime) / 1000, w, h, {
       selected: selection!.selected, hoverId: selection!.hoverId, targetTree: selection!.targetTree,
@@ -1118,7 +1086,6 @@ export async function startGame(container: HTMLElement): Promise<void> {
     // Stage 11b: canoes and balloons, after the units (their sprites join the same batch).
     vehicleDebug?.update(match, (now - startTime) / 1000);
     vehicles!.draw(match, view, camera, alpha, (now - startTime) / 1000, w, h, selection!.selectedVehicle, selection!.hoverVehicle);
-    if (stagesDebug) stagesDebug.draw(view, entityView!, camera, (now - startTime) / 1000);
     if (scaleDebug) scaleDebug.draw(view, entityView!, camera, (now - startTime) / 1000, w, h);
     if (animsDebug) animsDebug.draw(view, entityView!, camera, (now - startTime) / 1000, w, h);
     if (fxDebug) fxDebug.draw(view, entityView!, camera, (now - startTime) / 1000, w, h);
@@ -1148,14 +1115,13 @@ export async function startGame(container: HTMLElement): Promise<void> {
     }
     // Buildings and units: fire, smoke, glows, wind, building life (buildingFx.ts).
     buildingFx.update(fxDt, (now - startTime) / 1000, entityView!, camera, (st, sp) => { entityView!.sprites.setWind(st, sp); setModelWind(st, sp); }); // 11g(G): + the model's wind
-    // Stage 11c (relief): contact shadows, smoke and doorway pools (Relief and Shapes looks).
-    buildingFx.living = looks3d.getLook() !== 'flat' && looks3d.UPGRADES.living;
-    life.update(match, view, camera, entityView!, relief, spellFx!.fx, fxDt, (now - startTime) / 1000);
+    // Contact shadows, smoke, light pools and small fires on the models' anchors (model/buildingLife.ts).
+    life.update(match, camera, entityView!, spellFx!.fx, fxDt, (now - startTime) / 1000);
     if (perf3d) {
       const s = relief.stats;
-      perf3d.caption.set(`?debug=perf3d  look ${looks3d.getLook()}  quality ${quality}  ` +
-        `buildings ${perf3d.scene.buildings}  trees ${perf3d.scene.trees}\n` +
-        `relief: trees ${s.trees} (flat ${s.treesFlat}), buildings ${s.buildings}  contact ${life.stats.contact}  smoke points ${life.stats.smokePoints}`);
+      perf3d.caption.set(`?debug=perf3d  quality ${quality}  ` +
+        `buildings ${perf3d.scene.buildings} (far versions ${modelView.low})  trees ${perf3d.scene.trees}\n` +
+        `relief: trees ${s.trees} (flat ${s.treesFlat})  contact ${life.stats.contact}  smoke points ${life.stats.smokePoints}`);
     }
     if (perfUnits) {
       const u = unitRelief.stats;
@@ -1171,7 +1137,6 @@ export async function startGame(container: HTMLElement): Promise<void> {
     selection!.update(dt, alpha);
     entityView!.finish();
     unitRelief.end(); // stage 11d
-    shapes.end(camera);
     modelView.end(camera); // 11g(G)
     vehicles!.finish(camera); // stage 11b
     entityView!.sprites.setCamera(camera);
@@ -1208,22 +1173,20 @@ export async function startGame(container: HTMLElement): Promise<void> {
     moonDirection(sunDir, lighting.uMoonDir.value);
     moon.position.copy(lighting.uMoonDir.value).multiplyScalar(1500).add(camera.position);
 
-    // Stage 11c: the sun's shadow map of the Shapes buildings, round the camera's view (none at night or in other looks).
+    // The sun's shadow map of the modelled buildings, round the camera's view (none at night).
     // Stage 11d: and of the relief units, whenever Unit relief is on.
     unitRelief.setCamera(camera);
-    const shapesCast = getLook() === 'shapes' && shapes.drawn > 0;
     const unitsCast = unitRelief.on && unitRelief.drawn > 0;
     const modelCast = modelView.drawn > 0 && PIXEL_LOOK.shadows; // 11g(G): Modelled Lodges cast (and receive) sun shadows
-    if ((shapesCast || unitsCast || modelCast) && SUN_SHADOWS) {
+    if ((unitsCast || modelCast) && SUN_SHADOWS) {
       const half = THREE.MathUtils.clamp(controls!.dist * SUN_SHADOW_REACH, SUN_SHADOW_MIN, SUN_SHADOW_MAX);
       const target = _shadowTarget.copy(camera.position).normalize().multiplyScalar(PLANET_RADIUS);
       camera.getWorldDirection(_shadowLook);
       const hit = rayPlanet(camera.position, _shadowLook, PLANET_RADIUS);
       if (hit !== null) target.copy(camera.position).addScaledVector(_shadowLook, hit);
       if (sunShadow.fit(target, sunDir, half)) {
-        if (shapesCast) shapes.renderShadow(renderer, sunShadow);
-        if (modelCast) modelView.renderShadow(renderer, sunShadow, !shapesCast); // 11g(G)
-        if (unitsCast) unitRelief.renderShadow(renderer, sunShadow, !shapesCast && !modelCast);
+        if (modelCast) modelView.renderShadow(renderer, sunShadow, true); // 11g(G)
+        if (unitsCast) unitRelief.renderShadow(renderer, sunShadow, !modelCast);
       }
     } else sunShadow.on = false;
     sunShadow.setSampling(sunShadow.on);
@@ -1309,10 +1272,10 @@ export async function startGame(container: HTMLElement): Promise<void> {
       get match() { return match; }, get view() { return view; }, get queue() { return queue; },
       get sunPhase() { return sunPhase; }, set sunPhase(v: number) { sunPhase = v; },
       camera, controls, sculpt, scene, renderer, PLANET_RADIUS, selection, entityView, issue, build,
-      relief, life, looks3d, perf3d, // stage 11c (relief)
+      relief, life, perf3d, // stage 11c (relief)
       unitScene, perfUnits, // stage 11d
-      // 11g(G): the Lodge style, live: get(), set('painted' | 'modelled') (remembered); the model view and outline pass.
-      lodgeStyle: { get: () => lodgeStyleSwitch.get(), set: (v: 'painted' | 'modelled') => lodgeStyleSwitch.set(v), view: modelView, outline, look: PIXEL_LOOK },
+      // 11h(H): the modelled buildings: the view, the outline pass and the pixel look.
+      models: { view: modelView, outline, look: PIXEL_LOOK },
       // Stage 11d: Unit relief, live: get(), set(on) (remembered), setAmount(x) (UNIT_RELIEF, debug).
       unitRelief: {
         get: () => unitReliefSwitch.get(),
@@ -1351,7 +1314,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
           unitFx!.update(TICK_MS / 1000, 0, (performance.now() - startTime) / 1000);
           // Stage 11b (art): building fire and smoke step too, so a burning building shows in a paused shot.
           buildingFx.update(TICK_MS / 1000, (performance.now() - startTime) / 1000, entityView!, camera, (st, sp) => { entityView!.sprites.setWind(st, sp); setModelWind(st, sp); }); // 11g(G): + the model's wind
-          life.update(match, view, camera, entityView!, relief, spellFx!.fx, TICK_MS / 1000, (performance.now() - startTime) / 1000); // stage 11c (relief)
+          life.update(match, camera, entityView!, spellFx!.fx, TICK_MS / 1000, (performance.now() - startTime) / 1000); // stage 11c (relief)
           vehicles!.updateFx(TICK_MS / 1000, (performance.now() - startTime) / 1000); // stage 11b
           dust.update(TICK_MS / 1000);
         }

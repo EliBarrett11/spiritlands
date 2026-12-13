@@ -1,6 +1,5 @@
 // Stage 11g (G): the Modelled Lodge in the game, on the CPU (fast).
-// - the Lodge style setting: Painted by default, remembered, live, and
-//   `?lodge=modelled|painted` for one visit;
+// (11h: the Lodge style setting is gone: every building is its model.)
 // - instance bookkeeping: Lodges added and dropped frame to frame, the
 //   arrays growing without losing what was written, and build progress,
 //   burn, charred and highlight written to iFx, the tribe colour to iTint;
@@ -11,70 +10,18 @@
 //   morphs. (scripts/stable11g.cjs measures the same on rendered pixels.)
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { SettingsStore, type SettingsStorage } from '../../src/client/settings';
-import { LodgeStyleSwitch, parseLodgeStyle } from '../../src/client/lodgeStyle';
 import {
   COLLAPSED_PROGRESS, LodgeInstances, ModelBuildingView, STONES_DONE, setModelLookup, DEFAULT_MODEL_LOOKUP, collapseProgress, lodgePlacement, modelBuildProgress, modelWorldPerStep,
   placementMatrix,
 } from '../../src/client/model/lodgeView';
 import { createModelMaterial, TEXELS_PER_STEP } from '../../src/client/model/pixelLook';
-import { TRIBE_LINEAR } from '../../src/client/proxy/material';
+import { TRIBE_LINEAR } from '../../src/client/model/light';
 import { BUILD_WORK, LODGE_BUILD, LODGE_HAUL, LODGE_LEVEL } from '../../src/sim/lodges';
 import { BUILDING_TYPES, doorPoint } from '../../src/sim/buildings';
 import { FACES } from '../../src/sim/planet';
 import { facingVector } from '../../src/client/buildingViews';
 import { footprintCentre } from '../../src/client/entityView';
 import { doorNodeOf } from '../../src/client/model/building';
-
-function memory(init: Record<string, string> = {}): SettingsStorage & { data: Record<string, string> } {
-  const data = { ...init };
-  return { data, getItem: (k) => data[k] ?? null, setItem: (k, v) => { data[k] = v; } };
-}
-
-describe('stage 11g: the Lodge style setting', () => {
-  it('is Painted by default, remembered, and tells its listeners', () => {
-    const st = memory();
-    const sw = new LodgeStyleSwitch(new SettingsStore(st));
-    expect(sw.get()).toBe('painted');
-    const heard: string[] = [];
-    sw.onChange((s) => heard.push(s));
-    sw.set('modelled');
-    expect(sw.get()).toBe('modelled');
-    expect(heard).toEqual(['modelled']);
-    expect(new LodgeStyleSwitch(new SettingsStore(st)).get()).toBe('modelled');
-    // A bad stored value falls back to Painted.
-    expect(new LodgeStyleSwitch(new SettingsStore(memory({ 'spiritlands.client': '{"lodgeStyle":"cubes"}' }))).get()).toBe('painted');
-  });
-
-  it('?lodge= switches the style for one visit only', () => {
-    const st = memory();
-    const store = new SettingsStore(st);
-    const sw = new LodgeStyleSwitch(store);
-    const heard: string[] = [];
-    sw.onChange((s) => heard.push(s));
-    sw.fromUrl('?seed=42&lodge=modelled');
-    expect(sw.get()).toBe('modelled');
-    expect(sw.modelled).toBe(true);
-    expect(store.lodgeStyle).toBe('painted'); // not saved
-    expect(heard).toEqual(['modelled']);
-    // The player's pick ends the visit's.
-    sw.set('painted');
-    expect(sw.get()).toBe('painted');
-    expect(heard).toEqual(['modelled', 'painted']);
-    // And the other way round: a saved Modelled, ?lodge=painted for the visit.
-    store.lodgeStyle = 'modelled';
-    const sw2 = new LodgeStyleSwitch(store);
-    sw2.fromUrl('?lodge=painted');
-    expect(sw2.get()).toBe('painted');
-    expect(store.lodgeStyle).toBe('modelled');
-    expect(parseLodgeStyle('MODELLED')).toBe('modelled');
-    expect(parseLodgeStyle('model')).toBe('modelled');
-    expect(parseLodgeStyle('painted')).toBe('painted');
-    expect(parseLodgeStyle('x')).toBeNull();
-    sw2.fromUrl('?lodge=x');
-    expect(sw2.get()).toBe('painted');
-  });
-});
 
 describe('stage 11g: Lodge instances', () => {
   const m = (x: number) => new THREE.Matrix4().makeTranslation(x, 0, 0);

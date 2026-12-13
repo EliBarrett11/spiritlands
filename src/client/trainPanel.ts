@@ -4,13 +4,13 @@
 // command like any other: Train (building id, count), stamped ahead.
 
 import type { MatchState } from '../sim/state';
+import { buildingPortraitImg } from './model/portraits';
 import type { CommandPayload } from '../sim/commands';
 import { KIND_CANOE, KIND_KIN, KIND_LODGE, ROLE_EMBER, ROLE_SPEAR, type Lodge } from '../sim/entities';
 import { BT_TOWER, BUILDING_TYPES, TRAIN_QUEUE_MAX } from '../sim/buildings';
 import { LINE_MAX } from '../sim/lodges';
 import { TICK_RATE } from '../sim/state';
 import { BUILDING_INFO, UNIT_NAMES } from './buildTool';
-import { ASSET_BASE } from './assets';
 import { glyph, h, keycap, type TipContent, uiButton } from './ui/kit';
 import { ensureTheme } from './ui/theme';
 import { selectionSlots } from './ui/selectionDock';
@@ -94,7 +94,7 @@ export class TrainPanel {
     if (this.title.textContent !== title) this.title.textContent = title;
     if (this.picFor !== t.name) {
       this.picFor = t.name;
-      this.pic.innerHTML = `<img src="${ASSET_BASE}sprites/${t.name}_front.png" alt="">`;
+      this.pic.innerHTML = buildingPortraitImg(t.name);
     }
     const hpText = `${e.hp} / ${t.hp}`;
     if (this.hpText.textContent !== hpText) this.hpText.textContent = hpText;

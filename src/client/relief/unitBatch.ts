@@ -36,7 +36,7 @@
 
 import * as THREE from 'three';
 import { COMMON, lighting } from '../shaders';
-import { LIGHT_ON_GLSL } from '../proxy/material';
+import { LIGHT_ON_GLSL } from '../model/light';
 import { TRIBE_RGB, type SpriteExtra } from '../spriteBatch';
 import type { SpriteFrame } from '../spriteAtlas';
 import { UNIT_DEPTH_MAX } from './unitDepth';

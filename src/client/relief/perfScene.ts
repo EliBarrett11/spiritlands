@@ -3,9 +3,9 @@
 // A village of 60 finished buildings of every type round the home Spirit
 // Circle, and a forest of 400 grown trees filling the ground between and
 // round them, on a paused world (nothing moves but the effects), seen from
-// a fixed camera. `&look=flat|relief|shapes` picks the look and
-// `&quality=high|low` the quality. tools/perf3d.mjs loads it in each look
-// and quality and measures frame times, draw calls and triangles; the page
+// a fixed camera. `&quality=high|low` picks the quality (11h: the buildings
+// are always their models; `&lowdetail=0` turns the far versions off).
+// scripts/perf3d.cjs loads it and measures frame times, draw calls and triangles; the page
 // shows its counts in a caption and on window.spirit.perf3d.
 //
 // Client only: the buildings and trees are added straight into the local
@@ -20,16 +20,9 @@ import { SPOT_OK, checkLodgeSpot, createLodge } from '../../sim/lodges';
 import { goodTreeSpot, plantTree, TREE_FULL } from '../../sim/trees';
 import { refreshBlocked } from '../../sim/solid';
 import { positionDir } from '../entityView';
-import { lookFromUrl, getLook, type Look3D } from '../buildings3d';
 
 /** The scene: buildings and trees wanted. */
 export const PERF_SCENE = { buildings: 60, trees: 400, cameraDist: 62 } as const;
-
-/** `&look=` on the perf page. */
-export function perfLookFromUrl(): Look3D | null {
-  const v = new URLSearchParams(location.search).get('look');
-  return v === 'flat' || v === 'relief' || v === 'shapes' ? v : null;
-}
 
 /** Grid location of a graph node (its first alias). */
 function locOf(match: MatchState, u: number): { face: number; i: number; j: number } {
@@ -130,12 +123,4 @@ export class PerfCaption {
   set(text: string): void {
     this.el.textContent = text;
   }
-}
-
-/** Starts the perf page's look from the URL. */
-export function applyPerfLook(): Look3D {
-  const l = perfLookFromUrl();
-  // For this visit only (as ?buildings3d= does), so the player's saved look is kept.
-  if (l) lookFromUrl(`?buildings3d=${l}`);
-  return getLook();
 }

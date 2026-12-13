@@ -37,11 +37,6 @@ describe('stage 5c art', () => {
       expect(s.smooth, id).toBe(true);
       expect(existsSync(join(root, 'public/assets', s.file)), id).toBe(true);
     }
-    for (const id of V4_VIEWS) {
-      const v = atlas.views[id];
-      expect(v, id).toBeDefined();
-      expect(existsSync(join(root, 'public/assets', v.views.front.file)), id).toBe(true);
-    }
     expect(atlas.missing).toEqual([]);
   });
 
@@ -96,19 +91,9 @@ describe('stage 5c art', () => {
     }
   });
 
-  it('draws trees about 256 px tall and buildings about 320 px wide', () => {
+  it('draws trees about 256 px tall', () => {
+    // (11h: the building pictures are gone; every building is its model.)
     for (const id of ['tree_spirit', 'tree_pine', 'tree_orange']) expect(atlas.sprites[id].h, id).toBe(256);
-    expect(atlas.views.spirit_circle.w).toBe(320);
-    expect(atlas.views.lodge.w).toBe(320);
-    // The retired v4 lodge's stages share one frame (and so one scale and
-    // base point), wide enough for the charred hut, which is drawn a little larger.
-    const stages = ['lodge_site', 'lodge_frame', 'lodge_s', 'lodge_charred'].map((id) => atlas.views[id]);
-    for (const v of stages) {
-      expect(v.stageOf).toBe('lodge_v4');
-      expect([v.w, v.h, v.anchor]).toEqual([stages[2].w, stages[2].h, stages[2].anchor]);
-    }
-    expect(stages[2].w).toBeGreaterThanOrEqual(320);
-    expect(stages[2].w).toBeLessThanOrEqual(400);
   });
 
   it('makes 1024 px textures', () => {

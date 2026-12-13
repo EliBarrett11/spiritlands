@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { PLANET_RADIUS, type PlanetView } from './planetMesh';
-import { LODGE_FAMILY, type EntityView } from './entityView';
+import type { EntityView } from './entityView';
 
 const ITEMS: { label: string; id: string; gap: number }[] = [
   { label: 'Kin', id: 'kin_idle', gap: 0.55 },
@@ -95,7 +95,7 @@ export class ScaleDebug {
       x += item.gap / 2;
       let pos: THREE.Vector3;
       if (item.id === 'lodge') {
-        pos = entities.drawBuilding(view, -3000, d, LODGE_FAMILY.finished, LODGE_FAMILY.cells, 0, 0, camera, time, { tribe: 0, shadow: 0.5 }).pos.clone();
+        pos = entities.drawBuilding(view, -3000, d, 'lodge', 0, 0, camera, time, { tribe: 0, shadow: 0.5 }).pos.clone();
       } else {
         pos = entities.drawStill(view, d, item.id).pos;
       }

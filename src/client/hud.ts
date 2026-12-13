@@ -7,7 +7,7 @@
 // bottom-left panel; the rival's numbers to a plaque in the top-right corner.
 
 import { settings, type Quality } from './settings';
-import { cycleLook, getLook, LOOK_NAMES, lookStatus, onLookChange, UPGRADES, type UpgradeName } from './buildings3d'; // 11f(K): no turning button
+import { modelBuildings } from './model/lodgeView';
 import { dock } from './ui/layout';
 import { unitReliefSwitch } from './relief/unitReliefSetting';
 import { UNIT_RELIEF } from './relief/unitBatch';
@@ -56,7 +56,6 @@ export const KEY_HELP: readonly [string, string][] = [
   ['H · C', 'Home · the Spiritcaller'],
   ['M · F', 'Pause menu · 1x / 2x speed'],
   ['L · D · G', 'Show paths · damage numbers · graphics quality'],
-  ['Shift+B', 'Building look: flat, relief, shapes'],
   ['Middle-drag, Space+drag, arrows', 'Spin the planet'],
   ['Right-drag · wheel', 'Turn · zoom'],
   ['F3', 'Debug readout'],
@@ -96,16 +95,6 @@ export class DebugHud {
     this.shakeBtn = uiButton({ cls: 'small', onClick: () => { this.shake = !this.shake; this.syncShake(); } });
     this.qualityBtn = uiButton({ cls: 'small', key: 'G', onClick: () => this.onQuality?.() });
     row.append(this.shakeBtn, this.qualityBtn);
-    // Stage 11c: the building look and the Shapes upgrades, live.
-    const looks = h('div', 'dbg-row');
-    this.lookBtn = uiButton({ cls: 'small', key: 'Shift+B', onClick: () => { cycleLook(); this.syncLook(); } });
-    looks.append(this.lookBtn);
-    const ups = h('div', 'dbg-row');
-    for (const name of Object.keys(UPGRADES) as UpgradeName[]) {
-      const b = uiButton({ cls: 'small', onClick: () => { UPGRADES[name] = !UPGRADES[name]; this.syncLook(); } });
-      this.upgradeBtns.set(name, b);
-      ups.append(b);
-    }
     // Stage 11d: Unit relief on/off, and the relief amount (UNIT_RELIEF) as a slider.
     const units = h('div', 'dbg-row');
     this.unitBtn = uiButton({ cls: 'small', onClick: () => { unitReliefSwitch.set(!unitReliefSwitch.get()); this.syncUnits(); } });
@@ -120,11 +109,9 @@ export class DebugHud {
     amt.addEventListener('keydown', (e) => e.stopPropagation());
     this.unitAmountLabel = h('span', 'dbg-amt');
     units.append(this.unitBtn, amt, this.unitAmountLabel);
-    this.panel.append(this.text, row, looks, ups, units);
+    this.panel.append(this.text, row, units);
     this.syncUnits();
     unitReliefSwitch.onChange(() => this.syncUnits());
-    this.syncLook();
-    onLookChange(() => this.syncLook());
     this.panel.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.panel.addEventListener('wheel', (e) => e.stopPropagation());
     const d = dock('debug');
@@ -146,15 +133,6 @@ export class DebugHud {
   setQuality(q: Quality): void {
     this.qualityBtn.querySelector('.lb')?.remove();
     this.qualityBtn.insertAdjacentHTML('afterbegin', `<span class="lb">Graphics: ${q === 'high' ? 'High' : 'Low'}</span>`);
-  }
-
-  private lookBtn: HTMLButtonElement;
-  private upgradeBtns = new Map<UpgradeName, HTMLButtonElement>();
-
-  private syncLook(): void {
-    this.lookBtn.querySelector('.lb')?.remove();
-    this.lookBtn.insertAdjacentHTML('afterbegin', `<span class="lb">Buildings: ${LOOK_NAMES[getLook()]}</span>`);
-    for (const [name, b] of this.upgradeBtns) b.innerHTML = `<span class="lb">${name}: ${UPGRADES[name] ? 'on' : 'off'}</span>`;
   }
 
   /** Stage 11d: the relief amount, read and set by the debug slider (the game fills this in). */
@@ -198,7 +176,7 @@ export class DebugHud {
       `selected ${info.selected}${info.showPaths ? '  (paths shown)' : ''}\n` +
       `speed    x${info.speed}\n` +
       `wanderers ${info.wanderers} left\n` +
-      `buildings ${lookStatus()}\n` +
+      `buildings models, ${modelBuildings()?.visible ?? 0} in view, ${modelBuildings()?.low ?? 0} far versions\n` +
       `units    relief ${unitReliefSwitch.get() ? 'on' : 'off'}, amount ${(this.unitAmount?.get() ?? UNIT_RELIEF).toFixed(2)}${info.unitRelief ? `  (near ${info.unitRelief.near}, mid ${info.unitRelief.mid}, far ${info.unitRelief.far})` : ''}\n\n` +
       KEY_HELP.map(([k, v]) => `${k.padEnd(18)} ${v}`).join('\n');
   }

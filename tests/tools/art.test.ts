@@ -324,50 +324,6 @@ describe('art pipeline: pixel grid', () => {
   });
 });
 
-describe('art pipeline: building views', () => {
-  it('puts every view on one frame, with its base centre on the shared anchor and the same scale', async () => {
-    const vs = atlas.views.house;
-    expect(vs).toBeTruthy();
-    expect(Object.keys(vs.views).sort()).toEqual(['back', 'front', 'right']);
-    expect(vs.mirrored).toEqual({ left: 'right' });
-    expect(vs.worldScale).toBe(1.2);
-    const widths: number[] = [];
-    for (const name of ['front', 'right', 'back']) {
-      const img = await load(vs.views[name].file);
-      expect(img.w).toBe(vs.w);
-      expect(img.h).toBe(vs.h);
-      const b = findBase(img)!;
-      // The base row's bottom edge and centre sit on the anchor (within a pixel),
-      // even though the fringe tip hangs lower.
-      expect(Math.abs(b.y + 1 - vs.anchor[1])).toBeLessThanOrEqual(1);
-      expect(Math.abs(b.x + 0.5 - vs.anchor[0])).toBeLessThanOrEqual(1);
-      widths.push(b.run);
-    }
-    // Same scale in every view: the domes are equally wide (within a pixel).
-    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
-  });
-
-  it('marks tribe red for recolouring and leaves other colours alone', async () => {
-    const vs = atlas.views.house;
-    expect(vs.tribePixels).toBeGreaterThan(0);
-    expect(vs.tribeCaughtFar).toEqual([]);
-    const img = await load(vs.views.front.file);
-    let marked = 0, orange = 0;
-    for (let p = 0; p < img.data.length; p += 4) {
-      if (!img.data[p + 3]) continue;
-      if (img.data[p + 1] === 0 && img.data[p + 2] === 0) marked++;
-      if (img.data[p] === 230 && img.data[p + 1] === 140) orange++;
-    }
-    expect(marked).toBeGreaterThan(0);
-    expect(orange).toBeGreaterThan(0);
-    expect(isTribeColour(214, 32, 26)).toBe(true);
-    expect(isTribeColour(230, 140, 40)).toBe(false); // orange
-    expect(isTribeColour(150, 100, 60)).toBe(false); // brown
-    expect(isTribeColour(120, 20, 15)).toBe(false); // too dark
-    expect(isTribeColour(240, 120, 110)).toBe(false); // too pale
-  });
-});
-
 describe('tribe colour masks (stage 7)', () => {
   /** A 20 x 10 picture: a red patch shading from key red into crimson and orange-red, skin and fire beside it. */
   function picture() {

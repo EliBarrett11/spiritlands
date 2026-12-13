@@ -24,7 +24,7 @@
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { COMMON, lighting } from '../shaders';
-import { BUILDING_LIGHT_MIX, TRIBE_LINEAR } from '../proxy/material';
+import { BUILDING_LIGHT_MIX, TRIBE_LINEAR } from './light';
 import { KIN_HEIGHT_MILLI } from '../../sim/entities';
 import { ATLAS_MAX_LOD, type ModelAtlas } from './atlas';
 import { SLOTS } from './kit';
@@ -60,7 +60,7 @@ export const MODEL_GLOW = 1.2;
 export const FEATHER_SWAY = 0.035;
 export const CLOTH_SWAY = 0.03;
 /** Charred: above this height (steps) the roof sinks by this share. */
-export const CHAR_SINK_MODEL = { from: 0.7, amount: 0.35 } as const;
+export const CHAR_SINK_MODEL = { from: 0.4, amount: 0.6 } as const;
 /** 11g(G): the moon rim's share (1 was M's; the painted Lodge has no rim, and a broad one turned the thatch mauve). */
 export const MOON_RIM_SHARE = 0.3;
 /** The layer the model meshes are on for the outline pass's normal render. */
@@ -109,9 +109,11 @@ const VERT = /* glsl */ `
   #ifdef USE_INSTANCING
     attribute vec4 iTint;  // tribe colour (linear), on (1) / off (0)
     attribute vec4 iFx;    // build progress (0..1), burn, charred (1), highlight
+    attribute vec4 iFx2;   // 11h(H): grey (remembered under fog), part motion band (+ falling, - assembling), opacity, model height
   #else
     uniform vec4 uTint;
     uniform vec4 uFx;
+    uniform vec4 uFx2;
   #endif
   varying vec2 vUv;
   varying vec4 vRect;
@@ -125,13 +127,14 @@ const VERT = /* glsl */ `
   varying float vLocalY;
   varying vec4 vTint;
   varying vec4 vFx;
+  varying vec4 vFx2;
   void main() {
     #ifdef USE_INSTANCING
       mat4 m = modelMatrix * instanceMatrix;
-      vec4 tint = iTint; vec4 fx = iFx;
+      vec4 tint = iTint; vec4 fx = iFx; vec4 fx2 = iFx2;
     #else
       mat4 m = modelMatrix;
-      vec4 tint = uTint; vec4 fx = uFx;
+      vec4 tint = uTint; vec4 fx = uFx; vec4 fx2 = uFx2;
     #endif
     vec3 p = position;
     float w = aMat.z;
@@ -163,8 +166,24 @@ const VERT = /* glsl */ `
         }
       #endif
     #endif
-    // Charred: the roof sinks.
-    if (fx.z > 0.5) p.y -= max(0.0, p.y - ${CHAR_SINK_MODEL.from.toFixed(2)}) * ${CHAR_SINK_MODEL.amount.toFixed(2)};
+    // Charred: the roof sinks (11h(H): above a share of the model's height, by a share of what is above it).
+    float hgt = fx2.w > 0.0 ? fx2.w : 2.0;
+    if (fx.z > 0.5) p.y -= max(0.0, p.y - hgt * ${CHAR_SINK_MODEL.from.toFixed(2)}) * ${CHAR_SINK_MODEL.amount.toFixed(2)};
+    // 11h(H): parts on the move. Falling (band > 0, caving in): the parts just past the progress drop
+    // and tilt outward in order, top first, gone (discarded) once a whole band past it. Assembling
+    // (band < 0, a site going up): the newest parts settle down into place from a little above.
+    float band = abs(fx2.y);
+    if (band > 1e-4) {
+      if (fx2.y > 0.0) {
+        float k = clamp((aOrder - fx.x) / band, 0.0, 1.0);
+        vec2 out2 = vec2(p.x, p.z) * k * 0.35;
+        p.y = mix(p.y, -0.05, k * k);
+        p.xz += out2;
+      } else if (fx.x < 0.999) {
+        float k = 1.0 - clamp((fx.x - aOrder) / band, 0.0, 1.0);
+        p.y += k * k * 0.35;
+      }
+    }
     vec4 wp = m * vec4(p, 1.0);
     vWorld = wp.xyz;
     vNormalW = normalize(mat3(m) * normal);
@@ -179,6 +198,7 @@ const VERT = /* glsl */ `
     vLocalY = position.y;
     vTint = tint;
     vFx = fx;
+    vFx2 = fx2;
     gl_Position = projectionMatrix * vp;
   }`;
 
@@ -210,6 +230,7 @@ const FRAG = /* glsl */ `
   varying float vLocalY;
   varying vec4 vTint;
   varying vec4 vFx;
+  varying vec4 vFx2;
 
   // One light term in soft steps.
   float stepL(float x) {
@@ -247,7 +268,9 @@ const FRAG = /* glsl */ `
   }
 
   void main() {
-    if (vOrder > vFx.x + 1e-4) discard;
+    if (vOrder > vFx.x + max(vFx2.y, 0.0) + 1e-4) discard;
+    // 11h(H): fading (a ruin going): a steady screen dither.
+    if (vFx2.z < 0.999 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > vFx2.z) discard;
     float mode = vMat.x;
     vec2 sizePx = vRect.zw;
     vec2 t = mode < 0.5 ? vUv * uTPS / sizePx : mode < 1.5 ? vec2(vUv.x * sizePx.y / sizePx.x, vUv.y) : vUv;
@@ -297,6 +320,8 @@ const FRAG = /* glsl */ `
       float reach = vFx.z > 0.5 ? 1.0 : clamp(burn * 1.6 - vLocalY * 0.35, 0.0, 1.0);
       rgb = mix(rgb, vec3(0.05, 0.04, 0.035) + lum * vec3(0.16, 0.12, 0.1), reach);
     }
+    // 11h(H): remembered under the fog: greyed and dimmed (as the sprites' grey).
+    if (vFx2.x > 0.001) rgb = mix(rgb, vec3(dot(rgb, vec3(0.3, 0.55, 0.15))) * 0.75, vFx2.x);
     float sh = cloudShadow(vWorld) * sunShadowMap(vWorld, n);
     vec3 lg = lightStepped(normalize(vGroundN), up, sh, V);
     vec3 lf = lightStepped(n, up, sh, V);
@@ -309,6 +334,17 @@ const FRAG = /* glsl */ `
       // 11h(F): maps.b marks a self-coloured glow (the cyan spirit light): it glows in its own colour.
       vec3 glowCol = mix(vec3(1.0, 0.56, 0.2), rgb / max(max(rgb.r, max(rgb.g, rgb.b)), 0.05), clamp(maps.b * 4.0, 0.0, 1.0));
       lit += glowCol * maps.r * flick * dusk * uGlow;
+    }
+    // 11h(H): glowing edges while it burns: the burn front up the walls and the charcoal's
+    // silhouette and cracks smoulder orange, flickering (fading once the ruin is cold).
+    if (burn > 0.001) {
+      float reach2 = vFx.z > 0.5 ? 1.0 : clamp(burn * 1.6 - vLocalY * 0.35, 0.0, 1.0);
+      float front = vFx.z > 0.5 ? 0.0 : 1.0 - smoothstep(0.0, 0.25, abs(reach2 - 0.55));
+      float rim = pow(1.0 - clamp(abs(dot(n, V)), 0.0, 1.0), 3.0) * reach2;
+      float crack = smoothstep(0.82, 0.97, hash13(floor(vWorld * 9.0))) * reach2;
+      float fl = 0.75 + 0.25 * sin(uTime * 9.0 + hash13(floor(vWorld * 3.0)) * 40.0);
+      float hot = vFx.z > 0.5 ? 0.35 : burn;
+      lit += vec3(1.0, 0.38, 0.08) * (front * 0.9 + rim * 0.8 + crack * 0.9) * hot * fl * (1.0 - vFx2.x);
     }
     float hl = vFx.w;
     lit = mix(lit, vec3(1.0, 0.97, 0.85), hl * 0.3) + hl * 0.05;
@@ -384,6 +420,7 @@ export function createModelMaterial(kind: ModelMeshKind, pass: ModelPassKind = '
       uSwayAmp: { value: kind === 'feathers' ? FEATHER_SWAY : kind === 'cloth' ? CLOTH_SWAY : 0 },
       uTint: { value: new THREE.Vector4(0, 0, 0, 0) },
       uFx: { value: new THREE.Vector4(1, 0, 0, 0) },
+      uFx2: { value: new THREE.Vector4(0, 0, 1, 0) },
     },
     vertexShader: VERT,
     fragmentShader: FRAG,
@@ -410,7 +447,11 @@ export function modelMesh(geo: THREE.BufferGeometry, kind: ModelMeshKind): THREE
 }
 
 /** Sets a plain model mesh's tribe colour (-1: none) and looks (build progress, burn, charred, highlight). */
-export function setModelLook(mesh: THREE.Mesh, o: { tribe?: number; progress?: number; burn?: number; charred?: boolean; highlight?: number }): void {
+export function setModelLook(mesh: THREE.Mesh, o: {
+  tribe?: number; progress?: number; burn?: number; charred?: boolean; highlight?: number;
+  /** 11h(H): grey (fog memory), part motion band, opacity, the model's height (steps, for the charred sink). */
+  grey?: number; band?: number; opacity?: number; height?: number;
+}): void {
   const mats = mesh.userData.modelMaterials as ModelMaterials | undefined;
   if (!mats) return;
   for (const m of [mats.colour, mats.depth, mats.normal]) {
@@ -424,6 +465,11 @@ export function setModelLook(mesh: THREE.Mesh, o: { tribe?: number; progress?: n
     if (o.burn !== undefined) fx.y = o.burn;
     if (o.charred !== undefined) fx.z = o.charred ? 1 : 0;
     if (o.highlight !== undefined) fx.w = o.highlight;
+    const fx2 = m.uniforms.uFx2!.value as THREE.Vector4;
+    if (o.grey !== undefined) fx2.x = o.grey;
+    if (o.band !== undefined) fx2.y = o.band;
+    if (o.opacity !== undefined) fx2.z = o.opacity;
+    if (o.height !== undefined) fx2.w = o.height;
   }
 }
 
