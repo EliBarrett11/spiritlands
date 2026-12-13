@@ -1912,7 +1912,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
             for (let r = 5; r < 14 && !cmd; r++) {
               for (let a = 0; a < 16 && !cmd; a++) {
                 const i = home.i + Math.round(r * Math.cos((a * Math.PI) / 8)), j = home.j + Math.round(r * Math.sin((a * Math.PI) / 8));
-                if (checkLodgeSpot(match, home.face, i, j, 0, bt) === SPOT_OK) cmd = { type: 'PlaceBuilding', building: 'lodge', face: home.face, i, j, facing: 0 };
+                if (checkLodgeSpot(match, home.face, i, j, 0, bt, LOCAL_PLAYER) === SPOT_OK) cmd = { type: 'PlaceBuilding', building: 'lodge', face: home.face, i, j, facing: 0 };
               }
             }
           }

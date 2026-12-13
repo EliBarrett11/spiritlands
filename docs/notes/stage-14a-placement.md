@@ -12,13 +12,20 @@ It exports the contract's names: `LAND_*`, `landOwner`, `landMap`,
 `SPOT_UNEXPLORED` 12, `SPOT_CLIFF` 13), `checkLodgeSpot(..., tribe)`,
 `spotProblems`, `levelWork`, `enemyLandAt`, `Snap`, `snapSpot`, `defaultFacing`.
 
-Until the sim's 14a work is merged, each is a stand-in marked
-`// TEMP until the sim's 14a API lands` (a land map from the finished
-buildings by graph steps, today's check plus that land rule, a 2-point snap
-search, levelling from today's target height). Switching is a matter of
-replacing the file's bodies with re-exports from `src/sim/territory.ts`,
-`src/sim/lodges.ts` and `src/sim/placement.ts`; nothing else in the client
-calls the sim's placement functions directly.
+All of them are now the sim's own exports, re-exported from
+`src/sim/territory.ts`, `src/sim/lodges.ts` (with `spotContext`) and
+`src/sim/placement.ts` (its `defaultFacing`, not the older one in
+`lodges.ts`; and `SNAP_STEPS`). The stand-ins marked TEMP that filled in
+before the sim landed are gone. Nothing else in the client calls the sim's
+placement functions directly, except the debug scenes (relief/unitScene,
+relief/perfScene), which place buildings straight into a local match and
+pass no tribe, so the land rule is skipped there. The online debug order in
+game.ts passes `LOCAL_PLAYER`, as PlaceBuilding does.
+
+What changed with the real sim: `snapSpot` may slide an already-valid spot
+by one point to share a neighbour's walkway lane (`moved: true`, so the
+mouse ring shows), may find a spot on the next face over a seam, and a
+Dock's site fells the trees under it, so coastal Docks fit far more often.
 
 ## Build tool (`src/client/buildTool.ts`)
 - The ghost is drawn where `snapSpot` puts it; when it slid, a faint ring marks
