@@ -58,16 +58,58 @@ Otherwise the pass is disabled: Painted mode pays nothing (no extra render targe
 
 ## Frame times
 
-FRAME_TIMES
+Measured in this container: headless Chromium on SwiftShader (a CPU renderer, no GPU), 1280×800, High quality, the Shapes look, 30 frames after 10 warm-up frames, all runs back to back in one session:
+
+```
+node scripts/perf3d.cjs 5203 30 10 --looks=shapes --qualities=high \
+  "--variants=painted:&lodge=painted,modelled:&lodge=modelled,painted-lodges:&lodges=all&lodge=painted,modelled-lodges:&lodges=all&lodge=modelled,modelled-lodges-nooutline:&lodges=all&lodge=modelled"
+```
+
+| Village | Style | Outline | Median frame | 95th pct | Draw calls | Triangles |
+| --- | --- | --- | --- | --- | --- | --- |
+| 61 buildings, every type | Painted | – | 3416.6 ms | 3516.5 ms | 217 | 2.99 M |
+| 61 buildings, every type | Modelled (Lodge model + placeholder boxes) | on | **2849.9 ms** | 3116.5 ms | 281 | 1.65 M |
+| all Lodges (43 fit) | Painted | – | 2866.5 ms | 3199.8 ms | 200 | 2.46 M |
+| all Lodges (43 fit) | Modelled | on | **2816.6 ms** | 3066.6 ms | 208 | 2.44 M |
+| all Lodges (43 fit) | Modelled | off | 2733.2 ms | 2999.8 ms | 204 | 2.06 M |
+
+- 11f's figure for the first row was 3499.9 ms (BUILD_LOG); Painted here is the same within noise, so Painted mode costs nothing new.
+- Modelled is no slower than Painted in both villages. With every Lodge modelled the frame is 50 ms faster than Painted, and the outline costs about 83 ms a frame (3%), 4 draw calls (its normal pass and the full-screen pass) and 0.38 M triangles (the normal pass draws the models again).
+- `&lodges=all` asks for 61 Lodges, but only 43 find a free spot round the perf scene's centre (each type normally takes its own spots), so that row is 43 Lodges.
+- In the mixed village the other types are F's placeholder boxes (the registry), so that row says little about 11h's final cost; the Lodge row is the real model. Draw calls grow by about 3 per modelled type in view (colour) plus 3 per type in the sun-shadow pass.
+- JS time a frame is 11–17 ms in every row; the instance upload is not visible in it.
+- Other agents were running on the same 4-core machine at the time (load average up to about 12), so single figures are noisy; the rows were taken back to back, and only their ratios mean anything.
+- There are no real-hardware frame times.
 
 ## Stability
 
-STABILITY
+Two checks, both of the 11f kind (a fixed point on the Lodge keeps its colour every 5° round and at three zooms):
+
+- **CPU (`tests/client/lodge11g.test.ts`, in `npm test`):** 200 seeded points on the solid mesh, 72 turns of 5° plus 3 headings × 3 zooms. The instance matrix is bit-identical to the reference in every frame, every point stays at exactly the same world position and reads the same texel, and the vertex shader does not read the camera position. Nothing about the model depends on the camera, so there is nothing to pop or morph.
+- **Browser (`node scripts/stable11g.cjs 5203`, SwiftShader, `?debug=model`, unlit so only texels count):** 200 seeded texel centres on tiled solid triangles, only where they face the camera and a ray reaches them first. 81 frames (every 5° at distance 4, then 0°/45°/135° at 3, 4.5 and 7). Grouped by how many screen pixels a texel spans:
+
+| Texel on screen | Observations | Exactly the same colour | 95th percentile change (0..255) |
+| --- | --- | --- | --- |
+| ≥ 3 px | 506 | 97.8% | 0 |
+| 1–3 px | 513 | 91.4% | 51 |
+| < 1 px | 59 | 84.7% | 99 |
+
+Where a texel is 3 px or more, 97.8% of observations are exactly the same and the 95th percentile change is 0; the remaining 2.2% are points at silhouettes and seams, where the probed pixel lands on a neighbouring part. Below 3 px the single probed pixel can land on the next texel (a ±0.5 px projection error), so changes there are sampling, not the model moving. The dumped per-point colours show that pattern: a run of one colour, then the neighbouring texel's colour.
 
 ## Screenshots
 
-`docs/screenshots/stage-11g/game/` (`PORT=5203 node scripts/game11g.cjs docs/screenshots/stage-11g/game`): the village Modelled and Painted, day and night, default and close; a Lodge at 0/25/50/75/100% building; burning, charred and caving in; a red and a blue Lodge. `docs/screenshots/stage-11g/after/` (S's `scripts/shots11g.cjs`): the before/after set for both styles, the two-style turntable and the modelled assembly strip.
+`docs/screenshots/stage-11g/after/` (S's `scripts/shots11g.cjs`, port 5203): `painted/` and `modelled/` (close and default zoom, 0/90/180°, day and night), `turntable.jpg` (both styles, a row each) and `modelled/assembly.jpg` (0/25/50/75/100%: the parts appear by the sim's progress / BUILD_WORK).
+
+`docs/screenshots/stage-11g/game/` (`PORT=5203 node scripts/game11g.cjs docs/screenshots/stage-11g/game [scene...]`): `village-modelled-day-default` (the registry's placeholder boxes show for the other types), `village-modelled-night-close` (lit windows, lantern), `burning`, `charred`, `collapsing` (the top parts gone, dust), `tribes` (a red and a blue Lodge). The script also has the Painted village scenes and its own build-000..100 strip; they were not run for these shots, to save time (the `after/` set covers Painted and the assembly).
 
 ## Weak points
 
-WEAK
+- **Placeholders lose effects:** with the registry, Modelled now draws every sim type as a model, and the types that are still F's placeholder boxes have no smoke, fire or lantern anchors, so their smoke and light pools are gone in Modelled mode until 11h gives them models (the perf village's smoke points drop from 14 to 0). The Spirit Circle and the placement ghost stay painted (they are not drawn through the sim type path).
+- **Scaffold sprites:** a modelled site still shows the painted site's stakes, scaffold poles and plot (the assembly strip); 11h replaces them.
+- **Low quality has no outline** (the pass is High only).
+- **Lantern seam:** the unmirrored back leaves a one-quad smear where the front and back mappings meet at the lantern's sides.
+- **Remembered buildings** under fog are drawn as the model in full colour; there is no greyed "last seen" look.
+- **Minified texels shimmer:** below one texel a pixel (far zooms) the nearest-texel look flickers as the camera turns (the < 1 px row of the stability table). Mipmaps start at `uMipStart`; 11h's tuning should check them against the sprites.
+- **Effect points** (fire, smoke from the 11f picture anchors, picking box) map picture fractions onto a radius-per-height profile from the parts' boxes; for non-round models in 11h this is rough and should move to explicit anchors (`anchors.fire`).
+- **M's debug screenshots** in `docs/screenshots/stage-11g/model/` predate the porch and notch.
+- **Contact shadow radius** now comes from the widest part in the lowest height bin (the porch posts, about 1.0 step) rather than the stone ring (0.875), so it is slightly larger than in my first version.
