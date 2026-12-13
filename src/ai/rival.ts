@@ -240,6 +240,8 @@ export const CLUSTER_MIN = 3;
 export const WHIRL_COUNT_TENTHS = 55;
 /** Fire Mountain: counted over its cone and the lava's first steps (tenths); at least MOUNTAIN_CLEAR cells from their circle. */
 export const MOUNTAIN_COUNT_TENTHS = 60;
+/** Stage 12 balance: Whirlwind also goes on this many enemy units within WHIRL_COUNT_TENTHS (with fewer of hers). */
+export const WHIRL_UNITS = 6;
 export const MOUNTAIN_CLEAR = 4;
 /** ...and only when the target is at most this many cells beyond her range. */
 export const MOUNTAIN_WALK = 10;
@@ -249,10 +251,13 @@ export const MIRE_WATCH = 22;
 export const MIRE_INNER = 7;
 /** Level Ground: at least this far from home (cells), clear of the circle's ring. */
 export const LEVEL_MIN = 7;
-/** Stage 12: enemy warriors in the field (seen) for Night Raptor, to cast it and (Hard) to save for it rather than Fire Mountain. */
+/**
+ * Stage 12: enemy warriors in the field for Night Raptor, to cast it and
+ * (Hard) to save for it rather than Fire Mountain: those it has seen out of
+ * their buildings within the last FIELD_MEMORY (it can't see a whole army at once).
+ */
 export const RAPTOR_WARRIORS = 10;
-/** Stage 12 (Hard): it saves for Night Raptor if it saw RAPTOR_WARRIORS enemy warriors in the field this recently. */
-export const ARMY_SEEN_FOR = 3 * 60 * SECOND;
+export const FIELD_MEMORY = 60 * SECOND;
 /** Stage 12: Mist Veil goes on a wave in its first VEIL_SETOUT after it leaves the gathering point, on spots with VEIL_MIN members not yet veiled. */
 export const VEIL_SETOUT = 20 * SECOND;
 export const VEIL_MIN = 3;
@@ -437,8 +442,10 @@ export class RivalAI {
   boats: number[] = [];
   /** Stage 11b: one passenger left in each canoe that has landed a wave, to sail it home (phase 0 out, 1 going home, 2 getting off). */
   rowers: { vehicle: number; unit: number; phase: number }[] = [];
-  /** Stage 12: the last tick it saw RAPTOR_WARRIORS or more enemy warriors in the field (-1: never). */
-  armySeenAt = -1;
+  /** Stage 12: enemy warriors it has seen in the field (id: tick last seen), forgotten after FIELD_MEMORY. */
+  fieldSeen = new Map<number, number>();
+  /** Stage 12: the most it has counted there (for the sweep). */
+  fieldPeak = 0;
   /** Stage 11b: waves sent by canoe (for tests and the sweep). */
   canoeWaves = 0;
   /** Stage 11b (Hard): the balloon raid under way, if any (phase 0 boarding, 1 flying to land). */
@@ -476,6 +483,7 @@ export class RivalAI {
     if (!tribe || tribe.defeated >= 0 || m.result.endTick >= 0) return [];
     const out: CommandPayload[] = [];
     const tick = m.tick + COMMAND_LEAD;
+    if (this.diff.spells.includes(SP.SPELL_RAPTOR)) this.seeEnemyArmy(m, tribe.id);
 
     const units: Kin[] = [];
     const lodges: Lodge[] = [];
@@ -632,7 +640,6 @@ export class RivalAI {
     }
 
     // Stage 12: what to charge, now the wave, the Wanderers and the building plans are up to date.
-    if (this.diff.great.length > 0 && this.enemyWarriors(m, tribe.id) >= RAPTOR_WARRIORS) this.armySeenAt = m.tick;
     this.chargingPlan(m, tribe, out);
 
     // Warriors at home (not in the group, the raid or the tower) go and guard it.
@@ -1269,8 +1276,8 @@ export class RivalAI {
   /**
    * Stage 12 (Hard): the great spell to save toward now (0: none): none
    * before `greatFrom` or while one is stored; the one it has started on, if
-   * any; else Night Raptor if it has seen RAPTOR_WARRIORS enemy warriors in
-   * the field within ARMY_SEEN_FOR, Fire Mountain if not.
+   * any; else Night Raptor if the enemy has RAPTOR_WARRIORS warriors in the
+   * field (fieldArmy), Fire Mountain if not.
    */
   greatPick(m: MatchState, t: Tribe): number {
     const d = this.diff;
@@ -1279,19 +1286,24 @@ export class RivalAI {
     let best = 0;
     for (const sp of d.great) if (t.progress[sp]! > 0 && (best === 0 || t.progress[sp]! > t.progress[best]!)) best = sp;
     if (best > 0) return best;
-    if (d.great.includes(SP.SPELL_RAPTOR) && this.armySeenAt >= 0 && m.tick - this.armySeenAt <= ARMY_SEEN_FOR) return SP.SPELL_RAPTOR;
+    if (d.great.includes(SP.SPELL_RAPTOR) && this.fieldArmy() >= RAPTOR_WARRIORS) return SP.SPELL_RAPTOR;
     return d.great.includes(SPELL_MOUNTAIN) ? SPELL_MOUNTAIN : d.great[0]!;
   }
 
-  /** Enemy warriors it can see out of their buildings (Stage 12: for Night Raptor). */
-  enemyWarriors(m: MatchState, tribe: number): number {
-    let n = 0;
+  /** Stage 12: notes the enemy warriors it can see out of their buildings (for Night Raptor), and forgets old sightings. */
+  seeEnemyArmy(m: MatchState, tribe: number): void {
     for (const e of m.entities.list) {
       if (e.kind !== KIND_KIN || e.dead || e.tribe < 0 || e.tribe === tribe || !isWarrior(e) || !isActive(e)) continue;
       if (e.state === KIN_HOME || e.state === KIN_TOWER) continue;
-      if (visibleTo(m, tribe, e)) n++;
+      if (visibleTo(m, tribe, e)) this.fieldSeen.set(e.id, m.tick);
     }
-    return n;
+    for (const [id, at] of [...this.fieldSeen]) if (m.tick - at > FIELD_MEMORY) this.fieldSeen.delete(id);
+    if (this.fieldSeen.size > this.fieldPeak) this.fieldPeak = this.fieldSeen.size;
+  }
+
+  /** Stage 12: enemy warriors in the field, as far as it knows (seen within FIELD_MEMORY). */
+  fieldArmy(): number {
+    return this.fieldSeen.size;
   }
 
   /** Stage 12: turns charging on for chargeList's spells and off for the rest, ordering only what changes. */
@@ -1431,6 +1443,16 @@ export class RivalAI {
       }
       if (bestC) { if (this.cast(m, SPELL_SWARM, best, bestC, out)) return true; }
     }
+    // Stage 12 balance: Whirlwind also on a crowd of WHIRL_UNITS enemy units (its wander throws them about).
+    if (this.may(m, tribe, SPELL_WHIRL, mana)) {
+      let best = -1, bestC: AreaCount | null = null;
+      for (const e of v.enemies) {
+        if (!reach(SPELL_WHIRL, e.node)) continue;
+        const c = this.countAt(m, v, e.node, WHIRL_COUNT_TENTHS);
+        if (c.enemies >= WHIRL_UNITS && fair(c, false) && (!bestC || c.enemies - c.own > bestC.enemies - bestC.own)) { best = e.node; bestC = c; }
+      }
+      if (bestC) { if (this.cast(m, SPELL_WHIRL, best, bestC, out)) return true; }
+    }
     // Earthshake, Ember Rain (stage 12) and Whirlwind on clusters of enemy buildings.
     const clusters = [[SPELL_SHAKE, SP.SHAKE_RADIUS * 10], [SP.SPELL_EMBER, (SP.EMBER_RADIUS + SP.EMBER_HIT_CELLS) * 10], [SPELL_WHIRL, WHIRL_COUNT_TENTHS]] as const;
     for (const [spell, tenths] of clusters) {
@@ -1470,14 +1492,14 @@ export class RivalAI {
 
   /**
    * Stage 12: Night Raptor, once the enemy has RAPTOR_WARRIORS warriors in
-   * the field that she can see: on the enemy warrior in reach with the most
+   * the field (fieldArmy): on the enemy warrior in reach with the most
    * enemy warriors round it (the bird hunts from there). It hurts only
    * enemies, but she still keeps to the fairness rule for the area.
    */
   private raptorAt(m: MatchState, tribe: number, v: Sight, reach: (spell: number, u: number) => boolean, out: CommandPayload[]): boolean {
-    if (!this.may(m, tribe, SP.SPELL_RAPTOR, 0)) return false;
+    if (!this.may(m, tribe, SP.SPELL_RAPTOR, 0) || this.fieldArmy() < RAPTOR_WARRIORS) return false;
     const warriors = v.enemies.filter(isWarrior);
-    if (warriors.length < RAPTOR_WARRIORS) return false;
+    if (warriors.length === 0) return false;
     const topo = m.graph.topo;
     const near2 = stepsChord2(m.graph, 40);
     let best = -1, bestN = 0, bestC: AreaCount | null = null;

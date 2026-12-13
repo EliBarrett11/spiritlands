@@ -86,7 +86,7 @@ it('sweep', () => {
       casts, charged, chargingTicks, earned: earned.map((e) => Math.floor(e / 100)), earnedAt10, earnedByMin, covers, chants, stats: m.tribes.map((t) => t.stats),
       campfires, maxDancers, fightBacks, clubKills, kinDefences: ais.map((ai) => ai.kinDefences),
       // Stage 11b: waves sent by canoe and balloon raids landed, per side.
-      canoeWaves: ais.map((ai) => ai.canoeWaves), balloonRaids: ais.map((ai) => ai.balloonRaids),
+      canoeWaves: ais.map((ai) => ai.canoeWaves), fieldPeak: ais.map((ai) => ai.fieldPeak), balloonRaids: ais.map((ai) => ai.balloonRaids),
     };
     appendFileSync(out, JSON.stringify(row) + '\n');
   }

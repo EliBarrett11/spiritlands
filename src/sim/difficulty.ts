@@ -95,7 +95,7 @@ export const DIFFICULTIES: readonly Difficulty[] = [
   },
   {
     name: 'Normal', firstWave: 8 * MIN, waveEvery: 5 * MIN, firstSize: 6, spells: BOOK_1_13, charging: 4,
-    plan: NORMAL_PLAN, great: [], greatFrom: -1, tier3PerWave: 1,
+    plan: NORMAL_PLAN, great: [], greatFrom: -1, tier3PerWave: 2,
     trainPercent: 100, mix: [55, 25, 20, 0], boats: 1,
   },
   {

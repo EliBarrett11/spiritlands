@@ -30,7 +30,7 @@ import {
   SPELLS, SPELL_BOLT, SPELL_CALL, SPELL_EMBER, SPELL_HUNGER, SPELL_MOUNTAIN, SPELL_RAPTOR, SPELL_TRANCE, SPELL_VEIL,
   SPELL_WARD,
 } from '../../src/sim/spells';
-import { ARMY_SEEN_FOR, PHASE_ATTACK, RAPTOR_WARRIORS, RivalAI, VEIL_SETOUT, type SpellOrder } from '../../src/ai/rival';
+import { FIELD_MEMORY, PHASE_ATTACK, RAPTOR_WARRIORS, RivalAI, VEIL_SETOUT, type SpellOrder } from '../../src/ai/rival';
 import { spellOrderErrors } from './aimatch';
 
 const MIN = 600;
@@ -142,7 +142,7 @@ describe('the rival\'s charging plans (stage 12)', () => {
     expect(ai.chargeList(s, t).length).toBe(first.length);
   });
 
-  it('Hard saves toward a great spell from 10 minutes: Fire Mountain, or Night Raptor once it has seen 10 warriors in the field', () => {
+  it('Hard saves toward a great spell from 10 minutes: Fire Mountain, or Night Raptor against 10 warriors in the field', () => {
     const s = createMatch(42, { rival: true, difficulty: DIFF_HARD, fog: false });
     const ai = new RivalAI(1, { difficulty: DIFF_HARD });
     const t = s.tribes[1]!;
@@ -154,12 +154,17 @@ describe('the rival\'s charging plans (stage 12)', () => {
     // Ten enemy warriors seen out in the field lately: the Night Raptor instead.
     const spots = openAround(s, s.tribes[0]!.homeNode, 6, 12);
     for (let k = 0; k < RAPTOR_WARRIORS; k++) spawnKinAt(s, 0, spots[k * 2]!, ROLE_SPEAR);
-    expect(ai.enemyWarriors(s, 1)).toBe(RAPTOR_WARRIORS);
-    ai.armySeenAt = s.tick - ARMY_SEEN_FOR - 1;
-    expect(ai.chargeList(s, t)[0]).toBe(SPELL_MOUNTAIN);
-    ai.armySeenAt = s.tick - 100;
+    ai.seeEnemyArmy(s, 1);
+    expect(ai.fieldArmy()).toBe(RAPTOR_WARRIORS);
     list = ai.chargeList(s, t);
     expect(list[0]).toBe(SPELL_RAPTOR);
+    // A minute on with none of them seen again, they are forgotten.
+    for (const e of [...s.entities.list]) if (e.kind === KIND_KIN && e.tribe === 0 && e.role === ROLE_SPEAR) removeEntity(s.entities, e);
+    s.tick += FIELD_MEMORY + 20;
+    ai.seeEnemyArmy(s, 1);
+    expect(ai.fieldArmy()).toBe(0);
+    expect(ai.chargeList(s, t)[0]).toBe(SPELL_MOUNTAIN);
+    s.tick = 10 * MIN;
     // Once it has started on one, it keeps to it; with one stored, it saves for no other.
     t.progress[SPELL_MOUNTAIN] = 100;
     expect(ai.chargeList(s, t)[0]).toBe(SPELL_MOUNTAIN);
