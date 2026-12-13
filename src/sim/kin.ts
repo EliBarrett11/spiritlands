@@ -37,7 +37,7 @@ import { UNITS } from './units';
 import { type TribeStats, newStats } from './outcome';
 import type { Missile, PendingConvert, PendingHit } from './combat';
 import { type SpellEffect, addQueuedEffects, updatePanic, updateSink } from './spellbook';
-import { SPELL_COUNT } from './spells';
+import { SPELL_COUNT, START_CHARGING } from './spells';
 import { danceArrived, updateDancing } from './campfire';
 import { boardArrived, canoePathFound, canoePathRequest, updateDrowning } from './vehicles';
 
@@ -170,9 +170,19 @@ export interface Tribe {
   woodUsed: number;
   /** Logs lost when their pile sank under water, in total. */
   woodLost: number;
-  /** Mana in hundredths, and the income carried over between ticks (hundredths x ticks per second). */
-  mana: number;
+  /**
+   * Stage 12: spare mana in hundredths (income with no charging spell to go
+   * to; at most RESERVE_CAP), and the income carried over between ticks
+   * (hundredths x ticks per second).
+   */
+  reserve: number;
   manaAcc: number;
+  /** Stage 12, per spell (by SPELL_*): 1 while charging, mana toward the next charge (hundredths), and charges stored. */
+  charging: number[];
+  progress: number[];
+  charges: number[];
+  /** Stage 12: hundredths left over from sharing the income equally between the charging spells, carried to the next tick. */
+  shareRem: number;
   /** Entity id of the tribe's Spiritcaller (-1 for none). */
   caller: number;
   /** Tick the tribe was defeated on (-1 while it stands; stage 7). */
@@ -181,8 +191,6 @@ export interface Tribe {
   trainPercent: number;
   /** End-of-match stats (outcome.ts). */
   stats: TribeStats;
-  /** Stage 9: the highest spell tier unlocked (spellbook.updateTiers; it never goes back). */
-  tier: number;
   /** Stage 9: per spell (by SPELL_*): casts released, units it killed, buildings it wrecked. */
   spellCasts: number[];
   spellKills: number[];
@@ -249,8 +257,13 @@ export type SimEvent =
   /** A Wanderer starts drinking at `node` (facing the water node `water`). */
   | { type: 'drinkStart'; unit: number; node: number; water: number }
   // --- stage 9: spells
-  /** A tribe unlocked a spell tier. */
-  | { type: 'tierUp'; tribe: number; tier: number }
+  /**
+   * Stage 12: on the match's first tick, once per tribe: the client shows
+   * "Right-click a spell to charge it" (it replaces stage 9's tierUp alerts).
+   */
+  | { type: 'chargeHint'; tribe: number }
+  /** Stage 12: a spell stored a charge (`charges` now). */
+  | { type: 'charged'; tribe: number; spell: number; charges: number }
   /** A unit (or building) a spell killed (or wrecked), for the per-spell counts. */
   | { type: 'spellKill'; spell: number; tribe: number; unit: number; node: number }
   | { type: 'spellWreck'; spell: number; tribe: number; lodge: number; node: number }
@@ -530,10 +543,13 @@ function placeVillage(w: World, player: PlayerId, home: number, blocked: Uint8Ar
   placeAtNode(graph, circle, home);
   const tribe: Tribe = {
     id: w.tribes.length, player, homeNode: home, circle: circle.id, wood: 0, woodUsed: 0, woodLost: 0,
-    mana: MANA_START, manaAcc: 0, caller: -1, defeated: -1, trainPercent: 100, stats: newStats(0),
-    tier: 1, spellCasts: new Array<number>(SPELL_COUNT).fill(0), spellKills: new Array<number>(SPELL_COUNT).fill(0),
+    reserve: MANA_START, manaAcc: 0, caller: -1, defeated: -1, trainPercent: 100, stats: newStats(0),
+    charging: new Array<number>(SPELL_COUNT).fill(0), progress: new Array<number>(SPELL_COUNT).fill(0),
+    charges: new Array<number>(SPELL_COUNT).fill(0), shareRem: 0,
+    spellCasts: new Array<number>(SPELL_COUNT).fill(0), spellKills: new Array<number>(SPELL_COUNT).fill(0),
     spellWrecks: new Array<number>(SPELL_COUNT).fill(0),
   };
+  for (const sp of START_CHARGING) tribe.charging[sp] = 1;
   w.tribes.push(tribe);
 
   // Sculpting can't touch the ground under the circle.

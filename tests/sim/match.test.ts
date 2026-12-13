@@ -12,7 +12,7 @@ import {
 } from '../../src/sim/entities';
 import { KIN_DEAD, KIN_DYING, spawnKinAt, within, type SimEvent } from '../../src/sim/kin';
 import {
-  BOLT_FLIGHT_TICKS, CAST_RELEASE_TICK, FRIENDLY_FIRE, RESPAWN_TICKS, SPELL_BOLT, SPELL_COST, callerOf, damage, isActive,
+  BOLT_FLIGHT_TICKS, CAST_RELEASE_TICK, FRIENDLY_FIRE, RESPAWN_TICKS, SPELL_BOLT, callerOf, fillCharges, damage, isActive,
 } from '../../src/sim/spirit';
 import { RESULT_NONE } from '../../src/sim/outcome';
 import { DIFFICULTIES, DIFF_EASY, DIFF_HARD, DIFF_NORMAL, WAVE_MAX, waveSize } from '../../src/sim/difficulty';
@@ -55,7 +55,7 @@ describe('friendly fire', () => {
     const { s, face } = lab();
     const c = callerOf(s, s.tribes[0]!)!;
     placeAtNode(s.graph, c, nodeOf(s, face, 20, 32));
-    s.tribes[0]!.mana = 100 * 100;
+    fillCharges(s.tribes[0]!);
     const mine = put(s, 0, ROLE_SPEAR, face, 28, 32);
     const theirs = put(s, 1, ROLE_SPEAR, face, 28, 33);
     const q = new CommandQueue();
@@ -80,7 +80,7 @@ describe('difficulty', () => {
     expect([e.firstWave, e.waveEvery, e.firstSize, e.trainPercent]).toEqual([12 * MIN, 6 * MIN, 4, 100]);
     expect([n.firstWave, n.waveEvery, n.firstSize, n.trainPercent]).toEqual([8 * MIN, 5 * MIN, 6, 100]);
     expect([h.firstWave, h.waveEvery, h.firstSize, h.trainPercent]).toEqual([5 * MIN, 4 * MIN, 8, 80]);
-    // Stage 9: Easy casts Spirit Bolt only; Normal tiers 1 and 2 and one tier 3 spell a wave; Hard everything.
+    // Stage 9: Easy casts Spirit Bolt only; Normal tiers 1 and 2 and one tier 3 spell a wave; Hard those and Fire Mountain.
     const tiers = (d: typeof e) => d.spells.map((sp) => SPELLS[sp]!.tier);
     expect(e.spells).toEqual([SPELL_BOLT]);
     expect(tiers(n).sort()).toEqual([1, 1, 1, 2, 2, 2, 3, 3, 3]);
@@ -143,15 +143,19 @@ describe('attack waves', () => {
 });
 
 describe('the rival Spiritcaller', () => {
-  it('bolts only with the mana, and never where she would hit as many own units as enemies', () => {
+  it('bolts only with a stored charge, and never where she would hit as many own units as enemies', () => {
     const { s, face } = lab();
     const ai = new RivalAI(1, { difficulty: DIFF_NORMAL });
     const c = callerOf(s, s.tribes[1]!)!;
     placeAtNode(s.graph, c, nodeOf(s, face, 20, 32));
-    const cost = SPELL_COST[SPELL_BOLT]!;
+    const cost = 1;
+    const t1 = s.tribes[1]!;
+    t1.charges[SPELL_BOLT] = 0;
     // Three enemies close together, nobody of hers near them.
     const a = [put(s, 0, ROLE_SPEAR, face, 28, 32), put(s, 0, ROLE_SPEAR, face, 28, 33), put(s, 0, ROLE_SPEAR, face, 29, 32)];
+    // (Stage 12: with a stored charge, not mana.)
     expect(ai.boltTarget(s, 1, c, cost - 1)).toBeNull();
+    t1.charges[SPELL_BOLT] = 1;
     const t = ai.boltTarget(s, 1, c, cost)!;
     expect(t).not.toBeNull();
     expect(t.enemies).toBe(3);

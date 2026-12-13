@@ -13,8 +13,8 @@ import {
   JOB_MOVE, KIN_CASTING, KIN_DEAD, KIN_DYING, KIN_IDLE, KIN_PRAYING, KIN_WADING, type SimEvent, spawnKinAt, within,
 } from '../../src/sim/kin';
 import {
-  BOLT_FLIGHT_TICKS, BRIDGE_HEIGHT, CAST_RELEASE_TICK, CONVERT_TICKS, DEATH_TICKS, MANA_CAP, MAX_HP, RESPAWN_TICKS,
-  SECOND, SPELL_COST, SPELL_BOLT, applyDamage, WANDERER_COUNT, WANDERER_GROUP_MAX, WANDERER_MIN_DIST, callerOf, damage,
+  BOLT_FLIGHT_TICKS, BRIDGE_HEIGHT, CAST_RELEASE_TICK, CONVERT_TICKS, DEATH_TICKS, RESERVE_MAX, MAX_HP, fillCharges, RESPAWN_TICKS,
+  SECOND, SPELL_MAX_CHARGES, SPELL_BOLT, applyDamage, WANDERER_COUNT, WANDERER_GROUP_MAX, WANDERER_MIN_DIST, callerOf, damage,
   foldPosition, manaIncome, unfoldNode, wandererCount,
 } from '../../src/sim/spirit';
 
@@ -97,21 +97,24 @@ describe('mana', () => {
       k.state = KIN_PRAYING;
     }
     expect(manaIncome(s, s.tribes[0]!)).toEqual({ kin: 10, praying: 4, dancing: 0, perSecond: 50 + 10 * 10 + 30 * 4 });
+    // (Stage 12: nothing charging, so it all goes to the reserve.)
+    s.tribes[0]!.charging.fill(0);
     run(s, 600);
     expect(units(s, ROLE_KIN).length).toBe(10);
     expect(manaIncome(s, s.tribes[0]!).praying).toBe(4);
     // 2.7 mana a second for 60 seconds, in hundredths.
-    expect(s.tribes[0]!.mana).toBe(270 * 60);
+    expect(s.tribes[0]!.reserve).toBe(270 * 60);
   });
 
   it('never passes the cap', () => {
     const s = createMatch(3, { wanderers: 0 });
-    s.tribes[0]!.mana = MANA_CAP - 100;
+    s.tribes[0]!.charging.fill(0);
+    s.tribes[0]!.reserve = RESERVE_MAX - 100;
     for (let t = 0; t < 200; t++) {
       step(s, []);
-      expect(s.tribes[0]!.mana).toBeLessThanOrEqual(MANA_CAP);
+      expect(s.tribes[0]!.reserve).toBeLessThanOrEqual(RESERVE_MAX);
     }
-    expect(s.tribes[0]!.mana).toBe(MANA_CAP);
+    expect(s.tribes[0]!.reserve).toBe(RESERVE_MAX);
   });
 });
 
@@ -142,7 +145,7 @@ describe('Spirit Bolt', () => {
   it('deals the expected damage and throws units the expected distance', () => {
     const { s, face } = lab();
     const c = putCaller(s, face, 20, 32);
-    s.tribes[0]!.mana = 100 * 100;
+    fillCharges(s.tribes[0]!);
     const a = dummy(s, face, 28, 32); // at the centre
     const b = dummy(s, face, 29, 32); // one step out
     const far = dummy(s, face, 31, 32); // outside the blast
@@ -156,15 +159,16 @@ describe('Spirit Bolt', () => {
     expect(hits.find((e) => e.unit === far.id)).toBeUndefined();
     expect(a.hp).toBe(40);
     expect(b.hp).toBe(55);
-    expect(s.tribes[0]!.mana).toBeLessThan(100 * 100 - SPELL_COST[SPELL_BOLT] + 400);
-    // Thrown 3 steps from the centre, 2.5 steps from one step out, along +i.
-    // (Stage 11: a lands where `far` stands and b half a step on, so the three
-    // have since stepped apart, each by less than half a step.)
-    const near = (k: Kin, x: number, y: number) => Math.abs(k.x - x) + Math.abs(k.y - y) < FX_ONE / 2;
+    // Stage 12: the cast spent one stored charge.
+    expect(s.tribes[0]!.charges[SPELL_BOLT]).toBe(SPELL_MAX_CHARGES[SPELL_BOLT]! - 1);
+    // Stage 12: thrown 4 steps from the centre, 3 steps from one step out, along +i.
+    // (Stage 11: a and b land together beside `far`, so the three have since
+    // stepped apart, each by less than a step.)
+    const near = (k: Kin, x: number, y: number) => Math.abs(k.x - x) + Math.abs(k.y - y) < FX_ONE;
     expect(a.face).toBe(face);
     expect(b.face).toBe(face);
-    expect(near(a, 31 * FX_ONE, 32 * FX_ONE)).toBe(true);
-    expect(near(b, 31 * FX_ONE + FX_ONE / 2, 32 * FX_ONE)).toBe(true);
+    expect(near(a, 32 * FX_ONE, 32 * FX_ONE)).toBe(true);
+    expect(near(b, 32 * FX_ONE, 32 * FX_ONE)).toBe(true);
     expect(near(far, 31 * FX_ONE, 32 * FX_ONE)).toBe(true);
     const landed = all.filter((e) => e.type === 'landed').map((e) => (e as { unit: number }).unit);
     expect(landed.sort()).toEqual([a.id, b.id].sort());
@@ -174,7 +178,7 @@ describe('Spirit Bolt', () => {
   it('kills a unit at low health', () => {
     const { s, face } = lab();
     putCaller(s, face, 20, 32);
-    s.tribes[0]!.mana = 100 * 100;
+    fillCharges(s.tribes[0]!);
     const weak = dummy(s, face, 28, 33, 10);
     const ev = run(s, 40, [{ type: 'CastSpell', spell: 'spirit_bolt', face, i: 28, j: 32 }]);
     expect(ev.some((e) => e.type === 'death' && e.unit === weak.id)).toBe(true);
@@ -182,21 +186,20 @@ describe('Spirit Bolt', () => {
     expect(s.entities.byId.has(weak.id)).toBe(false);
   });
 
-  it('fizzles without mana and costs nothing', () => {
+  it('fizzles without a stored charge and costs nothing', () => {
     const { s, face } = lab();
     putCaller(s, face, 20, 32);
     const a = dummy(s, face, 28, 32);
-    s.tribes[0]!.mana = SPELL_COST[SPELL_BOLT] - 1;
-    s.tribes[0]!.manaAcc = 0;
+    const t0 = s.tribes[0]!;
+    t0.charging.fill(0);
+    // (Stage 12: the order needs a charge; it is gone again before the release.)
+    t0.charges[SPELL_BOLT] = 1;
     const ev: SimEvent[] = [];
     const q = [{ type: 'CastSpell', spell: 'spirit_bolt', face, i: 28, j: 32 } as CommandPayload];
     ev.push(...run(s, 1, q));
-    const start = SPELL_COST[SPELL_BOLT] - 100;
-    // Count down to the release without income, so the fizzle is the only change.
-    for (let t = 0; t < CAST_RELEASE_TICK; t++) {
-      s.tribes[0]!.mana = start;
-      ev.push(...run(s, 1));
-    }
+    t0.charges[SPELL_BOLT] = 0;
+    for (let t = 0; t < CAST_RELEASE_TICK; t++) ev.push(...run(s, 1));
+    expect(t0.charges[SPELL_BOLT]).toBe(0);
     expect(ev.some((e) => e.type === 'fizzle')).toBe(true);
     expect(ev.some((e) => e.type === 'spellRelease')).toBe(false);
     ev.push(...run(s, 20));
@@ -209,7 +212,7 @@ describe('cast flow', () => {
   it('walks into range first, and releases on the release tick', () => {
     const { s, face } = lab();
     const c = putCaller(s, face, 12, 32);
-    s.tribes[0]!.mana = 500 * 100;
+    fillCharges(s.tribes[0]!);
     const q = new CommandQueue();
     q.push({ type: 'CastSpell', spell: 'spirit_bolt', face, i: 50, j: 32, tick: s.tick, player: 0 });
     let castTick = -1, releaseTick = -1, hitTick = -1;
@@ -239,7 +242,7 @@ describe('Land Bridge', () => {
   it('lets a Kin walk from one island to the other, and never lowers land', () => {
     const { s, face } = lab(11, islands);
     putCaller(s, face, 22, 32);
-    s.tribes[0]!.mana = 500 * 100;
+    fillCharges(s.tribes[0]!);
     const walker = spawnKinAt(s, 0, nodeOf(s, face, 18, 32));
     placeAtNode(s.graph, walker, nodeOf(s, face, 18, 32));
     walker.job = JOB_MOVE;
@@ -379,7 +382,7 @@ describe('determinism with stage 5', () => {
     const ws = units(s, ROLE_WANDERER);
     const c = caller(s);
     c.hp = 50;
-    s.tribes[0]!.mana = 600 * 100;
+    fillCharges(s.tribes[0]!);
     const push = (tick: number, p: CommandPayload) => q.push({ ...p, tick, player: 0 } as Command);
     const kin = units(s, ROLE_KIN).map((k) => k.id);
     push(5, { type: 'Pray', units: kin.slice(0, 4) });

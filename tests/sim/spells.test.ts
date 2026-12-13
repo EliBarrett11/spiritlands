@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { checksumState, createMatch, step } from '../../src/sim/state';
 import {
-  KIND_KIN, KIND_TREE, ROLE_CALLER, ROLE_EMBER, ROLE_KIN, ROLE_SPEAR, ROLE_TRUTH, placeAtNode, type Kin,
+  KIND_TREE, ROLE_CALLER, ROLE_EMBER, ROLE_KIN, ROLE_SPEAR, ROLE_TRUTH, placeAtNode, type Kin,
 } from '../../src/sim/entities';
 import { KIN_HOME, type SimEvent, spawnKinAt, stepsChord2 } from '../../src/sim/kin';
 import { chord2 } from '../../src/sim/topology';
@@ -12,7 +12,7 @@ import { nodeHeight } from '../../src/sim/pathfind';
 import { plantTree, TREE_FULL } from '../../src/sim/trees';
 import { BT_HUT } from '../../src/sim/buildings';
 import { SPOT_GROUND, SPOT_OK, checkLodgeSpot, footprintOf } from '../../src/sim/lodges';
-import { applyDamage, callerOf, chargesOf, MAX_HP, SPELL_COST, SPELL_IDS, SPELL_MAX_CHARGES, SPELL_RANGE } from '../../src/sim/spirit';
+import { applyDamage, callerOf, MAX_HP, SPELL_COST, SPELL_IDS, SPELL_MAX_CHARGES, SPELL_RANGE } from '../../src/sim/spirit';
 import { nodesWithin, queueEffect, spellUnlocked } from '../../src/sim/spellbook';
 import * as SP from '../../src/sim/spells';
 import {
@@ -52,25 +52,31 @@ function still(L: Lab, tribe: number, role: number, i: number, j: number): Kin {
 }
 
 describe('the spell table', () => {
-  it('holds the numbers from the design, and the sim reads them from it', () => {
+  it('holds the numbers from the design (stage 12: Elliott\'s 16), and the sim reads them from it', () => {
     const rows = SP.SPELL_BAR.map((s) => {
       const t = SP.SPELLS[s]!;
-      return [t.name, t.tier, t.cost, t.range, t.charges];
+      return [t.name, t.kind, t.cost, t.charges, t.range];
     });
     expect(rows).toEqual([
-      ['Spirit Bolt', 1, 50, 12, 4],
-      ['Stinging Swarm', 1, 80, 12, 3],
-      ['Land Bridge', 1, 120, 15, 2],
-      ['Level Ground', 2, 100, 12, 3],
-      ['Sky Spear', 2, 150, 14, 2],
-      ['Spirit Ward', 2, 150, 10, 2],
-      ['Whirlwind', 3, 250, 12, 1],
-      ['Sinking Mire', 3, 200, 12, 1],
-      ['Earthshake', 3, 300, 12, 1],
-      ['Fire Mountain', 4, 600, 14, 1],
+      ['Spirit Bolt', 'attack', 25, 4, 12],
+      ['Call of Kin', 'people', 30, 3, 20],
+      ['Stinging Swarm', 'attack', 60, 3, 12],
+      ['Mist Veil', 'people', 70, 3, 10],
+      ['Spirit Ward', 'people', 90, 2, 10],
+      ['Land Bridge', 'land', 80, 3, 15],
+      ['Sky Spear', 'attack', 120, 3, 14],
+      ['Trance Song', 'people', 150, 2, 12],
+      ['Whirlwind', 'attack', 200, 2, 12],
+      ['Sinking Mire', 'land', 180, 2, 12],
+      ['Level Ground', 'land', 70, 3, 12],
+      ['Earthshake', 'land', 280, 1, 12],
+      ["Sea's Hunger", 'land', 220, 2, 14],
+      ['Ember Rain', 'attack', 260, 1, 12],
+      ['Night Raptor', 'great', 450, 1, 14],
+      ['Fire Mountain', 'great', 500, 1, 14],
     ]);
-    expect(SP.SPELL_KEYS.join('')).toBe('QWERTYUIOP');
-    expect(SP.TIER_FOLLOWERS.slice(1)).toEqual([0, 25, 45, 70]);
+    expect(SP.SPELL_KEYS.slice(0, 10).join('')).toBe('QWERTYUIOP');
+    expect(SP.SPELL_KEYS.slice(10)).toEqual(['Shift+Q', 'Shift+W', 'Shift+E', 'Shift+R', 'Shift+T', 'Shift+Y']);
     for (const s of SP.SPELL_BAR) {
       expect(SPELL_COST[s]).toBe(SP.SPELLS[s]!.cost * 100);
       expect(SPELL_RANGE[s]).toBe(SP.SPELLS[s]!.range);
@@ -78,76 +84,24 @@ describe('the spell table', () => {
       expect(SPELL_IDS[s]).toBe(SP.SPELLS[s]!.id);
     }
     // Swarm 3 cells for 8 s, 2 a second; Level 4 cells over 2 s; Sky 0.5 s, 120 and 40 within a cell;
-    // Ward 3 cells for 15 s; Whirlwind 6 s, 4-6 cells, 30; Mire 3 cells for 60 s, sinking over 2 s;
+    // Ward 3 cells for 15 s at 10%; Whirlwind 6 s, 4-6 cells, 30; Mire 3 cells for 60 s, sinking over 2 s;
     // Earthshake 3 s over 6 cells, 1-2 steps, down 2 s; Fire Mountain 4 s, 6 steps, 6 cells wide, 20 s of lava.
     expect([SP.SWARM_RADIUS, SP.SWARM_TICKS, SP.SWARM_DAMAGE]).toEqual([3, 80, 2]);
     expect([SP.LEVEL_RADIUS, SP.LEVEL_TICKS]).toEqual([4, 20]);
     expect([SP.SKY_DELAY_TICKS, SP.SKY_DAMAGE, SP.SKY_SPLASH, SP.SKY_SPLASH_TENTHS]).toEqual([5, 120, 40, 15]);
-    expect([SP.WARD_RADIUS, SP.WARD_TICKS, SP.WARD_DAMAGE_PERCENT]).toEqual([3, 150, 50]);
+    expect([SP.WARD_RADIUS, SP.WARD_TICKS, SP.WARD_DAMAGE_PERCENT]).toEqual([3, 150, 10]);
     expect([SP.WHIRL_TICKS, SP.WHIRL_THROW_MIN, SP.WHIRL_THROW_MAX, SP.WHIRL_DAMAGE]).toEqual([60, 4, 6, 30]);
     expect([SP.MIRE_RADIUS, SP.MIRE_TICKS, SP.MIRE_SINK_TICKS]).toEqual([3, 600, 20]);
     expect([SP.SHAKE_TICKS, SP.SHAKE_RADIUS, SP.SHAKE_DROP_MIN, SP.SHAKE_DROP_MAX, SP.SHAKE_KNOCK_TICKS]).toEqual([30, 6, 4, 8, 20]);
     expect([SP.MOUNTAIN_RISE_TICKS, SP.MOUNTAIN_PEAK, SP.MOUNTAIN_RADIUS * 2, SP.LAVA_TICKS]).toEqual([40, 24, 6, 200]);
   });
-});
 
-describe('casting', () => {
-  it('without the mana it fizzles; charges are what the mana covers, up to the limit', () => {
+  it('has no tier gates: every spell is open from the first tick', () => {
     const s = createMatch(5, { wanderers: 0 });
-    const t = s.tribes[0]!;
-    t.mana = SPELL_COST[SP.SPELL_SKY]! * 10;
-    expect(chargesOf(t, SP.SPELL_BOLT)).toBe(4);
-    t.mana = SPELL_COST[SP.SPELL_SWARM]! * 2 + 50;
-    expect(chargesOf(t, SP.SPELL_SWARM)).toBe(2);
-    t.mana = 0;
-    const L: Lab = { s, face: 0, q: undefined as never, events: [] };
-    void L;
-    const c = callerOf(s, t)!;
-    const events: SimEvent[] = [];
-    const home = t.homeNode;
-    const g = s.graph.g0[home]!;
-    const f = Math.floor(g / (64 * 64)), r = g - f * 64 * 64;
-    const q = [{ type: 'CastSpell', spell: 'spirit_bolt', face: f, i: r % 64, j: Math.floor(r / 64), tick: 2, player: 0 }];
-    for (let k = 0; k < 40; k++) {
-      step(s, k === 2 ? (q as never) : []);
-      events.push(...s.events);
-    }
-    expect(events.some((e) => e.type === 'castStart' && e.unit === c.id)).toBe(true);
-    expect(events.some((e) => e.type === 'fizzle' && e.unit === c.id)).toBe(true);
-    expect(events.some((e) => e.type === 'spellRelease')).toBe(false);
-  });
-
-  it('a locked spell can\'t be ordered; tiers unlock at 25, 45 and 70 followers and never go back', () => {
-    const L = lab();
-    const t = L.s.tribes[0]!;
-    expect(t.tier).toBe(1);
-    expect(spellUnlocked(t, SP.SPELL_SWARM)).toBe(true);
-    expect(spellUnlocked(t, SP.SPELL_SKY)).toBe(false);
-    const c = callerOf(L.s, t)!;
-    order(L, 0, { type: 'CastSpell', spell: 'sky_spear', face: L.face, i: 30, j: 30 });
-    run(L, 3);
-    expect(c.spell).toBe(0);
-    const followers = () => L.s.entities.list.filter((e) => e.kind === KIND_KIN && !e.dead && e.tribe === 0 && e.role !== ROLE_CALLER).length;
-    const added: Kin[] = [];
-    const grow = (to: number) => {
-      for (let k = followers(); k < to; k++) added.push(still(L, 0, ROLE_KIN, 4 + (added.length % 50), 4 + Math.floor(added.length / 50) * 2));
-    };
-    grow(24);
-    run(L, 1);
-    expect(t.tier).toBe(1);
-    grow(25);
-    run(L, 1);
-    expect(t.tier).toBe(2);
-    expect(ev(L, 'tierUp')).toEqual([{ type: 'tierUp', tribe: 0, tier: 2 }]);
-    grow(70);
-    run(L, 1);
-    expect(t.tier).toBe(4);
-    expect(ev(L, 'tierUp').map((e) => e.tier)).toEqual([2, 3, 4]);
-    // Losing them doesn't lock anything again.
-    for (const k of added) applyDamage(L.s, k, 1000);
-    run(L, 30);
-    expect(t.tier).toBe(4);
-    expect(spellUnlocked(t, SP.SPELL_MOUNTAIN)).toBe(true);
+    for (const sp of SP.SPELL_BAR) expect(spellUnlocked(s.tribes[0]!, sp)).toBe(true);
+    expect(spellUnlocked(s.tribes[0]!, SP.SPELL_NONE)).toBe(false);
+    expect('TIER_FOLLOWERS' in SP).toBe(false);
+    expect('tier' in s.tribes[0]!).toBe(false);
   });
 });
 
@@ -234,7 +188,7 @@ describe('the spells', () => {
     expect(tree.burn).toBeGreaterThan(0);
   });
 
-  it('Spirit Ward: own units in 3 cells (her too) take half damage and can\'t be won over', () => {
+  it('Spirit Ward: own units in 3 cells (her too) take 10% damage and can\'t be won over', () => {
     const L = lab();
     const c = casterAt(L, 0, 30, 32);
     const sp = still(L, 0, ROLE_SPEAR, 32, 32);
@@ -245,9 +199,9 @@ describe('the spells', () => {
     expect([c.ward > 0, sp.ward > 0, outside.ward, foe.ward]).toEqual([true, true, 0, 0]);
     const hp = sp.hp;
     applyDamage(L.s, sp, 60, -1, 1);
-    expect(sp.hp).toBe(hp - 30);
+    expect(sp.hp).toBe(hp - 6);
     applyDamage(L.s, sp, 5, -1, 1);
-    expect(sp.hp).toBe(hp - 33);
+    expect(sp.hp).toBe(hp - 7);
     // An enemy Truthsinger can't win over a warded Spearbearer.
     const L2 = lab();
     const c2 = casterAt(L2, 1, 30, 32);

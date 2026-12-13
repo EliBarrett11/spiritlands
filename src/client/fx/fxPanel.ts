@@ -11,7 +11,7 @@ import type { MatchState } from '../../sim/state';
 import { bfs } from '../../sim/graph';
 import { spawnKinAt } from '../../sim/kin';
 import { KIND_KIN, ROLE_EMBER, ROLE_KIN, ROLE_SPEAR, ROLE_TRUTH } from '../../sim/entities';
-import { MANA_CAP, callerOf } from '../../sim/spirit';
+import { callerOf, fillCharges } from '../../sim/spirit';
 import { SPELLS } from '../../sim/spells';
 import { MISSILE_FIREBALL } from '../../sim/combat';
 import type { SpellFx } from '../spellFx';
@@ -185,7 +185,7 @@ export class FxSpellPanel {
     const m = S.match;
     const u = this.target >= 0 ? this.target : (this.target = this.spot(8, 10));
     if (u < 0) return;
-    m.tribes[0]!.mana = MANA_CAP;
+    fillCharges(m.tribes[0]!);
     S.queue.push({ type: 'CastSpell', spell: SPELLS[spell]!.id, ...this.loc(u), tick: m.tick + 2, player: 0 });
     this.look(u, 26);
   }

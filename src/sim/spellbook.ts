@@ -37,12 +37,12 @@ import { BUILDING_TYPES } from './buildings';
 import {
   BOLT_DAMAGE, BOLT_FLIGHT_TICKS, BOLT_RADIUS, BOLT_THROW_MAX, BOLT_THROW_MIN, BRIDGE_HEIGHT, BRIDGE_MAX_TICKS, BRIDGE_RISE,
   BRIDGE_ROLL_TICKS, GROUND_LAVA, GROUND_MIRE, GROUND_PLAIN, GROUND_ROCK, LAVA_BURN_PERCENT, LAVA_BURN_TICKS, LAVA_CHANNELS,
-  LAVA_MAX_STEPS, LAVA_STEP_TICKS, LAVA_TICKS, LEVEL_RADIUS, LEVEL_TICKS, MAX_TIER, MIRE_RADIUS, MIRE_SINK_TICKS, MIRE_TICKS,
+  LAVA_MAX_STEPS, LAVA_STEP_TICKS, LAVA_TICKS, LEVEL_RADIUS, LEVEL_TICKS, MIRE_RADIUS, MIRE_SINK_TICKS, MIRE_TICKS,
   MOUNTAIN_PEAK, MOUNTAIN_RADIUS, MOUNTAIN_RISE_TICKS, PANIC_TICKS, SHAKE_CRACK_PERCENT, SHAKE_DROP_MAX, SHAKE_DROP_MIN,
   SHAKE_KNOCK_TICKS, SHAKE_PLATES, SHAKE_RADIUS, SHAKE_TICKS, SKY_BURN_DAMAGE, SKY_BURN_TICKS, SKY_DAMAGE, SKY_DELAY_TICKS,
   SKY_DIRECT_TENTHS, SKY_SPLASH, SKY_SPLASH_TENTHS, SPELLS, SPELL_BOLT, SPELL_BRIDGE, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN,
   SPELL_SHAKE, SPELL_SKY, SPELL_SWARM, SPELL_WARD, SPELL_WHIRL, SWARM_DAMAGE, SWARM_ESCAPE, SWARM_RADIUS, SWARM_TICKS,
-  TIER_FOLLOWERS, WARD_RADIUS, WARD_TICKS, WHIRL_DAMAGE, WHIRL_REACH_TENTHS, WHIRL_STEP_TICKS, WHIRL_THROW_MAX, WHIRL_THROW_MIN,
+  WARD_RADIUS, WARD_TICKS, WHIRL_DAMAGE, WHIRL_REACH_TENTHS, WHIRL_STEP_TICKS, WHIRL_THROW_MAX, WHIRL_THROW_MIN,
   WHIRL_TICKS, WHIRL_WANDER,
 } from './spells';
 // (A cycle with spirit.ts, as with combat.ts: only functions are shared, used at run time.)
@@ -71,9 +71,9 @@ export interface SpellEffect {
 }
 
 // ---------------------------------------------------------------------------
-// Tiers
+// Which spells a tribe may use
 
-/** Kin and warriors (not the Spiritcaller or Wanderers) alive in a tribe. */
+/** Kin and warriors (not the Spiritcaller, Wanderers or a Night Raptor) alive in a tribe. */
 export function followersOf(w: World, tribe: number): number {
   let n = 0;
   for (const e of kinOf(w.entities)) {
@@ -84,25 +84,12 @@ export function followersOf(w: World, tribe: number): number {
 }
 
 /**
- * Whether a tribe may cast a spell. The one place that decides: today a spell
- * unlocks with its tier, and tiers unlock as the tribe grows (updateTiers);
- * later, Ancestor Totems will unlock spells here instead.
+ * Whether a tribe may charge and cast a spell. The one place that decides.
+ * Stage 12: every spell, from the first tick (no tiers); later, Ancestor
+ * Totems may lock spells here.
  */
-export function spellUnlocked(tribe: Tribe, spell: number): boolean {
-  const s = SPELLS[spell];
-  return !!s && s.tier > 0 && s.tier <= tribe.tier;
-}
-
-/** Unlocks the next tiers for tribes that have grown enough. A tier once unlocked stays. */
-export function updateTiers(w: World): void {
-  for (const t of w.tribes) {
-    if (t.tier >= MAX_TIER) continue;
-    const n = followersOf(w, t.id);
-    while (t.tier < MAX_TIER && n >= TIER_FOLLOWERS[t.tier + 1]!) {
-      t.tier++;
-      w.events.push({ type: 'tierUp', tribe: t.id, tier: t.tier });
-    }
-  }
+export function spellUnlocked(_tribe: Tribe, spell: number): boolean {
+  return spell > 0 && spell < SPELLS.length;
 }
 
 // ---------------------------------------------------------------------------

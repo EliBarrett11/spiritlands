@@ -51,12 +51,13 @@ export const RESPAWN_TICKS = 30 * SECOND;
 
 // --- mana (all in hundredths of mana, so there are no fractions)
 
-export const MANA_CAP = 1000 * 100;
+/** Stage 12: the spare-mana reserve's cap (hundredths): see RESERVE_CAP in spells.ts. */
+export const RESERVE_MAX = SP.RESERVE_CAP * 100;
 /** Income per second: a base, plus some for every Kin, plus more for every Kin or warrior (stage 9c) praying (and, stage 9b, dancing: CAMPFIRE_MANA_PER_DANCER). */
 export const MANA_BASE = 50;
 export const MANA_PER_KIN = 10;
 export const MANA_PER_PRAYER = 30;
-/** Mana a new tribe starts with. */
+/** Spare mana (the reserve) a new tribe starts with. */
 export const MANA_START = 0;
 
 // --- casting (stage 9: every spell number is in spells.ts)
@@ -64,7 +65,7 @@ export const MANA_START = 0;
 export { SPELL_NONE, SPELL_BOLT, SPELL_BRIDGE, BOLT_FLIGHT_TICKS, BRIDGE_HEIGHT, BRIDGE_ROLL_TICKS, BRIDGE_RISE, BRIDGE_MAX_TICKS } from './spells';
 /** Spell ids as commands name them, by SPELL_*. */
 export const SPELL_IDS: readonly string[] = SPELL_NAMES;
-/** Mana cost (hundredths), range (cells) and most stored charges of each spell, by SPELL_*. */
+/** Charge cost (hundredths of mana for one charge), range (cells) and most stored charges of each spell, by SPELL_*. */
 export const SPELL_COST: readonly number[] = SPELLS.map((sp) => sp.cost * 100);
 export const SPELL_RANGE: readonly number[] = SPELLS.map((sp) => sp.range);
 export const SPELL_MAX_CHARGES: readonly number[] = SPELLS.map((sp) => sp.charges);
@@ -352,7 +353,7 @@ export function applyDamage(w: World, kin: Kin, amount: number, by = -1, byTribe
     const src = w.entities.byId.get(by);
     if (src && src.kind === KIND_KIN) byTribe = src.tribe;
   }
-  // Stage 9: a Spirit Ward halves it (rounding up, so a blow never does nothing).
+  // Stage 9: a Spirit Ward cuts it (stage 12: to WARD_DAMAGE_PERCENT; rounding up, so a blow never does nothing).
   if (kin.ward > 0) amount = idiv(amount * WARD_DAMAGE_PERCENT + 99, 100);
   kin.hitBy = byTribe;
   kin.hp = Math.max(0, kin.hp - amount);
@@ -713,23 +714,87 @@ export function manaIncome(w: World, tribe: Tribe): { kin: number; praying: numb
   };
 }
 
-/** Adds a tick of mana income to every tribe, up to the cap. */
+/**
+ * Stage 12: a tick of mana income for every tribe, shared between its
+ * charging spells (chargeTick).
+ */
 export function updateMana(w: World): void {
   for (const tribe of w.tribes) {
     const { perSecond } = manaIncome(w, tribe);
     tribe.manaAcc += perSecond;
     const gain = idiv(tribe.manaAcc, SECOND);
     tribe.manaAcc -= gain * SECOND;
-    tribe.mana = Math.min(MANA_CAP, tribe.mana + gain);
-    if (tribe.mana >= MANA_CAP) tribe.manaAcc = 0;
+    chargeTick(w, tribe, gain);
   }
 }
 
-/** How many casts of a spell the tribe's mana covers right now, up to its stored-charge limit. */
+/** The spells a tribe is charging that aren't full (in SPELL_* order). */
+export function drawingSpells(tribe: Tribe): number[] {
+  const out: number[] = [];
+  for (let sp = 1; sp < SPELLS.length; sp++) {
+    if (tribe.charging[sp] && tribe.charges[sp]! < SPELL_MAX_CHARGES[sp]! && spellUnlocked(tribe, sp)) out.push(sp);
+  }
+  return out;
+}
+
+/**
+ * Stage 12: shares `gain` (hundredths) between the spells charging and not
+ * yet full, in equal integer shares; what doesn't divide is carried to the
+ * next tick (shareRem), so nothing is lost and every machine splits alike.
+ * While anything charges, the reserve flows in too, RESERVE_DRAIN times the
+ * income on top of it (so it drains at double rate). With nothing to charge,
+ * the income (and the carry) goes to the reserve, up to its cap. A spell
+ * that fills stops drawing; what it got past its last charge goes to the
+ * reserve, and so on to the others.
+ */
+export function chargeTick(w: World | null, tribe: Tribe, gain: number): void {
+  const open = drawingSpells(tribe);
+  if (open.length === 0) {
+    tribe.reserve = Math.min(RESERVE_MAX, tribe.reserve + gain + tribe.shareRem);
+    tribe.shareRem = 0;
+    return;
+  }
+  const draw = Math.min(tribe.reserve, gain * SP.RESERVE_DRAIN);
+  tribe.reserve -= draw;
+  const pot = gain + draw + tribe.shareRem;
+  const each = idiv(pot, open.length);
+  tribe.shareRem = pot - each * open.length;
+  for (const sp of open) {
+    const cost = SPELL_COST[sp]!;
+    tribe.progress[sp]! += each;
+    while (tribe.progress[sp]! >= cost && tribe.charges[sp]! < SPELL_MAX_CHARGES[sp]!) {
+      tribe.progress[sp]! -= cost;
+      tribe.charges[sp]!++;
+      w?.events.push({ type: 'charged', tribe: tribe.id, spell: sp, charges: tribe.charges[sp]! });
+    }
+    if (tribe.charges[sp]! >= SPELL_MAX_CHARGES[sp]!) {
+      // Full: the rest goes to the reserve.
+      tribe.reserve = Math.min(RESERVE_MAX, tribe.reserve + tribe.progress[sp]!);
+      tribe.progress[sp] = 0;
+    }
+  }
+}
+
+/** Stored charges of a spell (stage 12: casting spends one). */
 export function chargesOf(tribe: Tribe, spell: number): number {
-  const cost = SPELL_COST[spell] ?? 0;
-  if (cost <= 0) return 0;
-  return Math.min(SPELL_MAX_CHARGES[spell]!, idiv(tribe.mana, cost));
+  return tribe.charges[spell] ?? 0;
+}
+
+/** Stage 12: SetCharging: the player's tribe starts (`on`) or stops charging a spell. */
+export function orderSetCharging(w: World, player: number, spell: unknown, on: unknown): void {
+  const s = typeof spell === 'string' ? SPELL_IDS.indexOf(spell) : -1;
+  if (s <= 0 || typeof on !== 'boolean') return;
+  const tribe = w.tribes.find((t) => t.player === player);
+  if (!tribe || !spellUnlocked(tribe, s)) return;
+  tribe.charging[s] = on ? 1 : 0;
+}
+
+/** Fills every spell's charges (or those listed): for tests and the debug pages, never the game. */
+export function fillCharges(tribe: Tribe, spells: readonly number[] = SPELLS.map((_, k) => k).slice(1)): void {
+  for (const sp of spells) {
+    tribe.charges[sp] = SPELL_MAX_CHARGES[sp]!;
+    tribe.progress[sp] = 0;
+  }
 }
 
 // --- casting
@@ -749,6 +814,8 @@ export function orderCast(w: World, player: number, spell: unknown, face: unknow
   if (target < 0) return;
   const tribe = w.tribes.find((t) => t.player === player);
   if (!tribe || !spellUnlocked(tribe, s)) return;
+  // Stage 12: only with a charge stored.
+  if (chargesOf(tribe, s) < 1) return;
   // Stage 10: only on ground the tribe has explored.
   if (!explored(w, tribe.id, target)) return;
   const caller = callerOf(w, tribe);
@@ -825,12 +892,12 @@ export function casterArrived(w: World, kin: Kin): boolean {
 
 function release(w: World, kin: Kin): void {
   const tribe = w.tribes[kin.tribe]!;
-  const cost = SPELL_COST[kin.spell]!;
-  if (tribe.mana < cost || !spellUnlocked(tribe, kin.spell)) {
+  // Stage 12: casting spends a stored charge (none left: it fizzles).
+  if (chargesOf(tribe, kin.spell) < 1 || !spellUnlocked(tribe, kin.spell)) {
     w.events.push({ type: 'fizzle', unit: kin.id, node: kin.node });
     return;
   }
-  tribe.mana -= cost;
+  tribe.charges[kin.spell]!--;
   queueEffect(w, kin, kin.spell);
   w.events.push({ type: 'spellRelease', unit: kin.id, spell: kin.spell, node: kin.spellNode, from: kin.node, tribe: tribe.id });
 }

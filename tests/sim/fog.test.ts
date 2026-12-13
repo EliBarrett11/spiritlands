@@ -8,7 +8,7 @@ import { KIND_KIN, ROLE_CALLER, ROLE_EMBER, ROLE_KIN, ROLE_SPEAR, placeAtNode, t
 import { stepsChord2, KIN_IDLE } from '../../src/sim/kin';
 import { chord2 } from '../../src/sim/topology';
 import { BT_HUT } from '../../src/sim/buildings';
-import { callerOf } from '../../src/sim/spirit';
+import { callerOf, fillCharges } from '../../src/sim/spirit';
 import { nearestEnemy } from '../../src/sim/combat';
 import {
   FOG_EXPLORED, FOG_START_RADIUS, FOG_UNEXPLORED, FOG_UPDATE_TICKS, FOG_VISIBLE, SIGHT, exploreDisc, fogAt, memoryOf,
@@ -151,7 +151,7 @@ describe('fog of war', () => {
     const s = L.s;
     const caller = callerOf(s, s.tribes[0]!)!;
     const tribe = s.tribes[0]!;
-    tribe.mana = 1_000_000;
+    fillCharges(tribe);
     // Find an unexplored node and an explored one, each on the lab face.
     let dark: [number, number] | null = null;
     for (let i = 2; i < 62 && !dark; i++) {

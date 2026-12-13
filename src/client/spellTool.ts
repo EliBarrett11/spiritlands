@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import type { MatchState } from '../sim/state';
 import type { CommandPayload } from '../sim/commands';
-import { SPELL_BOLT, SPELL_BRIDGE, SPELL_COST, SPELL_IDS, SPELL_RANGE, BOLT_RADIUS, callerOf, isActive } from '../sim/spirit';
+import { SPELL_BOLT, SPELL_BRIDGE, SPELL_IDS, chargesOf, SPELL_RANGE, BOLT_RADIUS, callerOf, isActive } from '../sim/spirit';
 import { SPELLS } from '../sim/spells';
 import { FX_ONE } from '../sim/fixed';
 import { HEIGHT_SCALE, PLANET_RADIUS, type PlanetView } from './planetMesh';
@@ -145,7 +145,7 @@ export class SpellTool {
     if (!this.target) return;
     const tdir = this.target.point.clone().normalize();
     this.inRange = cdir.angleTo(tdir) * PLANET_RADIUS <= range;
-    this.affordable = tribe!.mana >= SPELL_COST[this.spell]!;
+    this.affordable = chargesOf(tribe!, this.spell) > 0; // stage 12: a stored charge
     const ok = this.inRange && this.affordable;
     this.ringMat.color.setHex(ok ? 0x7ff5ee : 0xff4a3a);
     const gp = entities.groundPos(view, tdir, new THREE.Vector3());

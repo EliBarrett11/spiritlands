@@ -18,9 +18,8 @@ import {
   updateMissiles,
 } from './combat';
 import {
-  type SpellEffect, WANDERER_COUNT, fadeCaller, orderCast, orderPray, placeWanderers, updateEffects, updateMana,
+  type SpellEffect, WANDERER_COUNT, fadeCaller, orderCast, orderPray, orderSetCharging, placeWanderers, updateEffects, updateMana,
 } from './spirit';
-import { updateTiers } from './spellbook';
 import { GROUND_ROCK, GROUND_PLAIN } from './spells';
 import { footprintOf } from './lodges';
 import { type MatchResult, RESULT_NONE, STAT_KEYS, updateOutcome } from './outcome';
@@ -207,6 +206,9 @@ function applyCommand(state: MatchState, cmd: Command): void {
     case 'CastSpell':
       orderCast(state, cmd.player, cmd.spell, cmd.face, cmd.i, cmd.j);
       break;
+    case 'SetCharging':
+      orderSetCharging(state, cmd.player, cmd.spell, cmd.on);
+      break;
     case 'Train':
       orderTrain(state, cmd.player, cmd.building, cmd.count);
       break;
@@ -270,6 +272,8 @@ export function step(state: MatchState, commandsForThisTick: readonly Command[])
     }
     applyCommand(state, cmd);
   }
+  // Stage 12: the charging hint, once, on the first tick.
+  if (state.tick === 0) for (const t of state.tribes) state.events.push({ type: 'chargeHint', tribe: t.id });
   updateEffects(state);
   updateMissiles(state);
   const levelStart = terrainHooks(state);
@@ -283,7 +287,6 @@ export function step(state: MatchState, commandsForThisTick: readonly Command[])
   updateCampfires(state);
   updateHealing(state);
   updateMana(state);
-  updateTiers(state);
   // Levelling building sites changes the ground too.
   terrainHooks(state, levelStart);
   updateOutcome(state, (t) => fadeCaller(state, t));
@@ -375,9 +378,9 @@ export function checksumState(state: MatchState): number {
   }
   for (const t of state.tribes) {
     h.u32(t.id).u32(t.player).u32(t.homeNode).u32(t.circle).u32(t.wood).u32(t.woodUsed).u32(t.woodLost);
-    h.u32(t.mana).u32(t.manaAcc).u32(t.caller).u32(t.defeated).u32(t.trainPercent);
+    h.u32(t.reserve).u32(t.manaAcc).u32(t.shareRem).array(t.charging).array(t.progress).array(t.charges).u32(t.caller).u32(t.defeated).u32(t.trainPercent);
     for (const k of STAT_KEYS) h.u32(t.stats[k]);
-    h.u32(t.tier).array(t.spellCasts).array(t.spellKills).array(t.spellWrecks);
+    h.array(t.spellCasts).array(t.spellKills).array(t.spellWrecks);
   }
   h.u32(state.result.winner).u32(state.result.endTick).u32(state.difficulty).u32(state.comingSoon ? 1 : 0);
   h.u32(state.effects.length);
