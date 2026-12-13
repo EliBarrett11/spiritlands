@@ -31,6 +31,7 @@ jobs:
       - run: npm run relay:check
       - run: npm run relay:test
       - name: Deploy
+        id: deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           WRANGLER_SEND_METRICS: 'false'
@@ -63,6 +64,9 @@ jobs:
           if grep -q 'ERROR' deploy.log; then exit 1; fi
           url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
           echo "Relay URL: $url"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "### Relay deployed" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "\`${url/https:/wss:}\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Smoke test the live relay
+        run: node server/relay/smoke.mjs "${{ steps.deploy.outputs.url }}"
