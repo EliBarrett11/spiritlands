@@ -10,7 +10,7 @@ import { MASK_SLOTS, SLOTS } from '../../src/client/model/kit';
 import { BALLOON, buildBalloon, envelopeRadius } from '../../src/client/model/vehicles/balloon';
 import { CANOE, PADDLE, SEAT_RIM, buildCanoe, buildPaddle, canoeSeatPoint } from '../../src/client/model/vehicles/canoe';
 import { VEHICLE_MODEL_IDS, VEHICLE_MODELS } from '../../src/client/model/vehicles/registry';
-import { DEFAULT_MODEL_LOOKUP } from '../../src/client/model/lodgeView';
+import { DEFAULT_MODEL_LOOKUP, ModelBuildingView, mixedGeometry, modelGeometries } from '../../src/client/model/lodgeView';
 import { checkBuilding } from './modelChecks';
 
 const KIN = DOOR_H;
@@ -153,5 +153,28 @@ describe('stage 14a: the vehicle registry', () => {
     }
     expect(VEHICLE_MODELS.canoe!.paintingId).toBe('canoe');
     expect(VEHICLE_MODELS.balloon!.paintingId).toBe('balloon');
+  });
+});
+
+describe('stage 14a: a vehicle is one mesh (one draw a pass)', () => {
+  const tris = (g: BufferGeometry) => (g.getIndex()?.count ?? 0) / 3;
+  for (const [id, build] of [['canoe', buildCanoe], ['balloon', buildBalloon], ['paddle', buildPaddle]] as const) {
+    it(`${id}: the three kinds merge into one, each vertex keeping its kind`, () => {
+      const m = build(1);
+      const g = mixedGeometry([m.solid, m.feathers, m.cloth])!;
+      expect(g).not.toBeNull();
+      expect(tris(g)).toBe(tris(m.solid) + tris(m.feathers) + tris(m.cloth));
+      const kind = g.getAttribute('aKind');
+      const counts = [0, 0, 0];
+      for (let v = 0; v < kind.count; v++) counts[Math.round(kind.getX(v))]!++;
+      expect(counts).toEqual([m.solid, m.feathers, m.cloth].map((x) => x.getAttribute('position').count));
+      expect(modelGeometries(m, { mixed: true }).map(([, k]) => k)).toEqual(['mixed']);
+    });
+  }
+
+  it('the view makes the vehicles mixed (one mesh) and leaves the buildings three', () => {
+    const v = new ModelBuildingView();
+    for (const id of ['canoe', 'balloon', 'paddle']) expect(v.meshesOf(id).map((x) => x.name)).toEqual([`model:${id}:mixed`]);
+    expect(v.meshesOf('dock').length).toBe(3);
   });
 });

@@ -108,50 +108,107 @@ banners and the pennants take the tribe's colour; the hull and basket keep their
   one point) lit to NaN; at close zoom the bloom spread that NaN over the whole
   screen (black). `GeoBuilder.surface` now steps inwards in u at a pinched end, and
   never emits a zero normal. A test checks every vehicle normal is a unit vector.
+- The balloon's rope net pulsed and could vanish. Breathing cloth moved each vertex
+  along its own normal. For a rope tube, that made the tube itself swell and shrink:
+  its radius went between about 0 and twice its size with the breath, so at times
+  the ropes all but disappeared. Breathing now moves vertices along the shell normal
+  instead. A rope of the net takes the envelope's normal as its shell (`envN` in
+  balloon.ts), so it rides on the cloth at its own thickness. The Balloon Lodge's
+  balloon gets the same fix.
 
 ## Perf
 
-`scripts/perf14a.cjs 5291 40 10`: seed 1, no rival, no fog, High quality, 1280×800,
-camera 34 units out over open water by the village, 8 canoes (6 aboard each, so 48
-paddles) circling and 8 balloons (4 aboard each) circling above them, all fake (never
-in the sim). Four runs one after another: vehicles on, off, on, off. Medians of 40
-frames. SwiftShader (software WebGL) on a shared, loaded machine, so the frame time
-is the software renderer's and noisy; the draw calls and triangles are exact.
+The target: with 8 canoes and 8 balloons on screen, the frame stays within 1 ms of
+the pictures. SwiftShader's GPU time says nothing about Elliott's PC, so this is
+judged on the CPU side: the JS per frame, the vehicles' own work timed piece by
+piece, and the draw calls.
 
-| Build | Run | Frame (ms) | JS (ms) | Draw calls | Triangles |
-|---|---|---|---|---|---|
-| Before (pictures, b4a9822) | on | 2583 | 23.1 | 183 | 883k |
-| | off | 2550 | 17.5 | 180 | 889k |
-| | on | 2650 | 16.1 | 181 | 892k |
-| | off | 2950 | 17.6 | 180 | 899k |
-| After (models) | on | 2700 | 11.5 | 216 | 1,102k |
-| | off | 2483 | 8.4 | 180 | 889k |
-| | on | 2767 | 8.9 | 214 | 1,111k |
-| | off | 2483 | 7.5 | 180 | 899k |
+### How it is measured
 
-What the 16 vehicles cost (on minus off):
+Run `scripts/perf14a.cjs <port> 30 8 --profile --pairs=3` on each build. The scene:
 
-| | Pictures (before) | Models (after) |
-|---|---|---|
-| Draw calls | +1 to +3 | +34 to +36 |
-| Triangles | about 0 | +212k |
-| JS per frame | lost in the noise (-1.5 to +5.6) | +1.4 to +3.1 ms |
-| Frame (SwiftShader) | lost in the noise | +220 to +280 ms (about 10%) |
+- seed 1, no rival, no fog, High quality, 1280×800;
+- the camera 34 units out over open water by the village;
+- 8 canoes (6 aboard each, so 48 paddles) circling, and 8 balloons (4 aboard each)
+  circling above them. All are fakes and never enter the sim.
 
-Where it goes: the models are instanced (one draw per type and mesh: canoe, paddle,
-balloon, each solid / feathers / cloth), drawn three times (colour, the outline's
-normal pass, the sun's shadow map). With only vehicles in view the model outline pass
-also switches on (it is off while no model is on screen; in a real village it is
-already on for the buildings, so that part is not extra there). Triangles: canoe 1816,
-paddle 64, balloon 5344 (its envelope 3364); 8 + 48 + 8 of them is about 70k, times
-the three passes. The JS is the per-vehicle placement, sitters and paddles (48
-paddle instances). Kept cheap: one shared instanced model per type (no per-vehicle
-meshes or materials), the sitters stay sprites, the far version past 55 cells, and
-no extra passes. On a real GPU 36 instanced draws and 0.2M triangles are small; the
-frame time above is SwiftShader's.
+Each run is 6 runs in a row (vehicles on, off, on, off, on, off), 30 frames each after
+8 warm-up frames. `--profile` wraps these with `performance.now()`:
 
-Shots: docs/screenshots/stage-14a/work-vehicles/perf-before-pictures.jpg and
-perf-after-models.jpg (the same scene).
+- `vehicleView.draw`: placing the vehicles, paddles and sitters;
+- `vehicleFx.update`: wake, spray, flame and light;
+- `modelView.end`: the instance upload;
+- the model outline pass;
+- `sprites.add`.
+
+`--cpuprofile` adds a CDP sampling profile and lists the top functions.
+`--draws` lists one frame's draw calls by object.
+
+The first pair is left out: it pays for the JIT warming up, and its "on" JS is 2 to
+4 ms above the later ones in every build. JS figures are medians of 30 frames on a
+shared machine, so each figure moves by about ±0.5 ms from run to run. The
+component timers and the draw-call counts are much steadier.
+
+"Before" is main at 56764d0, with pictures, measured twice. "After" is this build.
+
+### What 16 vehicles cost (on minus off, pairs 2 and 3)
+
+| | Pictures (before, 2 runs) | Models v1 (first commit) | Models (now) |
+|---|---|---|---|
+| JS per frame, medians | +0.6, +1.7, +1.1, +1.8 (avg +1.3) | +1.4 to +3.1 | +1.4, +1.4 (avg +1.4) |
+| JS per frame, means | +0.5, +1.6, +1.6, +2.1 (avg +1.4) | | +1.3, +1.6 (avg +1.4) |
+| `vehicleView.draw` | 0.42 to 0.63 ms | 0.50 to 0.73 ms | 0.44 to 0.48 ms |
+| `vehicleFx.update` | 0.17 to 0.26 ms | 0.16 to 0.28 ms | 0.16 to 0.27 ms |
+| Model outline pass | 0 (no model in view) | 0.19 to 0.52 ms | 0.11 to 0.14 ms |
+| `modelView.end` (upload) | +0.01 | +0.03 to +0.15 | +0.01 to +0.03 |
+| Draw calls | +1 to +3 | +34 to +36 | +10 to +12 |
+| Triangles | about 0 | +212k | +190k |
+
+**So the models cost about the same JS as the pictures did.** The average on-minus-off
+is +1.4 ms for both builds, which puts the models' extra JS at about 0 to 0.3 ms,
+inside the 1 ms. The timers agree:
+
+- `vehicleView.draw` is now no dearer than the pictures' version was. The sitters and
+  the effects were there before too.
+- The new cost is the outline pass, which switches on when the first model is in view:
+  about 0.1 ms.
+- The other new cost is about 9 more instanced draws, roughly 0.07 ms of three.js work.
+
+In a village the outline pass is already on for the buildings, so even that 0.1 ms is
+not extra there.
+
+### What changed since v1 (the +1.4 to +3.1 ms)
+
+- **One mesh per vehicle.** A vehicle type used to have three meshes (solid, feathers,
+  cloth), each drawn in three passes. Now it has one.
+  - `mixedGeometry` merges the three and tags each vertex with its kind (`aKind`). The
+    `'mixed'` material (`MIXED_KINDS`) sways each vertex as its own mesh did, and in
+    the colour pass drops the solid kind's back faces, like the solid mesh's front-side
+    culling.
+  - Canoe, balloon and paddle are now 3 draws a pass instead of 6, so 9 instead of 18.
+  - The buildings keep their three meshes.
+- **The outline pass skips off-screen types.** `ModelBuildingView.end` takes any type
+  with no instance in view off the outline layer. With vehicles in view, the outline
+  pass had also been drawing the home Lodge and Spirit Circle, which are off screen
+  (6 draws). They still cast their shadow. This helps everywhere, not only vehicles.
+- **No allocation per frame in the vehicle view.**
+  - Each vehicle's `drawn` record is reused from frame to frame (it used to be about
+    ten cloned vectors per vehicle per frame).
+  - The passengers-aboard list, the seat list, the vehicle list and the seen-set are
+    reused too.
+  - Scratch vectors replace the temporaries.
+  - The cropped sitter frames are cached.
+  - In v1's CPU profile, garbage collection was the largest item that grew with
+    vehicles on.
+- **Placing only.** Vehicles and paddles go through `ModelBuildingView.place`, which
+  places and adds the instance with no picking box and no dust work.
+- **Paddles only up close.** Paddles are placed only within 40 cells of the camera.
+  Past that they are a pixel or two wide.
+
+Shots of the same scene:
+
+- docs/screenshots/stage-14a/work-vehicles/perf-before-pictures.jpg
+- perf-after-models.jpg
 
 ## Optional next step: hide-panel texture
 

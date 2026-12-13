@@ -17,7 +17,7 @@
 
 import { BALLOON_SEATS } from '../../../sim/entities';
 import {
-  GeoBuilder, MODE_DECAL, MODE_STRIP, SWAY_BREATH, add, beam, box, clothQuad, frame, lathe, len, lerp3, mul, norm, offsetBuild, patch, post, rng,
+  GeoBuilder, MODE_DECAL, MODE_STRIP, SWAY_BREATH, add, beam, box, clothQuad, cross, dot, frame, lathe, len, lerp3, mul, norm, offsetBuild, patch, post, rng,
   ropeWrap, sub, torus, tube, type V3,
 } from '../kit';
 import { type BuildingModel, DOOR_H, partsOf, topOf } from '../building';
@@ -88,6 +88,13 @@ export function balloonInto(b: GeoBuilder, seed: number, offset: V3 = [0, 0, 0],
   const envAt = (a: number, s: number, out = 0): V3 => {
     const rr = envelopeRadius(s) + out;
     return [Math.sin(a) * rr, B.mouthY + s * B.height, Math.cos(a) * rr];
+  };
+  // The envelope's outward normal at (a, s): the net's ropes breathe along it with the cloth (as a whole,
+  // not each round its own tube, which pulsed their thickness and could close them to nothing).
+  const envN = (a: number, s: number): V3 => {
+    const e = 1e-3, sc = Math.min(1 - e, Math.max(e, s));
+    const n = norm(cross(sub(envAt(a, sc + e), envAt(a, sc - e)), sub(envAt(a + e, sc), envAt(a - e, sc))));
+    return dot(n, [Math.sin(a), 0, Math.cos(a)]) < 0 ? mul(n, -1) : n;
   };
   offsetBuild(b, offset, () => {
     // --- The basket: four woven walls on a plank floor, open at the top (its inside shows)
@@ -174,11 +181,11 @@ export function balloonInto(b: GeoBuilder, seed: number, offset: V3 = [0, 0, 0],
       const a = ((k + 0.5) / 8) * Math.PI * 2;
       const pts: V3[] = [];
       for (let i = 0; i <= 14; i++) pts.push(envAt(a, Math.min(0.985, i / 14), 0.02));
-      ropePath(b, pts, 0.008, (i) => breath(Math.min(0.985, i / 14)));
+      ropePath(b, pts, 0.008, (i) => breath(Math.min(0.985, i / 14)), (v) => envN(a, Math.min(0.985, v)));
     }
     const ring: V3[] = [];
     for (let i = 0; i <= 20; i++) ring.push(envAt((i / 20) * Math.PI * 2, 0.012, 0.014));
-    ropePath(b, ring, 0.014, () => breath(0.012));
+    ropePath(b, ring, 0.014, () => breath(0.012), (v) => envN(v * Math.PI * 2, 0.012));
     // The spirit eye on four sides, between the bands.
     for (let k = 0; k < 4; k++) {
       const ac = (k * Math.PI) / 2 + Math.PI / 4;
@@ -218,7 +225,7 @@ function ropeLine(b: GeoBuilder, a: V3, c: V3, radius: number): void {
 }
 
 /** A rope tube along a polyline (the net), with a sway weight per point. */
-function ropePath(b: GeoBuilder, pts: V3[], radius: number, sway: (i: number) => number): void {
+function ropePath(b: GeoBuilder, pts: V3[], radius: number, sway: (i: number) => number, shell?: (v: number) => V3): void {
   const n = pts.length - 1;
   const at = (v: number) => { const f = Math.min(n - 1e-6, v * n), i = Math.floor(f); return { p: lerp3(pts[i]!, pts[i + 1]!, f - i), d: norm(sub(pts[i + 1]!, pts[i]!)), i, t: f - i }; };
   let L = 0;
@@ -230,6 +237,8 @@ function ropePath(b: GeoBuilder, pts: V3[], radius: number, sway: (i: number) =>
     return add(q.p, add(mul(e1, Math.cos(t) * radius), mul(e2, Math.sin(t) * radius)));
   }, (u, v) => [u * Math.PI * 2 * radius, v * L], {
     slot: 'rope', closedU: true, sway: (_u, v) => { const q = at(v); return sway(q.i) + (sway(q.i + 1) - sway(q.i)) * q.t; },
+    // (Breathing cloth moves along the shell normal: here the envelope's.)
+    shell: shell ? (_u, v) => shell(v) : undefined,
   });
 }
 

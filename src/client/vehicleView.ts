@@ -121,6 +121,10 @@ interface Track {
   strokes: number[];
   /** The passengers last seen aboard (a sinking canoe's are put in the water at once; they are thrown from these seats). */
   seated: number[];
+  /** 14a: its record in `drawn`, reused frame to frame (no allocation a frame). */
+  rec: DrawnVehicle | null;
+  /** 14a: this frame's passengers aboard (aboard()), reused. */
+  aboard: { k: Kin; seat: number }[];
 }
 
 /** How much of a unit in deep water shows above it (from the top). */
@@ -136,6 +140,32 @@ const _h = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _qa = new THREE.Quaternion();
 const _qb = new THREE.Quaternion();
+// 14a: scratch for the per-frame vehicle work (no allocations per vehicle, sitter or paddle).
+const _surface = new THREE.Vector3();
+const _origin = new THREE.Vector3();
+const _mUp = new THREE.Vector3();
+const _mFwd = new THREE.Vector3();
+const _seat = new THREE.Vector3();
+const _grip = new THREE.Vector3();
+const _pUp = new THREE.Vector3();
+const _pFwd = new THREE.Vector3();
+const _toCam = new THREE.Vector3();
+const _dir = new THREE.Vector3();
+const _depth = new THREE.Vector3();
+const _nrm = new THREE.Vector3();
+/** 14a: a still's top share (the sitter's or the head's picture), cropped once per frame and share. */
+const _tops = new Map<number, WeakMap<SpriteFrame, SpriteFrame>>();
+function cropTop(f: SpriteFrame, share: number): SpriteFrame {
+  let m = _tops.get(share);
+  if (!m) _tops.set(share, (m = new WeakMap()));
+  let c = m.get(f);
+  if (!c) m.set(f, (c = topOf(f, share)));
+  return c;
+}
+/** The canoe's seats (model steps), made once. */
+const CANOE_SEAT_POINTS = Array.from({ length: CANOE.seats }, (_, k) => canoeSeatPoint(k));
+/** 14a: paddles are left out past this many cells from the camera (a few pixels long there). */
+const PADDLE_CELLS = 40;
 
 /** The heading of a vehicle (its 16.16 unit step on its face) as a world direction along the ground at `up`. */
 export function headingOf(v: Vehicle, up: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 | null {
@@ -167,6 +197,8 @@ export class VehicleView {
   /** 14a: the paddles drawn last frame (model ids), to forget the ones no longer drawn. */
   private paddles = new Set<number>();
   private paddlesNow = new Set<number>();
+  private seen = new Set<number>();
+  private list: Vehicle[] = [];
 
   constructor(private atlas: PackedAtlas, private anims: AnimLibrary, private ev: EntityView) {
     this.kinH = (KIN_HEIGHT_MILLI / 1000) * ev.cell;
@@ -177,7 +209,8 @@ export class VehicleView {
 
   /** Every vehicle the view knows of: the match's and the debug page's. */
   vehicles(match: MatchState): Vehicle[] {
-    const out: Vehicle[] = [];
+    const out = this.list;
+    out.length = 0;
     for (const e of match.entities.list) if (e.kind === KIND_CANOE || e.kind === KIND_BALLOON) out.push(e as Vehicle);
     if (this.extras) out.push(...this.extras.vehicles);
     return out;
@@ -208,7 +241,7 @@ export class VehicleView {
     if (!t) {
       t = {
         ground: 0, alt: -1, lastAlt: -1, from: 0, fromState: -1, heading: new THREE.Vector3(), flip: false, last: null, speed: 0,
-        hp: -1, hitAt: -99, wreckAt: -1, ejected: new Set(), ended: false, phase: Math.random(), strokes: [], seated: [],
+        hp: -1, hitAt: -99, wreckAt: -1, ejected: new Set(), ended: false, phase: Math.random(), strokes: [], seated: [], rec: null, aboard: [],
       };
       this.tracks.set(id, t);
     }
@@ -234,7 +267,8 @@ export class VehicleView {
     this.thrown.clear();
     const dt = this.lastTime < 0 ? 0 : Math.min(0.25, Math.max(0, time - this.lastTime));
     this.lastTime = time;
-    const seen = new Set<number>();
+    const seen = this.seen;
+    seen.clear();
     const waiting = this.waiting; // 11h(H): Balloon Lodges and Docks with their vehicle waiting
     waiting.clear();
     this.ev.hiddenParts = waiting;
@@ -245,7 +279,7 @@ export class VehicleView {
       if (!this.born.has(v.id)) this.born.set(v.id, positionDir(match.planet.n, v.face, v.x, v.y, new THREE.Vector3()));
       // Fog: another tribe's vehicle shows only in sight (a debug page's fakes always show).
       if (v.tribe !== this.ev.localTribe && this.ev.known(match, v.node) < FOG_SEEN && !this.extras?.vehicles.includes(v)) continue;
-      const dir = this.dirOf(match, v, alpha, new THREE.Vector3());
+      const dir = this.dirOf(match, v, alpha, _dir);
       if (this.waitAtYard(match, v, dir)) waiting.add(v.home);
       if (!ml?.ready) continue;
       if (v.kind === KIND_CANOE) this.drawCanoe(match, view, camera, ml, v, dir, alpha, time, dt, w, h, opts);
@@ -356,14 +390,19 @@ export class VehicleView {
 
   /** Passengers still aboard, in seat order (each with its seat number). */
   private aboard(match: MatchState, v: Vehicle, t: Track): { k: Kin; seat: number }[] {
-    const out: { k: Kin; seat: number }[] = [];
+    const out = t.aboard;
+    out.length = 0;
     // The sim empties a sinking canoe at once (its passengers go into the water): throw them from where they sat.
     const thrownOut = v.kind === KIND_CANOE && v.state === VEH_WRECKED && v.passengers.length === 0;
-    (thrownOut ? t.seated : v.passengers).forEach((id, seat) => {
-      const k = this.entity(match, id);
-      if (k && k.kind === KIND_KIN && !k.dead && (thrownOut || (k as Kin).state === KIN_ABOARD)) out.push({ k: k as Kin, seat });
-    });
-    if (v.state !== VEH_WRECKED) t.seated = v.passengers.slice();
+    const ids = thrownOut ? t.seated : v.passengers;
+    for (let seat = 0; seat < ids.length; seat++) {
+      const k = this.entity(match, ids[seat]!);
+      if (!k || k.kind !== KIND_KIN || k.dead || !(thrownOut || (k as Kin).state === KIN_ABOARD)) continue;
+      const slot = (out[out.length] ??= { k: k as Kin, seat });
+      slot.k = k as Kin;
+      slot.seat = seat;
+    }
+    if (v.state !== VEH_WRECKED) { t.seated.length = 0; for (const id of v.passengers) t.seated.push(id); }
     return out;
   }
 
@@ -429,7 +468,7 @@ export class VehicleView {
 
   /** The point a sitter's depth is taken at: `at`, pushed back from the camera by the sprites' foot bias (so the depth is `at`'s own). */
   private depthAt(at: THREE.Vector3, camera: THREE.Camera): THREE.Vector3 {
-    return at.clone().addScaledVector(_view.subVectors(camera.position, at).normalize(), -FOOT_DEPTH_BIAS_CELLS * this.ev.cell);
+    return _depth.copy(at).addScaledVector(_view.subVectors(camera.position, at).normalize(), -FOOT_DEPTH_BIAS_CELLS * this.ev.cell);
   }
 
   private drawCanoe(
@@ -441,10 +480,10 @@ export class VehicleView {
     const t = this.track(v.id);
     const up = _up.copy(dir);
     // On the water (at sea level), or on the ground if it stands on land (a debug page).
-    const surface = ev.groundPos(view, dir, new THREE.Vector3(), 0);
+    const surface = ev.groundPos(view, dir, _surface, 0);
     const overWater = view.heightAt(dir) <= 0.05;
     this.follow(t, v, surface, dt, time);
-    const heading = this.heading(v, t, up, camera).clone();
+    const heading = this.heading(v, t, up, camera);
     const wrecked = v.state === VEH_WRECKED;
     const sinkT = wrecked ? wreckProgress(v.timer, CANOE_SINK_TICKS, alpha) : 0;
     const sink = canoeSink(sinkT);
@@ -458,30 +497,31 @@ export class VehicleView {
     if (empty && !moving && !wrecked) roll += Math.sin(time * CANOE_ROCK.rate + ph) * CANOE_ROCK.angle;
     if (moving && !wrecked) pitch -= 0.025; // the bow lifts a little under way
     const lift = Math.sin(time * W.rate + ph) * W.lift * calm - (empty ? CANOE_DRAFT.empty : CANOE_DRAFT.loaded) - sink.under;
-    const origin = surface.clone().addScaledVector(up, lift * cell).addScaledVector(heading, sink.slide * cell);
-    const mUp = new THREE.Vector3(), mFwd = new THREE.Vector3();
+    const origin = _origin.copy(surface).addScaledVector(up, lift * cell).addScaledVector(heading, sink.slide * cell);
+    const mUp = _mUp, mFwd = _mFwd;
     this.tilt(up, heading, pitch, roll, mUp, mFwd);
     const selected = opts.selected === v.id;
     const hover = opts.hover === v.id;
-    ml.draw('canoe', v.id, origin, mUp, mFwd, camera, cell, {
+    const pl = ml.place('canoe', v.id, origin, mUp, mFwd, camera, cell, {
       tribe: v.tribe, highlight: selected ? 0.2 : hover ? 0.3 : 0, opacity: sink.opacity,
     });
-    const pl = ml.placed.get(v.id)!;
-    const side = pl.right.clone();
-    const toCam = _view.subVectors(camera.position, surface).normalize().clone();
+    const side = pl.right;
+    const toCam = _toCam.subVectors(camera.position, surface).normalize();
+    const paddles = camera.position.distanceTo(surface) < PADDLE_CELLS * cell;
 
     // The passengers, in a row on the thwarts, their hips inside the hull.
     const aboard = this.aboard(match, v, t);
-    const strokes: THREE.Vector3[] = [];
-    const landed: { pos: THREE.Vector3; water: boolean }[] = [];
+    const d = this.record(t, v);
+    const strokes = d.strokes;
+    const landed = d.landed;
     const left = this.facesLeft(t, surface, heading, camera, w, h);
     for (const { k, seat } of aboard) {
       const still = this.still(k);
       if (!still) continue;
       const scale = ROLE_SCALE[k.role] ?? 1;
       const kh = still.h * this.kinPx * scale;
-      const sp = canoeSeatPoint(Math.min(seat, CANOE.seats - 1));
-      const seatPt = placeToWorld(pl, sp[0], sp[1], sp[2], new THREE.Vector3());
+      const sp = CANOE_SEAT_POINTS[Math.min(seat, CANOE.seats - 1)]!;
+      const seatPt = placeToWorld(pl, sp[0], sp[1], sp[2], _seat);
       if (wrecked) {
         // Thrown out as it goes down: an arc to the side, ragdolling, into a splash.
         const s = t.wreckAt >= 0 ? time - t.wreckAt - seat * 0.06 : 0;
@@ -513,26 +553,27 @@ export class VehicleView {
       const stroke = time * PADDLE_STROKE.rate + seat * 1.4 + t.phase * 6;
       const paddling = moving;
       const lean = paddling ? 0.1 * Math.sin(stroke) : 0.015 * Math.sin(time * 0.9 + seat);
-      const sitter = topOf(still, CANOE_SITTER_SHARE);
+      const sitter = cropTop(still, CANOE_SITTER_SHARE);
       ev.sprites.add(seatPt, sitter, kh * CANOE_SITTER_SHARE, left, 0, 0, mUp, {
         tribe: k.tribe, sortPos: this.depthAt(seatPt, camera), pose: { sx: 1, sy: 1 + (paddling ? 0.02 * Math.cos(stroke) : 0), shear: 0, rot: left ? -lean : lean },
       });
       // The paddle (its own model): held at chest height on the paddler's side (sides alternate down
       // the row), swept fore and aft with the stroke, the blade dipping in; resting, it lies back along the hull.
+      if (!paddles) continue;
       const sideSign = seat % 2 === 0 ? 1 : -1;
       const sweep = paddling ? Math.sin(stroke) : -0.9;
       const dip = paddling ? Math.max(0, Math.cos(stroke)) : 0;
-      const grip = placeToWorld(pl, sideSign * 0.1, sp[1] + 0.2 + 0.03 * dip, sp[2] + 0.04 * sweep, new THREE.Vector3());
+      const grip = placeToWorld(pl, sideSign * 0.1, sp[1] + 0.2 + 0.03 * dip, sp[2] + 0.04 * sweep, _grip);
       // The shaft runs from the grip down past the gunwale: outward, and back along the hull with the sweep.
       const out = paddling ? PADDLE_STROKE.out + 0.15 * dip : 1.15;
       const back = sweep * PADDLE_STROKE.sweep;
       const shaft = _s.copy(mUp).multiplyScalar(-Math.cos(out)).addScaledVector(side, sideSign * Math.sin(out))
         .addScaledVector(mFwd, -Math.sin(back)).normalize();
-      const pUp = shaft.clone().negate();
-      const pFwd = new THREE.Vector3().crossVectors(mFwd, pUp);
+      const pUp = _pUp.copy(shaft).negate();
+      const pFwd = _pFwd.crossVectors(mFwd, pUp);
       const pid = -(v.id * 8 + seat) - 1;
       this.paddlesNow.add(pid);
-      ml.draw('paddle', pid, grip, pUp, pFwd, camera, cell, { tribe: v.tribe });
+      ml.place('paddle', pid, grip, pUp, pFwd, camera, cell, { tribe: v.tribe, full: true });
       if (paddling) {
         // The blade enters the water as the stroke starts.
         const prev = t.strokes[seat];
@@ -561,15 +602,28 @@ export class VehicleView {
         if (a > 0) ev.bars.push({ x: (bx.x0 + bx.x1) / 2, y: bx.y0 - 4, hp: Math.max(0, v.hp) / max, convert: -1, caller: false, tribe: v.tribe, alpha: a, wide: true });
       }
     }
-    const bow = placeToWorld(pl, 0, 0, half, new THREE.Vector3()).setLength(surface.length());
-    const stern = placeToWorld(pl, 0, 0, -half, new THREE.Vector3()).setLength(surface.length());
+    const r = surface.length();
+    placeToWorld(pl, 0, 0, half, d.bow).setLength(r);
+    placeToWorld(pl, 0, 0, -half, d.stern).setLength(r);
     const ended = wrecked && sinkT >= 0.98 && !t.ended;
     if (ended) t.ended = true;
-    this.drawn.push({
-      id: v.id, kind: KIND_CANOE, tribe: v.tribe, state: v.state, pos: surface.clone(), ground: surface.clone(), up: up.clone(),
-      heading: heading.clone(), speed: wrecked ? 0 : t.speed, t: sinkT, overWater, bow, stern, side, strokes,
-      burner: surface.clone(), burn: 0, envelope: surface.clone(), alt: 0, height: CANOE.postTop * cell, landed, ended,
+    d.pos.copy(surface); d.ground.copy(surface); d.up.copy(up); d.heading.copy(heading); d.side.copy(side);
+    d.burner.copy(surface); d.envelope.copy(surface);
+    d.speed = wrecked ? 0 : t.speed; d.t = sinkT; d.overWater = overWater; d.burn = 0; d.alt = 0; d.height = CANOE.postTop * cell; d.ended = ended;
+    this.drawn.push(d);
+  }
+
+  /** 14a: a vehicle's record in `drawn`, reused frame to frame (its lists emptied). */
+  private record(t: Track, v: Vehicle): DrawnVehicle {
+    const V = () => new THREE.Vector3();
+    const d = (t.rec ??= {
+      id: v.id, kind: v.kind, tribe: v.tribe, state: v.state, pos: V(), ground: V(), up: V(), heading: V(), speed: 0, t: 0, overWater: false,
+      bow: V(), stern: V(), side: V(), strokes: [], burner: V(), burn: 0, envelope: V(), alt: 0, height: 0, landed: [], ended: false,
     });
+    d.id = v.id; d.kind = v.kind; d.tribe = v.tribe; d.state = v.state;
+    d.strokes.length = 0;
+    d.landed.length = 0;
+    return d;
   }
 
   // --- the balloon
@@ -582,7 +636,7 @@ export class VehicleView {
     const cell = ev.cell;
     const t = this.track(v.id);
     const up = _up.copy(dir);
-    const groundPt = ev.groundPos(view, dir, new THREE.Vector3(), 0);
+    const groundPt = ev.groundPos(view, dir, _surface, 0);
     const overWater = view.heightAt(dir) <= 0.05;
     // The ground's height under it, smoothed: it floats over hills, not along every bump.
     const gr = groundPt.length();
@@ -604,11 +658,12 @@ export class VehicleView {
     }
     const climb = dt > 0 && t.lastAlt >= 0 ? (t.alt - t.lastAlt) / dt : 0;
     t.lastAlt = t.alt;
-    const heading = this.heading(v, t, up, camera).clone();
-    const base = up.clone().multiplyScalar(t.ground + t.alt * kinH);
+    const heading = this.heading(v, t, up, camera);
+    const base = _origin.copy(up).multiplyScalar(t.ground + t.alt * kinH);
     this.follow(t, v, base, dt, time);
     if (!this.facing(base, camera)) {
-      this.drawn.push(this.drawnBalloon(v, t, base, groundPt, up, heading, overWater, fallT, 0, base, base, 0, [], false));
+      this.record(t, v);
+      this.drawn.push(this.drawnBalloon(t, base, groundPt, up, heading, overWater, fallT, 0, base, base, 0, false));
       return;
     }
 
@@ -628,20 +683,19 @@ export class VehicleView {
       stretch = f.sag;
       opacity = f.opacity;
     }
-    const mUp = new THREE.Vector3(), mFwd = new THREE.Vector3();
+    const mUp = _mUp, mFwd = _mFwd;
     this.tilt(up, fwd, pitch, roll, mUp, mFwd);
     const selected = opts.selected === v.id;
     const hover = opts.hover === v.id;
-    ml.draw('balloon', v.id, base, mUp, mFwd, camera, cell, {
+    const pl = ml.place('balloon', v.id, base, mUp, mFwd, camera, cell, {
       tribe: v.tribe, highlight: selected ? 0.2 : hover ? 0.3 : 0, opacity, stretch,
     });
-    const pl = ml.placed.get(v.id)!;
     const B = BALLOON;
     const at = (x: number, y: number, z: number, out = new THREE.Vector3()) => placeToWorld(pl, x, y * stretch, z, out);
 
     // Heads and shoulders over the rim (their depth at the rim, inside the basket).
     const aboard = this.aboard(match, v, t);
-    const landed: { pos: THREE.Vector3; water: boolean }[] = [];
+    const landed = this.record(t, v).landed;
     const left = this.facesLeft(t, base, heading, camera, w, h);
     const q = B.half * 0.42;
     const spots: [number, number][] = [[-q, q], [q, -q], [q, q], [-q, -q]];
@@ -652,7 +706,7 @@ export class VehicleView {
       const [sx, sz] = spots[idx % 4]!;
       // The cut (the share shown from the top) sits a little under the rim.
       const cutY = B.floor + (kh / cell) * (1 - BALLOON_HEAD_SHARE);
-      const pos = at(sx, cutY, sz);
+      const pos = at(sx, cutY, sz, _seat);
       if (wrecked && fallT >= 0.82) {
         if (!t.ejected.has(k.id)) {
           t.ejected.add(k.id);
@@ -661,14 +715,14 @@ export class VehicleView {
         return;
       }
       const shake = wrecked ? 0.4 * Math.sin(time * 9 + idx) : 0.04 * Math.sin(time * 1.3 + idx * 1.7);
-      ev.sprites.add(pos, topOf(still, BALLOON_HEAD_SHARE), kh * BALLOON_HEAD_SHARE, idx % 2 === 1 ? !left : left, 0, 0, mUp, {
+      ev.sprites.add(pos, cropTop(still, BALLOON_HEAD_SHARE), kh * BALLOON_HEAD_SHARE, idx % 2 === 1 ? !left : left, 0, 0, mUp, {
         tribe: k.tribe, sortPos: this.depthAt(pos, camera), pose: { sx: 1, sy: 1, shear: 0, rot: shake },
       });
     });
 
     // On the ground: the shadow right under it (smaller and fainter the higher it is), and the rings.
     const hi = Math.min(1, t.alt / BALLOON_CRUISE_KIN);
-    const nrm = ev.groundNormal(view, dir, cell * 0.8, new THREE.Vector3());
+    const nrm = ev.groundNormal(view, dir, cell * 0.8, _nrm);
     ev.decals.add(groundPt, cell * (1.35 - 0.35 * hi), DECAL_SHADOW, (1 - 0.3 * hi) * opacity, nrm);
     if (!wrecked) ev.decals.add(groundPt, cell * 0.35, DECAL_TRIBE + Math.max(0, v.tribe), ev.markerStrength * 0.7, nrm);
     if (selected) ev.decals.add(groundPt, cell * 0.95, DECAL_SELECT, 1, nrm);
@@ -688,24 +742,23 @@ export class VehicleView {
     // The burner: steady when floating, brighter while it climbs, out when it falls.
     const burn = wrecked ? Math.max(0, 0.6 - fallT * 2) : Math.min(1, 0.35 + Math.max(0, climb) * 0.45 + (lowering ? -0.2 : 0));
     const ex = ml.modelOf('balloon')!.anchors.extra!;
-    const burner = at(ex.burner![0], ex.burner![1], ex.burner![2]);
-    const envelope = at(ex.envelope![0], ex.envelope![1], ex.envelope![2]);
+    const burner = at(ex.burner![0], ex.burner![1], ex.burner![2], _grip);
+    const envelope = at(ex.envelope![0], ex.envelope![1], ex.envelope![2], _pUp);
     const ended = wrecked && fallT >= 0.97 && !t.ended;
     if (ended) t.ended = true;
-    this.drawn.push(this.drawnBalloon(v, t, base, groundPt, up, heading, overWater, wrecked ? fallT : lowering ? wreckProgress(v.timer, BALLOON_LOWER_TICKS, alpha) : 0,
-      burn, burner, envelope, B.top * cell, landed, ended));
+    this.drawn.push(this.drawnBalloon(t, base, groundPt, up, heading, overWater, wrecked ? fallT : lowering ? wreckProgress(v.timer, BALLOON_LOWER_TICKS, alpha) : 0,
+      burn, burner, envelope, B.top * cell, ended));
   }
 
   private drawnBalloon(
-    v: Vehicle, t: Track, base: THREE.Vector3, ground: THREE.Vector3, up: THREE.Vector3, heading: THREE.Vector3, overWater: boolean,
-    prog: number, burn: number, burner: THREE.Vector3, envelope: THREE.Vector3, height: number,
-    landed: { pos: THREE.Vector3; water: boolean }[], ended: boolean,
+    t: Track, base: THREE.Vector3, ground: THREE.Vector3, up: THREE.Vector3, heading: THREE.Vector3, overWater: boolean,
+    prog: number, burn: number, burner: THREE.Vector3, envelope: THREE.Vector3, height: number, ended: boolean,
   ): DrawnVehicle {
-    return {
-      id: v.id, kind: KIND_BALLOON, tribe: v.tribe, state: v.state, pos: base.clone(), ground: ground.clone(), up: up.clone(),
-      heading: heading.clone(), speed: t.speed, t: prog, overWater, bow: base.clone(), stern: base.clone(), side: new THREE.Vector3(),
-      strokes: [], burner: burner.clone(), burn, envelope: envelope.clone(), alt: t.alt, height, landed, ended,
-    };
+    const d = t.rec!; // (record() was called this frame: its landed list holds this frame's)
+    d.pos.copy(base); d.ground.copy(ground); d.up.copy(up); d.heading.copy(heading); d.bow.copy(base); d.stern.copy(base); d.side.set(0, 0, 0);
+    d.burner.copy(burner); d.envelope.copy(envelope);
+    d.speed = t.speed; d.t = prog; d.overWater = overWater; d.burn = burn; d.alt = t.alt; d.height = height; d.ended = ended;
+    return d;
   }
 
   /** The world point of a vehicle (for alerts and the camera): the canoe on the water, the balloon's basket. */

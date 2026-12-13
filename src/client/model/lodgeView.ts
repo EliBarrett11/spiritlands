@@ -304,12 +304,35 @@ export function lowDetailDrops(m: BuildingModel, min = LOW_DETAIL_MIN): string[]
 }
 
 /**
+ * 14a: the three kinds' geometries in one, each vertex carrying its kind
+ * (aKind: 0 solid, 1 feathers, 2 cloth) so the 'mixed' material sways it as
+ * its own mesh would and culls the solid's back faces: one draw instead of
+ * three (the vehicles, many on screen at once). Null if they don't merge.
+ */
+export function mixedGeometry(kinds: readonly THREE.BufferGeometry[]): THREE.BufferGeometry | null {
+  const parts: THREE.BufferGeometry[] = [];
+  kinds.forEach((geo, kind) => {
+    if ((geo.getIndex()?.count ?? 0) === 0) return;
+    const c = geo.clone();
+    const n = c.getAttribute('position').count;
+    c.setAttribute('aKind', new THREE.Float32BufferAttribute(new Float32Array(n).fill(kind), 1));
+    parts.push(c);
+  });
+  if (parts.length === 0) return null;
+  try { return parts.length > 1 ? mergeGeometries(parts, false) : parts[0]!; } catch { return null; }
+}
+
+/**
  * The geometries one draw key shows: the model's three, or with parts
  * dropped (withoutParts), or (far) the kept parts merged into one mesh.
  */
-export function modelGeometries(m: BuildingModel, v: { hide?: readonly string[]; low?: boolean }): [THREE.BufferGeometry, ModelMeshKind][] {
+export function modelGeometries(m: BuildingModel, v: { hide?: readonly string[]; low?: boolean; mixed?: boolean }): [THREE.BufferGeometry, ModelMeshKind][] {
   const drop = [...(v.hide ?? []), ...(v.low ? lowDetailDrops(m) : [])];
   const g = drop.length ? withoutParts(m, drop) : { solid: m.solid, feathers: m.feathers, cloth: m.cloth };
+  if (v.mixed && !v.low) {
+    const mixed = mixedGeometry([g.solid, g.feathers, g.cloth]);
+    if (mixed) return [[mixed, 'mixed']];
+  }
   if (v.low) {
     const parts = [g.solid, g.feathers, g.cloth].filter((x) => (x.getIndex()?.count ?? 0) > 0);
     let merged: THREE.BufferGeometry | null = null;
@@ -331,7 +354,7 @@ class TypeModel {
   /** The contact shadow's radius (steps): the widest part in the lowest bin. */
   readonly contactR: number;
 
-  constructor(readonly type: string, readonly model: BuildingModel, group: THREE.Group, variant: { hide?: readonly string[]; low?: boolean } = {}) {
+  constructor(readonly type: string, readonly model: BuildingModel, group: THREE.Group, variant: { hide?: readonly string[]; low?: boolean; mixed?: boolean } = {}) {
     this.inst.height = model.size.height;
     this.partsByOrder = model.parts
       .map((p) => ({ order: p.order, centre: [(p.min[0] + p.max[0]) / 2, (p.min[1] + p.max[1]) / 2, (p.min[2] + p.max[2]) / 2] as [number, number, number] }))
@@ -462,7 +485,10 @@ export class ModelBuildingView {
     if (t === undefined) {
       const [type, ...flags] = key.split('|') as [string, ...string[]];
       const model = this.baseModel(type);
-      const variant = { hide: flags.includes('hide') && model ? hideableParts(model) : undefined, low: flags.includes('low') };
+      const variant = {
+        hide: flags.includes('hide') && model ? hideableParts(model) : undefined, low: flags.includes('low'),
+        mixed: type in VEHICLE_MODELS, // 14a: a vehicle is one mesh (one draw a pass)
+      };
       t = model ? new TypeModel(key, model, this.group, variant) : null;
       this.types.set(key, t);
     }
@@ -521,17 +547,22 @@ export class ModelBuildingView {
   }
 
   /**
-   * Draws one building of a modelled type this frame. `camera` sets which
-   * way the picture-point box faces (for effects and picking).
+   * 14a: places one instance of a modelled type this frame and nothing else (no
+   * picking box, no dust): the vehicles and their paddles, drawn many times a
+   * frame. Returns its placement (also in `placed`).
    */
-  draw(
+  place(type: string, id: number, ground: THREE.Vector3, normal: THREE.Vector3, facing: THREE.Vector3, camera: THREE.Camera, cell: number, look: LodgeFx): LodgePlacement {
+    this.placeType(type, id, ground, normal, facing, camera, cell, look);
+    return this.placed.get(id)!;
+  }
+
+  private placeType(
     type: string, id: number, ground: THREE.Vector3, normal: THREE.Vector3, facing: THREE.Vector3, camera: THREE.Camera, cell: number, look: LodgeFx,
-  ): ModelDrawn {
+  ): TypeModel {
     // 11h(H): far away, the simpler version; with a vehicle waiting, the hideable parts dropped.
     const far = this.lowDetail && !look.full && camera.position.distanceTo(ground) > LOW_DETAIL_CELLS * cell * MODEL_SCALE;
     if (far) this.low++;
     const t = this.typeModel(ModelBuildingView.keyOf(type, !!look.hide, far))!;
-    const m = t.model;
     let p = this.placed.get(id);
     if (!p) this.placed.set(id, (p = { ...newPlacement(), type }));
     p.type = type;
@@ -540,6 +571,19 @@ export class ModelBuildingView {
     placementMatrix(p, _m);
     if (look.stretch !== undefined && look.stretch !== 1) { const e = _m.elements; e[4]! *= look.stretch; e[5]! *= look.stretch; e[6]! *= look.stretch; } // 14a
     t.inst.add(id, _m, look);
+    return t;
+  }
+
+  /**
+   * Draws one building of a modelled type this frame. `camera` sets which
+   * way the picture-point box faces (for effects and picking).
+   */
+  draw(
+    type: string, id: number, ground: THREE.Vector3, normal: THREE.Vector3, facing: THREE.Vector3, camera: THREE.Camera, cell: number, look: LodgeFx,
+  ): ModelDrawn {
+    const t = this.placeType(type, id, ground, normal, facing, camera, cell, look);
+    const m = t.model;
+    const p = this.placed.get(id)!;
     const k = p.scale;
     // The box the camera sees: across the screen and up the ground normal.
     const up = p.up.clone();
@@ -592,7 +636,14 @@ export class ModelBuildingView {
     for (const t of this.types.values()) {
       if (!t) continue;
       t.upload();
-      if (camera) this.visible += t.countVisible(_fr);
+      if (!camera) continue;
+      const n = t.countVisible(_fr);
+      this.visible += n;
+      // 14a: a type with nothing in view stays out of the outline pass (it still casts its shadow into view).
+      for (const mesh of t.meshes) {
+        if (n > 0) mesh.layers.enable(MODEL_LAYER);
+        else mesh.layers.disable(MODEL_LAYER);
+      }
     }
   }
 

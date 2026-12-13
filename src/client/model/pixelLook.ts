@@ -93,7 +93,8 @@ export function setModelWind(strength: number, speed: number): void {
   MODEL_WIND.uWindSpeed.value = speed;
 }
 
-export type ModelMeshKind = 'solid' | 'feathers' | 'cloth';
+/** 14a: 'mixed' is all three in one mesh (its vertices carry aKind): one draw for a vehicle. */
+export type ModelMeshKind = 'solid' | 'feathers' | 'cloth' | 'mixed';
 export type ModelPassKind = 'colour' | 'depth' | 'normal';
 
 // ---------------------------------------------------------------------------
@@ -110,6 +111,10 @@ const VERT = /* glsl */ `
   uniform float uWindSpeed;
   uniform vec3 uWindDir;
   uniform float uSwayAmp;
+  #ifdef MIXED_KINDS
+    attribute float aKind; // 14a: 0 solid, 1 feathers, 2 cloth (a merged mesh)
+    varying float vKind;
+  #endif
   #ifdef USE_INSTANCING
     attribute vec4 iTint;  // tribe colour (linear), on (1) / off (0)
     attribute vec4 iFx;    // build progress (0..1), burn, charred (1), highlight
@@ -144,7 +149,7 @@ const VERT = /* glsl */ `
     #endif
     vec3 p = position;
     float w = aMat.z;
-    #if defined(SWAY_FEATHERS) || defined(SWAY_CLOTH)
+    #if defined(SWAY_FEATHERS) || defined(SWAY_CLOTH) || defined(MIXED_KINDS)
       // The wind in the model's own frame (its scale is uniform).
       mat3 m3 = mat3(m);
       vec3 windL = normalize(transpose(m3) * uWindDir);
@@ -152,25 +157,40 @@ const VERT = /* glsl */ `
       float t = uTime * uWindSpeed;
       float k = uWind / 2.6;
       float gust = 0.6 + 0.4 * sin(t * 0.37 + aPart * 1.3);
-      #ifdef SWAY_FEATHERS
+      #ifdef MIXED_KINDS
+        // 14a: one mesh holding all three kinds (a vehicle): each vertex's kind picks its sway.
+        bool feathers = aKind > 0.5 && aKind < 1.5, cloth = aKind > 1.5;
+        float amp = feathers ? ${FEATHER_SWAY.toFixed(4)} : ${CLOTH_SWAY.toFixed(4)};
+      #elif defined(SWAY_FEATHERS)
+        bool feathers = true, cloth = false;
+        float amp = uSwayAmp;
+      #else
+        bool feathers = false, cloth = true;
+        float amp = uSwayAmp;
+      #endif
+      if (feathers) {
         // Each feather bends from its root along the wind, with a slow flutter across it.
         vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), normalize(vec3(p.x, 0.0, p.z) + 1e-4)));
         float f1 = sin(t * 1.9 + aPart * 2.3), f2 = sin(t * 4.7 + aPart * 5.1);
-        p += (windL * (0.55 + 0.45 * f1) * gust + side * 0.35 * f2) * w * uSwayAmp * k;
-      #else
+        p += (windL * (0.55 + 0.45 * f1) * gust + side * 0.35 * f2) * w * amp * k;
+      } else if (cloth) {
         if (w > 1.5) {
           // 11h(B3): breathing cloth (the Balloon Lodge's balloon): a sway weight of 2 + b
           // (b 0 at the tie .. 1 at the crown) swells and sinks along the normal with the
           // burner's slow pulse (wind or not), and leans downwind, more towards the crown.
+          // 14a: along the shell normal (the cloth's own; a rope of the net takes the envelope's, so it rides on it).
           float b = w - 2.0;
           float breath = sin(uTime * 0.9 + aPart * 0.7) + 0.25 * sin(uTime * 2.3);
-          p += normal * breath * b * uSwayAmp * 0.9 + windL * b * b * uSwayAmp * k * (1.4 + 0.6 * gust);
+          p += aShellN * breath * b * amp * 0.9 + windL * b * b * amp * k * (1.4 + 0.6 * gust);
         } else {
           // Cloth swings from its top edge, along its normal, more at the hem.
           float s = sin(t * 2.1 + aPart) + 0.35 * sin(t * 5.3 + w * 6.0);
-          p += (normal * s * 0.8 + windL * 0.5 * gust) * pow(w, 1.4) * uSwayAmp * k;
+          p += (normal * s * 0.8 + windL * 0.5 * gust) * pow(max(w, 0.0), 1.4) * amp * k;
         }
-      #endif
+      }
+    #endif
+    #ifdef MIXED_KINDS
+      vKind = aKind;
     #endif
     // Charred: the roof sinks (11h(H): above a share of the model's height, by a share of what is above it).
     float hgt = fx2.w > 0.0 ? fx2.w : 2.0;
@@ -225,6 +245,9 @@ const FRAG = /* glsl */ `
   uniform float uGlow;
   uniform float uSeaR; // 14a: the sea's radius (0: no sea): no outline below it (a canoe's keel, a sinking hull, a Dock's stilts)
   uniform float uUnlit;
+  #ifdef MIXED_KINDS
+    varying float vKind;
+  #endif
   varying vec2 vUv;
   varying vec4 vRect;
   varying vec3 vMat;
@@ -277,6 +300,9 @@ const FRAG = /* glsl */ `
   }
 
   void main() {
+    #if defined(MIXED_KINDS) && !defined(PASS_DEPTH) && !defined(PASS_NORMAL)
+      if (vKind < 0.5 && !gl_FrontFacing) discard; // 14a: the solid kind's own front-side culling, in a merged mesh
+    #endif
     if (vOrder > vFx.x + max(vFx2.y, 0.0) + 1e-4) discard;
     // 11h(H): fading (a ruin going): a steady screen dither.
     if (vFx2.z < 0.999 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > vFx2.z) discard;
@@ -427,6 +453,7 @@ export function createModelMaterial(kind: ModelMeshKind, pass: ModelPassKind = '
   const defines: Record<string, number> = {};
   if (kind === 'feathers') defines.SWAY_FEATHERS = 1;
   if (kind === 'cloth') defines.SWAY_CLOTH = 1;
+  if (kind === 'mixed') defines.MIXED_KINDS = 1;
   if (pass === 'depth') defines.PASS_DEPTH = 1;
   if (pass === 'normal') defines.PASS_NORMAL = 1;
   return new THREE.ShaderMaterial({
