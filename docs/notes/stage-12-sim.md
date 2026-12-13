@@ -172,3 +172,19 @@ changes. It casts Call of Kin on Wanderers it sees within range.
 - **The combat performance test** ("2 x 150 Kin ... under 6 ms") failed once
   at 6.45 ms during a run with everything in parallel; on its own it runs at
   about 3 ms a tick, as before stage 12. Left as it is.
+
+## Left for the balance step
+
+- `npm run test:full`: one failure, `tests/full/islands.test.ts` "Normal, seed
+  3: ... a wave landed by canoe". Seed 3 is now a Heron win at 44:32 over Land
+  Bridges (Bison cast 8, Heron 3) with no canoe wave by the winner. In the
+  new sweep no seed has its winner land a canoe wave (seed 7, which runs past
+  60 minutes, is the only one with a wave), so there's no seed to move the
+  test to. The rest of `test:full` passes (866 tests).
+- The rivalry recordings and quick seeds (above).
+- Timing: the machine was shared with other agents while this was built
+  (load average 20-26 on 4 cores), so `npm test` took 5 m 20 s here and the
+  per-tick performance tests (combat, lodges, pathfinding) and one 60 s
+  plots test failed on time only; each passes when run alone. The quick
+  rivalry seeds are now 37,000 ticks between them, down from 45,000, so
+  `npm test` should be no slower than before stage 12 on a quiet machine.
