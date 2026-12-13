@@ -40,15 +40,23 @@ function liveUnits(m: MatchState, tribe: number): number {
   return m.entities.list.filter((e) => e.kind === KIND_KIN && e.tribe === tribe && !e.dead && e.hp > 0 && e.role !== ROLE_CALLER).length;
 }
 
-/** One `it` per seed: the recorded result on two sims in step, with the stats adding up. */
-export function rivalrySeeds(seeds: number[], table: Record<number, Recorded> = RECORDED): void {
+/**
+ * One `it` per seed: the recorded result on two sims in step, with the stats adding up.
+ * `twinTicks` limits the second sim to the match's start (stage 13: keeps `npm test` under 90 s).
+ */
+export function rivalrySeeds(seeds: number[], table: Record<number, Recorded> = RECORDED, twinTicks = Infinity): void {
+  const whole = twinTicks === Infinity;
   describe('AI against AI on Normal', () => {
     for (const seed of seeds) {
-      it(`seed ${seed}: the recorded result, the same on two sims`, () => {
-        const r = aiMatch(seed, LIMIT);
+      it(`seed ${seed}: the recorded result, the same on two sims${whole ? '' : twinTicks > 0 ? ` for ${twinTicks} ticks` : ' (one sim)'}`, () => {
+        const r = aiMatch(seed, LIMIT, undefined, undefined, twinTicks);
         expect(r.diverged).toBe(-1);
-        expect(checksumState(r.b)).toBe(checksumState(r.a));
-        expect(r.b.result).toEqual(r.a.result);
+        if (whole) {
+          expect(checksumState(r.b)).toBe(checksumState(r.a));
+          expect(r.b.result).toEqual(r.a.result);
+        } else {
+          expect(r.b.tick).toBe(Math.min(twinTicks, r.a.tick));
+        }
         const want = table[seed]!;
         expect({ winner: r.a.result.winner, end: r.a.result.winner >= 0 ? r.a.result.endTick : -1 }).toEqual(want);
         expect(r.badIdentity).toEqual([]);

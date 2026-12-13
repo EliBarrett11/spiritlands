@@ -197,7 +197,9 @@ describe('walkways', () => {
     const q = new CommandQueue();
     const ais = [new RivalAI(0), new RivalAI(1)];
     const placed: SimEvent[] = [];
-    for (let t = 0; t < 9000; t++) {
+    // 15 minutes in test:full; 10 in `npm test` (stage 13: under 90 s).
+    const ticks = process.env.SPIRIT_FULL ? 9000 : 6000;
+    for (let t = 0; t < ticks; t++) {
       for (const ai of ais) for (const c of ai.think(s)) q.push(c as Command);
       step(s, q.take(s.tick));
       for (const e of s.events) if (e.type === 'sitePlaced') placed.push(e);

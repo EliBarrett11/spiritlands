@@ -8,10 +8,11 @@ import { FakeNet, startMatch } from './harness';
 import { scripted } from './script';
 import { SUM_EVERY } from '../../src/net/protocol';
 
-const TICKS = 3_000;
+// 3,000 ticks in test:full; 1,500 in `npm test` (stage 13: under 90 s).
+const TICKS = process.env.SPIRIT_FULL ? 3_000 : 1_500;
 
 describe('lockstep end to end', () => {
-  it('4 clients, 2 scripted humans and 2 AIs, 3,000 ticks in step through the relay', () => {
+  it(`4 clients, 2 scripted humans and 2 AIs, ${TICKS} ticks in step through the relay`, () => {
     const t0 = performance.now();
     const net = new FakeNet({ seed: 7 });
     const players = [

@@ -34,7 +34,8 @@ export function spellOrderErrors(m: MatchState, ai: RivalAI, tribe: number, o: S
  * Plays an AI-against-AI match on two sims side by side, each with its own
  * pair of AIs. Returns the result, tick cost, and checks along the way.
  */
-export function aiMatch(seed: number, maxTicks: number, diff: number = DIFF_NORMAL, watch?: (m: MatchState) => void): {
+/** `twinTicks`: the second sim (the in-step check) plays only this far; the default is the whole match. */
+export function aiMatch(seed: number, maxTicks: number, diff: number = DIFF_NORMAL, watch?: (m: MatchState) => void, twinTicks = Infinity): {
   a: MatchState; b: MatchState; diverged: number; badIdentity: string[]; spellErrors: string[]; ms: number; ticks: number;
   callerDeaths: number; ais: RivalAI[];
 } {
@@ -61,9 +62,11 @@ export function aiMatch(seed: number, maxTicks: number, diff: number = DIFF_NORM
     const ca = step(A.m, A.q.take(A.m.tick));
     ms += performance.now() - t0;
     ticks++;
-    for (const ai of B.ais) for (const c of ai.think(B.m)) B.q.push(c as Command);
-    const cb = step(B.m, B.q.take(B.m.tick));
-    if (diverged < 0 && ca !== cb) diverged = A.m.tick;
+    if (B.m.tick < twinTicks) {
+      for (const ai of B.ais) for (const c of ai.think(B.m)) B.q.push(c as Command);
+      const cb = step(B.m, B.q.take(B.m.tick));
+      if (diverged < 0 && ca !== cb) diverged = A.m.tick;
+    }
     if (watch) watch(A.m);
     for (const e of A.m.events) if (e.type === 'death' && e.role === ROLE_CALLER) callerDeaths++;
     if (A.m.tick % 100 === 0) {
