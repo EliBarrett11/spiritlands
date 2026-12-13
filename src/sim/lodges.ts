@@ -25,9 +25,11 @@
 
 import { idiv } from './fixed';
 import {
-  BT_BALLOON, BT_CAMPFIRE, BT_DOCK, BT_HUT, BUILDING_TYPES, CAMPFIRE_MAX, FACING_DIRS, buildingTypeOf, doorPoint,
-  footprintGrid, isComingSoon,
+  BT_BALLOON, BT_CAMPFIRE, BT_DOCK, BT_HUT, BT_TOWER, BUILDING_TYPES, CAMPFIRE_MAX, FACING_DIRS, buildingTypeOf, doorPoint,
+  footprintGrid, footprintPoint, isComingSoon, sideLo,
 } from './buildings';
+import { landMask } from './territory';
+import { explored } from './fog';
 import { campfireCount, stopDancers } from './campfire';
 import { cubePoint, FACES } from './planet';
 import { bfs } from './graph';
@@ -45,7 +47,7 @@ import {
 import { burnLodge, exitTower, fleeNow } from './combat';
 import { hasWoodRoom } from './woodpiles';
 import type { PlayerId } from './commands';
-import { circleFootprint, evictUnits, free, inPrayerRing, pathCrosses, refreshBlocked, wouldSeal } from './solid';
+import { circleFootprint, evictUnits, free, inPrayerRing, landPart, pathCrosses, refreshBlocked, wouldSeal } from './solid';
 import { disbandLine, updateTraining } from './trainline';
 import { updateVehicleYard } from './vehicles';
 
@@ -115,6 +117,21 @@ export const SPOT_SHORE = 8;
  * all round (trees may stand on it).
  */
 export const SPOT_WALKWAY = 9;
+/** Stage 14a: some footprint point is outside the tribe's land ("Outside your land: build a Lookout Tower here first"). */
+export const SPOT_TERRITORY = 10;
+/** Stage 14a: some footprint point is in another tribe's land (enemyLandAt names it). */
+export const SPOT_ENEMY_LAND = 11;
+/** Stage 14a: a Lookout Tower or Campfire on ground the tribe hasn't explored. */
+export const SPOT_UNEXPLORED = 12;
+/** Stage 14a: a Dock where the shore is too steep. */
+export const SPOT_CLIFF = 13;
+
+/**
+ * Stage 14a: how far under the sea (height units, one step each) the front
+ * row of a Dock's footprint may stand, on posts. The pier point, one further
+ * out, must still be water with room for a canoe (pierNode).
+ */
+export const DOCK_SHALLOW = 1;
 
 function h(w: World, u: number): number {
   return nodeHeight(w.graph, w.heights, u);
@@ -149,59 +166,230 @@ function blockedNodes(w: World): Set<number> {
   return out;
 }
 
-/** Whether a footprint covers a lodge's door or a circle's prayer ring. */
-function coversDoor(w: World, nodes: readonly number[]): boolean {
-  const set = new Set(nodes);
-  for (const e of w.entities.list) if (e.kind === KIND_LODGE && !e.dead && set.has(e.door)) return true;
-  for (const t of w.tribes) for (const u of nodes) if (inPrayerRing(w, t.homeNode, u)) return true;
-  return false;
+/**
+ * Stage 14a: what the placement rules look at, gathered once so a run of
+ * checks (the ghost's snapping, the AI's search) doesn't gather it per spot.
+ * Valid only until the state changes.
+ */
+export interface SpotContext {
+  /** Nodes under buildings, sites, wood piles, the circles (w.blocked). */
+  blocked: Set<number>;
+  /** Nodes with a standing tree. */
+  trees: Set<number>;
+  /** Every building's door. */
+  doors: Set<number>;
+  /** Every building's and site's footprint, and the Spirit Circles' (the walkway rule). */
+  walls: Set<number>;
+  /** The tribes' land (territory.ts landMask). */
+  land: Uint8Array;
+}
+
+export function spotContext(w: World): SpotContext {
+  const trees = new Set<number>();
+  const doors = new Set<number>();
+  const walls = new Set<number>();
+  for (const e of w.entities.list) {
+    if (e.dead) continue;
+    if (e.kind === KIND_TREE) trees.add(e.node);
+    else if (e.kind === KIND_LODGE) {
+      doors.add(e.door);
+      for (const u of footprintOf(w, e)) walls.add(u);
+    } else if (e.kind === KIND_CIRCLE) for (const u of circleFootprint(w, e.node)) walls.add(u);
+  }
+  return { blocked: blockedNodes(w), trees, doors, walls, land: landMask(w) };
+}
+
+/** One footprint or walkway point that breaks a placement rule, and which (SPOT_*). */
+export interface SpotProblem { node: number; reason: number }
+
+/**
+ * Stage 14a: whether footprint index `k` (footprintAt order: deepest row
+ * first) is in the front row of a Dock, the row that may stand on posts in
+ * shallow water.
+ */
+export function dockFrontRow(btype: number, k: number): boolean {
+  if (btype !== BT_DOCK) return false;
+  const t = BUILDING_TYPES[btype]!;
+  return k >= (t.depth - 1) * t.width;
+}
+
+/** Whether footprint point `k` at height `hu` stands on posts (a Dock's front row in the water). */
+function onPosts(btype: number, k: number, hu: number): boolean {
+  return hu <= 0 && dockFrontRow(btype, k);
 }
 
 /**
- * Whether a building of type `btype` (default: the hut) can go here (SPOT_OK)
- * or why not. Used by both the client's ghost and the sim.
+ * The placement rules (see checkLodgeSpot). With `out` null it returns the
+ * first rule broken (SPOT_OK if none); with `out` it checks every rule and
+ * adds each point that breaks one, returning the first reason all the same.
+ * Every rule broken adds at least one point, so `out` stays empty exactly
+ * when the spot is fine.
  */
-export function checkLodgeSpot(w: World, face: number, i: number, j: number, facing: number = 0, btype: number = BT_HUT): number {
+function spotRules(
+  w: World, ctx: SpotContext | null, face: number, i: number, j: number, facing: number, btype: number, tribe: number,
+  out: SpotProblem[] | null,
+): number {
   const isInt = (v: unknown) => typeof v === 'number' && (v | 0) === v;
   if (!isInt(face) || !isInt(i) || !isInt(j) || !BUILDING_TYPES[btype]) return SPOT_EDGE;
   const f = validFacing(facing) ? facing : 0;
   const nodes = footprintAt(w, face, i, j, btype, f);
-  if (!nodes) return SPOT_EDGE;
+  if (!nodes) {
+    if (out) for (const u of onFaceFootprint(w, face, i, j, btype, f)) out.push({ node: u, reason: SPOT_EDGE });
+    return SPOT_EDGE;
+  }
+  let first = SPOT_OK;
+  const fail = (reason: number, us: Iterable<number>): boolean => {
+    if (first === SPOT_OK) first = reason;
+    if (!out) return true;
+    for (const u of us) out.push({ node: u, reason });
+    return false;
+  };
+  const c = ctx ?? spotContext(w);
+  // Stage 14a: land. No building on another tribe's land; a tower or a
+  // Campfire anywhere explored, anything else only on the tribe's own land.
+  if (isInt(tribe) && tribe >= 0 && tribe < 8) {
+    const own = 1 << tribe;
+    const enemy = nodes.filter((u) => (c.land[u]! & ~own) !== 0);
+    if (enemy.length > 0 && fail(SPOT_ENEMY_LAND, enemy)) return first;
+    if (btype === BT_TOWER || btype === BT_CAMPFIRE) {
+      const dark = nodes.filter((u) => !explored(w, tribe, u));
+      if (dark.length > 0 && fail(SPOT_UNEXPLORED, dark)) return first;
+    } else {
+      const outside = nodes.filter((u) => (c.land[u]! & own) === 0 && (c.land[u]! & ~own) === 0);
+      if (outside.length > 0 && fail(SPOT_TERRITORY, outside)) return first;
+    }
+  }
+  // Water: none, but a Dock's front row may stand on posts in shallow water.
+  const wet: number[] = [];
   let lo = Infinity, hi = -Infinity;
-  for (const u of nodes) {
-    const hu = h(w, u);
-    if (hu <= 0) return SPOT_WATER;
+  for (let k = 0; k < nodes.length; k++) {
+    const hu = h(w, nodes[k]!);
+    if (hu <= 0 && !(onPosts(btype, k, hu) && hu >= -DOCK_SHALLOW)) wet.push(nodes[k]!);
+    // (The slope is of the ground the builders level: not a Dock's posts.)
+    if (onPosts(btype, k, hu)) continue;
     if (hu < lo) lo = hu;
     if (hu > hi) hi = hu;
   }
-  if (hi - lo > LODGE_MAX_SLOPE) return SPOT_STEEP;
+  if (wet.length > 0 && fail(SPOT_WATER, wet)) return first;
+  if (hi - lo > LODGE_MAX_SLOPE) {
+    const ends = nodes.filter((u, k) => (h(w, u) === hi || h(w, u) === lo) && !onPosts(btype, k, h(w, u)));
+    if (fail(btype === BT_DOCK ? SPOT_CLIFF : SPOT_STEEP, ends)) return first;
+  }
   // Stage 9b: the Dock's pier reaches out over water from the middle of its front.
-  if (btype === BT_DOCK && pierNode(w, face, i, j, f) < 0) return SPOT_SHORE;
-  for (const u of nodes) if (w.terrain[u] !== GROUND_PLAIN) return SPOT_GROUND;
-  if (spotBlocked(w, nodes, blockedNodes(w))) return SPOT_BLOCKED;
-  if (coversDoor(w, nodes)) return SPOT_DOOR;
-  if (!walkwayClear(w, face, i, j, f, btype)) return SPOT_WALKWAY;
-  if (findDoor(w, nodes, face, i, j, f, btype) < 0) return SPOT_DOOR;
-  if (wouldSeal(w, nodes)) return SPOT_SEALS;
-  return SPOT_OK;
+  if (btype === BT_DOCK && pierNode(w, face, i, j, f) < 0) {
+    const n = w.graph.n;
+    const [pi, pj] = doorPoint(i, j, BT_DOCK, f);
+    const at = pi >= 0 && pj >= 0 && pi < n && pj < n ? [w.graph.topo.uniqueOf[(face * n + pj) * n + pi]!] : nodes.slice(-BUILDING_TYPES[btype]!.width);
+    if (fail(SPOT_SHORE, at)) return first;
+  }
+  const ground = nodes.filter((u) => w.terrain[u] !== GROUND_PLAIN);
+  if (ground.length > 0 && fail(SPOT_GROUND, ground)) return first;
+  // (Stage 14a: trees don't stop a Dock: its builders fell them, see createLodge.)
+  const inWay = nodes.filter((u) => w.locked[u] || c.blocked.has(u) || (c.trees.has(u) && btype !== BT_DOCK));
+  if (inWay.length > 0 && fail(SPOT_BLOCKED, inWay)) return first;
+  const onDoor = nodes.filter((u) => c.doors.has(u) || w.tribes.some((t) => inPrayerRing(w, t.homeNode, u)));
+  if (onDoor.length > 0 && fail(SPOT_DOOR, onDoor)) return first;
+  // Stage 10: a clear walkway all round.
+  const ring = footprintGrid(w.graph.topo, w.graph.n, face, i, j, btype, f, 1) ?? [];
+  const inside = new Set(nodes);
+  const lane = ring.filter((u) => !inside.has(u) && c.walls.has(u));
+  if (lane.length > 0 && fail(SPOT_WALKWAY, lane)) return first;
+  if (findDoor(w, nodes, face, i, j, f, btype) < 0 && fail(SPOT_DOOR, ring.filter((u) => !inside.has(u)))) return first;
+  if (wouldSeal(w, nodes, c.walls) && fail(SPOT_SEALS, nodes)) return first;
+  return first;
+}
+
+/** The footprint points that are on the face (for a footprint running off it). */
+function onFaceFootprint(w: World, face: number, i: number, j: number, btype: number, facing: number): number[] {
+  const t = BUILDING_TYPES[btype]!;
+  const n = w.graph.n;
+  const out: number[] = [];
+  if (face < 0 || face > 5) return out;
+  for (let b = sideLo(t.depth); b < sideLo(t.depth) + t.depth; b++) {
+    for (let a = sideLo(t.width); a < sideLo(t.width) + t.width; a++) {
+      const [gi, gj] = footprintPoint(i, j, facing, a, b);
+      if (gi >= 0 && gj >= 0 && gi < n && gj < n) out.push(w.graph.topo.uniqueOf[(face * n + gj) * n + gi]!);
+    }
+  }
+  return out;
 }
 
 /**
- * Stage 10: whether the ring of points just round a footprint (corners
- * included) is clear of every other building's footprint: lodges of any
- * tribe, sites, wrecks and the Spirit Circles.
+ * Whether a building of type `btype` (default: the hut) can go here (SPOT_OK)
+ * or why not (the first rule it breaks). Used by the client's ghost, the sim
+ * (PlaceBuilding) and the relay alike. Stage 14a: `tribe` is the placing
+ * tribe, for the land rules; below 0 they are skipped (debug scenes, tests).
+ * `ctx` (spotContext) may be passed to save gathering it again.
  */
-function walkwayClear(w: World, face: number, i: number, j: number, facing: number, btype: number): boolean {
-  const ring = new Set(footprintGrid(w.graph.topo, w.graph.n, face, i, j, btype, facing, 1) ?? []);
-  for (const e of w.entities.list) {
-    if (e.dead) continue;
-    if (e.kind === KIND_LODGE) {
-      for (const u of footprintOf(w, e)) if (ring.has(u)) return false;
-    } else if (e.kind === KIND_CIRCLE) {
-      for (const u of circleFootprint(w, e.node)) if (ring.has(u)) return false;
-    }
+export function checkLodgeSpot(
+  w: World, face: number, i: number, j: number, facing: number = 0, btype: number = BT_HUT, tribe: number = -1,
+  ctx: SpotContext | null = null,
+): number {
+  return spotRules(w, ctx, face, i, j, facing, btype, tribe, null);
+}
+
+/**
+ * Stage 14a: every footprint and walkway-ring point that breaks a placement
+ * rule, with the rule (SPOT_*), for the ghost's red cells. Empty exactly
+ * when checkLodgeSpot gives SPOT_OK. (A point breaking several rules is listed once per rule.)
+ */
+export function spotProblems(
+  w: World, face: number, i: number, j: number, facing: number, btype: number, tribe: number,
+): SpotProblem[] {
+  const out: SpotProblem[] = [];
+  const first = spotRules(w, null, face, i, j, facing, btype, tribe, out);
+  // (Bad arguments: no points to show, but never an empty list for a bad spot.)
+  if (first !== SPOT_OK && out.length === 0) {
+    const n = w.graph.n;
+    const ok = (v: number) => typeof v === 'number' && (v | 0) === v;
+    if (ok(face) && ok(i) && ok(j) && face >= 0 && face <= 5 && i >= 0 && j >= 0 && i < n && j < n) {
+      out.push({ node: w.graph.topo.uniqueOf[(face * n + j) * n + i]!, reason: first });
+    } else out.push({ node: -1, reason: first });
   }
-  return true;
+  return out;
+}
+
+/**
+ * Stage 14a: the tribe (other than `tribe`) whose land a building here would
+ * stand on (the lowest such tribe id), or -1, so the client can name it.
+ */
+export function enemyLandAt(w: World, face: number, i: number, j: number, facing: number, btype: number, tribe: number): number {
+  const nodes = footprintAt(w, face, i, j, btype, validFacing(facing) ? facing : 0);
+  if (!nodes) return -1;
+  const land = landMask(w);
+  const own = tribe >= 0 && tribe < 8 ? 1 << tribe : 0;
+  let m = 0;
+  for (const u of nodes) m |= land[u]! & ~own;
+  return m === 0 ? -1 : 31 - Math.clz32(m & -m);
+}
+
+/**
+ * Stage 14a: per footprint point (footprintAt order), the height steps the
+ * builders will move it to level the site (0 where it is level already, and
+ * on a Dock's posts); empty if the footprint doesn't fit.
+ */
+export function levelWork(w: World, face: number, i: number, j: number, facing: number, btype: number): number[] {
+  const nodes = footprintAt(w, face, i, j, btype, validFacing(facing) ? facing : 0);
+  if (!nodes) return [];
+  const hs = nodes.map((u) => h(w, u));
+  const target = levelTargetOf(btype, hs);
+  return hs.map((hu, k) => (onPosts(btype, k, hu) ? 0 : Math.abs(hu - target)));
+}
+
+/** The height a site with these footprint heights is levelled to: the mean of its ground (not a Dock's posts), at least 1. */
+function levelTargetOf(btype: number, hs: readonly number[]): number {
+  let sum = 0, count = 0;
+  hs.forEach((hu, k) => {
+    if (onPosts(btype, k, hu)) return;
+    sum += hu;
+    count++;
+  });
+  return Math.max(1, count > 0 ? idiv(sum, count) : 1);
+}
+
+/** Whether footprint point `k` of a building stands on posts (a Dock's front row placed in the water: never levelled). */
+export function isPost(l: Lodge, k: number): boolean {
+  return onPosts(l.btype, k, l.ground[k] ?? 1);
 }
 
 /**
@@ -236,6 +424,14 @@ function spotBlocked(w: World, nodes: number[], blocked: Set<number>): boolean {
   for (const e of w.entities.list) {
     if (e.kind === KIND_TREE && !e.dead && set.has(e.node)) return true;
   }
+  return false;
+}
+
+/** Whether a footprint covers a lodge's door or a circle's prayer ring. */
+function coversDoor(w: World, nodes: readonly number[]): boolean {
+  const set = new Set(nodes);
+  for (const e of w.entities.list) if (e.kind === KIND_LODGE && !e.dead && set.has(e.door)) return true;
+  for (const t of w.tribes) for (const u of nodes) if (inPrayerRing(w, t.homeNode, u)) return true;
   return false;
 }
 
@@ -315,11 +511,11 @@ export function createLodge(
   facing: number = defaultFacing(w, tribe, face, i, j), btype: number = BT_HUT,
 ): Lodge {
   const nodes = footprintAt(w, face, i, j, btype, facing)!;
-  let sum = 0;
-  for (const u of nodes) sum += h(w, u);
-  const target = Math.max(1, idiv(sum, nodes.length));
+  const hs = nodes.map((u) => h(w, u));
+  // (Stage 14a: a Dock's posts in the water aren't levelled.)
+  const target = levelTargetOf(btype, hs);
   // Stage 10: a flat spot needs no levelling: it starts at hauling.
-  const flat = nodes.every((u) => h(w, u) === target);
+  const flat = hs.every((hu, k) => hu === target || onPosts(btype, k, hu));
   const anchor = w.graph.topo.uniqueOf[(face * w.graph.n + j) * w.graph.n + i]!;
   const [x, y] = nodeCoords(w.graph, anchor, face);
   const type = BUILDING_TYPES[btype]!;
@@ -329,13 +525,22 @@ export function createLodge(
     queue: 0, trainTimer: 0, trainee: -1,
     built: built ? 1 : 0, phase: flat ? LODGE_HAUL : LODGE_LEVEL, levelTarget: target,
     delivered: built ? type.cost : 0, progress: built ? BUILD_WORK : 0,
-    ground: nodes.map((u) => h(w, u)), occupants: 0, breedTimer: 0,
+    ground: hs, occupants: 0, breedTimer: 0,
     wreck: 0, door: door >= 0 ? door : anchor, workers: 0, facing, fire: 0, fireDmg: 0, garrison: -1,
     line: [],
   });
+  // Stage 14a: trees on a Dock's ground are felled; their logs go to the site.
+  if (btype === BT_DOCK) {
+    const set = new Set(nodes);
+    for (const e of w.entities.list) {
+      if (e.kind !== KIND_TREE || e.dead || !set.has(e.node)) continue;
+      if (!built) lodge.delivered = Math.min(type.cost, lodge.delivered + e.logs);
+      removeEntity(w.entities, e);
+    }
+  }
   if (built) {
-    for (const u of nodes) setNodeHeight(w, u, target);
-    lodge.ground = nodes.map(() => target);
+    nodes.forEach((u, k) => { if (!onPosts(btype, k, hs[k]!)) setNodeHeight(w, u, target); });
+    lodge.ground = hs.map((hu, k) => (onPosts(btype, k, hu) ? hu : target));
   }
   refreshBlocked(w);
   return lodge;
@@ -393,7 +598,8 @@ export function orderPlace(
   const isInt = (v: unknown) => typeof v === 'number' && (v | 0) === v;
   const f = validFacing(facing) ? facing
     : isInt(fi) && isInt(ii) && isInt(jj) && fi >= 0 && fi <= 5 ? defaultFacing(w, tribe, fi, ii, jj) : 0;
-  if (checkLodgeSpot(w, fi, ii, jj, f, btype) !== SPOT_OK) {
+  // (Stage 14a: with the tribe's land rules.)
+  if (checkLodgeSpot(w, fi, ii, jj, f, btype, tribe.id) !== SPOT_OK) {
     w.events.push({ type: 'placeFailed', player });
     return false;
   }
@@ -465,7 +671,13 @@ export function wreckLodge(w: World, e: Lodge, ticks: number, raid: boolean): vo
   }
   // Stage 9b: a Campfire's dancers stop.
   if (e.btype === BT_CAMPFIRE) stopDancers(w, e);
-  // Training stops (the unit in training is lost in the fire), and the line breaks up (stage 10).
+  // Training stops, and the line breaks up (stage 10). Stage 14a: the Kin in
+  // training comes out of the door unhurt, still a Kin.
+  if (e.trainTimer > 0 && e.trainee >= 0 && BUILDING_TYPES[e.btype]!.trains >= 0) {
+    const k = spawnKinAt(w, e.tribe, e.door);
+    w.events.push({ type: 'trainCancelled', lodge: e.id, unit: k.id, node: e.door });
+    if (raid) fleeNow(w, k);
+  }
   disbandLine(w, e);
   e.queue = 0;
   e.trainTimer = 0;
@@ -490,7 +702,8 @@ export function checkLodgeGround(w: World, changed: Uint8Array): void {
       const u = nodes[k]!;
       if (!changed[u]) continue;
       const hu = h(w, u);
-      if (hu <= 0 || Math.abs(hu - e.ground[k]!) > WRECK_DELTA) hit = true;
+      // (Stage 14a: a Dock's posts stand in the water; only a big change moves them.)
+      if ((hu <= 0 && !isPost(e, k)) || Math.abs(hu - e.ground[k]!) > WRECK_DELTA) hit = true;
     }
     if (!hit) continue;
     if (!e.built) {
@@ -507,19 +720,17 @@ export function checkLodgeGround(w: World, changed: Uint8Array): void {
  * its footprint of the height steps to the target), or -1 off the map.
  */
 export function levelJumpsAt(w: World, face: number, i: number, j: number, btype: number, facing: number): number {
-  const nodes = footprintAt(w, face, i, j, btype, facing);
-  if (!nodes) return -1;
-  let sum = 0;
-  for (const u of nodes) sum += h(w, u);
-  const target = Math.max(1, idiv(sum, nodes.length));
+  const work = levelWork(w, face, i, j, facing, btype);
+  if (work.length === 0) return -1;
   let jumps = 0;
-  for (const u of nodes) jumps += Math.abs(h(w, u) - target);
+  for (const d of work) jumps += d;
   return idiv(jumps + LEVEL_STEP - 1, LEVEL_STEP);
 }
 
 /** Stage 10: whether every footprint point of a site is at its target height. */
 export function siteLevel(w: World, l: Lodge): boolean {
-  for (const u of footprintOf(w, l)) if (h(w, u) !== l.levelTarget) return false;
+  const nodes = footprintOf(w, l);
+  for (let k = 0; k < nodes.length; k++) if (h(w, nodes[k]!) !== l.levelTarget && !isPost(l, k)) return false;
   return true;
 }
 
@@ -536,9 +747,11 @@ export function levelPoint(w: World, l: Lodge, kin: Kin): number {
     if (e.task === TASK_LEVEL || e.state === KIN_LEVELLING) claimed.add(e.jobNode);
   }
   let best = -1, bestOff = 0, bestD = 0;
-  for (const u of footprintOf(w, l)) {
+  const nodes = footprintOf(w, l);
+  for (let k = 0; k < nodes.length; k++) {
+    const u = nodes[k]!;
     const off = Math.abs(h(w, u) - l.levelTarget);
-    if (off === 0 || claimed.has(u)) continue;
+    if (off === 0 || claimed.has(u) || isPost(l, k)) continue;
     const d = chord2(w.graph.topo, kin.node, u);
     if (best < 0 || off > bestOff || (off === bestOff && d < bestD)) { best = u; bestOff = off; bestD = d; }
   }
@@ -551,7 +764,7 @@ export function levelPoint(w: World, l: Lodge, kin: Kin): number {
  */
 export function levelLanded(w: World, l: Lodge, kin: Kin, u: number): void {
   const k = footprintOf(w, l).indexOf(u);
-  if (k < 0) return;
+  if (k < 0 || isPost(l, k)) return;
   const hu = h(w, u);
   if (hu === l.levelTarget) return;
   const next = hu < l.levelTarget ? Math.min(l.levelTarget, hu + LEVEL_STEP) : Math.max(l.levelTarget, hu - LEVEL_STEP);
@@ -598,9 +811,13 @@ function staffSites(w: World): void {
 export function nearestFreeKin(w: World, site: Lodge): Kin | null {
   let best: Kin | null = null;
   let bestD = 0;
+  // (Stage 14a: only Kin on the same land as the building, who can walk to it:
+  // not one on an island, say a Wanderer won over across the water.)
+  const part = landPart(w, site.door);
   for (const e of w.entities.list) {
     if (e.kind !== KIND_KIN || e.dead || e.tribe !== site.tribe || e.state === KIN_WADING || e.role !== ROLE_KIN) continue;
     if (e.state === KIN_THROWN || e.state === KIN_DYING || e.state === KIN_ABOARD) continue;
+    if (part >= 0 && landPart(w, e.node) !== part) continue;
     let free = false;
     if (e.state === KIN_HOME) {
       const home = lodgeById(w, e.lodge);

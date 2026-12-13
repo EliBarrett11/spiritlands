@@ -106,7 +106,7 @@ describe('rival tribe', () => {
     expect(unitsOf(solo, 1).length).toBe(0);
   });
 
-  it('trains through commands, paying from its own tribe', () => {
+  it('trains through commands, from its own tribe (stage 14a: paying no wood)', () => {
     const s = createMatch(42, { rival: true });
     const q = new CommandQueue();
     const at = spotFor(s, 1, BT_SPEAR);
@@ -122,11 +122,11 @@ describe('rival tribe', () => {
     q.push(cmd(s, 1, { type: 'Train', building: l.id, count: 2 }));
     run(s, q, 1);
     expect(l.queue).toBe(2);
-    // (Stage 10: two of its Kin queue; each pays as it goes in.)
+    // (Stage 10: two of its Kin queue; stage 14a: they go in without paying.)
     expect(l.line.every((id) => (s.entities.byId.get(id) as Kin).tribe === 1)).toBe(true);
     const events: SimEvent[] = [];
     run(s, q, 2 * 150 + 1500, events, () => l.queue === 0 && events.filter((e) => e.type === 'trained').length === 2);
-    expect(s.tribes[1]!.woodUsed - blueUsed).toBe(6);
+    expect(s.tribes[1]!.woodUsed - blueUsed).toBe(0);
     const trained = events.filter((e): e is Extract<SimEvent, { type: 'trained' }> => e.type === 'trained');
     expect(trained.length).toBe(2);
     for (const t of trained) {

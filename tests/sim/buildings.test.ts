@@ -16,6 +16,7 @@ import {
 import {
   LINE_MAX, LODGE_BUILD, LODGE_LEVEL, SPOT_OK, checkLodgeSpot, createLodge, footprintOf, waitingForWood,
 } from '../../src/sim/lodges';
+import { expectedKin } from '../../src/sim/outcome';
 import { addWood, takeWoodNear } from '../../src/sim/woodpiles';
 import { MAX_HP } from '../../src/sim/spirit';
 import { JOB_TRAINLINE, type SimEvent } from '../../src/sim/kin';
@@ -72,10 +73,11 @@ describe('building table', () => {
       return [t.width, t.depth, t.cost, t.hp, t.trains, t.trainWood, t.trainTicks];
     };
     expect(row(BT_HUT)).toEqual([3, 3, 5, 300, -1, 0, 0]);
-    expect(row(BT_SPEAR)).toEqual([4, 2, 8, 400, ROLE_SPEAR, 3, 150]);
-    expect(row(BT_EMBER)).toEqual([3, 3, 10, 400, ROLE_EMBER, 4, 200]);
-    expect(row(BT_TRUTH)).toEqual([3, 3, 10, 400, ROLE_TRUTH, 4, 200]);
-    expect(row(BT_SHADE)).toEqual([4, 3, 8, 400, ROLE_SHADE, 3, 150]);
+    // (Stage 14a: training costs no wood; Shieldbearer and Shade 12 s, Emberthrower and Truthsinger 16 s.)
+    expect(row(BT_SPEAR)).toEqual([4, 2, 8, 400, ROLE_SPEAR, 0, 120]);
+    expect(row(BT_EMBER)).toEqual([3, 3, 10, 400, ROLE_EMBER, 0, 160]);
+    expect(row(BT_TRUTH)).toEqual([3, 3, 10, 400, ROLE_TRUTH, 0, 160]);
+    expect(row(BT_SHADE)).toEqual([4, 3, 8, 400, ROLE_SHADE, 0, 120]);
     expect(row(BT_TOWER)).toEqual([2, 2, 4, 250, -1, 0, 0]);
     expect(TRAIN_QUEUE_MAX).toBe(5);
     expect(TICKS_PER_SECOND).toBe(TICK_RATE);
@@ -180,7 +182,7 @@ function lodgeWith(k: number, wood: number, seed = 42): { s: MatchState; l: Lodg
 describe('training', () => {
   for (const k of UNIT_LODGES) {
     const t = BUILDING_TYPES[k]!;
-    it(`${t.name}: one unit costs a Kin and ${t.trainWood} wood, takes ${t.trainTicks / TICK_RATE} s and comes out of the door`, () => {
+    it(`${t.name}: one unit costs a Kin (stage 14a: no wood), takes ${t.trainTicks / TICK_RATE} s and comes out of the door`, () => {
       const { s, l, q } = lodgeWith(k, 20);
       const tribe = s.tribes[0]!;
       const usedBefore = tribe.woodUsed;
@@ -221,39 +223,68 @@ describe('training', () => {
     expect(doneAt - startAt).toBe(BUILDING_TYPES[BT_EMBER]!.trainTicks);
   }, 30000);
 
-  it('lines up the Kin sent, pays the wood as each goes in, waits for wood and trains them one after another', () => {
-    // (Stage 10: Train sends Kin to queue in the line; each pays as it goes in.)
-    const { s, l, q } = lodgeWith(BT_SPEAR, 12);
+  it('stage 14a: a line of 3 Kin with no wood turns into 3 Shieldbearers in 3 x the training time, the wood untouched', () => {
+    const { s, l, q } = lodgeWith(BT_SPEAR, 0);
+    const tribe = s.tribes[0]!;
     const events: SimEvent[] = [];
-    q.push({ type: 'Train', tick: s.tick, player: 0, building: l.id, count: 5 });
+    q.push({ type: 'Train', tick: s.tick, player: 0, building: l.id, count: 3 });
     runFor(s, q, 1, events);
-    expect(l.line.length).toBe(5);
-    expect(l.queue).toBe(5);
-    // Nothing is paid until one goes in.
-    expect(s.tribes[0]!.wood).toBe(12);
-    // Keep the wood to what is left of the 12 (no gathering into the piles).
-    let paid = 0;
-    runFor(s, q, 5 * 150 + 1500, events, () => {
+    expect(l.line.length).toBe(3);
+    const used = tribe.woodUsed;
+    const ticks = BUILDING_TYPES[BT_SPEAR]!.trainTicks;
+    let firstIn = -1, lastOut = -1, emptied = 0;
+    // (The wood gathered meanwhile is taken away again, so the store stays empty.)
+    runFor(s, q, 3 * ticks + 600, events, () => {
       for (const e of s.events) {
-        if (e.type !== 'trainStart') continue;
-        // Each pays as it goes in.
-        expect(s.tribes[0]!.wood).toBe(12 - paid - 3);
-        paid += 3;
+        if (e.type === 'trainStart' && firstIn < 0) firstIn = s.tick;
+        if (e.type === 'trained') lastOut = s.tick;
+        if (e.type === 'trainStart') expect(tribe.woodUsed - emptied).toBe(used);
       }
-      if (s.tribes[0]!.wood > 12 - paid) setWood(s, 12 - paid);
+      const before = tribe.woodUsed;
+      if (tribe.wood > 0) setWood(s, 0);
+      emptied += tribe.woodUsed - before;
+      // Nobody waits at the door for wood (no log over its head).
+      for (const k of kinOf(s)) expect(waitingForWood(s, k)).toBe(false);
     });
-    // 12 wood pays for 4 at 3 each; the fifth waits at the front for wood.
-    expect(events.filter((e) => e.type === 'trained').length).toBe(4);
-    expect(paid).toBe(12);
-    expect(l.line.length).toBe(1);
-    const front = s.entities.byId.get(l.line[0]!) as Kin;
-    expect(waitingForWood(s, front)).toBe(true);
-    setWood(s, 3);
-    runFor(s, q, 300, events);
-    expect(events.filter((e) => e.type === 'trained').length).toBe(5);
-    expect(kinOf(s).filter((e) => e.role === ROLE_SPEAR).length).toBe(5);
+    expect(events.filter((e) => e.type === 'trained').length).toBe(3);
+    expect(kinOf(s).filter((e) => e.role === ROLE_SPEAR).length).toBe(3);
+    expect(tribe.woodUsed - emptied).toBe(used);
+    // One at a time, each going in as the last comes out: 3 x the time, start to end.
+    expect(lastOut - firstIn).toBe(3 * ticks);
     expect(l.queue).toBe(0);
     expect(TRAIN_QUEUE_MAX).toBeLessThanOrEqual(LINE_MAX);
+  }, 60000);
+
+  it('stage 14a: wrecking the lodge mid-training lets the Kin out of the door, unhurt and still a Kin', () => {
+    const { s, l, q } = lodgeWith(BT_SPEAR, 0);
+    const tribe = s.tribes[0]!;
+    q.push({ type: 'Train', tick: s.tick, player: 0, building: l.id, count: 1 });
+    const events: SimEvent[] = [];
+    for (let t = 0; t < 1500 && l.trainTimer === 0; t++) runFor(s, q, 1, events);
+    expect(l.trainTimer).toBeGreaterThan(0);
+    const kinBefore = kinOf(s).filter((e) => e.role === ROLE_KIN).length;
+    expect(expectedKin(tribe)).toBe(kinBefore);
+    // Burnt down in the next tick (as a raid does it).
+    l.hp = 1;
+    l.fire = 1;
+    l.fireDmg = 100;
+    runFor(s, q, 1, events);
+    expect(l.wreck).toBeGreaterThan(0);
+    const out = s.events.find((e) => e.type === 'trainCancelled') as { unit: number; node: number } | undefined;
+    expect(out).toBeDefined();
+    const k = s.entities.byId.get(out!.unit) as Kin;
+    expect(k.role).toBe(ROLE_KIN);
+    expect(k.tribe).toBe(0);
+    expect(k.hp).toBe(MAX_HP[ROLE_KIN]);
+    expect(out!.node).toBe(l.door);
+    expect(s.events.some((e) => e.type === 'death')).toBe(false);
+    expect(l.trainTimer).toBe(0);
+    runFor(s, q, 100, events);
+    expect(events.filter((e) => e.type === 'trained').length).toBe(0);
+    expect(k.dead).toBe(0);
+    // Counted as a Kin again (the stats agree with what is on the map).
+    expect(kinOf(s).filter((e) => e.role === ROLE_KIN).length).toBe(kinBefore + 1);
+    expect(expectedKin(tribe)).toBe(kinBefore + 1);
   }, 60000);
 
   it('ignores Train for huts, towers, sites, other players and bad input', () => {
