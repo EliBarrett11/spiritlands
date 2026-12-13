@@ -344,7 +344,7 @@ export class Alerts {
 
   /** Shows an alert for a few seconds; `target` is handed back on a click. */
   show(text: string, target: unknown, now: number): void {
-    const spirit = /awaken/i.test(text);
+    const spirit = /awaken|charge it/i.test(text); // stage 12: the charging hint is a spirit note, not an alarm
     this.banner.classList.toggle('spirit', spirit);
     (this.banner.firstChild as HTMLElement).innerHTML = glyph(spirit ? 'mana' : 'alert');
     this.text.innerHTML = '';
