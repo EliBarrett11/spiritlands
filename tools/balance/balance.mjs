@@ -6,6 +6,9 @@
 //
 //   npm run balance                 the whole sweep
 //   npm run balance -- 3,7,12       just these seeds (printed, nothing rewritten)
+//   npm run balance -- --ffa        stage 13: the 4-AI free-for-all sweep (seeds 1-12, Normal,
+//                                   slot k colour k; tools/balance/ffa.run.ts), rewriting
+//                                   tests/sim/ffa-recorded.json (`--ffa 3,5`: just those, printed)
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -44,10 +47,14 @@ const SWEEP = Array.from({ length: 20 }, (_, k) => k + 1);
  */
 export const QUICK = [34, 43, 44];
 
-const only = process.argv[2] ? process.argv[2].split(',').map(Number) : null;
+const ffa = process.argv[2] === '--ffa';
+const args = process.argv.slice(ffa ? 3 : 2);
+const only = args[0] ? args[0].split(',').map(Number) : null;
+/** Stage 13: the 4-AI sweep's seeds. */
+const FFA_SWEEP = Array.from({ length: 12 }, (_, k) => k + 1);
 // (QUICK_TRY=21,22,...: extra seeds to play while choosing new quick seeds; they go into latest.jsonl only.)
 const tryQuick = process.env.QUICK_TRY ? process.env.QUICK_TRY.split(',').map(Number) : [];
-const seeds = only ?? [...new Set([...SWEEP, ...QUICK, ...tryQuick])];
+const seeds = only ?? (ffa ? FFA_SWEEP : [...new Set([...SWEEP, ...QUICK, ...tryQuick])]);
 // (BALANCE_WORKERS=n: fewer worker processes, on a shared machine.)
 const workers = Math.max(1, Math.min(seeds.length, Number(process.env.BALANCE_WORKERS) || availableParallelism()));
 const dir = mkdtempSync(join(tmpdir(), 'spirit-balance-'));
@@ -61,7 +68,7 @@ await Promise.all(lots.map((lot, k) => new Promise((resolve, reject) => {
   const out = join(dir, `w${k}.jsonl`);
   const p = spawn('npx', ['vitest', 'run', '--config', 'tools/balance/balance.config.ts'], {
     cwd: root, stdio: ['ignore', 'ignore', 'inherit'], shell: process.platform === 'win32',
-    env: { ...process.env, SEEDS: lot.join(','), OUT: out },
+    env: { ...process.env, SEEDS: lot.join(','), OUT: out, FFA: ffa ? '1' : '0' },
   });
   p.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`sweep worker ${k} failed (${code})`))));
 })));
@@ -73,6 +80,25 @@ for (let k = 0; k < workers; k++) {
   for (const line of readFileSync(f, 'utf8').split('\n')) if (line.trim()) rows.push(JSON.parse(line));
 }
 rows.sort((a, b) => a.seed - b.seed);
+
+if (ffa) {
+  const hm = (t) => (t < 0 ? '90:00+' : `${Math.floor(t / 600)}:${String(Math.floor((t % 600) / 10)).padStart(2, '0')}`);
+  const COLOURS = ['Blue', 'Red', 'Yellow', 'Green'];
+  for (const r of rows) {
+    console.log(`seed ${String(r.seed).padStart(4)}  slot ${r.winner}  ${(COLOURS[r.colour] ?? 'none').padEnd(6)} ${hm(r.end).padStart(7)}  think ${r.think} step ${r.step} ms/tick`);
+  }
+  console.log(`${rows.length} seeds in ${Math.round((Date.now() - t0) / 1000)} s`);
+  if (!only) {
+    const recorded = {
+      $comment: 'Written by `npm run balance -- --ffa` (tools/balance/balance.mjs): four AIs on Normal, slot k colour k. Do not edit by hand.',
+      sweep: Object.fromEntries(rows.map((r) => [r.seed, { winner: r.winner, colour: r.colour, end: r.end }])),
+    };
+    writeFileSync(join(root, 'tests/sim/ffa-recorded.json'), JSON.stringify(recorded, null, 1) + '\n');
+    writeFileSync(join(root, 'tools/balance/ffa-latest.jsonl'), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    console.log('wrote tests/sim/ffa-recorded.json and tools/balance/ffa-latest.jsonl');
+  }
+  process.exit(0);
+}
 
 const mmss = (t) => (t < 0 ? '60:00+' : `${Math.floor(t / 600)}:${String(Math.floor((t % 600) / 10)).padStart(2, '0')}`);
 const name = (w) => (w === 0 ? 'Bison' : w === 1 ? 'Heron' : 'none');

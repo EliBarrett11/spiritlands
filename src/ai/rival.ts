@@ -104,6 +104,29 @@
 //     she heals fast) and stays until she is above CALLER_BACK_HP; late in
 //     the match she no longer goes home.
 //
+//   Several enemies (stage 13)
+//   - It plays any tribe slot (new RivalAI(tribeId, ...)). updateTarget picks
+//     targetTribe each look: the tribe that hit its units or went for its
+//     things most recently within ATTACK_MEMORY (3 minutes), else the nearest
+//     it has found (a walk from home, a step onto water counting WATER_STEP),
+//     lower id on ties; -1 while it has found no one. Held while a wave is out.
+//     Late in a match of three or four tribes, a tribe down to FINISH_MAX
+//     known buildings is finished off first.
+//   - Waves (findGoal), Shade raids, balloon raids and Fire Mountain go for the
+//     target tribe's things (any enemy's when none of its are known); fights
+//     take on any enemy warrior in reach; spells try the target tribe's
+//     things first, and every other tribe's units count as enemies in the
+//     fairness rules. Scouting goes on until a building of every enemy tribe
+//     standing is known.
+//   - With three or four tribes: each AI thinks on its own tick of the
+//     AI_THINK_TICKS (thinkPhase); a wave with nothing of its target known
+//     looks round that tribe's home (SEARCH_RINGS); the late game's joiners
+//     go in batches of LATE_JOIN_MIN. (Two-tribe play is as before there.)
+//   - Any count of tribes: members idle on one spot while the wave goes for a
+//     goal are walked there in parts (waypoint); a canoe wave ashore for
+//     SEA_RAID_AFTER raids on its own; one that got no one aboard sends the
+//     next waves on foot for SEA_RETRY.
+//
 // Gathering, building and moving into lodges are the Kin's own behaviour.
 
 import type { Command, CommandPayload, PlayerId } from '../sim/commands';
@@ -111,10 +134,10 @@ import type { MatchState } from '../sim/state';
 import { bfs } from '../sim/graph';
 import { chord2 } from '../sim/topology';
 import { isqrt } from '../sim/fixed';
-import { nodeHeight } from '../sim/pathfind';
+import { MAX_CLIMB, nodeHeight } from '../sim/pathfind';
 import {
   type Kin, type Lodge, type Vehicle, CANOE_SEATS, KIND_BALLOON, KIND_CANOE, VEH_IDLE, vehiclesOf, KIND_CIRCLE, KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_CALLER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SPEAR, ROLE_TRUTH,
-  ROLE_WANDERER, isRaptor as isRaptorUnit,
+  ROLE_WANDERER, isRaptor as isRaptorUnit, kinOf,
 } from '../sim/entities';
 import { TREE_FULL } from '../sim/trees';
 import {
@@ -290,6 +313,31 @@ export const SCOUT_MIN_KIN = 4;
 /** The Spiritcaller goes home below CALLER_RETREAT_HP per cent of her health and back out above this. */
 export const CALLER_BACK_HP = 80;
 
+// --- stage 13: several enemies
+/** A tribe that hit its units or went for its things within this long is the one it goes for (most recent first). */
+export const ATTACK_MEMORY = 3 * 60 * SECOND;
+/** In the walk to an enemy home, a step onto water counts this many (a bridge or a canoe crosses it). */
+export const WATER_STEP = 2;
+/** Late in a match of three or four tribes, a tribe with this many known buildings or fewer is finished off first. */
+export const FINISH_MAX = 2;
+/** Walking distances to the enemy homes are worked out again this often (bridges and sculpting change the land). */
+export const WALK_EVERY = 60 * SECOND;
+
+/** Stage 13: a wave with nothing of the target tribe known looks round its home: spots out of sight this long. */
+export const HOME_RECHECK = 3 * 60 * SECOND;
+/** ...the home, then rings of (radius cells, points) round it. */
+export const SEARCH_RINGS: readonly (readonly [number, number])[] = [[8, 4], [16, 6], [24, 8], [32, 10]];
+/** Stage 13 (three or four tribes): late in the match, those at home join the wave out in batches of at least this many. */
+export const LATE_JOIN_MIN = 6;
+/** A stuck member is sent this many steps along the walk to the goal first. */
+export const WAYPOINT_STEPS = 24;
+/** At most this many waypoint searches a look. */
+export const WAYPOINT_SEARCHES = 4;
+/** After a canoe wave in which no one got aboard, waves go on foot for this long. */
+export const SEA_RETRY = 6 * 60 * SECOND;
+/** A wave landed by canoe raids on its own this long after it lands (the next wave can then go). */
+export const SEA_RAID_AFTER = 4 * 60 * SECOND;
+
 /** A wave's goal while it searches for the enemy (goalNode is then searchNode). */
 export const GOAL_SEARCH = -2;
 
@@ -393,6 +441,8 @@ export class RivalAI {
   /** Stage 11: enemy Spirit Circles it has had in sight while it knew of nothing else (findGoal). */
   circlesSeen = new Set<number>();
   private last = new Map<number, { node: number; target: number; still: number; hp: number }>();
+  /** Stage 13: members with nothing to do, where they stood and for how many looks (sent part of the way when stuck). */
+  private idleAt = new Map<number, { node: number; goal: number; n: number; via: boolean }>();
   /** Spells the AI has ordered, with what it counted at the target (for tests and the debug HUD). */
   spellOrders: SpellOrder[] = [];
   /** Stage 9: tier 3 spells cast since the last wave set out. */
@@ -446,12 +496,34 @@ export class RivalAI {
   fieldSeen = new Map<number, number>();
   /** Stage 12: the most it has counted there (for the sweep). */
   fieldPeak = 0;
+  /** Stage 13: the tick a canoe wave last failed to board anyone (-1: never). */
+  seaFailAt = -1;
   /** Stage 11b: waves sent by canoe (for tests and the sweep). */
   canoeWaves = 0;
   /** Stage 11b (Hard): the balloon raid under way, if any (phase 0 boarding, 1 flying to land). */
   raid: { vehicle: number; units: number[]; target: number; phase: number; tick: number; tries: number; drop: number } | null = null;
   /** Stage 11b: balloon raids that landed (for tests and the sweep). */
   balloonRaids = 0;
+  /**
+   * Stage 13: the tribe it goes for (-1: none found yet): the one that
+   * attacked it most recently within ATTACK_MEMORY, else the nearest it has
+   * found (walking distance from home, water steps counting double). Late in a
+   * match of three or four tribes a tribe down to FINISH_MAX known buildings
+   * comes first. Held while a wave is out.
+   */
+  targetTribe = -1;
+  /** Stage 13: per tribe id, the last tick that tribe hit its units or went for its things (-1: never). */
+  attackedAt: number[] = [];
+  /** Stage 13: per tribe id, whether it has found that tribe (a building, a unit or its circle seen, or attacked by it). */
+  found: boolean[] = [];
+  /** Stage 13: per tribe id, the walk from home to that tribe's home (steps, a step onto water counting WATER_STEP), and when worked out. */
+  walk: number[] = [];
+  private walkAt = -1;
+  /** Stage 13: the spots round each enemy home a wave searches (by tribe id), and when it last had each in sight. */
+  private searchSpots = new Map<number, number[]>();
+  private lookedAt = new Map<number, number>();
+  /** Stage 13: the tick of its last look (hits since then are new). */
+  private lastLook = -1;
 
   constructor(readonly player: PlayerId, opts: RivalOptions = {}) {
     this.diff = DIFFICULTIES[opts.difficulty ?? DIFF_NORMAL] ?? DIFFICULTIES[DIFF_NORMAL]!;
@@ -461,7 +533,16 @@ export class RivalAI {
 
   /** Whether the AI thinks on this tick. */
   due(m: MatchState): boolean {
-    return m.tick % AI_THINK_TICKS === 0;
+    return m.tick % AI_THINK_TICKS === this.thinkPhase(m.tribes.length);
+  }
+
+  /**
+   * Stage 13: the tick in each AI_THINK_TICKS it thinks on. With three or
+   * four tribes each AI has its own (tribe id times AI_THINK_TICKS / n), so
+   * their looks don't all land on one tick; with two, 0 as before.
+   */
+  thinkPhase(tribes: number): number {
+    return tribes > 2 ? Math.floor((this.player % tribes) * AI_THINK_TICKS / tribes) : 0;
   }
 
   /** Tick the next wave is due (stage 8: every LATE_WAVE_EVERY once the match passes LATE_GAME). */
@@ -483,6 +564,7 @@ export class RivalAI {
     if (!tribe || tribe.defeated >= 0 || m.result.endTick >= 0) return [];
     const out: CommandPayload[] = [];
     const tick = m.tick + COMMAND_LEAD;
+    this.updateTarget(m, tribe.id, tribe.homeNode);
     if (this.diff.spells.includes(SP.SPELL_RAPTOR)) this.seeEnemyArmy(m, tribe.id);
 
     const units: Kin[] = [];
@@ -739,6 +821,119 @@ export class RivalAI {
     return sent;
   }
 
+  // --- stage 13: which tribe it goes for
+
+  /**
+   * Stage 13: notes who has attacked it since its last look and which
+   * tribes it has found, then picks the target tribe (targetTribe): the one
+   * that attacked it most recently within ATTACK_MEMORY (ties: the nearer,
+   * then the lower id), else the nearest found (walking distance from home,
+   * lower id on ties), else -1. While a wave is out the target is held
+   * (unless that tribe is beaten), so the wave and the alert agree.
+   * Reads only the match (and its own memory), so every copy of it agrees.
+   */
+  updateTarget(m: MatchState, tribe: number, home: number): void {
+    const n = m.tribes.length;
+    while (this.attackedAt.length < n) { this.attackedAt.push(-1); this.found.push(false); this.walk.push(-1); }
+    const enemy = (t: number) => t >= 0 && t < n && t !== tribe;
+    // Hits on its units since the last look (the unit keeps the tribe that last hurt it), and
+    // enemy units going for its units or buildings now.
+    for (const k of kinOf(m.entities)) {
+      if (k.tribe === tribe) {
+        if (enemy(k.hitBy) && k.hurtTick > this.lastLook && k.hurtTick <= m.tick) {
+          if (k.hurtTick > this.attackedAt[k.hitBy]!) this.attackedAt[k.hitBy] = k.hurtTick;
+        }
+        continue;
+      }
+      if (k.dead || !enemy(k.tribe) || k.target < 0) continue;
+      const t = m.entities.byId.get(k.target);
+      if (t && !t.dead && (t.kind === KIND_KIN || t.kind === KIND_LODGE) && t.tribe === tribe) this.attackedAt[k.tribe] = m.tick;
+    }
+    this.lastLook = m.tick;
+    // Found: a building known, a unit (not a Wanderer) in sight, its circle explored, or it attacked.
+    for (const l of this.known(m, tribe)) if (enemy(l.tribe)) this.found[l.tribe] = true;
+    for (let t = 0; t < n; t++) if (this.attackedAt[t]! >= 0) this.found[t] = true;
+    for (const e of m.entities.list) {
+      if (e.dead || (e.kind !== KIND_KIN && e.kind !== KIND_CIRCLE) || !enemy(e.tribe) || this.found[e.tribe]) continue;
+      if (e.kind === KIND_KIN) {
+        if (e.role !== ROLE_WANDERER && isActive(e) && e.state !== KIN_HOME && e.state !== KIN_TOWER && visibleTo(m, tribe, e)) this.found[e.tribe] = true;
+      } else if (e.kind === KIND_CIRCLE && (!m.fogOn || explored(m, tribe, e.node))) this.found[e.tribe] = true;
+    }
+    if (this.walkAt < 0 || m.tick - this.walkAt >= WALK_EVERY) this.walkHomes(m, tribe, home);
+    const alive = (t: number) => enemy(t) && m.tribes[t]!.defeated < 0;
+    // Held while a wave is out.
+    if (this.phase !== PHASE_HOME && alive(this.targetTribe)) return;
+    const nearer = (a: number, b: number) => this.walk[a]! < this.walk[b]! || (this.walk[a] === this.walk[b] && a < b);
+    let best = -1;
+    // Late in the match (three or four tribes), first a tribe down to FINISH_MAX known
+    // buildings or fewer (the fewest, then the nearest): finish it off before the rest.
+    if (n > 2 && this.late(m)) {
+      const count = new Array<number>(n).fill(0);
+      for (const l of this.known(m, tribe)) if (enemy(l.tribe)) count[l.tribe]!++;
+      for (let t = 0; t < n; t++) {
+        if (!alive(t) || !this.found[t] || count[t]! > FINISH_MAX) continue;
+        if (best < 0 || count[t]! < count[best]! || (count[t] === count[best] && nearer(t, best))) best = t;
+      }
+      if (best >= 0) { this.targetTribe = best; return; }
+    }
+    for (let t = 0; t < n; t++) {
+      const at = this.attackedAt[t]!;
+      if (!alive(t) || at < 0 || m.tick - at > ATTACK_MEMORY) continue;
+      if (best < 0 || at > this.attackedAt[best]! || (at === this.attackedAt[best] && nearer(t, best))) best = t;
+    }
+    if (best < 0) {
+      for (let t = 0; t < n; t++) if (alive(t) && this.found[t] && (best < 0 || nearer(t, best))) best = t;
+    }
+    this.targetTribe = best;
+  }
+
+  /**
+   * Stage 13: the walk from home to each enemy home, in steps, a step onto
+   * water counting WATER_STEP (a Land Bridge or a canoe takes it across; a
+   * plain walk over land would call a home over a narrow strait as far off
+   * as the far side of the planet). A search by cost buckets over the whole
+   * planet (about 25 000 points), once every WALK_EVERY: cheap.
+   */
+  private walkHomes(m: MatchState, tribe: number, home: number): void {
+    const n = m.tribes.length;
+    const g = m.graph;
+    const at = new Map<number, number>();
+    for (let t = 0; t < n; t++) if (t !== tribe) { this.walk[t] = -1; at.set(m.tribes[t]!.homeNode, t); }
+    let left = at.size;
+    const dist = new Int32Array(g.topo.uniqueCount).fill(-1);
+    const buckets: number[][] = [[home]];
+    dist[home] = 0;
+    for (let d = 0; d < buckets.length && left > 0; d++) {
+      const b = buckets[d];
+      if (!b) continue;
+      for (const u of b) {
+        if (dist[u] !== d) continue;
+        const t = at.get(u);
+        if (t !== undefined && this.walk[t]! < 0) { this.walk[t] = d; left--; }
+        const base = u * MAX_NEIGHBOURS;
+        for (let k = 0; k < g.count[u]!; k++) {
+          const v = g.nbr[base + k]!;
+          const dv = d + (land(m, v) ? 1 : WATER_STEP);
+          if (dist[v] >= 0 && dist[v]! <= dv) continue;
+          dist[v] = dv;
+          (buckets[dv] ??= []).push(v);
+        }
+      }
+    }
+    this.walkAt = m.tick;
+  }
+
+  /** Stage 13: whether an enemy thing of tribe `t` belongs to the target tribe (any enemy while there is none). */
+  private ofTarget(t: number): boolean {
+    return this.targetTribe < 0 || t === this.targetTribe;
+  }
+
+  /** Stage 13: the target tribe's things first, then the rest (order kept within each). */
+  private targetFirst<T extends { tribe: number }>(list: readonly T[]): T[] {
+    if (this.targetTribe < 0) return list.slice();
+    return [...list.filter((e) => e.tribe === this.targetTribe), ...list.filter((e) => e.tribe !== this.targetTribe)];
+  }
+
   // --- waves
 
   private waveOrders(m: MatchState, tribe: number, home: number, atHome0: Kin[], out: CommandPayload[]): void {
@@ -759,7 +954,10 @@ export class RivalAI {
     const topo = m.graph.topo;
     // Late in the match everyone at home joins the wave that's out.
     // (Stage 11b: not after a wave that went by water.)
-    if (late && !this.bySea && (this.phase === PHASE_GATHER || this.phase === PHASE_ATTACK) && atHome.length > 0) {
+    // (Stage 13: with three or four tribes, in batches of LATE_JOIN_MIN: the walk to a far
+    // tribe is long, and one at a time they were picked off on the way.)
+    const joinMin = m.tribes.length > 2 ? LATE_JOIN_MIN : 1;
+    if (late && !this.bySea && (this.phase === PHASE_GATHER || this.phase === PHASE_ATTACK) && atHome.length >= joinMin) {
       const join = atHome.map((k) => k.id);
       this.group = [...this.group, ...join].sort((x, y) => x - y);
       this.groupStart += join.length;
@@ -788,6 +986,7 @@ export class RivalAI {
         this.group = go.map((k) => k.id).sort((x, y) => x - y);
         this.unreachable.clear();
         this.last.clear();
+        this.idleAt.clear();
         this.groupStart = this.group.length;
         this.goal = goal;
         this.gather = this.gatherPoint(m, home, this.goalNode(m, goal));
@@ -830,6 +1029,19 @@ export class RivalAI {
         return;
       case PHASE_ATTACK: {
         if (this.bySea) {
+          // Stage 13: after SEA_RAID_AFTER ashore the landed wave raids on its own (as the
+          // Shades do) and the next wave can go: a few survivors stuck far off used to keep
+          // the wave "out" for the rest of the match, with the army idle at home.
+          // (Any still aboard then, their canoe stuck, are put off where it is.)
+          if (m.tick - this.phaseTick >= SEA_RAID_AFTER) {
+            for (const id of this.boats) {
+              const v = vehicleById(m, id);
+              if (v && !wrecked(v) && alive.some((k) => k.state === KIN_ABOARD && k.vehicle === id)) out.push({ type: 'Unload', vehicle: id });
+            }
+            for (const k of alive) if (!this.raiders.includes(k.id)) this.raiders.push(k.id);
+            this.endWave(m.tick);
+            return;
+          }
           // Stage 11b: landed by canoe, there is no going back: they fight on (those still aboard land first).
           const ashore = alive.filter((k) => k.state !== KIN_ABOARD);
           if (ashore.length > 0) this.fightOrders(m, tribe, home, ashore, out);
@@ -882,8 +1094,10 @@ export class RivalAI {
     const topo = m.graph.topo;
     const far2 = stepsChord2(m.graph, RAID_OUTLYING * 10);
     let best: KnownLodge | null = null, bestD = -1, bestOut = false;
-    // (Stage 10: only buildings it knows, as last seen.)
-    for (const e of this.known(m, tribe)) {
+    // (Stage 10: only buildings it knows, as last seen. Stage 13: the target tribe's, if it knows any.)
+    const known = this.known(m, tribe);
+    const theirs = known.filter((e) => this.ofTarget(e.tribe));
+    for (const e of theirs.length > 0 ? theirs : known) {
       if (e.fire > 0 || this.unreachable.has(e.id)) continue;
       const d = chord2(topo, m.tribes[e.tribe]!.homeNode, e.node);
       const isOut = d >= far2;
@@ -964,7 +1178,10 @@ export class RivalAI {
     const enemies: Kin[] = [];
     const own: Kin[] = [];
     // (Stage 10: enemy units it sees now, enemy buildings as it remembers them.)
-    const buildings = this.known(m, tribe).filter((b) => !this.unreachable.has(b.id));
+    // (Stage 13: the target tribe's buildings, if it knows any; enemy units of any tribe.)
+    const allBuildings = this.known(m, tribe).filter((b) => !this.unreachable.has(b.id));
+    const targetBuildings = allBuildings.filter((b) => this.ofTarget(b.tribe));
+    const buildings = targetBuildings.length > 0 ? targetBuildings : allBuildings;
     for (const e of m.entities.list) {
       if (e.dead) continue;
       if (e.kind === KIND_KIN && e.tribe === tribe && isActive(e)) own.push(e);
@@ -1090,8 +1307,88 @@ export class RivalAI {
         return;
       }
       this.goal = goal;
-      out.push({ type: 'AttackMove', units: moving, ...gridOf(m, this.goalNode(m, goal)) });
+      const to = this.goalNode(m, goal);
+      // Stage 13: members left with nothing to do on the same spot for STUCK_THINKS looks
+      // (the walk there was too long to find in one go) are sent part of the way first, then
+      // the next part each time they stop, until something to fight comes in reach.
+      const stuck: number[] = [];
+      for (const id of moving) {
+        const k = m.entities.byId.get(id) as Kin;
+        const p = this.idleAt.get(id);
+        const via = !!p && p.via && p.goal === goal;
+        const n = p && p.node === k.node && p.goal === goal ? p.n + 1 : 0;
+        this.idleAt.set(id, { node: k.node, goal, n, via });
+        // (One already walking the way there in parts goes on to the next part.)
+        if (n >= STUCK_THINKS || via) stuck.push(id);
+      }
+      // (At most WAYPOINT_SEARCHES searches a look; members on one spot share one.)
+      const ways = new Map<number, number>();
+      const sent = new Map<number, number[]>();
+      let dead = false;
+      for (const id of stuck) {
+        if (to < 0) break;
+        const node = (m.entities.byId.get(id) as Kin).node;
+        if (node === to) continue;
+        if (!ways.has(node)) {
+          if (ways.size >= WAYPOINT_SEARCHES) continue;
+          ways.set(node, this.waypoint(m, node, to, WAYPOINT_STEPS));
+        }
+        const way = ways.get(node)!;
+        if (way < 0) { dead = true; continue; }
+        this.idleAt.set(id, { node, goal, n: 0, via: true });
+        const list = sent.get(way) ?? [];
+        list.push(id);
+        sent.set(way, list);
+      }
+      // (No walk there at all from where one stands: the goal is given up.)
+      if (dead && goal >= 0) this.unreachable.add(goal);
+      for (const [way, units] of [...sent].sort((x, y) => x[0] - y[0])) out.push({ type: 'AttackMove', units, ...gridOf(m, way) });
+      const rest = moving.filter((id) => ![...sent.values()].some((l) => l.includes(id)));
+      if (rest.length > 0) out.push({ type: 'AttackMove', units: rest, ...gridOf(m, to) });
     }
+  }
+
+  /**
+   * Stage 13: the point `steps` steps from `from` along a shortest walk to
+   * `to` as units walk (land, round buildings, no climb past MAX_CLIMB), `to`
+   * itself if nearer, or -1 if `to` can't be walked to from there. One
+   * search from `to`; used only when a member is stuck.
+   */
+  waypoint(m: MatchState, from: number, to: number, steps: number): number {
+    const g = m.graph;
+    const depth = new Map<number, number>([[to, 0]]);
+    let frontier = [to];
+    for (let d = 1; frontier.length > 0 && !depth.has(from); d++) {
+      const next: number[] = [];
+      for (const u of frontier) {
+        const hu = nodeHeight(g, m.heights, u);
+        for (let k = 0; k < g.count[u]!; k++) {
+          const v = g.nbr[u * MAX_NEIGHBOURS + k]!;
+          if (depth.has(v) || (m.blocked[v] && v !== from)) continue;
+          const hv = nodeHeight(g, m.heights, v);
+          if (hv <= 0) continue;
+          const diag = g.nbrDiag[u * MAX_NEIGHBOURS + k] === 1;
+          if (Math.abs(hv - hu) > (diag ? (MAX_CLIMB * 14) / 10 : MAX_CLIMB)) continue;
+          depth.set(v, d);
+          next.push(v);
+        }
+      }
+      frontier = next;
+    }
+    if (!depth.has(from)) return -1;
+    let u = from;
+    for (let s = 0; s < steps && u !== to; s++) {
+      const du = depth.get(u)!;
+      let next = -1;
+      for (let k = 0; k < g.count[u]!; k++) {
+        const v = g.nbr[u * MAX_NEIGHBOURS + k]!;
+        const dv = depth.get(v);
+        if (dv !== undefined && dv < du && (next < 0 || v < next)) next = v;
+      }
+      if (next < 0) break;
+      u = next;
+    }
+    return u === from ? -1 : u;
   }
 
   /**
@@ -1102,23 +1399,59 @@ export class RivalAI {
   private pickGoal(m: MatchState, tribe: number, home: number, search = false): number {
     const found = this.findGoal(m, tribe, home);
     if (found >= 0 || !search || !m.fogOn) return found;
-    // Stage 10: nothing found yet: the wave goes looking (GOAL_SEARCH).
+    // Stage 13 (three or four tribes): nothing of the target tribe known: the wave looks
+    // round its home (the home, then SEARCH_RINGS of points out from it), each spot again
+    // once out of sight for HOME_RECHECK, the longest unseen first. What a tribe builds
+    // after its ground was explored is never on the unexplored land the search below
+    // walks to, and a beaten-down tribe's last hut kept matches going for an hour.
+    const t = this.targetTribe;
+    if (m.tribes.length > 2 && t >= 0 && t !== tribe && m.tribes[t]!.defeated < 0) {
+      let spots = this.searchSpots.get(t);
+      if (!spots) {
+        const h = m.tribes[t]!.homeNode;
+        spots = [h];
+        for (const [radius, count] of SEARCH_RINGS) spots.push(...ringAround(m, h, radius, count));
+        this.searchSpots.set(t, spots);
+      }
+      let best = -1, bestAt = 0;
+      for (const u of spots) {
+        if (seesNode(m, tribe, u)) this.lookedAt.set(u, m.tick);
+        const at = this.lookedAt.get(u) ?? -1;
+        if (at >= 0 && m.tick - at < HOME_RECHECK) continue;
+        if (best < 0 || at < bestAt) { best = u; bestAt = at; }
+      }
+      if (best >= 0) {
+        this.searchNode = best;
+        return GOAL_SEARCH;
+      }
+    }
     if (this.searchNode < 0 || explored(m, tribe, this.searchNode)) this.searchNode = this.farthestUnexplored(m, tribe, home, []);
     return this.searchNode >= 0 ? GOAL_SEARCH : -1;
   }
 
+  /** Stage 13: findGoalOf for the target tribe, else for any enemy. */
   private findGoal(m: MatchState, tribe: number, home: number): number {
+    if (this.targetTribe >= 0) {
+      const g = this.findGoalOf(m, tribe, home, this.targetTribe);
+      if (g >= 0) return g;
+    }
+    return this.findGoalOf(m, tribe, home, -1);
+  }
+
+  /** The goal (see pickGoal) among tribe `of`'s things (-1: any enemy's). */
+  private findGoalOf(m: MatchState, tribe: number, home: number, of: number): number {
     const topo = m.graph.topo;
+    const mine = (t: number) => of < 0 || t === of;
     let best = -1, bestD = 0;
     for (const e of this.known(m, tribe)) {
-      if (this.unreachable.has(e.id)) continue;
+      if (this.unreachable.has(e.id) || !mine(e.tribe)) continue;
       const d = chord2(topo, home, e.node);
       if (best < 0 || d < bestD || (d === bestD && e.id < best)) { best = e.id; bestD = d; }
     }
     if (best >= 0) return best;
     for (const e of m.entities.list) {
       if (e.dead || this.unreachable.has(e.id)) continue;
-      if (e.kind === KIND_KIN && e.tribe >= 0 && e.tribe !== tribe && e.role !== ROLE_WANDERER && isActive(e)
+      if (e.kind === KIND_KIN && e.tribe >= 0 && e.tribe !== tribe && mine(e.tribe) && e.role !== ROLE_WANDERER && isActive(e)
         && e.state !== KIN_HOME && e.state !== KIN_TOWER && visibleTo(m, tribe, e)) {
         const d = chord2(topo, home, e.node);
         if (best < 0 || d < bestD || (d === bestD && e.id < best)) { best = e.id; bestD = d; }
@@ -1126,7 +1459,7 @@ export class RivalAI {
     }
     if (best >= 0) return best;
     for (const e of m.entities.list) {
-      if (e.kind !== KIND_CIRCLE || e.dead || e.tribe === tribe || this.unreachable.has(e.id)) continue;
+      if (e.kind !== KIND_CIRCLE || e.dead || e.tribe === tribe || !mine(e.tribe) || this.unreachable.has(e.id)) continue;
       if (m.tribes[e.tribe]?.defeated !== -1 || !explored(m, tribe, e.node)) continue;
       // Stage 11: a circle its units have had in sight, with nothing else of the enemy's
       // known, is done with: the wave searches the unexplored land for what is left
@@ -1165,7 +1498,8 @@ export class RivalAI {
       }
     } else {
       for (const e of m.memory[tribe] ?? []) {
-        if (e.wreck) continue;
+        // (Stage 13: nor those of a tribe already beaten: all its buildings fell with it.)
+        if (e.wreck || m.tribes[e.tribe]?.defeated !== -1) continue;
         const l = m.entities.byId.get(e.id);
         const inSight = !!l && l.kind === KIND_LODGE && !l.dead && visibleTo(m, tribe, l);
         list.push({
@@ -1341,7 +1675,8 @@ export class RivalAI {
       if (e.tribe === tribe) { if (e.role !== ROLE_CALLER) own.push(e); }
       else if (e.role !== ROLE_WANDERER && visibleTo(m, tribe, e)) enemies.push(e);
     }
-    return { enemies, own, enemyLodges, ownLodges };
+    // (Stage 13: the target tribe's first, so spells pick its things where they can; counts are over every enemy.)
+    return { enemies: this.targetFirst(enemies), own, enemyLodges: this.targetFirst(enemyLodges), ownLodges };
   }
 
   /**
@@ -1587,7 +1922,9 @@ export class RivalAI {
   /** Fire Mountain's spot: the enemy building nearest their Spirit Circle but clear of it (its ground can't move). */
   private mountainTarget(m: MatchState, tribe: number, v: Sight): number {
     const topo = m.graph.topo;
-    const enemy = m.tribes.find((t) => t.id !== tribe && t.defeated < 0);
+    // (Stage 13: the target tribe's home.)
+    const enemy = this.targetTribe >= 0 && this.targetTribe !== tribe && m.tribes[this.targetTribe]!.defeated < 0
+      ? m.tribes[this.targetTribe]! : m.tribes.find((t) => t.id !== tribe && t.defeated < 0);
     if (!enemy) return -1;
     const clear2 = stepsChord2(m.graph, MOUNTAIN_CLEAR * 10);
     let best = -1, bestD = 0;
@@ -1700,7 +2037,9 @@ export class RivalAI {
     }
     let best: { node: number; enemies: number; own: number; ownLodges: number; singer?: boolean } | null = null;
     let bestScore = 0;
-    for (const c of enemies) {
+    // (Stage 13: with the wave, centred on the target tribe's units; at home, on anyone's.)
+    const centres = nearHome < 0 ? enemies.filter((e) => this.ofTarget(e.tribe)) : enemies;
+    for (const c of centres) {
       if (chord2(topo, caller.node, c.node) > range2) continue;
       if (nearHome >= 0 && chord2(topo, home, c.node) > home2) continue;
       if (ownLodges.some((l) => chord2(topo, c.node, l.node) <= lodge2)) continue;
@@ -1854,43 +2193,10 @@ export class RivalAI {
 
   /** PATROL_POINTS land points about PATROL_RADIUS cells from home, spread round it, in walking order. */
   private patrolRing(m: MatchState, home: number): number[] {
-    if (this.ring) return this.ring;
-    const topo = m.graph.topo;
-    const lo = stepsChord2(m.graph, (PATROL_RADIUS - 2) * 10), hi = stepsChord2(m.graph, (PATROL_RADIUS + 2) * 10);
-    const cands: number[] = [];
-    bfs(m.graph, home, PATROL_RADIUS * 2, (u) => {
-      const d = chord2(topo, home, u);
-      if (d > hi) return false;
-      if (d >= lo && land(m, u) && !m.blocked[u]) cands.push(u);
-      return true;
-    });
-    cands.sort((a, b) => a - b);
-    // Spread out: each next point the farthest from those already picked.
-    const picked: number[] = [];
-    while (picked.length < PATROL_POINTS && cands.length > 0) {
-      let best = cands[0]!, bestD = -1;
-      if (picked.length > 0) {
-        for (const u of cands) {
-          let d = 0x7fffffff;
-          for (const p of picked) d = Math.min(d, chord2(topo, u, p));
-          if (d > bestD) { best = u; bestD = d; }
-        }
-      }
-      picked.push(best);
-      cands.splice(cands.indexOf(best), 1);
-    }
-    // Walking order: each time the nearest not yet visited.
-    const ring: number[] = [];
-    let at = home;
-    while (picked.length > 0) {
-      let k = 0;
-      for (let i = 1; i < picked.length; i++) if (chord2(topo, at, picked[i]!) < chord2(topo, at, picked[k]!)) k = i;
-      at = picked.splice(k, 1)[0]!;
-      ring.push(at);
-    }
-    this.ring = ring;
-    return ring;
+    if (!this.ring) this.ring = ringAround(m, home, PATROL_RADIUS, PATROL_POINTS);
+    return this.ring;
   }
+
 
   // --- stage 10: what it has seen, and scouting
 
@@ -1956,7 +2262,9 @@ export class RivalAI {
    */
   private scoutOrders(m: MatchState, tribe: number, home: number, kin: readonly Kin[], busy: ReadonlySet<number>, out: CommandPayload[]): void {
     if (!m.fogOn) return;
-    const found = this.known(m, tribe).length > 0;
+    // (Stage 13: until it knows a building of every enemy tribe still standing.)
+    const known = this.known(m, tribe);
+    const found = known.length > 0 && m.tribes.every((t) => t.id === tribe || t.defeated >= 0 || known.some((l) => l.tribe === t.id));
     const cur = this.scout >= 0 ? m.entities.byId.get(this.scout) : undefined;
     const alive = !!cur && cur.kind === KIND_KIN && !cur.dead && cur.tribe === tribe && cur.role === ROLE_KIN && isActive(cur);
     if (this.scout >= 0 && !alive) {
@@ -2202,7 +2510,7 @@ export class RivalAI {
     m: MatchState, tribe: number, home: number, goal: number, atHome: Kin[], need: number, spare: number, late: boolean,
     waited: boolean, out: CommandPayload[],
   ): boolean {
-    if (this.diff.boats <= 0) return false;
+    if (this.diff.boats <= 0 || (this.seaFailAt >= 0 && m.tick - this.seaFailAt < SEA_RETRY)) return false;
     const goalNode = this.goalNode(m, goal);
     if (goalNode < 0 || !this.seaRoute(m, home, goalNode)) return false;
     // (So the Dock and canoes are wanted now, if they aren't yet.)
@@ -2280,6 +2588,8 @@ export class RivalAI {
       // Off they go; any still ashore stay home.
       this.group = aboard.map((k) => k.id);
       if (aboard.length === 0) {
+        // (Stage 13: no one got aboard: the next waves go on foot for SEA_RETRY.)
+        this.seaFailAt = m.tick;
         this.endWave(m.tick);
         return;
       }
@@ -2453,7 +2763,10 @@ export class RivalAI {
       for (const e of m.memory[tribe] ?? []) if (!e.wreck && e.tribe !== tribe && e.btype === BT_TOWER) towers.push(e.node);
     }
     let best: KnownLodge | null = null, bestD = -1;
-    for (const e of this.known(m, tribe)) {
+    // (Stage 13: the target tribe's, if it knows any.)
+    const known = this.known(m, tribe);
+    const theirs = known.filter((e) => this.ofTarget(e.tribe));
+    for (const e of theirs.length > 0 ? theirs : known) {
       if (e.fire > 0 || this.unreachable.has(e.id)) continue;
       let d = 0x7fffffff;
       for (const t of towers) d = Math.min(d, chord2(topo, t, e.node));
@@ -2494,3 +2807,40 @@ export class RivalAI {
   }
 }
 
+/** `count` land points about `radius` cells from `home`, spread round it, in walking order. */
+function ringAround(m: MatchState, home: number, radius: number, count: number): number[] {
+  const topo = m.graph.topo;
+  const lo = stepsChord2(m.graph, (radius - 2) * 10), hi = stepsChord2(m.graph, (radius + 2) * 10);
+  const cands: number[] = [];
+  bfs(m.graph, home, radius * 2, (u) => {
+    const d = chord2(topo, home, u);
+    if (d > hi) return false;
+    if (d >= lo && land(m, u) && !m.blocked[u]) cands.push(u);
+    return true;
+  });
+  cands.sort((a, b) => a - b);
+  // Spread out: each next point the farthest from those already picked.
+  const picked: number[] = [];
+  while (picked.length < count && cands.length > 0) {
+    let best = cands[0]!, bestD = -1;
+    if (picked.length > 0) {
+      for (const u of cands) {
+        let d = 0x7fffffff;
+        for (const p of picked) d = Math.min(d, chord2(topo, u, p));
+        if (d > bestD) { best = u; bestD = d; }
+      }
+    }
+    picked.push(best);
+    cands.splice(cands.indexOf(best), 1);
+  }
+  // Walking order: each time the nearest not yet visited.
+  const ring: number[] = [];
+  let at = home;
+  while (picked.length > 0) {
+    let k = 0;
+    for (let i = 1; i < picked.length; i++) if (chord2(topo, at, picked[i]!) < chord2(topo, at, picked[k]!)) k = i;
+    at = picked.splice(k, 1)[0]!;
+    ring.push(at);
+  }
+  return ring;
+}
