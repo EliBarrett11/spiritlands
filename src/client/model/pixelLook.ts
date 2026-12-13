@@ -286,7 +286,9 @@ const FRAG = /* glsl */ `
       float dusk = 1.0 - smoothstep(-0.12, 0.28, dot(up, uSunDir));
       float seed = hash13(floor(vWorld * 3.0));
       float flick = 0.84 + 0.16 * sin(uTime * 7.3 + seed * 30.0) * sin(uTime * 3.1 + seed * 11.0);
-      lit += vec3(1.0, 0.56, 0.2) * maps.r * flick * dusk * uGlow;
+      // 11h(F): maps.b marks a self-coloured glow (the cyan spirit light): it glows in its own colour.
+      vec3 glowCol = mix(vec3(1.0, 0.56, 0.2), rgb / max(max(rgb.r, max(rgb.g, rgb.b)), 0.05), clamp(maps.b * 4.0, 0.0, 1.0));
+      lit += glowCol * maps.r * flick * dusk * uGlow;
     }
     float hl = vFx.w;
     lit = mix(lit, vec3(1.0, 0.97, 0.85), hl * 0.3) + hl * 0.05;
