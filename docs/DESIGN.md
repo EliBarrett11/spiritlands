@@ -42,13 +42,13 @@ A cube-sphere: 6 faces of `PLANET_N` × `PLANET_N` (64) integer height points. S
 | Building | Footprint | Cost (wood) | Health | Trains | Training |
 | --- | --- | --- | --- | --- | --- |
 | Lodge (hut) | 3 × 3 | 5 | 300 | (houses 5 Kin) | |
-| War Lodge | 4 × 2 | 8 | 400 | Shieldbearer | 1 Kin + 3 wood, 15 s |
-| Ember Lodge | 3 × 3 | 10 | 400 | Emberthrower | 1 Kin + 4 wood, 20 s |
-| Truthsinger Lodge | 3 × 3 | 10 | 400 | Truthsinger | 1 Kin + 4 wood, 20 s |
-| Shade Lodge | 4 × 3 | 8 | 400 | Shade | 1 Kin + 3 wood, 15 s |
+| War Lodge | 4 × 2 | 8 | 400 | Shieldbearer | 1 Kin, 12 s (stage 14a; was + 3 wood, 15 s) |
+| Ember Lodge | 3 × 3 | 10 | 400 | Emberthrower | 1 Kin, 16 s (stage 14a; was + 4 wood, 20 s) |
+| Truthsinger Lodge | 3 × 3 | 10 | 400 | Truthsinger | 1 Kin, 16 s (stage 14a; was + 4 wood, 20 s) |
+| Shade Lodge | 4 × 3 | 8 | 400 | Shade | 1 Kin, 12 s (stage 14a; was + 3 wood, 15 s) |
 | Lookout Tower | 2 × 2 | 4 | 250 | | |
 
-- **Training:** `Train` (building, count) queues up to `TRAIN_QUEUE_MAX` (5) units at a finished unit lodge, paying the wood for each as it is queued. The next free Kin (not building, not moving) walks in at the door, and the unit steps out exactly `trainTicks` later. A fire or wreck clears the queue, and the wood is lost.
+- **Training:** `Train` (building, count) queues up to `TRAIN_QUEUE_MAX` (5) units at a finished unit lodge. The next free Kin (not building, not moving) walks in at the door, and the unit steps out exactly `trainTicks` later. A fire or wreck clears the queue (stage 14a: training costs no wood).
 - **Units and health** (`MAX_HP` in `src/sim/spirit.ts`): Kin 100, Spiritcaller 300, Wanderer 100, Shieldbearer 200, Emberthrower 150, Truthsinger 120, Shade 120. Trained units are selected and moved like Kin. They don't gather or build (since stage 9c they can pray, and Shieldbearers and Emberthrowers can dance). Shieldbearers fight (stage 6, below); the other units' powers come later.
 - **Solid buildings** (`src/sim/solid.ts`, stage 5d): every lodge (site, finished or burning) and the Spirit Circle mark their footprint nodes in `blocked`, which A* treats as walls. `blocked` is rebuilt from the entities whenever a building appears or goes, so it isn't part of the checksum. Each lodge has one door node just outside its footprint, on the side it faces; the circle has its prayer ring (26 to 36 tenths of a step from its centre). A path goal inside a building is moved to the nearest free node. Units standing on a new footprint are pushed to the nearest free node in id order, and units whose path crosses it plan again. A placement is refused if the footprint covers trees, piles, locked ground, another lodge's door or the prayer ring, if it has no free door (`SPOT_DOOR`), or if blocking it would split the free land touching it, walling off a door or a pocket of ground (`SPOT_SEALS`). The build tool shows a red ghost and says why.
 
@@ -371,7 +371,7 @@ In the client, right-click your Spirit Circle with units selected to send the on
 
 **Walkways.** Every building keeps one clear grid point all round its footprint from every other building, the Campfire and the Spirit Circle included, so there is always a lane between them ("Needs space to walk round"). Trees may stand in the lane.
 
-**Training lines** (`src/sim/trainline.ts`). Right-click a unit lodge with Kin selected and they queue in a line that starts at the door and wraps round the building outside its walkway, each on its own point facing the door, up to 12. The front Kin goes in when the tribe has the wood, pays it then, and comes out as a warrior. Without wood it waits at the door with a log over its head. A full line turns new Kin away. Any other order takes a Kin out of the line and the rest step up. Wrecking the lodge breaks up the line. The lodge panel's "Send a Kin" button (K) sends the nearest free Kin; the rival trains the same way.
+**Training lines** (`src/sim/trainline.ts`). Right-click a unit lodge with Kin selected and they queue in a line that starts at the door and wraps round the building outside its walkway, each on its own point facing the door, up to 12. The front Kin goes in as soon as the lodge is free and comes out as a warrior (since stage 14a training costs no wood; before, it waited at the door with a log over its head until the tribe had the wood). A full line turns new Kin away. Any other order takes a Kin out of the line and the rest step up. Wrecking the lodge breaks up the line. The lodge panel's "Send a Kin" button (K) sends the nearest free Kin; the rival trains the same way.
 
 **New orders** (`src/sim/orders.ts`). *Guard Spiritcaller* (X): warriors keep in a loose ring round her and fight anything that comes within 6 cells of her, then come back; guards show a shield while she is selected. The rival gives its Spiritcaller one Shieldbearer escort on waves of 8 or more. *Patrol* (Z, then click 2–8 points; Enter or click the first point to finish): units walk the loop for ever, fighting what they meet like an attack-move. *Stand Ground* (S): a stance kept through other orders; the unit fights only what is already in its reach and never chases. At the Campfire, dancers step slowly round the ring together.
 
@@ -613,6 +613,45 @@ Client only; the sim does not know about any of this. It uses no new art: every 
 - **In the match:** players panel (colour, clan, name, AI/human, ping, status), chat
   (Enter), notes such as "Red (Bison Clan) lost connection", the end screen for up to 4
   tribes, and **Back to lobby** for a rematch.
+
+## Settlements, land and 3D vehicles (stage 14a)
+
+### Training costs no wood
+Training a warrior costs only the Kin and time: Shieldbearer and Shade 12 s, Emberthrower and Truthsinger 16 s (`trainWood` is 0 for every type; the field stays). Wood now goes only to buildings, canoes and balloons, and the rival no longer budgets wood for training. A lodge wrecked mid-training lets the Kin inside out at its door, unharmed (`trainCancelled`). Armies grew by about a third by 30 minutes, not double, so the times were not lengthened.
+
+### Land (`src/sim/territory.ts`)
+| Source | Land round it (walking-graph cells) |
+|---|---|
+| Spirit Circle | 12 |
+| finished Lookout Tower (Watchtower) | 10, wherever it stands |
+| other finished building standing in the tribe's land | 5 |
+| Campfire, a site, a wrecked building | none |
+
+- Land spreads over the walking graph, so a building cut off from the rest of the land gives none. Points in two tribes' land belong to nobody.
+- It is derived from the finished buildings (which are in the checksum), cached per match and rebuilt only when the list of sources changes, so a rejoin replay rebuilds the same land.
+- **Placement:** every footprint point must be in your land (`SPOT_TERRITORY`, "Outside your land: build a Watchtower here first"). No type may touch another tribe's land (`SPOT_ENEMY_LAND`). Towers and Campfires may go anywhere explored (`SPOT_UNEXPLORED` otherwise), which is how a tribe expands.
+- **The rival** puts up an outpost tower 13–28 steps out when it has no room at home, when its forest runs low, or when it needs a shore for a Dock, and builds there once the tower is finished. It waits 60 s between outposts, and builders go only to sites on their own land mass.
+- **Client:** borders show in Build mode (soft line and tint in your colour; enemy land you have seen in their colour, hatched), or always with the setting "Show land borders: Always". Faint borders show on the minimap. They are drawn in the terrain shader from one texture, rebuilt only when the land, the viewer or the explored ground changes.
+
+### Placing buildings (`src/sim/placement.ts`, `src/client/buildTool.ts`)
+- **Snapping:** `snapSpot` keeps the hovered spot if it is fine, or slides it one point to share a walkway lane with a neighbour. Otherwise it takes the best fine spot within 2 steps, also on the neighbouring face at a seam. A faint ring shows where the mouse really is.
+- **Turning:** V or Shift+wheel turns the ghost (plain wheel still zooms). The default facing turns the door toward the Spirit Circle, and a Dock's pier toward the water.
+- **Feedback:** each footprint and walkway cell shows green or red, with a faint fill where builders must level. A red reason shows above the ghost (texts in `src/client/placementText.ts`; enemy land names the clan).
+- **Shift+click** places and keeps the tool; Esc or right-click leaves.
+- **Footprints still stay on one face.** Crossing a cube seam would change the footprint shape at the 8 corners, the model placement, and the door, pier and levelling rules. Snapping across the seam gives most of the benefit.
+- Lodges that fit within 12 cells of the circle (seeds 1–5): before 16/18/12/19/9, after 16/18/12/21/9.
+
+### Docks
+A Dock's front row may stand on posts on water at most one height step under the sea; builders level only the land part. A too-steep shore gives `SPOT_CLIFF` ("The shore is too steep here"). Trees under a Dock are felled when it is placed, their logs going to the site. A Dock now fits at 94.6% of 500 coastal points on seeds 1–5 (0% before); with the land rule as well, 78%, the rest needing a tower first.
+
+### Trodden paths (client only, `src/client/troddenPaths.ts`)
+Packed-earth paths, one cell wide, run from each finished building's door to the paths round the Spirit Circle. They are rebuilt when a building is finished or wrecked or the ground changes, never touch match state, and the setting "Paths: On/Off" hides them.
+
+### Canoes and balloons as 3D models (`src/client/model/vehicles/`)
+The canoe and the balloon are now low-poly models made with the building kit (v7 atlas, pixel look, outline, lighting, shadow, tribe colour). They replace the 11b pictures completely: the pictures, their atlas entries and their drawing code are gone, and there is no setting to bring them back. Elliott's paintings are kept in `public/assets/v6insets/` for the debug page (`?debug=model&building=canoe` or `balloon`).
+- **Canoe:** a dugout 3.24 steps long with 6 seats 0.7 Kin apart, decked ends, thwarts, a tribe-colour stripe and carved posts. Sitters stay Kin pictures with their legs hidden by the hull. Paddles stroke on alternate sides, and the hull bobs, pitches and rolls on the waves. Sinking keeps the sim's timing.
+- **Balloon:** a woven basket for 4 and a 3-Kin envelope of 12 tribe-colour gores with a rope net, a glowing burner and swaying pennants. It sways, tilts into its speed and flares its burner as it climbs; falling keeps the sim's timing.
+- **Speed:** each vehicle type is one instanced mesh, and paddles are placed only within 40 cells. 16 vehicles on screen add about the same script time per frame as the pictures did (within 0.3 ms), plus about 9 draw calls.
 
 ## Art and rendering
 

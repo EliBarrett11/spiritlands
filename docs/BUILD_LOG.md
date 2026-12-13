@@ -14,6 +14,8 @@
   - The rival charges by plan on each difficulty.
   - Balance: Bison 11, Heron 9 over seeds 1–20, all within 60 minutes.
 
+- **Stage 13, four tribes and online matches** and **stage 14a, land, free training, the new build tool, Docks on the shore and 3D boats and balloons:** each has its own summary at the top of its entry at the end of this log.
+
 **Left:**
 - 11i item 5 (per-building variation from the sim id) and item 6 (Low-quality speed). Low quality is about 10% slower than 11f.
 - On Hard the rival never cast Night Raptor in 8 test matches.
@@ -3355,3 +3357,163 @@ its own notes in docs/notes/stage-13-{sim,ai,client,relay,net,online-ui}.md.
     Yellow and Green close up, desync and desync saved.
 - DESIGN.md has a "Four tribes and online matches (stage 13)" section. docs/RELAY.md
   covers the live relay, the GitHub deploy, changing the token and the free-plan limits.
+
+## Stage 14a: settlements, land, training and 3D boats and balloons (2026-12-13)
+
+The prompt is saved in docs/prompts/stage-14a-settlements-training-and-3d-vehicles.md. The
+interfaces between the parts are in docs/notes/stage-14a-contract.md (its "As built"
+section lists what changed on the way), and each part has its own notes in
+docs/notes/stage-14a-{sim,placement,vehicles,shots}.md.
+
+### Summary for Elliott
+
+**Live:** https://elibarrett11.github.io/spiritlands/
+
+**What's new:**
+- **Training costs no wood.** Shieldbearers and Shades take 12 s, Emberthrowers and
+  Truthsingers 16 s (15 s and 20 s plus 3–4 wood before). Wood is only for buildings,
+  canoes and balloons now.
+- **Land.** Your tribe holds 12 cells round the Spirit Circle, 10 round each finished
+  Watchtower and 5 round its other finished buildings. You build only on your own land.
+  To grow, put a Watchtower (or a Campfire) anywhere you have explored; once the tower is
+  finished, its land is yours. Nobody can build on another tribe's land, and land two tribes
+  both claim belongs to nobody. The rival expands the same way.
+- **A better build tool:**
+  - the ghost snaps to the nearest good spot and lines up with its neighbours' walkways;
+  - V or Shift+wheel turns it, and the door faces the Spirit Circle by default;
+  - each cell is green or red, and a red line says why ("Outside your land: build a
+    Watchtower here first", "That is the Owl Clan's land", "The shore is too steep here");
+  - Shift+click places several, and Esc or right-click stops.
+- **Docks fit the coast:** the front row may stand in shallow water, so a Dock now fits at
+  about 95% of shore spots (none before, unless you went two cells inland).
+- **Land borders** show while you build, or all the time with the setting "Show land
+  borders: Always", and faintly on the minimap.
+- **Trodden paths** run from every building's door to the Spirit Circle (setting "Paths:
+  On/Off"). They're only drawn on your screen and never change the match.
+- **The canoe and the balloon are 3D models** in the same look as the buildings, with
+  paddlers, bobbing and rocking, a swaying balloon with a glowing burner, and sinking and
+  falling. The old pictures are gone completely, as you asked.
+
+**What to try first:**
+1. Start a match and press B: the borders appear. Hover a Lodge near the edge of your land,
+   then outside it, to see the snapping and the red reason.
+2. Build a Watchtower out past your land, wait for it to finish, and build beside it.
+3. Build a Dock right on the shore, then a canoe, and fill it with Kin.
+4. Train a few Shieldbearers: no wood needed.
+
+**Decisions you might want to change:**
+- The land sizes (12 / 10 / 5) are the prompt's. A Campfire gives no land but may go
+  anywhere explored.
+- **Footprints still stay on one cube face.** Crossing the seams would change footprints at
+  the planet's 8 corners; instead the ghost snaps to the nearest spot on either side of a
+  seam.
+- **Trees under a Dock are felled** when it is placed, with their logs going to the site.
+  Without that a third of the shore was refused.
+- The docked canoe and the balloon resting at its Balloon Lodge read larger than in your
+  paintings, because they're sized from the Kin (6 seats 0.7 Kin apart; a 3-Kin envelope).
+- Armies are a little bigger by 30 minutes (2 tribes: 8.5 to 11 warriors on average), not
+  double, so the training times stayed at the prompt's starting values.
+
+**Needs attention:**
+- `npm test` takes 83–95 s on this machine (target 90). The second and third quick AI seeds
+  now play only in `npm run test:full` and nightly.
+- Extra seeds 23, 30 and 39 (outside the 1–20 sweep) run past 60 minutes; a later look at
+  stalemates.
+
+### Parts
+
+**Part 0, before.** `scripts/shots14a.cjs` stages every scene with the sim's own functions
+(the game paused, ticks stepped by hand). Before set in `docs/screenshots/stage-14a/before/`.
+Taking it found a bug: a Dock ghost turned the whole 3D view black or white. The ghost
+shader took `pow()` of a value that can come out a hair negative, the NaN spread through the
+bloom pass; clamped in `src/client/model/lodgeView.ts`. A second NaN, from zero normals at
+the canoe's pinched tips (`GeoBuilder.surface` in `kit.ts`), is fixed the same way.
+
+**Part 1, training.** `trainWood` is 0 for every type; times 12 / 12 / 16 / 16 s. The wood
+check and payment are gone from `trainline.ts`, all wood text from the panels, and the
+"waiting for wood" log over Kin's heads. A lodge wrecked mid-training lets its Kin out
+unharmed (`trainCancelled`). The rival budgets no wood for training.
+
+**Part 2, land** (`src/sim/territory.ts`). See DESIGN.md "Settlements, land and 3D vehicles".
+New reasons `SPOT_TERRITORY`, `SPOT_ENEMY_LAND`, `SPOT_UNEXPLORED`, `SPOT_CLIFF`. Land is
+derived from the finished buildings, cached and keyed on the exact list of sources, so a
+rejoin replay rebuilds it the same (tested). No command changed shape, so
+`PROTOCOL_VERSION` stays 1. The rival puts up outpost towers when it has no room, when its
+forest runs low and when it needs a shore for a Dock; it waits 60 s between outposts, and
+its builders go only to sites on their own land mass (one unreachable site had stalled a
+whole match).
+
+**Part 3, placement** (`src/sim/placement.ts`, `src/client/buildTool.ts`,
+`placementApi.ts`, `placementText.ts`, `groundMarks.ts`, `troddenPaths.ts`).
+
+| Lodges within 12 cells of the circle | Seed 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| Before | 16 | 18 | 12 | 19 | 9 |
+| After | 16 | 18 | 12 | 21 | 9 |
+
+| Dock found at 500 coastal points, seeds 1–5 | |
+|---|---|
+| Before | 0 (0%) |
+| After, shore rules (test: ≥ 80%) | 473 (94.6%) |
+| After, with the land rule | 392 (78%; the rest need a tower first) |
+
+**Part 4, 3D canoe and balloon** (`src/client/model/vehicles/`). Canoe 1816 triangles,
+balloon 5344, paddle 64; one instanced mesh per type. The pictures, their atlas entries,
+the separate air sprite batch and the picture helpers are removed; Elliott's paintings are
+kept in `public/assets/v6insets/` for `?debug=model&building=canoe|balloon`. The outline
+pass now skips anything below sea level (no dark lines over water on a sinking hull) and
+model types with nothing in view.
+
+| 16 vehicles on screen add | Pictures | Models |
+|---|---|---|
+| Script time per frame (on minus off) | about +1.4 ms | about +1.4 ms |
+| Draw calls | +1 to +3 | +10 to +12 |
+
+The models' own extra is the outline pass (about 0.1 ms, already on in a village) and about
+9 instanced draws, so they're within the prompt's 1 ms. Frame time under SwiftShader (no
+graphics card) is not a guide to a real PC; the script time is.
+
+**Part 5, tests.**
+- New: `tests/sim/territory14a.test.ts` (9), `tests/sim/placement14a.test.ts` (7),
+  `tests/client/placement14a.test.ts` (9), `tests/client/vehicles14a.test.ts`,
+  `tests/full/twin14a.test.ts` (two sims, a 4-AI match, 6,000 ticks in step every tick, the
+  same land map at the end, no AI stuck with wood).
+- Lockstep e2e (`tests/net/lockstep.test.ts`) passes: 4 clients, 1,000 ticks in `npm test`,
+  3,000 in test:full.
+- `npm test`: 949 passed, 3 skipped, 83–95 s. To get there, the two-sim step checks in the
+  buildings, lodges and combat tests run half as long in `npm test`, quick seed 1 runs its
+  second sim for 5 minutes, and quick seeds 2 and 3 play only in test:full.
+- `npm run test:full`: 107 files, 993 tests, all passed (8 min 41 s).
+- Browser check: the after screenshots below, taken from the running game.
+
+**Part 6, balance.**
+
+| | Before | After |
+|---|---|---|
+| 2 tribes, seeds 1–20: Bison / Heron wins | 11 / 9 | 10 / 10 |
+| longest, mean | 57:58, 36:30 | 53:50, 35:38 |
+| 4 AIs, seeds 1–12: wins by slot 0/1/2/3 | 4 / 3 / 2 / 3 | 4 / 3 / 4 / 1 |
+| longest | 79:32 | 70:47 |
+
+| Warriors per tribe still in (mean) | 10 min | 20 min | 30 min |
+|---|---|---|---|
+| 2 tribes, before → after | 6.8 → 6.7 | 7.5 → 8.4 | 8.5 → 11.0 |
+| 4 AIs, before → after | 7.1 → 6.9 | 6.7 → 7.0 | 6.8 → 8.2 |
+
+Armies did not double, so training was not lengthened. Re-recorded:
+`rivalry-recorded.json`, `ffa-recorded.json`, `tools/balance/latest.jsonl` and
+`ffa-latest.jsonl`; quick seeds re-picked to 34, 38 and 28.
+
+### Screenshots
+`docs/screenshots/stage-14a/before/` and `after/`, seed 42:
+- `settlement-close`, `paths-default`, `paths-close`: the village, now with trodden paths.
+- `build-lodge-ghost`, `dock-ghost`: the ghosts with snapping and green cells.
+- `land-borders-tower`: your land and a far Watchtower's, in Build mode.
+- `outside-land-ghost`: a Lodge outside your land with its reason (copied from the build
+  tool's own shots in `work-placement/`; the scripted pointer missed the ground in the
+  after run).
+- `docks-3-coasts-1..3`: a Dock on three coasts.
+- `training-line`: a War Lodge line, now with no wood.
+- `canoe-close`, `balloon-close`: the 3D models in the game (compare with the before pictures).
+- `vehicles-model-debug-canoe|balloon`: the debug page beside the paintings. Closer model
+  shots are in `work-vehicles/model/` and moving ones in `work-vehicles/game/`.
