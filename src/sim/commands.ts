@@ -31,8 +31,10 @@ export type CommandPayload =
   | { type: 'PlaceBuilding'; building: string; face: number; i: number; j: number; facing?: number }
   /** Send the given Kin (stage 9c: and warriors) to pray at the Spirit Circle. */
   | { type: 'Pray'; units: number[] }
-  /** The player's Spiritcaller casts a spell ('spirit_bolt' or 'land_bridge') at a grid point. */
+  /** The player's Spiritcaller casts a spell (an id from SPELLS, e.g. 'spirit_bolt') at a grid point; stage 12: it needs a stored charge. */
   | { type: 'CastSpell'; spell: string; face: number; i: number; j: number }
+  /** Stage 12: the player's tribe starts (`on` true) or stops charging a spell (an id from SPELLS). */
+  | { type: 'SetCharging'; spell: string; on: boolean }
   /**
    * Stage 10: a shortcut that sends the `count` nearest free Kin of the
    * lodge's tribe to queue in its training line (see QueueTrain).

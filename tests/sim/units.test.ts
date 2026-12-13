@@ -11,7 +11,7 @@ import {
 import { KIN_SABOTAGE, KIN_TOWER, type SimEvent, stepsChord2 } from '../../src/sim/kin';
 import { chord2 } from '../../src/sim/topology';
 import { BT_HUT, BT_TOWER, BUILDING_TYPES } from '../../src/sim/buildings';
-import { applyDamage, callerOf, MAX_HP } from '../../src/sim/spirit';
+import { applyDamage, callerOf, fillCharges, MAX_HP } from '../../src/sim/spirit';
 import { MELEE_TENTHS, nearestEnemy, prepareCombat } from '../../src/sim/combat';
 import { footprintOf } from '../../src/sim/lodges';
 import {
@@ -312,7 +312,7 @@ describe('stage 7 loose end: Land Bridge friendly fire', () => {
     const c = callerOf(L.s, L.s.tribes[0]!)!;
     placeAtNode(L.s.graph, c, nodeOf(L.s, face, 22, 32));
     c.timer = 1_000_000;
-    L.s.tribes[0]!.mana = 500 * 100;
+    fillCharges(L.s.tribes[0]!);
     const hut = building(L, owner, BT_HUT, 28, 32);
     const k = put(L, owner, ROLE_KIN, 29, 34);
     k.timer = 1_000_000;

@@ -115,11 +115,14 @@ describe('dancing', () => {
     const tribe = L.s.tribes[0]!;
     const inc = manaIncome(L.s, tribe);
     expect(inc).toEqual({ kin: 6, praying: 0, dancing: 5, perSecond: MANA_BASE + MANA_PER_KIN * 6 + CAMPFIRE_MANA_PER_DANCER * 5 });
-    const before = tribe.mana;
+    // (Stage 12: nothing charging, so it all goes to the reserve.)
+    tribe.charging.fill(0);
+    tribe.shareRem = 0;
+    const before = tribe.reserve;
     run(L, 600);
     expect(manaIncome(L.s, tribe).dancing).toBe(5);
     // 60 seconds: 0.5 + 6 x 0.1 + 5 x 0.2 = 2.1 mana a second, in hundredths.
-    expect(tribe.mana - before).toBe(210 * 60);
+    expect(tribe.reserve - before).toBe(210 * 60);
   });
 
   it('stops when the Campfire is wrecked: the dancers go idle', () => {

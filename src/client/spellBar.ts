@@ -1,18 +1,20 @@
 // Stage 9: the spell bar along the bottom of the screen. One round button per
-// spell in tier order (SPELL_BAR), each with its icon, its hotkey (Q to P),
-// its charges as pips and a fill that shows mana building toward the next
-// charge. A locked spell is dimmed with its tier's follower count; when it
-// awakens it glows for a moment (game.ts adds the alert). Hovering shows a
-// tooltip: name, cost, range, charges and what it does.
+// spell in book order (SPELL_BAR), each with its icon, its hotkey (Q to P,
+// then Shift+Q to Shift+Y), its charges as pips and a fill that shows mana
+// building toward the next charge. Stage 12 (the minimal sim-side version; the
+// full panel comes later): no locks or tiers; a plain number shows the stored
+// charges, a charging spell is marked, and right-click switches its charging
+// (SetCharging). Hovering shows a tooltip: name, charge cost, range, charges,
+// what it does and whether it is charging.
 
 import type { MatchState } from '../sim/state';
 import { KIND_KIN, ROLE_CALLER, type Kin } from '../sim/entities';
 import { KIN_DEAD, KIN_DYING } from '../sim/kin';
 import { SPELL_COST, chargesOf } from '../sim/spirit';
-import { SPELLS, SPELL_BAR, SPELL_KEYS, TIER_FOLLOWERS } from '../sim/spells';
-import { followersOf, spellUnlocked } from '../sim/spellbook';
+import { SPELLS, SPELL_BAR, SPELL_KEYS } from '../sim/spells';
+import { spellUnlocked } from '../sim/spellbook';
 import { ensureTheme } from './ui/theme';
-import { glyph, setTip, type TipContent } from './ui/kit';
+import { setTip, type TipContent } from './ui/kit';
 import { deck } from './ui/deck';
 import { sfx } from './ui/sfx';
 
@@ -27,7 +29,8 @@ interface Slot {
   b: HTMLButtonElement;
   fill: HTMLDivElement;
   pips: HTMLDivElement;
-  lock: HTMLDivElement;
+  /** Stage 12: the stored charges as a plain number (and a mark while charging). */
+  count: HTMLDivElement;
   key: string;
 }
 
@@ -36,7 +39,11 @@ export class SpellBar {
   private slots: Slot[] = [];
   private match: MatchState | null = null;
 
-  constructor(_parent: HTMLElement, pick: (spell: number) => void) {
+  /** Stage 12: sends SetCharging (game.ts issues the command). */
+  private setCharging: (spell: number, on: boolean) => void;
+
+  constructor(_parent: HTMLElement, pick: (spell: number) => void, setCharging: (spell: number, on: boolean) => void = () => {}) {
+    this.setCharging = setCharging;
     ensureTheme();
     this.el = document.createElement('div');
     this.el.className = 'sbar';
@@ -47,6 +54,9 @@ export class SpellBar {
       b.className = 's';
       b.dataset.spell = s.id;
       b.innerHTML = `<div class="ring"></div><img src="${SPELL_ICON_BASE}icon_${s.id}.png" alt="${s.name}">`;
+      // (Stage 12: the new spells have no icons yet; the Spirit Bolt's stands in.)
+      const img = b.querySelector('img')!;
+      img.addEventListener('error', () => { img.src = `${SPELL_ICON_BASE}icon_spirit_bolt.png`; }, { once: true });
       const fill = document.createElement('div');
       fill.className = 'fill';
       const key = document.createElement('div');
@@ -55,15 +65,20 @@ export class SpellBar {
       const pips = document.createElement('div');
       pips.className = 'pips';
       pips.innerHTML = '<i></i>'.repeat(s.charges);
-      const lock = document.createElement('div');
-      lock.className = 'lock';
-      lock.innerHTML = `<b>${TIER_FOLLOWERS[s.tier]}</b>${glyph('pop')}`;
+      const count = document.createElement('div');
+      count.className = 'lock';
+      count.style.display = 'block';
+      count.style.opacity = '1';
       b.prepend(fill);
-      b.append(key, pips, lock);
+      b.append(key, pips, count);
       b.addEventListener('click', () => pick(spell));
+      b.addEventListener('contextmenu', (ev) => {
+        ev.preventDefault();
+        this.toggleCharging(spell);
+      });
       setTip(b, () => this.tipFor(k));
       this.el.appendChild(b);
-      this.slots.push({ spell, b, fill, pips, lock, key: SPELL_KEYS[k]! });
+      this.slots.push({ spell, b, fill, pips, count, key: SPELL_KEYS[k]! });
     });
     deck().spells.appendChild(this.el);
   }
@@ -74,7 +89,15 @@ export class SpellBar {
     deck().root.style.display = 'none';
   }
 
-  /** A spell has awakened: a short glow on its button. */
+  /** Stage 12: switches a spell's charging (right-click, or Ctrl with its key). */
+  toggleCharging(spell: number): void {
+    const tribe = this.match?.tribes[0];
+    if (!tribe || !spellUnlocked(tribe, spell)) return;
+    this.setCharging(spell, !tribe.charging[spell]);
+    sfx.play('ui.awaken');
+  }
+
+  /** A spell has awakened: a short glow on its button (unused since stage 12; kept for the panel). */
   awaken(spell: number): void {
     const s = this.slots.find((x) => x.spell === spell);
     if (!s) return;
@@ -94,36 +117,38 @@ export class SpellBar {
     const down = !caller || caller.state === KIN_DYING || caller.state === KIN_DEAD;
     for (const s of this.slots) {
       const st = SPELLS[s.spell]!;
-      const open = spellUnlocked(tribe, s.spell);
-      const n = open ? chargesOf(tribe, s.spell) : 0;
-      s.b.classList.toggle('locked', !open);
-      s.b.classList.toggle('dry', open && (n === 0 || down));
+      const n = chargesOf(tribe, s.spell);
+      const charging = !!tribe.charging[s.spell];
+      s.b.classList.toggle('dry', n === 0 || down);
       s.b.classList.toggle('on', picked === s.spell);
       const pips = s.pips.children;
       for (let k = 0; k < pips.length; k++) pips[k]!.classList.toggle('on', k < n);
-      // Mana toward the next charge, round the rim (full when every charge is ready).
+      const text = `${n}${charging ? '+' : ''}`;
+      if (s.count.textContent !== text) s.count.textContent = text;
+      s.b.style.outline = charging ? '2px solid rgba(127,245,238,0.8)' : '';
+      // Mana toward the next charge, round the rim (full when every charge is stored).
       const cost = SPELL_COST[s.spell]!;
-      const toward = !open ? 0 : n >= st.charges ? 1 : (tribe.mana - n * cost) / cost;
+      const toward = n >= st.charges ? 1 : cost > 0 ? (tribe.progress[s.spell] ?? 0) / cost : 0;
       const deg = Math.max(0, Math.min(1, toward)) * 360;
       s.fill.style.setProperty('--deg', `${deg.toFixed(1)}deg`);
-      s.b.classList.toggle('ready', open && n > 0 && !down);
+      s.b.classList.toggle('ready', n > 0 && !down);
     }
   }
 
-  /** The tooltip: name, key, cost, range and charges, what it does, and when it awakens. */
+  /** The tooltip: name, key, charge cost, range and charges, what it does, and whether it is charging. */
   private tipFor(k: number): TipContent | null {
     const slot = this.slots[k];
     const match = this.match;
     if (!slot || !match) return null;
     const s = SPELLS[slot.spell]!;
     const tribe = match.tribes[0]!;
-    const open = spellUnlocked(tribe, slot.spell);
+    const charging = !!tribe.charging[slot.spell];
     return {
       name: s.name, key: slot.key,
-      cost: `${s.cost} mana`,
-      meta: `range ${s.range} · ${s.charges} ${s.charges === 1 ? 'charge' : 'charges'}`,
+      cost: `${s.cost} mana a charge`,
+      meta: `range ${s.range} · ${chargesOf(tribe, slot.spell)} of ${s.charges} ${s.charges === 1 ? 'charge' : 'charges'}`,
       desc: s.blurb,
-      warn: open ? undefined : `Awakens at ${TIER_FOLLOWERS[s.tier]} followers (you have ${followersOf(match, 0)})`,
+      warn: charging ? 'Charging (right-click to stop)' : 'Not charging: right-click to charge it',
     };
   }
 }
