@@ -123,4 +123,81 @@ the tribe back.
 
 ## Measurements
 
-See "Browser check" below (filled in from scripts/online13.cjs).
+**Click → applied latency** (`lc.latency()`: from `sendCommand` to the turn
+that carries the command arriving, and to the tick that applies it):
+
+| Where | arrived | applied |
+|---|---|---|
+| Two Node clients on the dev relay over real WebSockets, no drawing (20 orders each, 10 ticks/s) | 54 ms | 105–119 ms |
+| Browser check, page A (High, 2560x1600 SwiftShader, ~4 fps) | 1.8 s | 3.3 s |
+| Browser check, page B (Low, ~4 fps) | 1.2 s | 1.2 s |
+
+The protocol's own cost is one relay tick (50 ms) to the turn plus up to one
+match tick (100 ms) to apply it: about 0.1 s. The browser figures are this
+machine's: four software-rendered pages share 4 CPU cores, each draws at ~4
+fps and keeps falling 20 to 50 turns behind ("Catching up"), and a turn only
+counts as arrived when the page gets to it. On a real GPU the pages run at
+frame rate and the Node figure is the one players feel.
+
+**Checksums:** the browser check compares every 10-tick checksum both pages
+computed: 169 compared (ticks 10 to 1,690), 169 the same, 0 different; 22 orders from the two pages (moves and lodges) applied on both. After B's rejoin: 592 compared, 0 different.
+
+**Rejoin:** B reloaded at tick 3,880; the replay ran 5,764 ticks in
+6.5 s of CPU (about 1.1 ms a tick with four tribes and their AIs) and
+B was back in control 170 s after the reload (page load, replay, then
+catching up with the live match on a ~4 fps page).
+
+**Desync (dev hook):** `?debug=desync&desyncAt=200` on the host: the relay
+reports tick 200, section `entities`; Save report downloads
+`spiritlands-desync-CODE-200-t0.json` (164 KB, ReportBuilder format,
+first mismatch at tick 200); Back to lobby on either page brings both back to
+the lobby.
+
+## Browser check
+
+`node scripts/online13.cjs [outDir]` starts the dev relay (8787) and Vite
+(5280), and drives headless SwiftShader pages (1280x800 at DSF 2, JPEG q90),
+**each page in its own browser** (pages in one browser share one SwiftShader
+GPU process, which then runs flat out on one core and starves them all).
+Pages that only need to keep up are shrunk to 480x300 and restored for their
+shots. A creates the lobby; B opens the invite link; A adds a Normal and a
+Hard AI (four colours); chat; B ready; Start; about two minutes of game time
+with build and move orders from both pages; checksums compared; B drops
+(lost connection, then AI in control), reloads and rejoins; a watcher C joins
+with Watch (map revealed) and looks at Yellow and Green; a second lobby D/E
+with `?debug=desync&desyncAt=200` shows the desync screen, saves the report
+and goes back to the lobby. Results: `online13-results.json` next to the
+screenshots.
+
+The countdown shot is staged: the relay's countdown lasts 3 s and a full-page
+SwiftShader shot takes longer, so the script shows the lobby screen's own
+countdown (`lobbyScreen.countdown(3)`) on lobby D just before its real Start
+(the real 3-2-1 is checked on B: `.lb-count` seen).
+
+Screenshots (docs/screenshots/stage-13/after/): `online-title` (Single
+player / Play online), `online-lobby` (2 humans + 2 AIs, host),
+`online-lobby-friend` (B's view), `online-invite-code`, `online-countdown`,
+`online-match-a`, `online-match-b`, `online-4tribe-players` (players panel,
+chat over the minimap), `online-dropped` (lost connection), `online-ai-in-control`,
+`online-rejoin` (Rejoining… with the world not drawn), `online-rejoined`,
+`online-watching` (spectator, map revealed), `online-yellow-close`,
+`online-green-close`, `online-desync`, `online-desync-saved`.
+
+## Left / known
+
+- The committed shots come from one full run, except the countdown and the
+  desync pair, which come from `node scripts/online13.cjs <outDir> desync`. In
+  the full run the desync pages lost the relay before Back to lobby: the
+  first match's pages were still running, and on this machine a page starved
+  of CPU for 10 s is dropped as silent (`SILENT_DROP_MS`), and the 6
+  reconnect tries ran out. The script now closes those pages first, and the
+  desync-only run went through (report saved, both back in the lobby). An
+  in-memory test covers desync → Back to lobby.
+
+- On this machine every page lags (software rendering), so the shots show
+  "Catching up" banners and pings of 0.5–2 s; that is the machine, not the
+  protocol (see the Node latency figures).
+- A spectator looks on as tribe 0 for the top bar's numbers (the Spiritcaller
+  panel is hidden while watching).
+- RivalAI's `targetTribe` is used offline only (the "is coming" alert shows
+  only for a wave aimed at you); online the alert comes from what you can see.

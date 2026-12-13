@@ -1423,8 +1423,10 @@ export async function startGame(container: HTMLElement): Promise<void> {
     if (selfAI) for (const c of selfAI.think(match)) queue.push(c);
     for (const r of rivalAIs) {
       for (const c of r.ai.think(match)) queue.push(c);
-      // A wave sets off: "The Heron Clan is coming" (stage 13: named by the tribe's colour).
-      if (r.ai.phase === PHASE_ATTACK && r.lastPhase !== PHASE_ATTACK && match.tribes.length > 1) {
+      // A wave sets off: "The Heron Clan is coming" (stage 13: named by the tribe's colour, and only
+      // when the wave is for us: RivalAI.targetTribe; with one rival every wave is).
+      const forUs = match.tribes.length === 2 || r.ai.targetTribe === LOCAL_PLAYER;
+      if (r.ai.phase === PHASE_ATTACK && r.lastPhase !== PHASE_ATTACK && match.tribes.length > 1 && forUs) {
         const lead = r.ai.group.map((id) => match.entities.byId.get(id)).find((e) => e && e.kind === KIND_KIN && isActive(e));
         const at = lead ? entityView!.dirOf(match, lead, 1, new THREE.Vector3()) : null;
         if (at) raiseAlert(`The ${clanName(match, r.tribe)} is coming`, at);

@@ -744,6 +744,7 @@ body.ui-title .ui-hud { visibility: hidden; }
   border: 1px solid #0a0603; border-radius: 8px; padding: 0 10px; font: 600 14px var(--f-text); outline: none;
   box-shadow: 0 0 0 1px var(--spirit), 0 0 10px rgba(63,232,216,.35); }
 body.net-watching .ui-dock-deck, body.net-watching .ui-dock-buildMenu, body.net-watching .tb { visibility: hidden; }
+body.net-watching .ui-dock:has(.sc) { visibility: hidden; } /* "your village" means nothing to a watcher */
 .mu-end.many .end-panel { width: 860px; }
 .mu-stats th small { display: block; font: 600 11px/1.2 var(--f-text); letter-spacing: 0; color: var(--bone-2); }
 .title-play .mu-btn.rejoin { height: 44px; font-size: 16px; }

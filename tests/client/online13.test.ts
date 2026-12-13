@@ -271,6 +271,38 @@ describe('an online session', () => {
     expect(backInLobby({ ...v, phase: 'lobby' })).toBe(true);
   });
 
+  it('after a desync, Back to lobby brings both players back to the same lobby', () => {
+    const b = new Bridge();
+    const la: string[] = [], lb: string[] = [];
+    const ha = hooks(la), hb = hooks(lb);
+    const A = new OnlineSession({ url: 'ws://relay.test', code: 'ABCDE', name: 'Eli', colour: COLOUR_BLUE, hooks: ha, socketFactory: b.factory, store: new MemoryStore() });
+    A.connect(); b.flush();
+    const B = new OnlineSession({ url: 'ws://relay.test', code: 'ABCDE', name: 'Bo', colour: COLOUR_RED, hooks: hb, socketFactory: b.factory, store: new MemoryStore() });
+    B.connect(); b.flush();
+    B.lobby.ready(true); b.flush();
+    A.lobby.start(); b.flush();
+    for (let k = 0; k < 4; k++) { b.now += 1000; b.room.tick(b.now); b.flush(); }
+    ha.clients[0]!.markLoaded(); hb.clients[0]!.markLoaded(); b.flush();
+    for (let k = 0; k < 20; k++) { b.now += 100; b.room.tick(b.now); b.flush(); }
+    // The two worlds disagree at tick 10.
+    A.send({ t: 'sum', tick: 10, sum: 1, sections: [1, 2, 3] });
+    B.send({ t: 'sum', tick: 10, sum: 2, sections: [1, 5, 3] });
+    b.flush();
+    expect(ha.clients[0]!.desync?.tick).toBe(10);
+    expect(hb.clients[0]!.desync?.tick).toBe(10);
+    B.send({ t: 'backToLobby' });
+    b.flush();
+    b.now += 100; b.room.tick(b.now); b.flush();
+    expect(la).toContain('back');
+    expect(lb).toContain('back');
+    expect(A.phase).toBe('lobby');
+    expect(B.phase).toBe('lobby');
+    // and the sockets stay open for the next match
+    for (let k = 0; k < 50; k++) { b.now += 1000; A.pump(); B.pump(); b.room.tick(b.now); b.flush(); }
+    expect(A.done || B.done).toBe(false);
+    expect(A.view!.slots.filter((s) => s.kind === 'human')).toHaveLength(2);
+  });
+
   it('reports a wrong code and a full lobby as refusals, and doesn’t retry them', () => {
     const b = new Bridge();
     const log: string[] = [];

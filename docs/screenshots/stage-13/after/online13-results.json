@@ -1,0 +1,99 @@
+{
+  "code": "9JYHE",
+  "lobby": [
+    "human:Elliott:0:false:274",
+    "human:Robin:1:true:899",
+    "ai:Normal AI:2:false:-1",
+    "ai:Hard AI:3:false:-1"
+  ],
+  "clipboard": "http://localhost:5280/spiritlands/?join=9JYHE",
+  "tribes": [
+    "0:0:null:Elliott",
+    "1:1:null:Robin",
+    "2:2:1:Normal AI",
+    "3:3:2:Hard AI"
+  ],
+  "orders": [
+    "B@112:MoveUnits",
+    "B@216:PlaceBuilding",
+    "A@280:MoveUnits",
+    "B@280:MoveUnits",
+    "A@304:MoveUnits",
+    "B@304:MoveUnits",
+    "A@408:PlaceBuilding",
+    "B@408:PlaceBuilding",
+    "A@520:MoveUnits",
+    "B@520:MoveUnits",
+    "A@605:MoveUnits",
+    "B@605:MoveUnits",
+    "A@727:PlaceBuilding",
+    "B@727:PlaceBuilding",
+    "A@807:MoveUnits",
+    "B@807:MoveUnits",
+    "A@951:MoveUnits",
+    "B@951:MoveUnits",
+    "A@1007:PlaceBuilding",
+    "B@1007:PlaceBuilding",
+    "A@1111:MoveUnits",
+    "B@1111:MoveUnits"
+  ],
+  "checksums": {
+    "compared": 169,
+    "same": 169,
+    "diff": 0,
+    "firstDiff": -1,
+    "lastTick": 1690
+  },
+  "latencyA": {
+    "arrivedMs": 1813.110000000149,
+    "appliedMs": 3333.579999999888,
+    "samples": 10
+  },
+  "latencyB": {
+    "arrivedMs": 1174.6500000000622,
+    "appliedMs": 1181.0583333332713,
+    "samples": 12
+  },
+  "netA": {
+    "hitches": 5,
+    "uneven": 26.630241935483824,
+    "buffer": 0,
+    "maxBehind": 50,
+    "desync": false
+  },
+  "rejoin": {
+    "atTick": 3880,
+    "seconds": 170.337,
+    "replay": {
+      "ms": 6526,
+      "ticks": 5764
+    }
+  },
+  "afterRejoin": {
+    "compared": 592,
+    "bad": 0
+  },
+  "watcher": {
+    "myTribe": -1,
+    "canCommand": false
+  },
+  "desync": {
+    "text": "The worlds drifted apart at 0:20 (tick 200, in: entities)",
+    "at": 200,
+    "sections": [
+      "entities"
+    ]
+  },
+  "report": {
+    "name": "spiritlands-desync-UFRD9-200-t0.json",
+    "bytes": 164234,
+    "format": "spiritlands-desync-report",
+    "desyncTick": 200,
+    "sections": [
+      "entities"
+    ],
+    "firstMismatch": 200
+  },
+  "backToLobby": true,
+  "note": "Lobby, match, drop, rejoin and watcher phases: one full run. Desync phase: `online13.cjs <out> desync` (in the full run its pages lost the relay under this machine's load; see the notes)."
+}

@@ -69,11 +69,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   console.log('starting the relay and vite…');
   await start('npx', ['tsx', 'server/relay/dev.ts'], { PORT: String(RELAY_PORT) }, /listening|8787|relay/i);
   await start('npx', ['vite', '--port', String(PORT), '--strictPort'], {}, /Local:|ready in/i);
-  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  // One browser per page: pages in one browser share its single (SwiftShader) GPU process, which then
+  // runs flat out on one core and starves every page of frames.
+  const browsers = [];
+  const launch = async () => { const br = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }); browsers.push(br); return br; };
   const pages = [];
   // Pages other than A run at Low quality (the machine is shared; A takes the main shots at High).
   const page = async (label, url, low = label !== 'A') => {
-    const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, acceptDownloads: true });
+    const ctx = await (await launch()).newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, acceptDownloads: true });
     await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: `http://localhost:${PORT}` });
     if (low) await ctx.addInitScript(() => { try { if (!localStorage.getItem('spiritlands.client')) localStorage.setItem('spiritlands.client', JSON.stringify({ quality: 'low' })); } catch {} });
     const p = await ctx.newPage();
@@ -107,11 +110,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const waitTitle = (p) => waitFn(p, () => window.spirit && window.spirit.title && window.spirit.title.visible, null, { timeout: 240000 });
   // Before a match shot: let a page on this busy machine catch up (no "Catching up" banner), if it can.
   const settle = (p, ms = 60000) => until(p, () => { const lc = window.spirit.net.lc; return lc && !lc.replaying && !lc.catchingUp; }, null, ms, 'settle').catch(() => console.log('(page still catching up)'));
+  // SwiftShader draws on the CPU: a page that only has to keep up with the match draws small,
+  // and goes back to 1280x800 for its screenshots.
+  const small = (p) => p.setViewportSize({ width: 480, height: 300 });
+  const full = async (p) => { await p.setViewportSize({ width: 1280, height: 800 }); await sleep(1500); };
   const lcOf = (p, fn, arg) => p.evaluate(fn, arg);
   const tickOf = (p) => p.evaluate(() => window.spirit.net.lc ? window.spirit.net.lc.tick : -1);
   const waitTick = async (p, t, ms = 600000) => waitFn(p, (tt) => { const lc = window.spirit.net.lc; return lc && lc.tick >= tt && !lc.replaying; }, t, { timeout: ms, polling: 500 });
 
   try {
+    if (only !== 'desync') {
     // ---- the lobby: A creates, B joins by the invite link
     const A = await page('A', `?relay=${RELAY}`);
     await waitTitle(A);
@@ -181,6 +189,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     results.tribes = tribes;
 
     // ---- play: orders from each page for about 2 minutes of game time (1,200 ticks at 1x)
+    await small(A);
+    await small(B);
     const orders = [];
     const t0 = Date.now();
     let next = 0;
@@ -202,6 +212,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     }
     console.log(`played to tick ${await tickOf(A)} / ${await tickOf(B)} in ${((Date.now() - t0) / 1000).toFixed(0)} s; orders: ${orders.join(' ')}`);
     results.orders = orders;
+    await full(A);
+    await full(B);
     await settle(A);
     await snap(A, 'online-match-a.jpg');
     await settle(B);
@@ -251,10 +263,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       await waitFn(B, () => window.spirit && window.spirit.net && window.spirit.net.lc && window.spirit.net.lc.replaying, null, { timeout: 240000, polling: 50 }).catch(() => console.log('no replay seen'));
       await waitFn(B, () => { const lc = window.spirit.net.lc; return lc && lc.progress > 0.3; }, null, { timeout: 120000, polling: 50 }).catch(() => {});
       await snap(B, 'online-rejoin.jpg');
-      await waitFn(B, () => { const lc = window.spirit.net.lc; return lc && !lc.replaying && lc.myStatus === 'playing'; }, null, { timeout: 240000, polling: 250 });
+      await small(B);
+      await small(A);
+      await waitFn(B, () => { const lc = window.spirit.net.lc; return lc && !lc.replaying && lc.myStatus === 'playing'; }, null, { timeout: 600000, polling: 250 });
       results.rejoin = { atTick: atReload, seconds: (Date.now() - r0) / 1000, replay: await B.evaluate(() => { const lc = window.spirit.net.lc; return { ms: Math.round(lc.replayMs), ticks: lc.replayTicks }; }) };
       console.log('rejoin', JSON.stringify(results.rejoin));
       await waitTick(B, (await tickOf(A)) + 50);
+      await full(B);
       await settle(B);
       await snap(B, 'online-rejoined.jpg');
       const sa = await A.evaluate(() => window.spirit.net.lc.sums.map((s) => [s.tick, s.sum]));
@@ -264,6 +279,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       for (const [t, s] of sa) if (mb.has(t)) { if (mb.get(t) === s) ok++; else bad++; }
       results.afterRejoin = { compared: ok + bad, bad };
       console.log('checksums after the rejoin', JSON.stringify(results.afterRejoin));
+      await small(A);
+      await small(B);
     }
 
     // ---- a watcher: the map revealed; the Yellow and Green tribes close up
@@ -271,7 +288,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const C = await page('C', `?relay=${RELAY}`);
       await waitTitle(C);
       await C.evaluate((c) => window.spirit.net.joinLobby(c, 'Watcher', true), code);
+      await small(C);
       await waitFn(C, () => { const lc = window.spirit.net.lc; return lc && !lc.replaying && lc.tick > 100; }, null, { timeout: 240000, polling: 500 });
+      await full(C);
       results.watcher = await C.evaluate(() => ({ myTribe: window.spirit.net.lc.myTribe, canCommand: window.spirit.net.lc.canCommand }));
       await C.waitForTimeout(3000);
       await settle(C);
@@ -279,18 +298,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       for (const [tribe, name] of [[2, 'online-yellow-close.jpg'], [3, 'online-green-close.jpg']]) {
         await C.evaluate((t) => {
           const S = window.spirit, m = S.match;
-          const e = m.entities.list.find((x) => x.kind === 2 && x.tribe === t && x.role === 0 && !x.dead) || m.entities.list.find((x) => x.tribe === t && !x.dead);
+          const e = m.entities.list.find((x) => x.kind === 3 && x.tribe === t && !x.dead) || m.entities.list.find((x) => x.tribe === t && !x.dead); // the tribe's Spirit Circle
           const d = S.entityView.dirOf(m, e, 1, S.camera.position.clone());
           S.controls.lookAtDirection(d);
-          S.controls.dist = S.controls.targetDist = 16;
+          S.controls.dist = S.controls.targetDist = 26;
         }, tribe);
         await C.waitForTimeout(3000);
         await settle(C);
         await snap(C, name);
       }
-      await C.close();
+      await C.context().browser().close();
     }
 
+    // The first match's pages go before the desync lobby: every software-rendered page
+    // costs CPU, and a page starved for 10 s is dropped by the relay as silent.
+    await A.context().browser().close();
+    await B.context().browser().close();
+    } // (only=desync skips the first lobby)
     // ---- a desync: a second lobby whose host knocks hp off a Kin at tick 200 on its own client
     if (want('desync')) {
       const D = await page('D', `?relay=${RELAY}&debug=desync&desyncAt=200`);
@@ -308,9 +332,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       await waitFn(D, () => window.spirit.net.session.view.slots[1].ready, null, { timeout: 20000 });
       // The countdown lasts 3 s and a full-page shot takes longer than that here, so this one is
       // staged: the same lobby screen, its countdown shown by hand before the real Start.
-      await D.evaluate(() => window.spirit.lobbyScreen.countdown(3));
+      // (held for the shot: the lobby's ping updates would otherwise clear it)
+      await D.evaluate(() => { const L = window.spirit.lobbyScreen; L.countdown(3); window.__cd = L.countdown; L.countdown = () => {}; });
+      await D.waitForTimeout(1500);
       await snap(D, 'online-countdown.jpg');
-      await D.evaluate(() => window.spirit.lobbyScreen.countdown(0));
+      await D.evaluate(() => { const L = window.spirit.lobbyScreen; L.countdown = window.__cd; L.countdown(0); });
       await click(D, '.lb-foot [data-action=start]');
       await visible(D, '.net-desync', 240000);
       const text = await D.evaluate(() => document.querySelector('.nd-t').textContent);
@@ -338,7 +364,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     for (const [k, p] of pages.entries()) await p.screenshot({ path: path.join(out, `fail-${k}.jpg`), type: 'jpeg', quality: 70 }).catch(() => {});
   } finally {
     console.log(JSON.stringify(results));
-    await b.close().catch(() => {});
+    for (const br of browsers) await br.close().catch(() => {});
     stopAll();
   }
 })();
