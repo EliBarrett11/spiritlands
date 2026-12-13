@@ -15,6 +15,7 @@ import { type BuildingModel, footprintOf, SPIRIT_CIRCLE } from './building';
 import { buildLodge } from './lodge';
 import { buildPlaceholder } from './buildings/placeholder';
 import { buildTruthLodge } from './buildings/truth_lodge';
+import { buildEmberLodge } from './buildings/ember_lodge';
 
 export interface RegistryEntry {
   build(seed: number): BuildingModel;
@@ -35,8 +36,7 @@ BUILDING_MODELS.lodge = { build: buildLodge, door: true, paintingId: 'lodge' };
 BUILDING_MODELS.truth_lodge = { build: buildTruthLodge, door: true, paintingId: 'truth_lodge' };
 
 // --- ember_lodge (3×3): Ember Lodge
-// TODO 11h: replace with buildEmberLodge from './buildings/ember_lodge'.
-BUILDING_MODELS.ember_lodge = { build: (seed) => buildPlaceholder(footprintOf('ember_lodge'), seed), door: true, paintingId: 'ember_lodge', placeholder: true };
+BUILDING_MODELS.ember_lodge = { build: buildEmberLodge, door: true, paintingId: 'ember_lodge' };
 
 // --- spear_lodge (4×2): War Lodge
 // TODO 11h: replace with buildSpearLodge from './buildings/spear_lodge'.
