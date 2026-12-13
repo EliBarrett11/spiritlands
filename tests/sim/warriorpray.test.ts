@@ -85,13 +85,18 @@ describe('warriors at prayer', () => {
       }
       expect([kin.state, b[pick].state]).toEqual([KIN_PRAYING, KIN_PRAYING]);
       expect(manaIncome(b.s, b.s.tribes[0]!)).toEqual(manaIncome(a.s, a.s.tribes[0]!));
-      const ma = a.s.tribes[0]!.mana, mb = b.s.tribes[0]!.mana;
+      // (Stage 12: nothing charging, so the income all goes to the reserve.)
+      a.s.tribes[0]!.charging.fill(0);
+      b.s.tribes[0]!.charging.fill(0);
+      a.s.tribes[0]!.shareRem = 0;
+      b.s.tribes[0]!.shareRem = 0;
+      const ma = a.s.tribes[0]!.reserve, mb = b.s.tribes[0]!.reserve;
       const accA = a.s.tribes[0]!.manaAcc, accB = b.s.tribes[0]!.manaAcc;
       run(a.s, 600);
       run(b.s, 600);
       expect(kinOf(a.s).length).toBe(kinOf(b.s).length);
-      const gainA = a.s.tribes[0]!.mana - ma + a.s.tribes[0]!.manaAcc / 10 - accA / 10;
-      const gainB = b.s.tribes[0]!.mana - mb + b.s.tribes[0]!.manaAcc / 10 - accB / 10;
+      const gainA = a.s.tribes[0]!.reserve - ma + a.s.tribes[0]!.manaAcc / 10 - accA / 10;
+      const gainB = b.s.tribes[0]!.reserve - mb + b.s.tribes[0]!.manaAcc / 10 - accB / 10;
       expect(gainB).toBe(gainA);
       // 60 seconds at the formula's rate.
       expect(gainA).toBe(60 * (MANA_BASE + MANA_PER_KIN * kinOf(a.s).length + MANA_PER_PRAYER));
@@ -149,7 +154,7 @@ describe('warriors at prayer', () => {
       sums.push(...run(s, 400));
       sums.push(...run(s, 50, [{ type: 'Pray', units: [ember.id] }, { type: 'Attack', units: [spear.id], target: ember.id }]));
       sums.push(...run(s, 300));
-      return { sums, mana: s.tribes[0]!.mana };
+      return { sums, mana: s.tribes[0]!.progress.join() };
     };
     const a = play();
     const b = play();
@@ -202,6 +207,6 @@ describe('warriors at the Campfire', () => {
     const a = dance();
     const b = dance();
     expect(b.sums).toEqual(a.sums);
-    expect(b.L.s.tribes[0]!.mana).toBe(a.L.s.tribes[0]!.mana);
+    expect(b.L.s.tribes[0]!.progress).toEqual(a.L.s.tribes[0]!.progress);
   });
 });

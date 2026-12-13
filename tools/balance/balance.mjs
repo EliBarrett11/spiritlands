@@ -33,14 +33,23 @@ const SWEEP = Array.from({ length: 20 }, (_, k) => k + 1);
  * seeds 21-45 to play (17 and 28 minutes), 31 a Bison win, and 24 (31
  * minutes) starts with the homes on different landmasses and has the Heron
  * Spiritcaller bridging.
+ * Re-picked at stage 12 (charging, the full spell book): 24 and 31 now run
+ * 40 and 49 minutes. 23 and 34 are the cheapest of seeds 21-45 to play (17
+ * and 18 minutes, Heron wins) and 21 is the cheapest Bison win (28 minutes).
+ * Re-picked after the stage 12 balance step (charging plans, the new spell
+ * rules, 2 tier-3 spells a wave on Normal): 21 and 23 now run 42 minutes
+ * and past 60. 34, 44 and 43 are the cheapest of seeds 21-45 to play (19,
+ * 32 and 26 minutes; 0.4-0.9 ms a tick), 34 a Heron win, 43 and 44 Bison
+ * wins with Land Bridges cast.
  */
-export const QUICK = [24, 31, 34];
+export const QUICK = [34, 43, 44];
 
 const only = process.argv[2] ? process.argv[2].split(',').map(Number) : null;
 // (QUICK_TRY=21,22,...: extra seeds to play while choosing new quick seeds; they go into latest.jsonl only.)
 const tryQuick = process.env.QUICK_TRY ? process.env.QUICK_TRY.split(',').map(Number) : [];
 const seeds = only ?? [...new Set([...SWEEP, ...QUICK, ...tryQuick])];
-const workers = Math.max(1, Math.min(seeds.length, availableParallelism()));
+// (BALANCE_WORKERS=n: fewer worker processes, on a shared machine.)
+const workers = Math.max(1, Math.min(seeds.length, Number(process.env.BALANCE_WORKERS) || availableParallelism()));
 const dir = mkdtempSync(join(tmpdir(), 'spirit-balance-'));
 
 // Deal the seeds out round robin.
@@ -70,6 +79,8 @@ const name = (w) => (w === 0 ? 'Bison' : w === 1 ? 'Heron' : 'none');
 for (const r of rows) console.log(`seed ${String(r.seed).padStart(4)}  ${name(r.winner).padEnd(6)} ${mmss(r.end).padStart(7)}  ${r.ms} ms/tick`);
 console.log(`${rows.length} seeds in ${Math.round((Date.now() - t0) / 1000)} s`);
 
+// (BALANCE_OUT=file: also write the rows there, e.g. to gather a sweep run in parts; `node tools/balance/report.mjs file` prints the tables.)
+if (process.env.BALANCE_OUT) writeFileSync(process.env.BALANCE_OUT, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
 if (!only) {
   writeFileSync(join(root, 'tools/balance/latest.jsonl'), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
   const pick = (list) => Object.fromEntries(rows.filter((r) => list.includes(r.seed)).map((r) => [r.seed, { winner: r.winner, end: r.end }]));

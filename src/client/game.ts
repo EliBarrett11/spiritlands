@@ -52,7 +52,7 @@ import { BUILDING_TYPES, TRAIN_QUEUE_MAX } from '../sim/buildings';
 import { TrainPanel } from './trainPanel';
 import { BuildingFx } from './buildingFx';
 import { canPray, isActive, wandererCount } from '../sim/spirit';
-import { SPELLS, SPELL_BAR, SPELL_KEYS } from '../sim/spells';
+import { SPELLS } from '../sim/spells';
 import { SpellTool } from './spellTool';
 import { SpellFx } from './spellFx';
 import { UnitFx } from './unitFx';
@@ -62,6 +62,7 @@ import { KIN_ABOARD } from '../sim/kin'; // stage 11b
 import { ControlGroups, GroupTabs, SelectionPanel, groupCentre } from './armyControl';
 import { SpiritHud, UnitBarsOverlay } from './spiritHud';
 import { SpellBar } from './spellBar';
+import { spellForKey } from './spellPanelState';
 import { ScaleDebug } from './scaleDebug';
 import { AnimsDebug } from './animsDebug';
 import { FxDebug } from './fxDebug';
@@ -512,7 +513,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     if (units.length > 0) issue({ type: 'Pray', units });
   };
   const spiritHud = new SpiritHud(document.body, { focus: focusCaller, pray });
-  const spellBar = new SpellBar(document.body, pickSpell);
+  const spellBar = new SpellBar(document.body, pickSpell, (spell, on) => issue({ type: 'SetCharging', spell: SPELLS[spell]!.id, on }));
   const unitBars = new UnitBarsOverlay(document.body);
   const debugPage = new URLSearchParams(location.search).get('debug');
   const scaleDebug = debugPage === 'scale' ? new ScaleDebug(document.body) : null;
@@ -760,11 +761,25 @@ export async function startGame(container: HTMLElement): Promise<void> {
         spells!.set(0);
         build.toggle();
         break;
-      // Stage 9: the spell bar's keys, Q to P in tier order (Shift+R still resets the world).
+      // Stage 9: the spell bar's keys, Q to P in book order; stage 12: Shift+Q to
+      // Shift+Y for spells 11 to 16 (the planet reset moved to F9); Ctrl with a
+      // spell's key switches its charging.
       case 'q': case 'Q': case 'w': case 'W': case 'e': case 'E': case 't': case 'T': case 'y': case 'Y':
-      case 'u': case 'U': case 'i': case 'I': case 'o': case 'O': case 'p': case 'P':
-        if ((e.key === 'u' || e.key === 'U') && vehicles!.unloadKey()) break; // stage 11b: U unloads a selected vehicle
-        pickSpell(SPELL_BAR[SPELL_KEYS.indexOf(e.key.toUpperCase())]!);
+      case 'u': case 'U': case 'i': case 'I': case 'o': case 'O': case 'p': case 'P': case 'r': case 'R': {
+        if (!e.shiftKey && (e.key === 'u' || e.key === 'U') && vehicles!.unloadKey()) break; // stage 11b: U unloads a selected vehicle
+        const sp = spellForKey(e.key, e.shiftKey);
+        if (sp === undefined) break;
+        if (e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          spellBar.toggleCharging(sp);
+        } else if (spells!.spell === sp) pickSpell(sp); // the same key again cancels
+        else spellBar.tryPick(sp); // stage 12: no charge, no targeting (the button shakes and says why)
+        break;
+      }
+      case 'F9':
+        // Stage 12: the planet reset (was Shift+R).
+        e.preventDefault();
+        newWorld(seed, true);
         break;
       case ',': nextIdleKin(); break;
       case '.': case '>': selectWarriors(e.shiftKey); break;
@@ -803,11 +818,6 @@ export async function startGame(container: HTMLElement): Promise<void> {
       case 'v': case 'V': if (build.active) build.rotate(); break;
       case '[': sculpt!.setSize(sculpt!.sizeIndex - 1); break;
       case ']': sculpt!.setSize(sculpt!.sizeIndex + 1); break;
-      case 'r': case 'R':
-        // Shift+R resets the world; R alone is Level Ground (stage 9; V turns the build ghost now).
-        if (e.shiftKey) newWorld(seed, true);
-        else pickSpell(SPELL_BAR[SPELL_KEYS.indexOf('R')]!);
-        break;
       case 'n': case 'N': {
         const s = randomSeed();
         setUrlSeed(s);
@@ -926,15 +936,12 @@ export async function startGame(container: HTMLElement): Promise<void> {
       unitFx!.onEvent(ev);
       const va = vehicles!.onEvent(ev, match, view); // stage 11b: sinking / falling / nowhere to land
       if (va) raiseAlert(va.text, va.at);
-      if (ev.type === 'tierUp' && ev.tribe === LOCAL_PLAYER) {
-        // Stage 9: "Sky Spear awakened", for each spell of the new tier.
+      if (ev.type === 'chargeHint' && ev.tribe === LOCAL_PLAYER) {
+        // Stage 12: no tiers to awaken; a one-time hint instead.
         const c = match.entities.byId.get(match.tribes[LOCAL_PLAYER]!.caller);
         const at = c && c.kind === KIND_KIN ? entityView!.dirOf(match, c, 1, new THREE.Vector3()) : villageDir(match, view);
-        for (const sp of SPELL_BAR) {
-          if (SPELLS[sp]!.tier !== ev.tier) continue;
-          spellBar.awaken(sp);
-          raiseAlert(`${SPELLS[sp]!.name} awakened`, at);
-        }
+        raiseAlert('Right-click a spell to charge it', at);
+        spellBar.hint();
       }
       if (ev.type === 'hit' || ev.type === 'buildingHit' || ev.type === 'staff') {
         // Stage 6: sparks and a small flash on every hit (and, if asked for, the damage).

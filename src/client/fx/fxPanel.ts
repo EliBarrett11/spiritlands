@@ -1,7 +1,7 @@
 // Stage 11: the ?debug=fx effects panel. Buttons trigger every effect near
 // our village so it can be looked at: each spell is cast for real by our
-// Spiritcaller (the page adds followers so every tier is awake, and fills
-// her mana), Emberthrowers are set down standing in their fire or sent into
+// Spiritcaller (the page adds followers, and stage 12 fills every spell's
+// charges), Emberthrowers are set down standing in their fire or sent into
 // a battle, and the one-off effects are played from made-up events (client
 // only). This is a debug page: it changes the match through the sim's own
 // functions and the command queue, as the screenshot scripts do.
@@ -10,8 +10,8 @@ import * as THREE from 'three';
 import type { MatchState } from '../../sim/state';
 import { bfs } from '../../sim/graph';
 import { spawnKinAt } from '../../sim/kin';
-import { KIND_KIN, ROLE_EMBER, ROLE_KIN, ROLE_SPEAR, ROLE_TRUTH } from '../../sim/entities';
-import { MANA_CAP, callerOf } from '../../sim/spirit';
+import { KIND_KIN, ROLE_EMBER, ROLE_KIN, ROLE_SPEAR, ROLE_TRUTH, ROLE_WANDERER } from '../../sim/entities';
+import { callerOf, fillCharges } from '../../sim/spirit';
 import { SPELLS } from '../../sim/spells';
 import { MISSILE_FIREBALL } from '../../sim/combat';
 import type { SpellFx } from '../spellFx';
@@ -53,7 +53,7 @@ export class FxSpellPanel {
     } satisfies Partial<CSSStyleDeclaration>);
     this.panel.addEventListener('pointerdown', (e) => e.stopPropagation());
     const title = document.createElement('div');
-    title.textContent = 'stage 11 effects';
+    title.textContent = 'stage 11-12 effects';
     title.style.fontWeight = 'bold';
     this.panel.appendChild(title);
     const row = (label: string, buttons: [string, () => void][]) => {
@@ -74,6 +74,13 @@ export class FxSpellPanel {
       this.panel.appendChild(r);
     };
     row('spells (cast for real)', SPELLS.slice(1).map((sp, k) => [sp.name, () => this.cast(k + 1)]));
+    // Stage 12: people for the new spells to work on, round the target.
+    row('stage 12 (then cast)', [
+      ['wanderers', () => this.people(-1, ROLE_WANDERER, 6, 2)],
+      ['enemies', () => this.people(1, ROLE_KIN, 7, 2)],
+      ['enemies far', () => this.people(1, ROLE_KIN, 6, 6)],
+      ['our squad', () => this.people(0, ROLE_SPEAR, 6, 1)],
+    ]);
     row('units', [
       ['ember squad', () => this.squad()],
       ['ember battle', () => this.battle()],
@@ -185,9 +192,22 @@ export class FxSpellPanel {
     const m = S.match;
     const u = this.target >= 0 ? this.target : (this.target = this.spot(8, 10));
     if (u < 0) return;
-    m.tribes[0]!.mana = MANA_CAP;
+    fillCharges(m.tribes[0]!);
     S.queue.push({ type: 'CastSpell', spell: SPELLS[spell]!.id, ...this.loc(u), tick: m.tick + 2, player: 0 });
     this.look(u, 26);
+  }
+
+  /** Stage 12: `n` units of `role` for `tribe` (-1: Wanderers) within `r` steps of the target. */
+  private people(tribe: number, role: number, n: number, r: number): void {
+    const S = spirit();
+    if (!S) return;
+    const m = S.match;
+    if (tribe >= m.tribes.length) return;
+    const u = this.target >= 0 ? this.target : (this.target = this.spot(8, 10));
+    const spots: number[] = [];
+    bfs(m.graph, u, r, (v, d) => { if (!m.blocked[v] && m.heights[m.graph.g0[v]!]! > 0 && d >= r - 1) spots.push(v); return true; });
+    for (let k = 0; k < n && spots.length > 0; k++) spawnKinAt(m, tribe, spots[Math.floor((k * spots.length) / n)]!, role);
+    this.look(u, 22);
   }
 
   private squad(): void {

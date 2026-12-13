@@ -2,8 +2,11 @@
 import { createMatch, step, type MatchState } from '../../src/sim/state';
 import { CommandQueue, type Command } from '../../src/sim/commands';
 import { KIND_KIN, ROLE_CALLER, ROLE_KIN } from '../../src/sim/entities';
-import { SPELL_COST } from '../../src/sim/spirit';
-import { SPELL_BRIDGE, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_SHAKE, SPELL_SKY, SPELL_WARD, SPELL_WHIRL, SPELLS } from '../../src/sim/spells';
+import { chargesOf } from '../../src/sim/spirit';
+import {
+  SPELL_BRIDGE, SPELL_CALL, SPELL_EMBER, SPELL_HUNGER, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_SHAKE, SPELL_SKY, SPELL_VEIL, SPELL_WARD, SPELL_WHIRL,
+  SPELLS,
+} from '../../src/sim/spells';
 import { spellUnlocked } from '../../src/sim/spellbook';
 import { RESULT_NONE, expectedKin } from '../../src/sim/outcome';
 import { DIFF_NORMAL } from '../../src/sim/difficulty';
@@ -16,11 +19,13 @@ export function spellOrderErrors(m: MatchState, ai: RivalAI, tribe: number, o: S
   const at = `tick ${o.tick} ${name}`;
   if (!ai.diff.spells.includes(o.spell)) out.push(`${at}: not allowed on ${ai.diff.name}`);
   if (!spellUnlocked(m.tribes[tribe]!, o.spell)) out.push(`${at}: locked`);
-  if (m.tribes[tribe]!.mana < SPELL_COST[o.spell]!) out.push(`${at}: no mana`);
-  if (o.spell === SPELL_WARD || o.spell === SPELL_BRIDGE) return out;
+  if (chargesOf(m.tribes[tribe]!, o.spell) < 1) out.push(`${at}: no charge`);
+  // (Spells only on her own side, or on no one: Ward, Veil, Bridge, Call of Kin.)
+  if (o.spell === SPELL_WARD || o.spell === SPELL_VEIL || o.spell === SPELL_BRIDGE || o.spell === SPELL_CALL) return out;
   if (o.ownLodges > 0) out.push(`${at}: on ${o.ownLodges} own buildings`);
   if (o.spell === SPELL_LEVEL) return out;
-  const onBuildings = o.spell === SPELL_WHIRL || o.spell === SPELL_SHAKE || o.spell === SPELL_MOUNTAIN || o.spell === SPELL_SKY;
+  const onBuildings = o.spell === SPELL_WHIRL || o.spell === SPELL_SHAKE || o.spell === SPELL_MOUNTAIN || o.spell === SPELL_SKY
+    || o.spell === SPELL_HUNGER || o.spell === SPELL_EMBER;
   if (!(o.own < o.enemies || (onBuildings && o.own === 0))) out.push(`${at}: own ${o.own} >= enemies ${o.enemies}`);
   return out;
 }
@@ -63,7 +68,9 @@ export function aiMatch(seed: number, maxTicks: number, diff: number = DIFF_NORM
     for (const e of A.m.events) if (e.type === 'death' && e.role === ROLE_CALLER) callerDeaths++;
     if (A.m.tick % 100 === 0) {
       for (const t of A.m.tribes) {
-        const n = A.m.entities.list.filter((e) => e.kind === KIND_KIN && e.role === ROLE_KIN && e.tribe === t.id && !e.dead && e.hp > 0).length;
+        // (Stage 12: a Kin entranced by Trance Song is still its home tribe's, on loan for the song.)
+        const n = A.m.entities.list.filter((e) => e.kind === KIND_KIN && e.role === ROLE_KIN && (e.song > 0 ? e.songTribe : e.tribe) === t.id
+          && !e.dead && e.hp > 0).length;
         if (n !== expectedKin(t) && badIdentity.length < 5) badIdentity.push(`tick ${A.m.tick} tribe ${t.id}: ${n} Kin, stats say ${expectedKin(t)}`);
       }
     }

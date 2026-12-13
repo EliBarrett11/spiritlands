@@ -18,7 +18,7 @@ import {
 } from '../../src/sim/combat';
 import { AI_THINK_TICKS, COMMAND_LEAD, PHASE_ATTACK, RivalAI } from '../../src/ai/rival';
 import { placeAtNode as placeAt } from '../../src/sim/entities';
-import { MANA_CAP, callerOf } from '../../src/sim/spirit';
+import { callerOf, fillCharges } from '../../src/sim/spirit';
 import { DIFF_HARD } from '../../src/sim/difficulty';
 
 const N = 64;
@@ -434,7 +434,7 @@ describe('stage 6 determinism and speed', () => {
     }
     // Both Spiritcallers in it with a full pool, every spell awake (100 followers a side), each with
     // her army (each AI is told its army is its attack group).
-    for (const t of s.tribes) t.mana = MANA_CAP;
+    for (const t of s.tribes) fillCharges(t);
     placeAt(s.graph, callerOf(s, s.tribes[0]!)!, openAround(s, home1, 9, 16)[120]!);
     placeAt(s.graph, callerOf(s, s.tribes[1]!)!, openAround(s, home1, 3, 8)[110]!);
     for (const t of [0, 1]) {

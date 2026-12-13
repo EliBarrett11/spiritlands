@@ -85,6 +85,47 @@ const GLYPHS = {
     <path d="M60 70 L56 86 L64 96"/>
     <path d="M36 80 L44 88 M92 78 L84 88"/>
     <path d="M30 44 q4 -4 0 -8 q-4 -4 0 -8 M98 44 q4 -4 0 -8 q-4 -4 0 -8"/>`,
+  // Stage 12: a warm beam falling on a Wanderer who lifts her arms.
+  call_of_kin: `
+    <path d="M64 20 v12 M44 26 l6 9 M84 26 l-6 9 M30 42 l9 4 M98 42 l-9 4"/>
+    <circle cx="64" cy="60" r="6.5"/>
+    <path d="M64 70 V88 M64 88 L55 104 M64 88 L73 104"/>
+    <path d="M64 74 L49 58 M64 74 L79 58"/>
+    <path d="M40 104 h48"/>`,
+  // Stage 12: drifting bands of mist over a closing eye.
+  mist_veil: `
+    <path d="M44 38 q20 14 40 0"/>
+    <path d="M50 46 l-3 6 M64 49 v7 M78 46 l3 6"/>
+    <path d="M24 66 q10 -8 20 0 t20 0 t20 0 t20 0"/>
+    <path d="M32 80 q8 -6 16 0 t16 0 t16 0 t16 0" stroke-dasharray="7 7"/>
+    <path d="M26 94 q9 -7 18 0 t18 0 t18 0 t18 0" opacity="0.7"/>`,
+  // Stage 12: notes of light winding round in a swirl.
+  trance_song: `
+    <path d="M64 70 a4 4 0 1 1 6 -4 a10 10 0 1 1 -18 6 a17 17 0 1 1 32 -10 a24 24 0 0 1 -4 22"/>
+    <ellipse cx="34" cy="50" rx="6" ry="4.4" transform="rotate(-20 34 50)" class="f"/>
+    <path d="M39 48 V26 l10 -3"/>
+    <ellipse cx="92" cy="100" rx="5" ry="3.8" transform="rotate(-20 92 100)" class="f"/>
+    <path d="M96.5 98 V80"/>
+    <g class="f"><circle cx="96" cy="34" r="2.6"/><circle cx="30" cy="96" r="2.2"/></g>`,
+  // Stage 12: a round bite out of the land, the sea foaming in.
+  seas_hunger: `
+    <path d="M64 32 L72 38 L82 36 L88 46 L96 52 L94 62 L98 72 L90 80 L86 90 L74 92 L64 98 L54 92 L42 90 L38 80 L30 72 L34 62 L32 52 L40 46 L46 36 L56 38 Z"/>
+    <path d="M44 60 q5 -5 10 0 t10 0 t10 0 t10 0"/>
+    <path d="M48 74 q4 -4 8 0 t8 0 t8 0 t8 0"/>
+    <path d="M24 30 l10 10 M104 30 l-10 10 M22 100 l10 -8 M106 100 l-10 -8"/>`,
+  // Stage 12: burning stones streaking down.
+  ember_rain: `
+    <path d="M30 22 L50 50 M58 16 L76 44 M86 26 L98 46" stroke-dasharray="3 6"/>
+    <path d="M26 98 H102"/>
+    <path d="M58 92 l-5 -8 M66 90 v-10 M74 92 l5 -8"/>
+    <g class="lf"><circle cx="54" cy="56" r="7"/><circle cx="80" cy="50" r="6"/><circle cx="100" cy="51" r="4.5"/></g>`,
+  // Stage 12: a spirit bird spread wide, stooping.
+  night_raptor: `
+    <path d="M64 52 Q46 30 20 34 Q36 42 40 56 Q54 54 64 68 Q74 54 88 56 Q92 42 108 34 Q82 30 64 52 Z"/>
+    <path d="M30 38 l6 10 M42 36 l4 12 M98 38 l-6 10 M86 36 l-4 12"/>
+    <path d="M64 68 L56 92 L64 86 L72 92 Z"/>
+    <circle cx="64" cy="46" r="5" class="f"/>
+    <path d="M64 51 v6"/>`,
   // A volcano with lava running down.
   fire_mountain: `
     <path d="M24 94 L54 46 H74 L104 94 Z"/>
@@ -120,7 +161,7 @@ function svg(glyph) {
   <circle cx="64" cy="64" r="57" fill="none" stroke="#e9dcc0" stroke-width="2.6"/>
   <circle cx="64" cy="64" r="58.6" fill="none" stroke="#6d5a44" stroke-width="0.8"/>
   <g filter="url(#glow)" fill="none" stroke="${RUNE}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
-    <style>.f { fill: ${RUNE}; stroke: none; } .lava { stroke: #ffd9a0; }</style>
+    <style>.f { fill: ${RUNE}; stroke: none; } .lava { stroke: #ffd9a0; } .lf { fill: #ffd9a0; stroke: none; }</style>
     ${glyph}
   </g>
 </svg>`;

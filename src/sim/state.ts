@@ -18,10 +18,10 @@ import {
   updateMissiles,
 } from './combat';
 import {
-  type SpellEffect, WANDERER_COUNT, fadeCaller, orderCast, orderPray, placeWanderers, updateEffects, updateMana,
+  type SpellEffect, WANDERER_COUNT, fadeCaller, orderCast, orderPray, orderSetCharging, placeWanderers, updateEffects, updateMana,
 } from './spirit';
-import { updateTiers } from './spellbook';
 import { GROUND_ROCK, GROUND_PLAIN } from './spells';
+import { updateSongs } from './spellbook';
 import { footprintOf } from './lodges';
 import { type MatchResult, RESULT_NONE, STAT_KEYS, updateOutcome } from './outcome';
 import { DIFFICULTIES, DIFF_NORMAL } from './difficulty';
@@ -207,6 +207,9 @@ function applyCommand(state: MatchState, cmd: Command): void {
     case 'CastSpell':
       orderCast(state, cmd.player, cmd.spell, cmd.face, cmd.i, cmd.j);
       break;
+    case 'SetCharging':
+      orderSetCharging(state, cmd.player, cmd.spell, cmd.on);
+      break;
     case 'Train':
       orderTrain(state, cmd.player, cmd.building, cmd.count);
       break;
@@ -270,7 +273,11 @@ export function step(state: MatchState, commandsForThisTick: readonly Command[])
     }
     applyCommand(state, cmd);
   }
+  // Stage 12: the charging hint, once, on the first tick.
+  if (state.tick === 0) for (const t of state.tribes) state.events.push({ type: 'chargeHint', tribe: t.id });
   updateEffects(state);
+  // Stage 12: Trance Song's entranced count down and go home.
+  updateSongs(state);
   updateMissiles(state);
   const levelStart = terrainHooks(state);
   updateTrees(state.entities);
@@ -283,7 +290,6 @@ export function step(state: MatchState, commandsForThisTick: readonly Command[])
   updateCampfires(state);
   updateHealing(state);
   updateMana(state);
-  updateTiers(state);
   // Levelling building sites changes the ground too.
   terrainHooks(state, levelStart);
   updateOutcome(state, (t) => fadeCaller(state, t));
@@ -352,7 +358,7 @@ export function checksumState(state: MatchState): number {
       h.u32(e.hidden).u32(e.reveal).u32(e.trance).u32(e.chant).u32(e.hush).u32(e.backed).u32(e.speedCap).array(e.orders);
       h.u32(e.panic).u32(e.ward).u32(e.sink).u32(e.stun).u32(e.fightBack);
       h.array(e.patrol).u32(e.patrolIdx).u32(e.stand).u32(e.hurtTick);
-      h.u32(e.vehicle).u32(e.drown);
+      h.u32(e.vehicle).u32(e.drown).u32(e.veil).u32(e.song).u32(e.songTribe);
     } else if (e.kind === KIND_LODGE) {
       h.u32(e.tribe).u32(e.gi).u32(e.gj).u32(e.built).u32(e.phase).u32(e.levelTarget);
       h.u32(e.delivered).u32(e.progress).u32(e.occupants).u32(e.breedTimer);
@@ -375,9 +381,9 @@ export function checksumState(state: MatchState): number {
   }
   for (const t of state.tribes) {
     h.u32(t.id).u32(t.player).u32(t.homeNode).u32(t.circle).u32(t.wood).u32(t.woodUsed).u32(t.woodLost);
-    h.u32(t.mana).u32(t.manaAcc).u32(t.caller).u32(t.defeated).u32(t.trainPercent);
+    h.u32(t.reserve).u32(t.manaAcc).u32(t.shareRem).array(t.charging).array(t.progress).array(t.charges).u32(t.caller).u32(t.defeated).u32(t.trainPercent);
     for (const k of STAT_KEYS) h.u32(t.stats[k]);
-    h.u32(t.tier).array(t.spellCasts).array(t.spellKills).array(t.spellWrecks);
+    h.array(t.spellCasts).array(t.spellKills).array(t.spellWrecks);
   }
   h.u32(state.result.winner).u32(state.result.endTick).u32(state.difficulty).u32(state.comingSoon ? 1 : 0);
   h.u32(state.effects.length);

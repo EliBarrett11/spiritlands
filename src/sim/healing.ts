@@ -5,7 +5,7 @@
 // that are a multiple of the tick rate, for every unit at once. It adds to
 // the Campfire's healing (campfire.ts). The numbers are in units.ts.
 
-import { KIND_KIN, ROLE_CALLER } from './entities';
+import { KIND_KIN, ROLE_CALLER, isRaptor } from './entities';
 import { type World, within } from './kin';
 import { MAX_HP, SECOND, isActive } from './spirit';
 import { CALLER_HOME_HEAL, CALLER_HOME_RANGE, HEAL_DELAY_TICKS, HEAL_PER_SECOND } from './units';
@@ -24,7 +24,7 @@ export function healRate(w: World, k: { tribe: number; role: number; node: numbe
 export function updateHealing(w: World): void {
   if (w.tick % SECOND !== 0) return;
   for (const e of w.entities.list) {
-    if (e.kind !== KIND_KIN || e.dead || !isActive(e) || e.hp <= 0) continue;
+    if (e.kind !== KIND_KIN || e.dead || !isActive(e) || e.hp <= 0 || isRaptor(e)) continue;
     const max = MAX_HP[e.role] ?? 0;
     if (e.hp >= max) continue;
     const r = healRate(w, e);

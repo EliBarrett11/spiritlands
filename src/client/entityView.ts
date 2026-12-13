@@ -24,7 +24,7 @@ import {
   type Entity, type Kin, type Lodge, type WoodPile, KIN_HEIGHT_MILLI, TREE_HEIGHT_MILLI, CIRCLE_WIDTH_MILLI,
   PILE_HEIGHT_MILLI,
   KIND_CIRCLE, KIND_KIN, KIND_LODGE, KIND_TREE, KIND_WOODPILE, ROLE_CALLER, ROLE_KIN, ROLE_WANDERER, TREE_ORANGE, TREE_PINE,
-  ROLE_EMBER, ROLE_SHADE, ROLE_SPEAR, ROLE_TRUTH,
+  ROLE_EMBER, ROLE_SHADE, ROLE_SPEAR, ROLE_TRUTH, isRaptor,
 } from '../sim/entities';
 import { MIRE_SINK_TICKS } from '../sim/spells';
 import {
@@ -139,6 +139,8 @@ const IDLE_SPEED_MIN = 0.85;
 const IDLE_SPEED_MAX = 1.15;
 /** After the sim is done with a dead unit, its last death frame stays this long, then fades. */
 const CORPSE_HOLD_S = 1.2;
+/** Stage 12: how long a Wanderer won by Call of Kin holds its arms up. */
+const UPLIFT_S = 1.3;
 const CORPSE_FADE_S = 0.8;
 /** The Kin's build swing: seconds per hammer stroke. */
 const BUILD_PERIOD_S = 0.95;
@@ -503,6 +505,9 @@ export class EntityView {
   readonly anims: AnimLibrary;
   /** The tribe whose units get silhouettes when hidden. */
   localTribe = 0;
+  /** Stage 12: units Call of Kin just won, lifting their arms (from the next frame they're drawn), and when that began. */
+  readonly liftNext = new Set<number>();
+  private uplift = new Map<number, number>();
   /** Stage 10: show the shield over guards (our Spiritcaller is selected), and where (set each frame). */
   guardIcon = false;
   readonly guardMarks: THREE.Vector3[] = [];
@@ -823,6 +828,8 @@ export class EntityView {
         if (this.thrownKin?.has(e.id)) continue; // stage 11b: being thrown from a sinking canoe (vehicleView.ts draws the arc)
         // Stage 8: an enemy Shade we can't see isn't drawn at all.
         if (e.hidden && e.tribe !== this.localTribe) continue;
+        // Stage 12: the Night Raptor is drawn in code (raptorView.ts), not as a sprite.
+        if (isRaptor(e)) continue;
         // Stage 10: nor is any other tribe's unit (Wanderers too) out of our sight.
         if (e.tribe !== this.localTribe && this.known(match, e.node) < FOG_SEEN) continue;
         if (e.state === KIN_TOWER) {
@@ -1715,6 +1722,14 @@ export class EntityView {
         if (ht !== null && stroke > 0.15 && stroke < 0.55 && get(`${pre}_hurt`)) return at(`${pre}_hurt`, ht * 0.6);
         return at(id, strikeTime(d, stroke));
       }
+    }
+    // Stage 12: just called by Call of Kin: arms lifted to the light for a moment (the dance's arms-up frame).
+    if (this.liftNext.delete(e.id)) this.uplift.set(e.id, time);
+    const lift = this.uplift.get(e.id);
+    if (lift !== undefined) {
+      const d = get(`${pre}_dance`);
+      if (time - lift < UPLIFT_S && d) return at(`${pre}_dance`, 3.5 / 8);
+      this.uplift.delete(e.id);
     }
     // Stage 9b: a hit plays the hurt sheet (blended in and out by the cross-fade).
     if (state === 'idle' || state === 'chop') {

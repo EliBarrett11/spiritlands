@@ -2758,3 +2758,211 @@ Other screenshots:
 - **The Dock's lantern post** stands up as a long pole.
 - **Buildings beyond their footprint:** the War Lodge and Balloon Lodge still reach past theirs. Units now stop about 1 cell from a Lodge's wall.
 - **Sizes:** a waiting balloon is now bigger than the painted one it replaces, and building sites (flat pictures) look a little larger than the finished 3D Lodge.
+
+## Stage 11g: modelled Lodge trial (2026-12-13)
+
+Client only; `src/sim/` is unchanged. The Lodge was built as a real low-poly 3D model from a kit of parts in code, textured with Elliott's v7 art and drawn with a pixel-art look. For the trial it sat beside the painted 11f Lodge behind a "Lodge style" setting. The same night, stage 11h made the modelled buildings the only ones (see below).
+
+**Prompt:** `docs/prompts/stage-11g-modelled-lodge-trial.md`. **Contract:** `docs/notes/stage-11g-contract.md`. **Details:** `docs/notes/stage-11g-textures.md`, `-model.md` and `-game.md`.
+
+### Texture pipeline (`tools/art7.mjs`, last step of `npm run art`)
+- **Tiles:** thatch, logs, bark, planks, rope, stones and band_blue.
+  - Each is cropped to its central square and area-shrunk to 128 (rope 64, band_blue 128×64, cut to exactly 4 pattern repeats).
+  - Each is made tileable by a half-offset with a 10% soft blend band (bark needs 30%). The shift is searched between 30% and 70% so rows line up.
+  - Colours are matched to a 48-colour palette from the v6 art (median cut, then 8 rounds of k-means in CIELAB).
+- **Seams:** bark's dark side strips and planks' nail-hole columns, both present in the delivered art, are gone. The tests measure the step across the wrap against the tile's own 90th-percentile step: limit 1.2.
+- **Decals:** cut out from magenta with the sprite edge clean, trimmed, shrunk to 213 texels a step, and palette-matched.
+- **Glow maps:** for the window and the lantern, taken only inside a box over the pane or globe. Their rope ties are exactly fire-orange, so a colour rule alone lit them.
+- **Tribe masks:** band_blue and banner_door use the v5 blue key. Masked texels are baked to grey and tinted as tribe colour × v/214.
+- **Output:** 184 KB in `public/assets/buildings7/`. Two runs give byte-identical files. `?debug=textures` shows them all.
+
+### The kit and the Lodge (`src/client/model/`)
+- **The kit** (`kit.ts`): seeded, deterministic builders that write merged geometry. It has ringOfLogs, stoneRing, post, beam, ropeWrap, bentArm, band, thatchSkirt, decalQuad, clothQuad, featherFan and lathe.
+  - Each vertex carries a texture slot and mode, a sway weight, an outline group, a "shell" normal for the outline, a part index and an assembly order.
+  - UVs are in steps, so one fixed texel density holds everywhere.
+- **The Lodge** (`lodge.ts`):
+  - 14 footing stones; 24 wall logs, 0.68 tall, with a blue band; a door opening of exactly 0.60 × 0.36 (one Kin) on the sim's door node; three glowing windows.
+  - Three ragged thatch skirts to a peak at 1.4, with a crown band and about 14 feathers, and a lantern on a three-segment arm.
+  - Measured 2.07 wide at the eaves and 1.70 tall: about 9,000 vertices and 8,800 triangles.
+- **Atlas** (`atlas.ts`): one colour atlas and one maps atlas (R glow, G tribe mask), with an 8-texel gutter. Tiles wrap with `fract()` inside their rect; the mip level comes from the unwrapped coordinate.
+- **Pixel look** (`pixelLook.ts`):
+  - Nearest texels at 213 texels a step, which is exactly one Kin sprite pixel at every zoom.
+  - Light in 4 steps with about 10% soft edges. The light mix, moon rim, pools and sun shadows are kept.
+  - A 1 px outline pass on the models' own depth and shell normals, coloured × 0.35. It runs only at High quality and only when a model is on screen, and it hides behind sprites so no edge crosses a Kin.
+  - An optional half-resolution mode, off by default.
+- **`?debug=model`:** the model beside the painted Lodge and the v6 painting, with a Kin in the doorway. It has turntable, zoom, pitch, sun, tribe, progress and texel-size sliders, plus every pixel-look toggle.
+
+### In the game
+- **Setting:** "Lodge style", Painted (default) or Modelled, plus `?lodge=` for one visit.
+- **Drawing:** models stand where the painted pictures stood, at the same size. The renderer (`ModelBuildingView`) is keyed by building type, with one InstancedMesh per type and mesh kind (solid, feathers, cloth) sharing per-instance matrix, tint and effect data.
+- **Building, damage and collapse:** sites assemble from the sim's build progress. Burning darkens, charred blackens, and collapse drops parts from the top with dust.
+- **Picking and looks:** picking, selection, tribe colour, shadows and the 11f contact shadow all work.
+- **G's fixes to the model:**
+  - The door got a small porch, and the lowest thatch is notched up over it, so the lintel and banner show from the game camera.
+  - The lantern's back is no longer mirrored.
+  - The night thatch no longer turns mauve.
+
+### Frame times (`perf3d`, High, SwiftShader under load; only the ratios mean anything)
+| Village | Style | Median frame | Draw calls | Triangles |
+|---|---|---|---|---|
+| 61 buildings | Painted | 3417 ms (11f: 3500) | 217 | 2.99 M |
+| 61 buildings | Modelled (Lodge + other types as boxes) | 2850 ms | 281 | 1.65 M |
+| 43 Lodges | Painted | 2867 ms | 200 | 2.46 M |
+| 43 Lodges | Modelled, outline on | 2817 ms | 208 | 2.44 M |
+| 43 Lodges | Modelled, outline off | 2733 ms | 204 | 2.06 M |
+
+The outline costs about 3%. Half resolution made the frame about 2.7× faster in SwiftShader.
+
+### Stability
+- On the CPU, at every 5° and three zooms, the instance matrices are bit-identical and the sample points keep their texel.
+- In the browser (`scripts/stable11g.cjs`, unlit), where a texel covers 3 px or more, 97.8% of probes keep exactly the same colour.
+
+### Tests
+- `tests/tools/art11g.test.ts` covers textures, seams, decals, palette and masks.
+- `tests/client/model11g.test.ts` covers footprint, door, touching parts, top, assembly, determinism and normals.
+- `tests/client/lodge11g.test.ts` covers the setting, instances, keying by type, assembly and collapse, the mirror check and stability.
+- **Results on a quiet machine:** `npm test` passed in 84 s (829 tests).
+- **Under load:** with five agents sharing 4 cores, the sim speed tests failed on time only. Each passes alone, and `src/sim` is unchanged.
+
+### Screenshots
+- `docs/screenshots/stage-11g/before/`: the 11f Lodge at 0/90/180°, by day and night, close and at default zoom.
+- `after/painted/` and `after/modelled/`: the same set in both styles. Also `after/turntable.jpg` (both styles every 30°) and `after/modelled/assembly.jpg`.
+- `model/`: the debug comparisons, toggles, tribes and texel sizes. `textures/`: the contact sheet.
+- `game/`: the village, burning, charred, collapsing, and tribes.
+
+![modelled village](screenshots/stage-11g/game/village-modelled-day-default.jpg)
+
+### Honest verdict
+- Up close and from low angles the modelled Lodge clearly reads as Elliott's Lodge: solid and crisp, with nothing that swims. It also builds up part by part.
+- From the game's steep default camera it is smaller than the painted Lodge (the door rule) and mostly roof.
+- The thatch rows are busier than the painting's, and the feather crown is thinner.
+- Rope, logs, window, lantern and feathers lose detail at game size (11i item 1).
+- Elliott chose the modelled buildings, so stage 11h follows.
+
+## Stage 12: the full spell book and per-spell charging (2026-12-13)
+
+This stage follows prompt 12 (`docs/prompts/stage-12-full-spell-book-and-charging.md`) as changed by Elliott's amendment (`docs/prompts/stage-12-amendment-spell-list.md`): 16 spells and no tier locks. It ran overnight, unattended.
+
+**Done:** charging, all 16 spells in the sim, the spell panel, icons, effects, the rival AI's charging plans and spell rules, balance, tests, screenshots and docs. **Left:** see "Weak spots" below.
+
+Details are in `docs/notes/stage-12-sim.md`, `-ai.md` and `-client.md`.
+
+### Charging
+- **Which spells charge:** each spell is either charging or not. Right-click a spell, or press Ctrl with its key, to switch it.
+- **Sharing income:** each tick the tribe's mana income is split equally, in whole hundredths, between the charging spells that aren't full. The remainder carries to the next tick, so nothing is lost and every machine splits alike.
+- **Charges:** when a spell's progress reaches its charge cost, it stores a charge, up to its maximum. Casting spends one charge at the release tick. With no charge, you can't cast.
+- **Reserve:** income with nowhere to go fills a reserve (at most 200). While anything charges, the reserve pours in as much again as the income.
+- **Match start:** Spirit Bolt and Call of Kin are charging, with no charges stored. A one-time hint says "Right-click a spell to charge it".
+- **Tiers:** removed as gates. `spellUnlocked` is still the one place that decides, and returns true for every spell. `TIER_FOLLOWERS` and the tier-up event are gone.
+- **Command and checksum:** the new command is `SetCharging`. Charging, progress, charges, the reserve, veils and trances are all in the checksum.
+
+### The book (`src/sim/spells.ts`)
+| # | Key | Spell | Kind | Charge cost | Max | Range |
+|---|---|---|---|---|---|---|
+| 1 | Q | Spirit Bolt | attack | 25 | 4 | 12 |
+| 2 | W | Call of Kin | people | 30 | 3 | 20 |
+| 3 | E | Stinging Swarm | attack | 60 | 3 | 12 |
+| 4 | R | Mist Veil | people | 70 | 3 | 10 |
+| 5 | T | Spirit Ward | people | 90 | 2 | 10 |
+| 6 | Y | Land Bridge | land | 80 | 3 | 15 |
+| 7 | U | Sky Spear | attack | 120 | 3 | 14 |
+| 8 | I | Trance Song | people | 150 | 2 | 12 |
+| 9 | O | Whirlwind | attack | 200 | 2 | 12 |
+| 10 | P | Sinking Mire | land | 180 | 2 | 12 |
+| 11 | Shift+Q | Level Ground | land | 70 | 3 | 12 |
+| 12 | Shift+W | Earthshake | land | 280 | 1 | 12 |
+| 13 | Shift+E | Sea's Hunger | land | 220 | 2 | 14 |
+| 14 | Shift+R | Ember Rain | attack | 260 | 1 | 12 |
+| 15 | Shift+T | Night Raptor | great | **1100** (table: 450) | 1 | 14 |
+| 16 | Shift+Y | Fire Mountain | great | **1200** (table: 500) | 1 | 14 |
+
+Behaviour follows the amendment's table:
+- Spirit Bolt throws units 2–4 cells, so they can land in water and drown or fall and take fall damage. It does 40 to buildings and sets them burning briefly.
+- Spirit Ward cuts damage to 10% and stops throws, conversion and trance.
+- Earthshake adds 3–5 seeded fire fissures for 8 s, which flood where they sink below the sea.
+- Sea's Hunger sinks a round area of radius 3 below sea level over 3 s.
+- Night Raptor is a real sim unit. It flies, has 400 health, lasts 30 s, and dives on enemy followers one at a time for 80 damage.
+- War Fever, Mending Rain and Spirit Step are not built.
+
+### Spell panel and effects (client)
+- **Layout:** round buttons grouped by kind: attack, people, land, great. There are two rows, because 16 don't fit in one between the selection panel and the minimap at 1280×800.
+- **Each button:** its icon, its key (Shift keys show as ⇧Q), pips for stored charges, and a ring filling toward the next charge.
+- **Charging:** charging spells have a glowing rim and a faint mana stream from a mana well on the panel. A readout says, for example, "4 spells charging · 0.8/s each".
+- **No charge:** the button shakes, and a bubble says why.
+- **Tooltips:** name, key, cost, maximum charges, kind, range, effect and charging state.
+- **Icons:** six new glyphs in `tools/spell-icons.mjs`.
+- **Effects:**
+  - Call of Kin: a warm beam, and the Wanderers raise their arms.
+  - Mist Veil: silver mist, and the units shimmer.
+  - Trance Song: spiralling notes and a golden haze.
+  - Spirit Ward: a stronger shield.
+  - Sea's Hunger: round erosion into foaming water.
+  - Ember Rain: burning stones with trails and impact bursts.
+  - Earthshake: glowing fire fissures, then a flood.
+  - Spirit Bolt: a flare where a building catches fire.
+  - Night Raptor: a spirit bird drawn in code, with feathered wings, a ground shadow, a screech flash on the dive and a fading burst.
+- **Keys:** the planet reset moved from Shift+R to F9.
+
+### The rival (`src/sim/difficulty.ts`, `src/ai/rival.ts`)
+- **Easy:** charges Spirit Bolt and Call of Kin only.
+- **Normal:** keeps up to 4 charging from spells 1–13. The mix changes at 0, 7, 16 and 26 minutes: early attack spells, then Ward and Veil, then Trance Song, Whirlwind and Sea's Hunger, then Earthshake and Mire. Spells it needs right now go first: Call of Kin when it knows of Wanderers, Land Bridge when water blocks a wave, Level Ground when it has no room.
+- **Hard:** Normal's plan plus Ember Rain. From 10:00 it saves everything spare toward Night Raptor (if it has seen 10 or more enemy warriors in the field) or else Fire Mountain.
+- **Spell rules:**
+  - Call of Kin: on groups of Wanderers.
+  - Mist Veil: on a wave as it sets out.
+  - Spirit Ward: when a wave is within 9 cells of enemy warriors.
+  - Trance Song: on the biggest enemy group in reach.
+  - Sea's Hunger: on enemy buildings near water.
+  - Ember Rain: on clusters of enemy buildings.
+  - Night Raptor: when 10 or more enemy warriors are in the field.
+  - All keep the fairness rules. A gap was fixed: Spirit Bolt now damages buildings, so it must stay clear of the rival's own.
+
+### Balance (Normal, seeds 1–20, AI against AI)
+- **Wins:** Bison 11, Heron 9. All 20 end within 60 minutes. The longest is 57:58 and the average 37:12; seed 7, which ran past 60 minutes after the sim part, now ends at 45:58.
+- **Great spells:** at the amendment's costs, a tribe putting everything into one could cast it at about 3 minutes. They were raised to 1100 and 1200, so on median income the first comes at 9:48 or 11:00.
+- **Casts per side (Bison / Heron):**
+  - Spirit Bolt 115/74, Call of Kin 20/38, Stinging Swarm 38/30, Mist Veil 26/32, Spirit Ward 35/29;
+  - Land Bridge 13/13, Sky Spear 59/53, Trance Song 27/27, Whirlwind 6/6, Sinking Mire 4/12;
+  - Level Ground 0/1, Earthshake 5/1, Sea's Hunger 7/5.
+- **Hard check (seeds 1–8):** Bison 5, Heron 3. Fire Mountain was cast 8 times, Ember Rain once, Night Raptor never.
+- **Recorded data:** `tools/balance/after-stage12.jsonl` and `tests/sim/rivalry-recorded.json`. The quick seeds in `npm test` are now 34, 43 and 44.
+
+### Decisions
+- **Mana:** renamed "reserve" and shown out of 200. "Drains at double rate" is read as: while charging, the reserve adds as much again as the income.
+- **Overflow:** a full spell's leftover goes to the reserve, which feeds the others the next tick.
+- **Great spell costs:** raised to 1100 and 1200, as the amendment says to when one can be cast before about 10 minutes.
+- **Normal's mix:** Normal may cast 2 tier-3 spells a wave instead of 1. With one, Trance Song always took the slot.
+- **Ember Rain:** Hard only. Read literally, the amendment gives no level spell 14.
+- **Call of Kin:** on every difficulty's list.
+- **Grouping:** two rows grouped by kind. The mana stream starts at a well on the panel, so it doesn't cross the play area.
+- **Raised arms:** Call of Kin reuses the arms-up frame of the dance sheet for 1.3 s, because there is no dedicated sheet.
+- **Selection:** the Night Raptor can't be hovered or selected.
+- **Charging keys:** Ctrl+key works as well as right-click, but Ctrl+W may close the browser tab in some browsers, so right-click is the main way.
+- **Test time:** the 7 s real-match AI plan test runs in `npm run test:full` only.
+
+### Tests
+- `tests/sim/spells12.test.ts`:
+  - every spell can be charged and cast from tick 0;
+  - equal sharing with exact remainders;
+  - a full spell stops drawing;
+  - the reserve fills and drains;
+  - no cast without a charge;
+  - SetCharging replays the same on two sims;
+  - the cut spells are gone;
+  - Bolt drowns, Earthshake floods, Sea's Hunger sinks;
+  - Call of Kin, Mist Veil, Trance Song and Ward, Ember Rain and Night Raptor each work.
+- `tests/sim/rival12.test.ts`: plans and rules by difficulty, and fairness.
+- `tests/client/spellPanel.test.ts`: groups, pips, ring, readout, reasons, and keys with no clash.
+- The rivalry seeds give their recorded results on two sims in step.
+
+### Screenshots
+- `docs/screenshots/stage-12/before/`: the old spell bar.
+- `after/`: the panel charging, a tooltip and the full panel. Also Call of Kin, Mist Veil, Trance Song, Spirit Ward, Sea's Hunger, Ember Rain, the Earthshake fissures, and the Night Raptor hunting and diving.
+
+![panel](screenshots/stage-12/after/01-panel-charging.jpg)
+
+### Weak spots / for Elliott
+- On Hard, Night Raptor never came up in 8 matches. When Hard starts saving at 10:00, the enemy rarely has 10 warriors out. Lowering that threshold, or alternating the two great spells, would bring it in.
+- Canoe waves on Normal are rare, because the first wave usually builds a land bridge.
+- From the game camera, Call of Kin's beam reads as a warm disc that hides the Wanderers for 2.8 s.
+- Headless screenshots run at about 4 fps, so trails look longer than in play.

@@ -43,7 +43,9 @@ export const KEY_HELP: readonly [string, string][] = [
   ['Double-click', 'All of that kind on screen'],
   ['Right-click', 'Move, chop a tree, attack, train'],
   ['A + right-click', 'Attack-move'],
-  ['Q W E R T Y U I O P', 'Spells, in tier order'],
+  ['Q W E R T Y U I O P', 'Spells 1-10, in book order'],
+  ['Shift+Q W E R T Y', 'Spells 11-16'],
+  ['Right-click a spell · Ctrl+its key', 'Charge it (or stop)'],
   ['B', 'Build (1-9 pick, V turns, Shift-click places several)'],
   ['1 2 3 · Esc', 'Raise, lower, flatten · camera'],
   ['[ ]', 'Brush size'],
@@ -59,7 +61,7 @@ export const KEY_HELP: readonly [string, string][] = [
   ['Middle-drag, Space+drag, arrows', 'Spin the planet'],
   ['Right-drag · wheel', 'Turn · zoom'],
   ['F3', 'Debug readout'],
-  ['Shift+R · N', 'Reset the land · new world'],
+  ['F9 · N', 'Reset the land · new world'],
 ];
 
 export class DebugHud {

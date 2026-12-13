@@ -302,6 +302,29 @@ Every spell number is a constant in `src/sim/spells.ts` (which imports nothing e
 - Converting a warrior takes 6 s (it was 8).
 - A warded Truthsinger can't be hushed, and warded units can't be converted or entranced.
 
+## Charging and the full spell book (stage 12)
+
+This replaces the stage 9 tiers and "mana pays at release". Where it disagrees with the stage 9 section, this one holds.
+
+- **Charging:**
+  - Each spell is charging or not (`SetCharging`: right-click, or Ctrl plus its key).
+  - The tribe's income is split equally, in whole hundredths, between charging spells that aren't full, with remainders carried.
+  - A spell stores a charge each time its progress reaches its charge cost, up to its maximum. Casting spends a charge at release.
+  - Spare income fills a reserve (at most 200), which pours in at double rate when something charges.
+  - At the start, Spirit Bolt and Call of Kin charge.
+  - No tiers gate anything; `spellUnlocked` returns true, ready for totems.
+- **Book:** 16 spells, all numbers in `src/sim/spells.ts`. The table is in the stage 12 build log entry. Night Raptor costs 1100 and Fire Mountain 1200 a charge, so no great spell comes before about 10 minutes on Normal income.
+- **Keys:** spells 1–10 are Q–P, and 11–16 are Shift+Q to Shift+Y. The planet reset is F9.
+- **Panel:**
+  - Buttons grouped by kind (attack, people, land, great), with pips, a fill ring and a glowing rim while charging.
+  - A readout of how the income is shared.
+  - A shake and a reason when there is no charge.
+- **Rival plans:**
+  - Easy charges Bolt and Call of Kin.
+  - Normal keeps 3–4 charging from spells 1–13, changing at 7, 16 and 26 minutes.
+  - Hard adds Ember Rain, and from 10:00 saves for Night Raptor or Fire Mountain.
+  - Fairness rules as stage 9.
+
 ## Kin clubs, the Campfire and coming-soon buildings (stage 9b)
 
 **Kin carry a club.** Kin are still workers first: when hurt they drop their task and run for home. Running only helps if it gets them away, though. A Kin that is caught while fleeing, cornered by an enemy standing between it and home, or already within four cells of home (`KIN_HOME_STAND`) turns and fights the attacker with its club. Ranged hits and spells always make it flee. The club does 5 damage every 1.2 s, so it is weak, but five Kin together bring down a Shieldbearer. The Kin chases for up to three seconds after losing reach. Then, or once the attacker is dead, it goes back to the tree, building site, prayer spot or campfire it left. Players can also send Kin into battle on purpose with Attack or Attack-move, but not Guard. That makes it a desperate choice, and the rival AI makes it only when it has no warriors left.
@@ -468,6 +491,21 @@ Client only; the sim does not know about any of this. Everything comes from Elli
   - `?debug=proxies` shows each proxy against its picture, with the match score, a difference image, a wireframe and a turntable.
   - `?debug=perf3d&look=…` builds the 61-building, 400-tree test village; `node scripts/perf3d.cjs` times it.
   - Match scores, frame times and the hard buildings are in BUILD_LOG stage 11c.
+
+## Modelled Lodge (stage 11g)
+
+Client only. The Lodge can be drawn as a real low-poly model (`src/client/model/`) instead of the 11f painted shape; stage 11h makes models the only buildings, and its section will replace this one and the 11c/11e/11f sections.
+
+- **Textures:** `tools/art7.mjs` turns `art/raw/v7/` into seamless 128² tiles and trimmed decals in `public/assets/buildings7/`. Everything is matched to a 48-colour palette from the v6 art, with glow maps and tribe masks (grey key, tint × v/214).
+- **Kit:** seeded builders in `kit.ts`, with UVs in steps at a fixed `TEXELS_PER_STEP` of 213: one texel is one Kin sprite pixel. Units are grid steps, a Kin is 0.6 tall, +z is the door side, and the origin is the footprint centre.
+- **Size rule:** the door opening is exactly one Kin tall (0.60), at the sim's door node, and the building is sized from it. The Lodge is 2.07 wide at the eaves and 1.70 tall.
+- **Pixel look** (`pixelLook.ts`):
+  - nearest texels;
+  - light in 4 steps with soft edges;
+  - the light mix, moon rim, pools and shadows are kept;
+  - a 1 px outline from model depth and shell normals, × 0.35 colour, at High only;
+  - optional half resolution.
+- **In game:** `ModelBuildingView` draws one InstancedMesh per type and mesh kind (solid, feathers, cloth). Per-instance data carries tint, progress, burn, charred and highlight. Sites assemble by each vertex's assembly order.
 
 ## Solid buildings (stage 11f)
 

@@ -20,6 +20,7 @@ import type { DustPuffs } from './sculptTool';
 import type { FloatingText } from './floatText';
 import { lighting } from './shaders';
 import { SpellShow } from './spellShow';
+import { SpellShow12 } from './spellShow12';
 import { FxEngine, tangents, type FxQuality } from './fx/engine';
 import { FxDust } from './fx/dust';
 import { RAMP, TILE } from './fx/textures';
@@ -95,6 +96,8 @@ export class SpellFx {
   readonly glow: GlowPoints;
   /** Stage 9: the new spells' spectacle (spellShow.ts). */
   readonly show: SpellShow;
+  /** Stage 12: the new spells' spectacle (spellShow12.ts), the Night Raptor among them. */
+  readonly show12: SpellShow12;
   private orbs: Orb[] = [];
 
   /** Camera shake strength (decays), and the rumble while a bridge rises. */
@@ -116,6 +119,8 @@ export class SpellFx {
     if (dust instanceof FxDust) dust.attach(this.fx);
     this.glow = new GlowPoints(this.fx);
     this.show = new SpellShow(() => ({ ...this.host(), camera }), this.fx, dust);
+    this.show12 = new SpellShow12(this.show, this.host, this.fx);
+    this.show.group.add(this.show12.group);
   }
 
   /** Stage 10: a quick ripple ring spreading over the ground (a levelling jump's thump). */
@@ -138,6 +143,7 @@ export class SpellFx {
 
   clear(): void {
     this.show.clear();
+    this.show12.clear();
     this.fx.clear();
     this.orbs = [];
     this.shake = this.rumble = this.flash = 0;
@@ -166,6 +172,7 @@ export class SpellFx {
   /** Reacts to one sim event (called after each tick). */
   onEvent(ev: SimEvent): void {
     this.show.onEvent(ev);
+    this.show12.onEvent(ev); // stage 12: the new spells
     const f = this.show.pendingFlash;
     if (f) {
       this.flash = Math.max(this.flash, f.strength);
@@ -334,7 +341,8 @@ export class SpellFx {
     this.flash = Math.max(0, this.flash - dt * 4);
     fx.addCost(performance.now() - t0);
     this.show.update(dt, alpha);
-    this.shake = Math.max(this.shake, this.show.shake);
+    this.show12.update(dt, alpha);
+    this.shake = Math.max(this.shake, this.show.shake, this.show12.shake);
     // Sky Spear's beat of darkness before the strike.
     const dim = 1 - this.show.dim;
     lighting.uSunColor.value.copy(SUN_BASE).multiplyScalar(dim);

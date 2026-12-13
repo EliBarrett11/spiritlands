@@ -21,7 +21,7 @@ import { PATH_GOAL, nodeHeight } from './pathfind';
 import { FX_ONE, idiv, isqrt } from './fixed';
 import {
   type Entity, type Kin, type Lodge, type Vehicle, KIND_BALLOON, KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_CALLER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE,
-  ROLE_SPEAR, ROLE_TRUTH, ROLE_WANDERER, ORDER_AMOVE, ORDER_ATTACK, ORDER_MOVE, kinOf, placeAtNode,
+  ROLE_SPEAR, ROLE_TRUTH, ROLE_WANDERER, isRaptor, ORDER_AMOVE, ORDER_ATTACK, ORDER_MOVE, kinOf, placeAtNode,
 } from './entities';
 import {
   type World, JOB_AMOVE, JOB_ATTACK, JOB_BUILD, JOB_DANCE, JOB_FLEE, JOB_GATHER, JOB_MOVE, JOB_NONE, JOB_PRAY, JOB_TOWER, JOB_TRAIN,
@@ -126,14 +126,23 @@ export interface PendingConvert {
   by: number;
 }
 
-/** Roles that fight (and that Kin flee from). */
+/** Roles that fight (and that Kin flee from). Stage 12: not a Night Raptor (it hunts on its own). */
 export function isWarrior(e: Kin): boolean {
-  return e.role >= ROLE_SPEAR;
+  return e.role >= ROLE_SPEAR && e.role <= ROLE_SHADE;
 }
 
-/** Whether a unit of `tribe` can see `e`: everything but an enemy Shade that is hidden. */
+/**
+ * Whether a unit of `tribe` can see `e`: everything but an enemy Shade that
+ * is hidden (stage 12: or an enemy under a Mist Veil, by the same rules).
+ */
 export function canSee(tribe: number, e: Kin): boolean {
-  return !(e.role === ROLE_SHADE && e.hidden && e.tribe !== tribe);
+  return !(e.hidden && (e.role === ROLE_SHADE || e.veil > 0) && e.tribe !== tribe);
+}
+
+/** Stage 12: whether `kin` can strike `t` at all: a Night Raptor only from range (an Emberthrower, or anyone in a tower). */
+export function canStrike(kin: Kin, t: { kind: number; role?: number }): boolean {
+  if (t.kind !== KIND_KIN || !isRaptor(t as Kin)) return true;
+  return kin.role === ROLE_EMBER || kin.state === KIN_TOWER;
 }
 
 /**
@@ -183,6 +192,8 @@ function nearestFootprint(w: World, from: number, l: Lodge): number {
 }
 
 function inReach(w: World, kin: Kin, t: Foe): boolean {
+  // Stage 12: no melee reaches a Night Raptor.
+  if (t.kind === KIND_KIN && isRaptor(t)) return false;
   // Stage 11b: a canoe from the land beside it (its hull is long); a balloon never.
   if (isVehicle(t)) return t.kind !== KIND_BALLOON && distTo(w, kin.node, t) <= stepsChord2(w.graph, VEHICLE_MELEE_TENTHS);
   return distTo(w, kin.node, t) <= stepsChord2(w.graph, MELEE_TENTHS);
@@ -267,6 +278,7 @@ export function nearestEnemy(w: World, kin: Kin, from: number, cells: number, bu
     const d = dx * dx + dy * dy + dz * dz; // chord2(from, e.node)
     if (d > r2 || !fits(d, e.node)) continue;
     if (!enemyUnit(tribe, e, w)) continue;
+    if (!ranged && isRaptor(e)) continue; // stage 12: only from range
     const band = bandOf(w, d);
     const weak = strong.includes(e.role) ? 0 : 1;
     if (best && (band > bestBand || (band === bestBand && (weak > bestWeak || (weak === bestWeak && d >= bestD))))) continue;
@@ -344,6 +356,7 @@ export function orderAttack(w: World, player: PlayerId, units: unknown, target: 
   for (const k of units2) {
     // (Stage 11b: only those that can reach a balloon go for it.)
     if (foe.kind === KIND_BALLOON && !canHitVehicle(w, k, foe)) continue;
+    if (!canStrike(k, foe)) continue; // stage 12: a Night Raptor only from range
     if (queued && busy(k)) {
       k.orders.push(ORDER_ATTACK, target);
       continue;
@@ -481,6 +494,12 @@ export function prepareCombat(w: World): void {
     if (e.reveal > 0) e.reveal--;
     if (e.hush > 0) e.hush--;
     if (e.ward > 0) e.ward--;
+    // Stage 12: a Mist Veil wears off, or breaks as its unit fights.
+    if (e.veil > 0) {
+      if (e.veil === 1 || e.state === KIN_FIGHTING || e.state === KIN_SABOTAGE || e.state === KIN_CHANTING) breakVeil(w, e);
+      else e.veil--;
+    }
+    if (e.role !== ROLE_SHADE && e.veil === 0) e.hidden = 0;
     e.trance = 0;
     e.chant = 0;
     if (!isActive(e) || e.state === KIN_HOME) continue;
@@ -488,6 +507,8 @@ export function prepareCombat(w: World): void {
     // (A Truthsinger panicking, knocked down or sinking can't chant.)
     if (e.role === ROLE_TRUTH && e.tribe >= 0 && e.panic === 0 && e.stun === 0 && e.sink === 0) singers.push(e);
     else if (e.role === ROLE_SHADE && e.tribe >= 0) shades.push(e);
+    // Stage 12: veiled units hide by the Shades' rules.
+    if (e.veil > 0 && e.role !== ROLE_SHADE && e.tribe >= 0) shades.push(e);
   }
   const topo = w.graph.topo;
   // Shades: hidden unless close to an enemy, striking, or watched.
@@ -544,6 +565,14 @@ export function prepareCombat(w: World): void {
   }
 }
 
+/** Stage 12: a Mist Veil ends (it wore off, or its unit struck): seen at once. */
+export function breakVeil(w: World, k: Kin): void {
+  if (k.veil === 0) return;
+  k.veil = 0;
+  w.events.push({ type: 'veilEnd', unit: k.id, node: k.node });
+  if (k.role !== ROLE_SHADE) k.hidden = 0;
+}
+
 // ---------------------------------------------------------------------------
 // Blows: collected during the unit update, dealt after it
 
@@ -597,6 +626,7 @@ export function resolveCombat(w: World): void {
  * (`by`) fights back if it can't flee, else runs (kinStruck).
  */
 export function onHurt(w: World, k: Kin, direct = true, by = -1): void {
+  if (isRaptor(k)) return; // stage 12: it keeps hunting
   if (k.role === ROLE_KIN) kinStruck(w, k, by);
   else if (isWarrior(k) && (k.job === JOB_PRAY || k.job === JOB_DANCE)) warriorStopsPraying(k);
   // Stage 9: only a direct hit hushes a Truthsinger (not splash), and never one under a Spirit Ward.
@@ -640,10 +670,14 @@ function warriorStopsPraying(k: Kin): void {
  * its role and health. Its orders are dropped.
  */
 export function convertUnit(w: World, k: Kin, tribe: number, by: number, chant: boolean): void {
-  const from = k.tribe;
+  // (Stage 12: one entranced by a Trance Song is won from its own tribe, for good.)
+  const from = k.song > 0 ? k.songTribe : k.tribe;
   const role = k.role;
   if (k.role === ROLE_WANDERER) k.role = ROLE_KIN;
   k.tribe = tribe;
+  k.song = 0;
+  k.songTribe = -1;
+  k.veil = 0;
   k.convert = 0;
   k.jobNode = -1;
   k.jobTree = -1;
@@ -846,6 +880,7 @@ function strike(w: World, k: Kin, t: Foe, dmg: number): void {
     else if (t.kind === KIND_LODGE) hitBuilding(w, t, dmg, k.id);
     else hitVehicle(w, t, dmg, k.id);
     if (k.role === ROLE_SHADE) k.reveal = SHADE_REVEAL_TICKS;
+    if (k.veil > 0) breakVeil(w, k); // stage 12: striking ends a Mist Veil
   }
   if (k.atkTimer <= 0) k.atkTimer = period;
 }

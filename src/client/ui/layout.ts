@@ -24,7 +24,7 @@ export const DOCK_SIZE: Readonly<Record<DockName, { w: number; h: number }>> = {
   debug: { w: 150, h: 34 },
   alerts: { w: 560, h: 120 },
   selection: { w: 464, h: 246 },
-  deck: { w: 640, h: 186 },
+  deck: { w: 640, h: 282 },
   buildMenu: { w: 600, h: 176 },
   minimap: { w: 244, h: 244 },
 };
