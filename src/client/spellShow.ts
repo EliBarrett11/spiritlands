@@ -30,6 +30,7 @@ import {
   GROUND_LAVA, GROUND_MIRE, GROUND_ROCK, LEVEL_RADIUS, MOUNTAIN_RADIUS, MOUNTAIN_RISE_TICKS, SHAKE_RADIUS, SHAKE_TICKS,
   SKY_BURN_TICKS, SKY_DELAY_TICKS, SPELL_BOLT, SPELL_BRIDGE, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_SHAKE, SPELL_SKY,
   SPELL_SWARM, SPELL_WARD, SPELL_WHIRL, SWARM_RADIUS, WARD_RADIUS, WARD_TICKS, WHIRL_STEP_TICKS,
+  SPELL_CALL, SPELL_EMBER, SPELL_HUNGER, SPELL_RAPTOR, SPELL_TRANCE, SPELL_VEIL,
 } from '../sim/spells';
 import { CAST_RELEASE_TICK } from '../sim/spirit';
 import { HEIGHT_SCALE, PLANET_RADIUS, type PlanetView } from './planetMesh';
@@ -54,6 +55,13 @@ export const SPELL_COLORS: Record<number, THREE.Color> = {
   [SPELL_MIRE]: new THREE.Color(0.55, 0.8, 0.3),
   [SPELL_SHAKE]: new THREE.Color(1.0, 0.55, 0.25),
   [SPELL_MOUNTAIN]: new THREE.Color(1.0, 0.35, 0.08),
+  // Stage 12.
+  [SPELL_CALL]: new THREE.Color(1.0, 0.82, 0.48),
+  [SPELL_VEIL]: new THREE.Color(0.82, 0.88, 0.95),
+  [SPELL_TRANCE]: new THREE.Color(1.0, 0.8, 0.32),
+  [SPELL_HUNGER]: new THREE.Color(0.45, 0.8, 0.9),
+  [SPELL_EMBER]: new THREE.Color(1.0, 0.45, 0.12),
+  [SPELL_RAPTOR]: new THREE.Color(0.62, 0.48, 1.0),
 };
 
 const WHITE = new THREE.Color(1, 1, 1);
@@ -240,7 +248,7 @@ export class SpellShow {
 
   // --- helpers
 
-  private nodeDir(u: number, out = new THREE.Vector3()): THREE.Vector3 {
+  nodeDir(u: number, out = new THREE.Vector3()): THREE.Vector3 {
     const { match } = this.host();
     const n = match.planet.n;
     const g = match.graph.g0[u]!;
@@ -250,14 +258,14 @@ export class SpellShow {
     return positionDir(n, face, (rem - j * n) * 65536, j * 65536, out);
   }
 
-  private nodePos(u: number, lift = 0, out = new THREE.Vector3()): THREE.Vector3 {
+  nodePos(u: number, lift = 0, out = new THREE.Vector3()): THREE.Vector3 {
     const { view } = this.host();
     this.nodeDir(u, out);
     const h = Math.max(0, view.heightAt(out));
     return out.multiplyScalar(PLANET_RADIUS + h * HEIGHT_SCALE + lift);
   }
 
-  private unitPos(id: number, lift = 0): THREE.Vector3 | null {
+  unitPos(id: number, lift = 0): THREE.Vector3 | null {
     const { match, view, entities } = this.host();
     const e = match.entities.byId.get(id);
     if (!e) return null;
@@ -266,7 +274,7 @@ export class SpellShow {
   }
 
   /** A random point within `r` of `c` on the ground, lifted by `lift`. */
-  private around(c: THREE.Vector3, r: number, lift: number, minR = 0): THREE.Vector3 {
+  around(c: THREE.Vector3, r: number, lift: number, minR = 0): THREE.Vector3 {
     const { view } = this.host();
     const up = c.clone().normalize();
     tangents(up, _t1, _t2);
@@ -275,7 +283,7 @@ export class SpellShow {
     return p.multiplyScalar(PLANET_RADIUS + Math.max(0, view.heightAt(p)) * HEIGHT_SCALE + lift);
   }
 
-  private onGround(p: THREE.Vector3, lift = 0): THREE.Vector3 {
+  onGround(p: THREE.Vector3, lift = 0): THREE.Vector3 {
     const { view } = this.host();
     const d = p.clone().normalize();
     return d.multiplyScalar(PLANET_RADIUS + Math.max(0, view.heightAt(d)) * HEIGHT_SCALE + lift);
@@ -444,7 +452,7 @@ export class SpellShow {
     fx.mark(this.onGround(p), G_SHOCK, cell * 0.2, cell * 1.2, 0.8, MUD, 0, 1, 0.8);
   }
 
-  private distanceShake(at: THREE.Vector3): number {
+  distanceShake(at: THREE.Vector3): number {
     const cam = this.host().camera;
     if (!cam) return 1;
     const d = cam.position.distanceTo(at);
@@ -454,7 +462,7 @@ export class SpellShow {
   /** A light pulse for spellFx.ts to show (it owns the flash light). */
   pendingFlash: { dir: THREE.Vector3; strength: number } | null = null;
 
-  private flash(at: THREE.Vector3, strength: number): void {
+  flash(at: THREE.Vector3, strength: number): void {
     this.pendingFlash = { dir: at.clone().normalize(), strength };
   }
 
@@ -482,13 +490,15 @@ export class SpellShow {
     seg(top, p, 16, cell * 1.4, forks, cell * 0.2);
   }
 
-  private addDome(node: number): void {
+  addDome(node: number): void {
     const { entities } = this.host();
     const pos = this.nodePos(node, 0);
     const mesh = new THREE.Mesh(DOME_GEO, this.domeMat.clone());
     const m = mesh.material as THREE.ShaderMaterial;
     m.uniforms.uFxTime = fxClock.uFxTime;
     m.uniforms.uRip = { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 1, 0, -10)) };
+    // Stage 12: the stronger Ward (a tenth of the damage) shines brighter.
+    m.uniforms.uColor = { value: new THREE.Color(0.22, 0.95, 0.75) };
     const r = (WARD_RADIUS + 0.4) * entities.cell;
     mesh.position.copy(pos);
     mesh.quaternion.setFromUnitVectors(_Y, pos.clone().normalize());
