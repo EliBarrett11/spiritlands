@@ -461,123 +461,54 @@ Units aboard (`KIN_ABOARD`) can't act, be ordered, be targeted, heal or see.
 - The Shieldbearer has a new sword strike, timed to the hit.
 - The War Lodge is drawn from the new picture.
 
-## 3D buildings from the sprites (stage 11c, a trial)
+## Modelled buildings (stages 11g–11i)
 
-Client only; the sim does not know about any of this. Everything comes from Elliott's own pictures: the v5 fronts and `art/raw/v5/<id>_back.png`.
+Client only. Every building is a real low-poly 3D model, built in code from a kit of parts, textured with Elliott's v7 art and drawn with a pixel-art look. This section replaces the 11c (relief), 11e (four views), 11f (baked shapes) and 11g (Lodge trial) building sections. That code, its settings and its assets were removed in 11h; Elliott's paintings in `art/raw/` stay, unused except as references.
 
-- **Three looks:** Settings > Buildings, `?buildings3d=flat|relief|shapes` for one visit, or Shift+B (`src/client/buildings3d.ts`, remembered in `spiritlands.client`). Flat is the stage 11 look, unchanged.
-- **Relief** (`src/client/relief/`): a picture is a grid pushed toward the viewer by its depth map (40×40 for buildings, 32×32 for trees).
-  - Buildings stand on a soft contact shadow and keep within 35° of their painted view.
-  - Trees, stumps and wood piles get relief in both 3D looks and always face the camera. Past `TREE_RELIEF_FAR` (95 units) they go back to flat sprites, through a 12-unit dithered fade.
-- **Shapes** (`src/client/proxy/`): each building is a low-poly proxy (`art/proxies/<id>.json`: boxes, prisms, cylinders and quads in raw picture pixels). Its pictures are projected onto it from the painted camera, so from the default view it is the painting. A face takes the front picture, the back picture, or the nearer one turned 90° for a side nobody painted.
-  - It is lit half by the ground's light and half by its own faces' (`BUILDING_LIGHT_MIX` 0.5).
-  - It casts and takes sun shadows from one 2048² map round the camera's look-at point (`src/client/sunShadow.ts`), writes depth, and is picked through its box.
-  - There is one instanced mesh per type.
-  - **Turning** (Settings > Building turning):
-    - **Fixed:** a building keeps its facing, and from behind you see its back picture.
-    - **Follow:** a building turns so the camera is never more than 35° off its painting.
-  - The Campfire and Spirit Circle are round and have no back, so they always face the camera. The Spirit Circle stays flat in game (`SHAPES_FLAT_IN_GAME`).
-- **Upgrades** (debug HUD toggles):
-  - back pictures;
-  - relief on the shape's faces;
-  - bump from the relief map;
-  - living layers: cloth cut out of the picture and swayed, chimney smoke, and doorways and charms glowing from dusk;
-  - contact shadows.
-- **Art pipeline** (`tools/art3d.mjs`, run by `npm run art`):
-  - The atlas gains `raw` blocks (anchor and painted angle) and `back` blocks.
-  - Each picture gets depth, cloth and glow maps (`public/assets/depth/`, copies in `art/depth/`).
-  - A hand-painted `art/raw/depth/<id>.png` at the raw picture's size replaces the computed depth map.
-- **Debug pages:**
-  - `?debug=proxies` shows each proxy against its picture, with the match score, a difference image, a wireframe and a turntable.
-  - `?debug=perf3d&look=…` builds the 61-building, 400-tree test village; `node scripts/perf3d.cjs` times it.
-  - Match scores, frame times and the hard buildings are in BUILD_LOG stage 11c.
+- **Size rule:** every door opening is exactly one Kin tall (0.60 steps) at the sim's door node, and each building is sized from its door. Sim footprints are unchanged; buildings fill less of them.
 
-## Modelled Lodge (stage 11g)
+  | Building | Width | Height |
+  | --- | --- | --- |
+  | Lodge | 2.07 at the eaves | 1.70 |
+  | Truthsinger Lodge | 2.04 | 1.52 |
+  | Ember Lodge | 1.44 square | 1.28 |
+  | War Lodge | 3.9 × 1.9 | 1.64 |
+  | Shade Lodge | 2.1 | 2.05 |
+  | Tower | – | deck 1.30, top 2.72 |
+  | Dock | – | 1.38 |
+  | Balloon Lodge | 2.64 × 1.44 deck | 1.55 |
+  | Spirit Circle | stones at radius 1.6 | 1.82 |
+  | Campfire | – | 0.49 |
 
-Client only. The Lodge can be drawn as a real low-poly model (`src/client/model/`) instead of the 11f painted shape; stage 11h makes models the only buildings, and its section will replace this one and the 11c/11e/11f sections.
-
-- **Textures:** `tools/art7.mjs` turns `art/raw/v7/` into seamless 128² tiles and trimmed decals in `public/assets/buildings7/`. Everything is matched to a 48-colour palette from the v6 art, with glow maps and tribe masks (grey key, tint × v/214).
-- **Kit:** seeded builders in `kit.ts`, with UVs in steps at a fixed `TEXELS_PER_STEP` of 213: one texel is one Kin sprite pixel. Units are grid steps, a Kin is 0.6 tall, +z is the door side, and the origin is the footprint centre.
-- **Size rule:** the door opening is exactly one Kin tall (0.60), at the sim's door node, and the building is sized from it. The Lodge is 2.07 wide at the eaves and 1.70 tall.
+- **Textures** (`tools/art7.mjs`, the last step of `npm run art`):
+  - The 34 files in `art/raw/v7/` become seamless tiles (128²) and trimmed decals in `public/assets/buildings7/`, with `textures.json`.
+  - Everything is palette-matched to 48 colours from the v6 art.
+  - Glow maps (windows, lanterns, clay_hot cracks, the cyan spirit art) and tribe masks (grey key, tint × v/214) come with them.
+  - Window and lantern are sharpened before the palette step. Feathers get a dark rim and a lighter spine (11i).
+- **Kit** (`src/client/model/kit.ts`):
+  - Seeded, deterministic builders for logs, stones, posts, beams, rope, skirts, bands, cloth, decals, feathers, lathes, boxes, hip and gable roofs and more.
+  - Units are grid steps. +z is the door side, the origin is the footprint centre, and +x runs across (up × front; no mirroring).
+  - UVs are in steps, at a fixed 213 texels a step (one Kin sprite pixel).
+  - Each vertex carries a texture slot and mode, sway, outline group, shell normal, part index and assembly order.
+- **Models:** one file per building in `src/client/model/buildings/` (the Lodge is `lodge.ts`), listed in `registry.ts`. Each gives solid, feathers and cloth geometry, parts (with order and what they rest on), anchors (door, door node, lanterns, windows, smoke, fire, extras) and size.
+  - **Tower:** the manning unit stands on `extra.stand`.
+  - **Dock:** the shed door faces inland, and the slipway and model canoe face the sim's shore side. The model canoe hides while a real canoe waits.
+  - **Balloon Lodge:** the deck balloon hides while a built balloon waits in front of the ramp.
+  - **Spirit Circle:** it stays inside the prayer ring.
 - **Pixel look** (`pixelLook.ts`):
-  - nearest texels;
-  - light in 4 steps with soft edges;
-  - the light mix, moon rim, pools and shadows are kept;
-  - a 1 px outline from model depth and shell normals, × 0.35 colour, at High only;
-  - optional half resolution.
-- **In game:** `ModelBuildingView` draws one InstancedMesh per type and mesh kind (solid, feathers, cloth). Per-instance data carries tint, progress, burn, charred and highlight. Sites assemble by each vertex's assembly order.
-
-## Solid buildings (stage 11f)
-
-Client only. Stage 11f replaces 11e's per-camera view blending with a picture baked onto each building once. Where this section and the 11e one below disagree, this one holds.
-
-- **Bake** (`tools/bake11f.mjs`, run by `npm run art` after `tools/proxy6.mjs`):
-  - Each proxy is UV-unwrapped into per-part charts, packed into a 2048² atlas with 4 px padding, plus a 1024² Low copy.
-  - **Choosing a painting:** each texel takes the painting that sees its surface most squarely. A view counts only if it passes a depth test; the score is n·v, ×0.85 for corner views.
-  - **Seams and gaps:** where the chosen painting changes, two paintings blend across a fixed band of about 3% of the building's width. "Keep together" areas (doors, banners, emblems, from the glow and cloth maps) take one painting whole. Texels no painting sees are filled from their neighbours.
-  - **Every map baked the same way:** bump, glow, cloth and the tribe mask come from the same choice, so they stay put too.
-- **Output** (`public/assets/baked6/<id>.*`):
-  - the colour atlas as WebP, with alpha as the tribe mask;
-  - the maps atlas as lossless WebP;
-  - the mesh with UVs;
-  - a small game json, plus a `.debug.json` that only tests and `?debug=shapes6` read;
-  - about 1.6–2.3 MB per building on High and 0.6–0.85 MB on Low.
-- **Shader:** a plain lit, textured material with no camera weights, so a building's picture never changes as the camera turns or zooms.
-  - Mipmaps; anisotropy 4 on High, off on Low.
-  - Kept from 11e: relief, bump, light mix, night glow, tribe recolour, rise, burn, char and collapse.
-  - The Spirit Circle's relief is ×1.5.
-- **No cards** (`art/proxies/*.json`):
-  - Feather crowns, plumes, flames and the totem headdress are three crossed quads rooted in the roof or pole.
-  - Lanterns are cylinders on arm beams.
-  - The tower pennant is a quad fixed to its pole; `swayEdge` marks the fixed edge.
-  - The War Lodge crest is smaller, standing in the ridge.
-  - Every part touches its building (`touchGaps`, tested).
-- **One camera per building:** each proxy has one pitch (50–60°) shared by all four views. Azimuths stay within 20° of 0, ±45 and 180, or ±90 for the round Lodge, Truth Lodge and Campfire. The outline miss is at most 3% per view.
-- **No Follow mode:** every building keeps its sim facing. The Campfire no longer faces the camera.
-- **Smaller buildings** (`src/client/buildingScale.ts`): every building is drawn at `BUILDING_DRAW_SCALE` = 0.75 of its old size inside its unchanged sim footprint, in all three looks.
-  - That makes a Lodge about 2.5 Kin tall with its door just under a Kin.
-  - Its sites, shadows, picking, health bars, effects and the waiting spots for the Tower's unit, canoe and balloon follow the same scale.
-  - `?bscale=` overrides it for one visit.
-- **Spirit Circle** (`rules6.spiritCircleScale`): sized from the art to about 1.3 times the Lodge's width (stones at 1.7 steps × the draw scale). Its stones stand about 0.9 and the totem about 1.5 times the Lodge's wall-and-roof height. Praying units keep the sim's ring (2.6–3.6 steps) on a thin worn path outside the stones.
-- **Ground:**
-  - No foundations under finished or charred buildings in Shapes and Relief; Flat keeps them.
-  - The contact shadow is stronger (0.9) and ends at the footprint plus 5%.
-  - Sites keep their scaffold ground.
-- **Checks:**
-  - `node scripts/stable11f.cjs <port>`: the stability test.
-  - `node scripts/turn11e.cjs <port>`: holes and magenta.
-  - `PORT=<port> node scripts/shots11f.cjs <outdir>`: the screenshots and stability strips.
-  - Notes per part: `docs/notes/stage-11f-{contract,proxies,renderer,rules,scale}.md`.
-
-## Four-view buildings (stage 11e)
-
-Client only; the sim is unchanged. Stage 11e replaces the 11c proxies and v5 pictures with Elliott's v6 four-view sheets (`art/raw/v6/<id>_4v.png` and `<id>_4v_depth.png`: front, right, back and left on a 2×2 magenta sheet). The 11c description above still holds for the three looks, settings and debug pages, with these changes:
-
-- **Art** (`tools/process-art.mjs`, part of `npm run art`): each sheet is split by outline, cleaned, tribe-keyed and packed into `public/assets/buildings6/<id>.json` plus colour, relief, bump, glow and cloth maps. The front view is now the Flat look's picture (`atlas.json` keeps the v5 frame under `.v5`, unused). The Campfire has no depth sheet, so its depth is computed.
-- **Shapes** (`art/proxies/<id>.json` v6, baked by `tools/proxy6.mjs` into `public/assets/proxies/<id>.v6.<lod>.bin` and `.vis.bin`):
-  - lathe, ring, beam, box and card parts;
-  - one fitted camera (azimuth, pitch, scale 1) per painted view;
-  - anchors: `stand`, `slipEnd`, `door`, `balloon`, `smoke`, `fires`, `pools`;
-  - each view's outline match is at most 2.5% (`tests/client/proxyMatch.test.ts`);
-  - `?debug=proxies` shows all four views and a turntable.
-- **Drawing** (`src/client/proxy/`):
-  - Each vertex takes the two views nearest the camera direction among those that see it. If those show nothing, the next view that sees it fills in.
-  - Relief is pushed out along the normal on the CPU (`BUILDING_RELIEF_V6`).
-  - Thin bits are cards: they face the camera, use the nearest view's picture and cross-fade over 15°.
-  - Glow rises from dusk; the Spirit Circle's and Shade Lodge's cyan glow pulses.
-  - Cloth, feathers and pennants sway, the balloon breathes, smoke and fires come from the anchors, and contact shadows follow the footprint.
-  - One instanced mesh per type and LOD. Atlases load lazily, with mipmaps. Anisotropy is 1 by default (`ANISOTROPY_DEFAULT`; `?aniso=8` in dev) because it cost too much on the software renderer.
-  - `?debug=shapes6` is the turntable; `node scripts/turn11e.cjs <port>` runs the turning test.
-- **Defaults:** the Shapes look, Fixed turning, Follow up to 60° (`FOLLOW_MAX_DEG`). The Spirit Circle is 3D in game. The Campfire faces the camera.
-- **Building rules** (`src/client/rules6.ts`, hooks in `entityView.ts` and `vehicleView.ts`):
-  - **Tower:** a manning unit stands on the `stand` anchor, and takes its depth and shadow from the deck. The railing is a top rail on four posts, low enough to show legs to the knee.
-  - **Dock:** the shed door faces inland and the slipway's open end faces the water. A waiting canoe is drawn just past `slipEnd`.
-  - **Balloon Lodge:** a waiting balloon is drawn on the ground in front of the ramp, and the painted balloon and basket are hidden (`setBalloonHidden`) until it leaves.
-  - **Spirit Circle:** the steps follow the sim facing; praying units stay just outside the stones.
-  - **Foundations** are fitted to each footprint, round for round buildings.
-  - **Sites and damage:** a finished building rises over 0.8 s with dust (`setRise`). Burning darkens it towards charcoal with glowing cracks; charred is fully dark with the roof sunk (`setBurn`). A collapse drops and breaks into dust over 4 s.
-  - Waiting vehicles are moved only in the drawing; boarding uses the sim's place.
-- Notes per part: `docs/notes/stage-11e-{contract,art,shapes,renderer,rules}.md`. Match scores, fitted cameras, frame times and weak angles are in BUILD_LOG stage 11e.
+  - nearest texels, with mipmaps only far away;
+  - light in 4 steps with soft edges, keeping the light mix, moon rim, pools and sun shadows;
+  - a 1 px outline from model depth and shell normals, colour × 0.35, at High only, hidden behind sprites;
+  - cloth sways and the balloon breathes;
+  - procedural twisted rope, a stepped bark bump and per-log tint (11i).
+- **In the game** (`lodgeView.ts`, `buildingLife.ts`, `light.ts`, `portraits.ts`):
+  - **Instancing:** one InstancedMesh per type per mesh kind, with per-instance tint, progress, burn, charred and highlight.
+  - **Far version:** beyond 55 cells, a thinner version (every other stone and feather) in one draw call per type.
+  - **Sites:** they assemble bottom up by each vertex's assembly order, over a plain plot mark.
+  - **Burning, charred and collapse:** burning darkens toward charcoal with glowing edges; charred sinks the roof; collapse drops the parts in order with dust over 4 s.
+  - **Effects:** smoke, fire and light pools sit on each model's anchors.
+  - **Portraits and ghost:** the portraits in the Build menu and the panels are small renders made at load. The placement ghost is the model, see-through, tinted green or red.
+- **Debug:** `?debug=model&building=<id>` shows any model beside its v6 painting, with a Kin, a turntable and the toggles. `?debug=textures` shows every texture.
 
 ## Rounded, lit units (stage 11d)
 

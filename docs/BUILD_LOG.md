@@ -2966,3 +2966,127 @@ Behaviour follows the amendment's table:
 - Canoe waves on Normal are rare, because the first wave usually builds a land bridge.
 - From the game camera, Call of Kin's beam reads as a warm disc that hides the Wanderers for 2.8 s.
 - Headless screenshots run at about 4 fps, so trails look longer than in play.
+
+## Stage 11h: every building modelled, the old buildings removed (2026-12-13)
+
+This stage ran overnight and unattended: Elliott chose the modelled buildings from the 11g trial. Every building is now a real low-poly model built from the 11g kit, textured with all 34 of Elliott's v7 textures and decals, and drawn with the 11g pixel look. The painted, relief, four-view and baked-shape buildings are gone. Client only; `src/sim/` is unchanged.
+
+**Prompt:** `docs/prompts/stage-11h-11i-overnight-modelled-buildings.md`.
+
+**Notes:**
+- `docs/notes/stage-11h-foundation.md`: the registry, the API, the kit and the door nodes for every type;
+- `docs/notes/stage-11h-b1.md`, `-b2.md` and `-b3.md`: the buildings;
+- `docs/notes/stage-11h-game.md`: the game, removal and frame times.
+
+### How it was built
+1. **Foundation:**
+   - Batch 2 of the v7 art (19 files) was added to `tools/art7.mjs`. `clay` was toned darker and browner than `clay_hot`, and `sand` toward the planet's dry earth.
+   - All 35 slots share one 1024² atlas.
+   - Added `BuildingModel`, `registry.ts`, the shared checks (`tests/client/modelChecks.ts`), `?debug=model&building=<id>` and `scripts/model11h.cjs`.
+2. **The buildings,** three at a time, each tuned against its v6 painting from the default camera, in two rounds of screenshots. A Kin stands in or beside each doorway for scale.
+3. **The game:** models are the only buildings, sites assemble, burning and collapse work, portraits and the ghost were added, the far version was added, and the old code was removed.
+
+### Sizes (steps; a Kin is 0.6 tall; every door 0.60 tall at the sim door node)
+| Building | Footprint | Width | Top | Door |
+|---|---|---|---|---|
+| Lodge | 3×3 | 2.07 at the eaves | 1.70 | 0.60 × 0.36, with a porch |
+| Truthsinger Lodge | 3×3 | 2.04 at the eaves | 1.52 | 0.60 × 0.46, double |
+| Ember Lodge | 3×3 | walls 1.2 square, eaves 1.44 | 1.28 | 0.60 × 0.36 |
+| War Lodge | 4×2 | 3.9 × 1.9 | 1.64 | 0.60 × 0.36 at x −0.5 |
+| Shade Lodge | 4×3 | about 2.1 | 2.05 | 0.60 × 0.50 at x −0.5 |
+| Tower | 2×2 | legs on stones | deck 1.30, top 2.72 | none (ladder on the door line) |
+| Dock | 3×3 | shed 1.1 × 0.95 | 1.38 | 0.60 × 0.40, inland |
+| Balloon Lodge | 4×2 | deck 2.64 × 1.44 | 1.55 | none (ramp at x −0.5) |
+| Spirit Circle | round | floor radius 1.95, stones at 1.60 | 1.82 (totem 1.40) | none |
+| Campfire | 2×2 | within ±0.95 | 0.49 | none |
+
+### What each building has
+- **Truthsinger Lodge:** the Lodge kit 1.15× wider; a low dome of 4 skirts, with two blue rings and a cross band up to a turquoise medallion with a feather ring; a double door between carved totem posts; `spirit_eye` on the back; 4 glowing windows.
+- **Ember Lodge:** a stone plinth; log corner posts with turquoise caps; clay walls with glowing `clay_hot` on the sides and back; a hip thatch roof with corner banners; a stone fire pit on the roof with embers and smoke; 4 vents; a `banner_door`; 2 braziers with fire.
+- **War Lodge:** a sand yard behind a log fence, with an open gate and 2 torches; three thatched wings in a U, the back one taller with a gable; `crossed_spears` and a banner over the back door; a feather crest; a target, dummy and spear rack.
+- **Shade Lodge:** four poles with turquoise caps; a `cloth_blue` tent that sags between them, in tribe colour; tied-back flaps and a dim glow inside; a smoke vent; a feather-and-tusk charm.
+- **Tower:** splayed log legs on stones, with braces and rope joints; a ladder; a plank deck with a rail on 4 posts, with the manning unit standing on it; a pennant pole with a feather crown; a lantern.
+- **Dock:** a woven shed with a gabled thatch roof and feather crown, its door inland; a plank slipway on `wet_wood` stilts toward the water; a canoe past its end; a walkway with a rope rail and a lantern post.
+- **Balloon Lodge:** an oval plank deck on posts and stones, with a banner railing; a ramp with 2 lanterns; a small Lodge-kit hut at 0.4×; a mast with a feather crown; a woven basket and a breathing `patchwork` balloon, hidden while a built balloon waits.
+- **Spirit Circle:**
+  - a stone floor, with 6 standing stones and the great totem in a horseshoe at radius 1.6;
+  - glyphs and blue bands with rope ties;
+  - the totem has `totem_face` on the front and `spiral` and a banner on the back, with a feather headdress;
+  - 3 steps, 2 cyan lanterns and a round altar with a cyan flame.
+- **Campfire:** 10 ring stones, an ember bed and crossed logs, a log seat with a blue wrap, 2 cloth bundles and a spit. The fire is the existing effect.
+
+### Removed (431 files deleted, 11 moved; full list in `docs/notes/stage-11h-game.md`)
+- **Settings and switches:** the Buildings Flat/Relief/Shapes setting, Shift+B, `?buildings3d=`, the Lodge style setting and `?lodge=`, and the foundations.
+- **Code:**
+  - `src/client/proxy/`, `buildings3d.ts`, `buildingScale.ts`, `lodgeStyle.ts`, `rules6.ts`;
+  - the building parts of `src/client/relief/` (trees, stumps, wood piles and units keep relief);
+  - picture drawing, scaffold and foundations in `entityView.ts`;
+  - the `?debug=stages`, `?debug=proxies` and `?debug=shapes6` pages.
+- **Tools:** `proxy6`, `bake11f` and `outlines6`. `npm run art` is now `process-art` then `art7`.
+- **Assets:** `public/assets/buildings6/`, `baked6/` and `proxies/`, the building depth maps, and 80 building sprites. The v6 paintings moved to `public/assets/v6insets/` for the debug page. `art/raw/**` is untouched.
+- **Scripts and tests** that belonged to the removed looks.
+
+### Replaced by
+- **Portraits:** in the Build menu and panels, small renders of each model, made once at load.
+- **Placement ghost:** the model, see-through, tinted green or red.
+- **Sites:** a plain plot mark plus the model assembling: footing, then walls, then doors and windows, then the roof pieces, then crowns and lanterns.
+- **Burning:** parts darken toward charcoal with glowing edges. Charred sinks the roof. Collapse drops the parts in order with dust over 4 s. A fallen Spirit Circle is greyed and scorched rather than collapsed.
+- **Effects:** smoke, fire and light pools sit on each model's anchors. Buildings remembered under fog are greyed.
+
+### Frame times (`scripts/perf3d.cjs`, 61 buildings and 400 trees, SwiftShader, back to back, under load)
+| | 11f High | 11h High | 11f Low | 11h Low |
+|---|---|---|---|---|
+| frame median | 3299.9 ms | **3216.6 ms** | **1850.0 ms** | 2033.3 ms |
+| draw calls | 217 | 288 | 200 | 240 |
+| triangles | 2.99 M | 2.98 M | 1.78 M | 2.40 M |
+
+- High is 2.5% faster than 11f. Low is 10% slower: 11f had a coarser Low version of each building.
+- The far version (beyond 55 cells) never switched on in this scene.
+
+### Tests
+- **Per building:** `tests/client/model11h-<id>.test.ts` checks the footprint, the door at 0.6 ±2% on the sim door node, that every part touches what it rests on (gap < 0.01), nothing above the top, seed determinism and tribe-mask cloth.
+- **Building-specific rules:** the Tower stand is on the deck inside the rail; the Dock faces the right way and its stilts go below ground; the Spirit Circle's stones sit at radius 1.3–1.9 with everything inside the prayer ring; the Campfire stays inside ±0.95.
+- **`tests/client/model11h-registry.test.ts`:** every sim building type has a model.
+- **`tests/client/game11h.test.ts`:**
+  - every type has a model (no placeholders), a portrait and a ghost;
+  - the stability test for every type (every 5° and 3 zooms);
+  - the Tower stand, the Dock canoe and the Balloon rule in the view;
+  - praying units outside the Spirit Circle's stones;
+  - no asset loaded from the removed folders.
+- **Results:** `npm test` passed in 85–91 s with other agents running. The determinism, replay and rivalry tests pass, and the `src/sim` diff is empty.
+
+### Screenshots
+- `docs/screenshots/stage-11h/model/<id>/`, per building:
+  - beside its painting;
+  - a turntable at 0/90/180°, by day and at night, with a Kin;
+  - assembly at 0/50/100%.
+- `docs/screenshots/stage-11h/game/`:
+  - the village at the default angle and turned 45°, by day and at night;
+  - a site at 0/50/100%;
+  - burning;
+  - a manned Tower, a Dock with its canoe, and a Balloon Lodge with and without a waiting balloon;
+  - the Build menu with portraits;
+  - the ghost in green and red.
+
+![village](screenshots/stage-11h/game/village-day-045.jpg)
+
+### Decisions
+- **Door lines:** even-sized footprints put the sim door node half a step off centre (x −0.5). The War Lodge, Shade Lodge, Balloon ramp and Tower ladder put their door line on it and keep the bulk centred.
+- **Buildings with no door one Kin tall:** the Tower, Balloon Lodge, Campfire and Spirit Circle. The Balloon hut is the Lodge kit at 0.4×.
+- **Dock door:** the Dock's door test uses its inland door. The pier node stays with the sim.
+- **Spirit Circle stones:** the totem counts as the 7th block (6 stones plus the totem, as painted).
+- **No turquoise texture:** turquoise caps and medallions reuse the gem in `crown_band`.
+- **Ember Lodge pots and vents:** these use `clay_hot`, because the painting's tubes are orange.
+- **Truthsinger overhang:** cut to 0.11, so the walls show from the steep camera.
+- **Far version:** switches at 55 cells and thins every other stone and feather.
+- **Waiting vehicles:** the model canoe and the deck balloon hide while a real one waits.
+
+### What's weak
+- From the steep default camera (71°), the round Lodges read mostly as roof. Walls and doors show as a thin band, which follows from the door rule.
+- **Spirit Circle:** large and sparse next to its painting (stones spread wide at radius 1.6), and its floor renders dark grey.
+- **War Lodge:** the roofs are three hip roofs meeting at square corners, not the painting's rounded U.
+- **Low quality:** 10% slower than 11f.
+- **Portraits:** low buildings read as roofs at the 71° portrait angle.
+- **Burning by day:** reads weakly; the flames carry it.
+- **Dock:** a Dock placed a cell back from the water has its pier on the sand.
+- **Lanterns:** they glow only faintly at night (11i item 3).
