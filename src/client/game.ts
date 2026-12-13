@@ -65,6 +65,8 @@ import { PERF_UNITS, buildUnitBattle, buildUnitCloseup, hideShades } from './rel
 import { SelectionControl } from './selection';
 import { FloatingText } from './floatText';
 import { BuildTool, LodgeLabels } from './buildTool';
+import { GroundMarks, marksUniforms } from './groundMarks'; // stage 14a
+import { TroddenPaths } from './troddenPaths'; // stage 14a
 import { KIND_CIRCLE, KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_KIN, ROLE_SPEAR, ROLE_WANDERER, type Kin } from '../sim/entities';
 import { KIN_HOME, KIN_IDLE, KIN_MOVING, JOB_NONE } from '../sim/kin';
 import { SPOT_OK, checkLodgeSpot, housingOf } from '../sim/lodges';
@@ -280,6 +282,10 @@ export async function startGame(container: HTMLElement): Promise<void> {
   let land = 0;
   let sunPhase = 0;
   let controls: GlobeCamera | undefined;
+  // Stage 14a: land borders and trodden paths (groundMarks.ts, troddenPaths.ts).
+  let groundMarks: GroundMarks | undefined;
+  let troddenPaths: TroddenPaths | undefined;
+  let pathsWait = 0;
   let sculpt: SculptTool | undefined;
   let entityView: EntityView | undefined;
   /** Stage 13: our tribe (0 offline; online the tribe of our slot; a spectator looks on as tribe 0). */
@@ -347,6 +353,14 @@ export async function startGame(container: HTMLElement): Promise<void> {
     scene.add(view.group);
     fog?.texture.dispose();
     fog = new FogView(match.planet.n);
+    // Stage 14a: land borders and trodden paths, drawn into the ground.
+    if (!groundMarks || groundMarks.n !== match.planet.n) {
+      groundMarks?.dispose();
+      groundMarks = new GroundMarks(match.planet.n);
+      groundMarks.attach();
+    }
+    troddenPaths = new TroddenPaths();
+    pathsWait = 0;
     discovered.clear();
     fog.update(0, match, LOCAL_PLAYER, revealAll);
     if (entityView) { entityView.fog = fog; entityView.localTribe = LOCAL_PLAYER; }
@@ -397,6 +411,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   sculpt = new SculptTool(renderer.domElement, camera, view!, LOCAL_PLAYER, () => spaceHeld);
   // The left button selects (camera mode) or sculpts (tool mode); Space+drag spins in both.
   controls.leftDragRotates = () => spaceHeld;
+  // Stage 14a: Shift+wheel turns the build ghost instead of zooming (set once the build tool exists).
   scene.add(sculpt.ring);
   const dust = new FxDust(); // stage 11: the old puffs, drawn by the effects engine
   scene.add(dust.points);
@@ -458,6 +473,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   // Created after selection, so a right-click that closes the tool isn't also a move order.
   const build: BuildTool = new BuildTool(renderer.domElement, camera, () => ({ match, view }), issue, () => spaceHeld);
   scene.add(build.footprint);
+  scene.add(build.marks); // stage 14a: the ghost's cells and the mouse mark
   // The spell tool: also after selection, so its clicks aren't selections or orders.
   spells = new SpellTool(
     renderer.domElement, () => ({ match, view, entities: entityView! }),
@@ -1189,6 +1205,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   /** Bumped when the land changes, so the minimap re-samples it. */
   let landVersion = 0;
   build.comingSoon = debugPage === 'stages';
+  controls!.wheelBlocked = (e) => build.wheelTurns(e);
   createToolbar(document.body, sculpt, build);
   if (animsDebug) {
     // The showcase fills the screen: no tool bar or Spiritcaller panel over it.
@@ -1320,7 +1337,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
       case 'j': case 'J': pray(); break; // stage 11: Pray has a key
       case 'm': case 'M': togglePause(); break;
       case 'l': case 'L': selection!.showPaths = !selection!.showPaths; break;
-      case 'v': case 'V': if (build.active) build.rotate(); break;
+      case 'v': case 'V': if (build.active) build.rotate(e.shiftKey ? -1 : 1); break;
       case '[': sculpt!.setSize(sculpt!.sizeIndex - 1); break;
       case ']': sculpt!.setSize(sculpt!.sizeIndex + 1); break;
       case 'n': case 'N': {
@@ -1517,7 +1534,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
       } else if (ev.type === 'trainFailed') {
         const l = match.entities.byId.get(ev.lodge);
         if (l && l.kind === KIND_LODGE && match.tribes[l.tribe]?.player === LOCAL_PLAYER) {
-          build.showNote(l.queue >= TRAIN_QUEUE_MAX ? "Can't train: the queue is full" : "Can't train: not enough wood");
+          build.showNote(l.queue >= TRAIN_QUEUE_MAX ? "Can't train: the queue is full" : "Can't train here now");
         }
       } else if (ev.type === 'birth') {
         const kid = match.entities.byId.get(ev.unit);
@@ -1616,6 +1633,19 @@ export async function startGame(container: HTMLElement): Promise<void> {
 
     view.update(dt);
     fog!.update(dt, match, LOCAL_PLAYER, title.visible || revealAll); // stage 11: the title's planet is shown whole (stage 13: and a spectator's)
+    {
+      // Stage 14a: land borders while building (or always, by the setting), and the trodden paths.
+      const fogOn = fog!.on;
+      const explored = fogOn ? (u: number) => entityView!.known(match, u) >= 1 : undefined;
+      const showLand = !title.visible && LOCAL_PLAYER >= 0 && (build.active || settings.landBorders === 'always');
+      groundMarks!.update(dt, match, LOCAL_PLAYER, showLand, explored);
+      marksUniforms.uPathsOn.value = settings.paths ? 1 : 0;
+      pathsWait -= dt;
+      if (settings.paths && pathsWait <= 0) {
+        pathsWait = 0.5;
+        if (troddenPaths!.update(match, fogOn ? LOCAL_PLAYER : -1)) groundMarks!.setPaths(match, troddenPaths!.weights);
+      }
+    }
     controls!.update(dt);
     sculpt!.update(dt, controls!.dist);
     build.update(dt);
@@ -1827,6 +1857,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     }
     if (lc) rivalHud.update([]); // online the players panel has the top right
     else rivalHud.update(rivals);
+    minimap.borders = !title.visible && (build.active || settings.landBorders === 'always'); // stage 14a
     minimap.update(dt, match, camera, LOCAL_PLAYER, landVersion, fogKnown, remembered);
     requestAnimationFrame(frame);
   };

@@ -46,7 +46,7 @@ export const KEY_HELP: readonly [string, string][] = [
   ['Q W E R T Y U I O P', 'Spells 1-10, in book order'],
   ['Shift+Q W E R T Y', 'Spells 11-16'],
   ['Right-click a spell · Ctrl+its key', 'Charge it (or stop)'],
-  ['B', 'Build (1-9 pick, V turns, Shift-click places several)'],
+  ['B', 'Build (1-9 pick, V or Shift+wheel turns, Shift-click places several, Esc or right-click stops)'],
   ['1 2 3 · Esc', 'Raise, lower, flatten · camera'],
   ['[ ]', 'Brush size'],
   ['Ctrl+1-9 · 1-9', 'Save a group · select it (twice: look there)'],

@@ -100,7 +100,6 @@ export class TrainPanel {
     if (this.hpText.textContent !== hpText) this.hpText.textContent = hpText;
     this.hpFill.style.width = `${((100 * e.hp) / t.hp).toFixed(1)}%`;
     this.hp.classList.toggle('low', e.hp < t.hp * 0.35);
-    const wood = match.tribes[e.tribe]?.wood ?? 0;
     const lines: string[] = [];
     let pct = 0;
     // Stage 11b: a finished Dock or Balloon Lodge builds canoes or balloons.
@@ -115,23 +114,24 @@ export class TrainPanel {
       this.button.disabled = vc.disabled;
     } else if (t.trains >= 0 && e.built) {
       const unit = UNIT_NAMES[t.trains] ?? 'unit';
-      // Stage 10: Kin line up round the door; the front one goes in and pays the wood then.
+      // Stage 10: Kin line up round the door; the front one goes in as soon as
+      // the lodge is free (stage 14a: no wood), and comes out trained.
       const line = e.line.length;
-      lines.push(`line ${line}/${LINE_MAX}${e.trainTimer > 0 ? ' (+1 inside)' : ''}`);
+      lines.push(`training ${e.trainTimer > 0 ? 1 : 0} · queued ${line}/${LINE_MAX}`);
       if (e.trainTimer > 0 || line > 0) {
         const left = e.trainTimer + line * t.trainTicks;
-        lines.push(e.trainTimer > 0 ? `${unit}: ${Math.ceil(e.trainTimer / TICK_RATE)} s left` : wood < t.trainWood ? `waiting for ${t.trainWood} wood` : 'next one going in');
+        lines.push(e.trainTimer > 0 ? `${unit}: ${Math.ceil(e.trainTimer / TICK_RATE)} s left` : 'next one going in');
         if (line > 0) lines.push(`all done in about ${Math.ceil(left / TICK_RATE)} s`);
         if (e.trainTimer > 0) pct = (1 - e.trainTimer / t.trainTicks) * 100;
       } else {
         lines.push('right-click it with Kin selected');
       }
       this.button.style.display = '';
-      this.setButton('train', `Send a Kin <small>${t.trainWood} wood · ${t.trainTicks / TICK_RATE} s</small>`, 'K');
+      this.setButton('train', `Send a Kin <small>${t.trainTicks / TICK_RATE} s</small>`, 'K');
       this.tip = {
-        name: `Train a ${unit}`, key: 'K', cost: `1 Kin + ${t.trainWood} wood · ${t.trainTicks / TICK_RATE} s`,
-        desc: `The nearest idle Kin joins the line to become a ${unit}. Shift: up to ${TRAIN_QUEUE_MAX}.`,
-        warn: wood < t.trainWood ? `Not enough wood (${wood})` : line >= LINE_MAX ? 'The line is full' : undefined,
+        name: `Train a ${unit}`, key: 'K', cost: `1 Kin · ${t.trainTicks / TICK_RATE} s`,
+        desc: `The nearest idle Kin joins the line, goes in and comes out a ${unit}. Shift: up to ${TRAIN_QUEUE_MAX}.`,
+        warn: line >= LINE_MAX ? 'The line is full' : undefined,
       };
       this.button.disabled = line >= LINE_MAX;
     } else if (e.btype === BT_TOWER && e.built) {
@@ -145,7 +145,7 @@ export class TrainPanel {
       this.button.disabled = false;
     } else {
       this.button.style.display = 'none';
-      if (!e.built) lines.push(`wood ${e.delivered}/${t.cost}`);
+      if (!e.built) lines.push(`wood ${e.delivered}/${t.cost}`); // (building it still takes wood)
       else if (t.housing > 0) lines.push(`inside ${e.occupants}/${t.housing}`);
       lines.push(BUILDING_INFO[e.btype]?.hint ?? '');
     }

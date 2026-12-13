@@ -28,7 +28,13 @@ export interface ClientSettings {
   playerName: string;
   /** Stage 13: the player's tribe colour (COLOUR_*: 0 Blue, 1 Red, 2 Yellow, 3 Green). */
   colour: number;
+  /** Stage 14a: when the land borders show: only with the Build tool open, or always. */
+  landBorders: LandBorders;
+  /** Stage 14a: trodden earth paths between the doors (cosmetic). */
+  paths: boolean;
 }
+
+export type LandBorders = 'build' | 'always';
 
 export type SettingsKey = keyof ClientSettings;
 export type SettingsListener = (s: Readonly<ClientSettings>, changed: readonly SettingsKey[]) => void;
@@ -49,6 +55,8 @@ export const DEFAULT_SETTINGS: Readonly<ClientSettings> = Object.freeze({
   unitRelief: true,
   playerName: 'Chief',
   colour: 1, // COLOUR_RED: the Bison Clan, as before stage 13
+  landBorders: 'build',
+  paths: true,
 });
 
 /** Stage 13: a player name as stored and shown: printable, single spaces, trimmed, at most PLAYER_NAME_MAX; '' if nothing is left. */
@@ -85,6 +93,8 @@ export function sanitizeSettings(raw: Partial<Record<SettingsKey, unknown>>, bas
     unitRelief: typeof raw.unitRelief === 'boolean' ? raw.unitRelief : base.unitRelief,
     playerName: cleanPlayerName(raw.playerName) || base.playerName,
     colour: typeof raw.colour === 'number' && Number.isInteger(raw.colour) && raw.colour >= 0 && raw.colour <= 3 ? raw.colour : base.colour,
+    landBorders: raw.landBorders === 'build' || raw.landBorders === 'always' ? raw.landBorders : base.landBorders,
+    paths: typeof raw.paths === 'boolean' ? raw.paths : base.paths,
   };
 }
 
@@ -134,6 +144,10 @@ export class SettingsStore {
   set playerName(v: string) { this.set({ playerName: v }); }
   get colour(): number { return this.s.colour; }
   set colour(v: number) { this.set({ colour: v }); }
+  get landBorders(): LandBorders { return this.s.landBorders; }
+  set landBorders(v: LandBorders) { this.set({ landBorders: v }); }
+  get paths(): boolean { return this.s.paths; }
+  set paths(v: boolean) { this.set({ paths: v }); }
 
   /** Changes some settings; saves and tells the listeners if anything changed. */
   set(patch: Partial<ClientSettings>): void {

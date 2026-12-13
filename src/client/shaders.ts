@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { PLANET_RADIUS, HEIGHT_SCALE } from './planetMesh';
 import { fogUniforms, FOG_VERTEX, FOG_FRAGMENT } from './fogView';
+import { marksUniforms, MARKS_FRAGMENT } from './groundMarks'; // stage 14a: land borders and trodden paths
 // Stage 11 fx: dynamic point lights from effects (fx/lights.ts).
 import { FX_LIGHT_UNIFORMS, FX_LIGHTS_GLSL } from './fx/lights';
 
@@ -300,6 +301,8 @@ const terrainFragment = /* glsl */ `
     return c;
   }
 
+  ${MARKS_FRAGMENT}
+
   // Sunlight dancing on the sea bed: a web of bright lines where two moving
   // noise layers cross.
   float caustics(vec3 p) {
@@ -386,6 +389,8 @@ const terrainFragment = /* glsl */ `
     float macro = fbm3(vPos * 0.07 + 5.0);
     col *= mix(vec3(0.84, 0.86, 0.8), vec3(1.1, 1.06, 0.98), macro);
     col = mix(col, col * vec3(1.06, 0.98, 0.86), smoothstep(0.55, 0.8, vnoise(vPos * 0.03 + 40.0)) * 0.6);
+    // Stage 14a: trodden earth paths between the doors (groundMarks.ts).
+    if (h > 0.0) col = trodden(col, p, dpx, dpy, bw, k);
 
     // Surface detail in the light: bump from the texture's brightness.
     float lum = dot(col, vec3(0.3, 0.59, 0.11));
@@ -431,6 +436,7 @@ const terrainFragment = /* glsl */ `
     }
 
     lit += col * ao * fxPointLights(vPos, n); // stage 11 fx: lights from fire and spells
+    lit = landMarks(lit); // stage 14a: land borders (groundMarks.ts)
     lit = haze(lit, vPos);
     lit = applyFog(lit, vPos);
     gl_FragColor = vec4(lit, 1.0);
@@ -447,6 +453,7 @@ export function createTerrainMaterial(textures: Record<string, THREE.Texture>, q
     uniforms: {
       ...lighting,
       ...fogUniforms,
+      ...marksUniforms,
       tSand: { value: textures.tex_sand },
       tGrass: { value: textures.tex_grass },
       tGrassDry: { value: textures.tex_grass_dry },

@@ -35,7 +35,7 @@ import {
 } from '../sim/kin';
 import { EMBER_RELOAD_TICKS, EMBER_RELEASE_TICK, KIN_CLUB_TICKS, KIN_CLUB_HIT_TICK, SABOTAGE_TICKS } from '../sim/units';
 import { BT_CAMPFIRE, BT_HUT, BUILDING_TYPES, FACING_DIRS, sideLo } from '../sim/buildings';
-import { BUILD_WORK, LEVEL_JUMP_TICKS, LODGE_BUILD, LODGE_HAUL, LODGE_LEVEL, WRECK_TICKS, waitingForWood } from '../sim/lodges';
+import { BUILD_WORK, LEVEL_JUMP_TICKS, LODGE_BUILD, LODGE_HAUL, LODGE_LEVEL, WRECK_TICKS } from '../sim/lodges';
 import { ATTACK_TICKS, HIT_TICK } from '../sim/combat';
 import { PILE_MAX } from '../sim/woodpiles';
 import { TREE_FULL } from '../sim/trees';
@@ -1486,12 +1486,7 @@ export class EntityView {
       });
     }
     if (state === 'pray' && time - ps.since > 0.4) this.prayers.push(at(0, 0.8, new THREE.Vector3()));
-    // Stage 10: a Kin at the front of a line with no wood to pay: a log over its head.
-    if (e.state === KIN_QUEUING && waitingForWood(match, e)) {
-      const log = atlas.get('fx_log').frames[0]!;
-      at(0, 1.12 + 0.03 * Math.sin(time * 3), _lp);
-      this.sprites.add(_lp, log, height * 0.2, false, 0, 0, undefined, { pose: { sx: 1, sy: 1, shear: 0, rot: 0.15 * Math.sin(time * 2) } });
-    }
+    // (Stage 14a: training costs no wood, so no "waiting for wood" log over the head.)
     // Stage 10: guards of a selected Spiritcaller show a shield over their heads.
     if (this.guardIcon && e.tribe === this.localTribe && e.job === JOB_GUARDCALLER) this.guardMarks.push(at(0, 1.1, new THREE.Vector3()));
 
