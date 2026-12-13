@@ -196,10 +196,17 @@ export interface TribeInfo {
   building: number;
   /** Shieldbearers (stage 6; ROLE_SPEAR). */
   spears: number;
+  /** Stage 13: our clan's name and colour (CSS). */
+  clan?: string;
+  css?: string;
 }
 
 export interface RivalInfo {
   name: string;
+  /** Stage 13: the tribe id, its colour (CSS) and whether it is gone. */
+  tribe?: number;
+  css?: string;
+  defeated?: boolean;
   kin: number;
   spears: number;
   lodges: number;
@@ -230,6 +237,11 @@ export class TribeHud {
 
   update(t: TribeInfo): void {
     topBar().setTribe(t);
+    if (t.clan) {
+      const name = this.sum.querySelector<HTMLElement>('.ctx-t');
+      if (name && name.textContent !== t.clan) name.textContent = t.clan;
+      if (name && t.css) name.style.setProperty('--clan', t.css);
+    }
     const row = (icon: Parameters<typeof glyph>[0], label: string, value: string, cls = '') =>
       `<div class="vs-r ${cls}">${glyph(icon)}<span class="vs-l">${label}</span><span class="vs-v">${value}</span></div>`;
     const html =
@@ -244,34 +256,41 @@ export class TribeHud {
   }
 }
 
-/** The rival's plaque (stage 6; top right): what we know of their population and buildings. */
+/**
+ * The rivals' plaque (stage 6; top right): what we know of their population
+ * and buildings. Stage 13: one row per other tribe (up to 3), each in its
+ * colour with its clan name; a single rival keeps the roomier two-line look.
+ */
 export class RivalHud {
   readonly el: HTMLDivElement;
-  private body: HTMLDivElement;
   private last = '';
 
   constructor(_parent: HTMLElement) {
     ensureTheme();
     this.el = h('div', 'ui-rival ui-frame');
-    this.el.innerHTML = `<div class="rv-h"><span class="rv-dot"></span><span class="rv-n"></span></div>`;
-    this.body = h('div', 'rv-b');
-    this.el.appendChild(this.body);
-    setTip(this.el, { name: 'The rival tribe', desc: 'What your people have seen of them. With fog of war on, only what is in sight (buildings: what you remember).' });
+    setTip(this.el, { name: 'The rival tribes', desc: 'What your people have seen of them. With fog of war on, only what is in sight (buildings: what you remember).' });
     dock('rival').appendChild(this.el);
   }
 
-  update(r: RivalInfo | null): void {
-    this.el.style.display = r ? '' : 'none';
-    if (!r) return;
-    const name = r.name.replace(/\s*\(rival\)\s*/, '');
-    const html =
-      `<span class="rv-s">${glyph('pop')}<b>${r.kin}</b></span>` +
-      `<span class="rv-s">${glyph('shield')}<b>${r.spears}</b></span>` +
-      `<span class="rv-s">${glyph('lodge')}<b>${r.lodges}</b>${r.building ? `<small>+${r.building}</small>` : ''}</span>`;
-    const key = name + html;
+  update(list: readonly RivalInfo[]): void {
+    this.el.style.display = list.length ? '' : 'none';
+    if (!list.length) return;
+    const compact = list.length > 1;
+    const html = list.slice(0, 3).map((r) => {
+      const name = r.name.replace(/\s*\(rival\)\s*/, '');
+      const stats =
+        `<span class="rv-s">${glyph('pop')}<b>${r.kin}</b></span>` +
+        `<span class="rv-s">${glyph('shield')}<b>${r.spears}</b></span>` +
+        `<span class="rv-s">${glyph('lodge')}<b>${r.lodges}</b>${r.building ? `<small>+${r.building}</small>` : ''}</span>`;
+      return `<div class="rv-r${r.defeated ? ' gone' : ''}" style="--rv:${r.css ?? 'var(--heron)'}">` +
+        `<div class="rv-h"><span class="rv-dot"></span><span class="rv-n">${name}</span></div>` +
+        (r.defeated ? '<div class="rv-b"><span class="rv-gone">defeated</span></div>' : `<div class="rv-b">${stats}</div>`) + '</div>';
+    }).join('');
+    const key = `${compact}${html}`;
     if (key === this.last) return;
     this.last = key;
-    this.el.querySelector('.rv-n')!.textContent = name;
-    this.body.innerHTML = html;
+    this.el.classList.toggle('compact', compact);
+    this.el.dataset.label = compact ? 'Rivals' : 'Rival';
+    this.el.innerHTML = html;
   }
 }

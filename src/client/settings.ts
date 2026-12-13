@@ -24,12 +24,18 @@ export interface ClientSettings {
   effectsVolume: number;
   /** Stage 11d: units drawn as lit, rounded relief (default on); off: the flat frames. */
   unitRelief: boolean;
+  /** Stage 13: the player's name in lobbies (at most PLAYER_NAME_MAX characters). */
+  playerName: string;
+  /** Stage 13: the player's tribe colour (COLOUR_*: 0 Blue, 1 Red, 2 Yellow, 3 Green). */
+  colour: number;
 }
 
 export type SettingsKey = keyof ClientSettings;
 export type SettingsListener = (s: Readonly<ClientSettings>, changed: readonly SettingsKey[]) => void;
 
 export const SETTINGS_STORAGE_KEY = 'spiritlands.client';
+/** Stage 13: the longest player name. */
+export const PLAYER_NAME_MAX = 16;
 /** Before stage 11 the quality lived on its own under this key; it is read once as the default. */
 const LEGACY_QUALITY_KEY = 'spiritlands.quality';
 
@@ -41,7 +47,15 @@ export const DEFAULT_SETTINGS: Readonly<ClientSettings> = Object.freeze({
   musicVolume: 0.6,
   effectsVolume: 0.8,
   unitRelief: true,
+  playerName: 'Chief',
+  colour: 1, // COLOUR_RED: the Bison Clan, as before stage 13
 });
+
+/** Stage 13: a player name as stored and shown: printable, single spaces, trimmed, at most PLAYER_NAME_MAX; '' if nothing is left. */
+export function cleanPlayerName(v: unknown): string {
+  if (typeof v !== 'string') return '';
+  return v.replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, PLAYER_NAME_MAX).trim();
+}
 
 /** The storage the store uses (localStorage in the browser; tests pass their own). */
 export interface SettingsStorage {
@@ -69,6 +83,8 @@ export function sanitizeSettings(raw: Partial<Record<SettingsKey, unknown>>, bas
     musicVolume: unit(raw.musicVolume, base.musicVolume),
     effectsVolume: unit(raw.effectsVolume, base.effectsVolume),
     unitRelief: typeof raw.unitRelief === 'boolean' ? raw.unitRelief : base.unitRelief,
+    playerName: cleanPlayerName(raw.playerName) || base.playerName,
+    colour: typeof raw.colour === 'number' && Number.isInteger(raw.colour) && raw.colour >= 0 && raw.colour <= 3 ? raw.colour : base.colour,
   };
 }
 
@@ -114,6 +130,10 @@ export class SettingsStore {
   get effectsVolume(): number { return this.s.effectsVolume; }
   get unitRelief(): boolean { return this.s.unitRelief; }
   set unitRelief(v: boolean) { this.set({ unitRelief: v }); }
+  get playerName(): string { return this.s.playerName; }
+  set playerName(v: string) { this.set({ playerName: v }); }
+  get colour(): number { return this.s.colour; }
+  set colour(v: number) { this.set({ colour: v }); }
 
   /** Changes some settings; saves and tells the listeners if anything changed. */
   set(patch: Partial<ClientSettings>): void {

@@ -37,7 +37,8 @@
 import * as THREE from 'three';
 import { COMMON, lighting } from '../shaders';
 import { LIGHT_ON_GLSL } from '../model/light';
-import { TRIBE_RGB, type SpriteExtra } from '../spriteBatch';
+import type { SpriteExtra } from '../spriteBatch';
+import { TRIBE_UNIFORMS } from '../tribePalette';
 import type { SpriteFrame } from '../spriteAtlas';
 import { UNIT_DEPTH_MAX } from './unitDepth';
 
@@ -346,10 +347,7 @@ export function unitUniforms(map: THREE.Texture, depth: THREE.DataTexture, ownLi
     uDepthMax: { value: UNIT_DEPTH_MAX },
     uLightMix: { value: UNIT_LIGHT_MIX },
     uFootBias: { value: 0.05 },
-    uTribe0: { value: srgb(...TRIBE_RGB[0]!) },
-    uTribe1: { value: srgb(...TRIBE_RGB[1]!) },
-    uTribe2: { value: srgb(...TRIBE_RGB[2]!) },
-    uTribe3: { value: srgb(...TRIBE_RGB[3]!) },
+    ...TRIBE_UNIFORMS, // stage 13: shared, by tribe id, filled from each tribe's colour (tribePalette.ts)
     uTribeKey: { value: srgb(214, 0, 0).r },
   };
 }

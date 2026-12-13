@@ -2,7 +2,7 @@
 // units (moved here from the removed 11e/11f proxy material).
 
 import * as THREE from 'three';
-import { TRIBE_RGB } from '../spriteBatch';
+import { MAX_TRIBES, tribeLinear } from '../tribePalette';
 
 /** How much a building's light follows its own faces (1) against the ground's normal (0). */
 export const BUILDING_LIGHT_MIX = 0.5;
@@ -22,7 +22,9 @@ export const LIGHT_ON_GLSL = /* glsl */ `
     return ambientLight(n, up) + sunLight(up) * (diff * 1.05 + wrap) * day * sunShadow + moonLight(n, up) + vec3(0.35, 1.0, 0.95) * fl;
   }`;
 
-const srgb = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 
-/** The colour (linear) the tribe key turns into, per tribe. */
-export const TRIBE_LINEAR = TRIBE_RGB.map(([r, g, b]) => srgb(r, g, b));
+/**
+ * The colour (linear) the tribe key turns into, by tribe id. Stage 13: these
+ * are tribePalette.ts's own colours, changed in place when a match starts.
+ */
+export const TRIBE_LINEAR: readonly THREE.Color[] = Array.from({ length: MAX_TRIBES }, (_, k) => tribeLinear(k)!);

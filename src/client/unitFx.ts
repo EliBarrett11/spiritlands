@@ -33,7 +33,8 @@ import { type EntityView, positionDir } from './entityView';
 import type { DustPuffs } from './sculptTool';
 import type { FloatingText } from './floatText';
 import type { SpellFx } from './spellFx';
-import { TRIBE_RGB, DECAL_CHANT, DECAL_SABOTAGE } from './spriteBatch';
+import { DECAL_CHANT, DECAL_SABOTAGE } from './spriteBatch';
+import { tribeRgb } from './tribePalette';
 import { tangents, FIRE_LIGHT } from './fx/engine';
 import { throwHandFire } from './fx/emberHands';
 import { RAMP, TILE } from './fx/textures';
@@ -207,7 +208,7 @@ export class UnitFx {
         const p = this.unitPos(ev.unit, cell * 0.35);
         if (!p) break;
         const up = p.clone().normalize();
-        const rgb = TRIBE_RGB[ev.tribe] ?? [255, 255, 255];
+        const rgb = tribeRgb(ev.tribe);
         const c = new THREE.Color(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255);
         fx.flash(p, cell * 1, SWIRL, 0.45, 2.5, RAMP.GOLD);
         fx.sparks(p, up, fx.n(24, 8), cell * 1.4, c, RAMP.FLAT, cell * 0.04, 0.8);
