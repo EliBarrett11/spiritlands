@@ -22,7 +22,7 @@ const [out, extra = ''] = process.argv.slice(2);
   await shot('', 'title.jpg', async (p) => { await p.waitForTimeout(9000); });
   await shot(`?seed=42${extra}`, 'match-start.jpg', async (p) => {
     await p.waitForFunction(() => window.spirit && window.spirit.match, null, { timeout: 180000 });
-    await p.waitForTimeout(6000);
+    await p.waitForTimeout(Number(process.env.WAIT_MS || 6000));
     await p.evaluate(() => { window.spirit.paused = true; });
     await p.waitForTimeout(800);
   });

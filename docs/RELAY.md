@@ -9,49 +9,56 @@ For testing on one PC without Cloudflare, run `npm run relay:dev` (port 8787)
 and open the game in two browser tabs; in dev the game uses
 `ws://localhost:8787` unless `?relay=` says otherwise.
 
-## Elliott's steps (once)
+## Where it runs
 
-1. **Make a free Cloudflare account** at https://dash.cloudflare.com/sign-up
-   (an email and a password; no card is needed for the free plan), then click
-   the link in the verification email Cloudflare sends.
-2. **Log wrangler in.** In a terminal in the repo folder run:
-
-   ```
-   npx wrangler login
-   ```
-
-   It opens a browser page asking to let Wrangler use your Cloudflare account:
-   click **Allow**. The terminal then says it is logged in.
-3. **Pick a workers.dev subdomain** (first deploy only). Run the deploy below.
-   If it asks in the terminal to register a workers.dev subdomain, type a name
-   (for example your username, letters, digits and dashes) and press Enter. If
-   it instead says you need to set one up in the dashboard: open
-   https://dash.cloudflare.com, click **Workers & Pages** in the left menu; on
-   that page's right-hand side (Account details) find **Subdomain**, click
-   **Change** (or **Set up**), type the name and confirm. Then run the deploy
-   again.
-
-## Deploying
+The live relay is `wss://spiritlands-relay.spiritlands.workers.dev`, on the
+free `spiritlands.workers.dev` subdomain of Elliott's Cloudflare account. The
+game's build reads it from `.env.production` (committed; it isn't a secret):
 
 ```
-npm run relay:deploy
+VITE_RELAY_URL=wss://spiritlands-relay.spiritlands.workers.dev
 ```
 
-It prints the address, `https://spiritlands-relay.<subdomain>.workers.dev`.
-Put the WebSocket form of it into `.env.production` (committed; it isn't a
-secret):
+## How it is deployed: GitHub Actions
 
-```
-VITE_RELAY_URL=wss://spiritlands-relay.<subdomain>.workers.dev
-```
+`.github/workflows/relay.yml` ("Deploy relay") deploys it. It runs by itself
+when a push to main changes `server/relay/`, `src/net/protocol.ts` or
+`src/sim/commands.ts` (the relay checks commands with the sim's own
+validator), and by hand from the repo's **Actions** tab: **Deploy relay**,
+**Run workflow**. It:
 
-then commit and push, so the GitHub Pages build of the game uses it. Check it
-by opening the live game, Play online, Create lobby.
+1. type-checks and tests the relay (`relay:check`, `relay:test`);
+2. finds the account, and registers the `workers.dev` subdomain if the
+   account has none yet (it registered `spiritlands` the first time);
+3. runs `npm run relay:deploy` (wrangler);
+4. smoke-tests the live relay with `server/relay/smoke.mjs`: makes a lobby,
+   joins it over WebSocket and waits for `welcome` and `lobby`.
+
+It needs one repository secret, `CLOUDFLARE_API_TOKEN`: a Cloudflare API
+token made from the **Edit Cloudflare Workers** template (Account resources:
+the account; Zone resources: All zones). Stage 13 used this route because
+`wrangler login` needs a browser on the same machine, which a cloud session
+doesn't have.
+
+### Changing the token
+
+1. Cloudflare dashboard, **Manage account**, **Account API tokens** (or your
+   profile's **API Tokens**): find `spiritlands-relay`, **⋯**, **Roll**, and
+   copy the new value with the copy button.
+2. In a web browser (the GitHub phone app can't edit settings):
+   https://github.com/EliBarrett11/spiritlands/settings/secrets/actions:
+   `CLOUDFLARE_API_TOKEN`, **Update**, paste, save.
+3. Optionally run **Deploy relay** by hand to check it.
+
+### Deploying from your own PC instead
+
+`npx wrangler login` (a browser page asks to allow Wrangler: **Allow**), then
+`npm run relay:deploy`. The address stays the same.
 
 ## After changing the relay
 
 Run the tests (`npm run relay:test`, and `npm run relay:check` for the
-server's types), then `npm run relay:deploy` again. The address stays the
+server's types), then push to main: the workflow deploys it. The address stays the
 same, so `.env.production` doesn't change. A deploy restarts the relay, which
 closes any lobby or match that is running, so deploy when nobody is playing.
 If the change touched `src/net/protocol.ts` (a new `PROTOCOL_VERSION`), deploy
@@ -71,7 +78,19 @@ Logs) shows the same, with history, since observability is on in
 
 ## Free-plan limits
 
-Roughly 100,000 requests a day for the Worker and for Durable Objects (20
-incoming WebSocket messages count as one request) and 13,000 GB-s of Durable
-Object time a day: about 25 hours of 4-player matches a day. Details, and the
-caveat that they were not re-checked online, in docs/notes/stage-13-relay.md.
+Checked on developers.cloudflare.com (Durable Objects pricing, updated
+Dec 11, 2026; Workers pricing):
+
+- **Workers Free:** 100,000 requests a day, 10 ms of CPU per request. A
+  WebSocket counts once, for its opening request; messages routed through the
+  Worker to the Durable Object don't count again there.
+- **Durable Objects on Workers Free:** only the SQLite-backed kind (which the
+  relay uses), 100,000 requests a day (incoming WebSocket messages count at
+  20 to 1; outgoing messages and protocol pings are free) and 13,000 GB-s of
+  duration a day.
+- **Nothing is billed on the free plan:** past a daily limit, requests fail
+  until the limit resets (00:00 UTC). No card is on the account.
+
+A lobby's Durable Object is active (billed at 128 MB) for the whole match,
+about 460 GB-s an hour, so duration allows roughly 25 match-hours a day; the
+working is in docs/notes/stage-13-relay.md.

@@ -3206,3 +3206,152 @@ This stage ran overnight and unattended: Elliott chose the modelled buildings fr
 - `tests/client/texFx11i.test.ts`: geometry is still deterministic with the log tints.
 - `tests/client/polish11i.test.ts`: the shadow follows each model's footing, and the occlusion touches only walls near the ground.
 - `npm test`: 748 passed in 66 s on a quiet machine. `src/sim` is unchanged by 11i.
+
+## Stage 13: four tribes, lobbies and online matches (2026-12-13)
+
+The prompt is saved in docs/prompts/stage-13-online-lobbies-and-four-tribes.md. The
+interfaces between the parts are in docs/notes/stage-13-contract.md, and each part has
+its own notes in docs/notes/stage-13-{sim,ai,client,relay,net,online-ui}.md.
+
+### Summary for Elliott
+
+**Live:** https://elibarrett11.github.io/spiritlands/ (the relay is at
+`wss://spiritlands-relay.spiritlands.workers.dev`, on Cloudflare's free plan).
+
+**What's new:**
+- Matches with up to 4 tribes: Blue (Heron), Red (Bison), Yellow (Owl), Green (Serpent).
+- **Single player** opens a lobby where you add up to 3 AI tribes, each with its own
+  difficulty and colour.
+- **Play online:** make a lobby, send the 5-letter code or the invite link, fill the
+  other slots with friends or AIs, and play the match in lockstep through the relay.
+  It has chat, pause, a players panel, AI takeover for dropped players, rejoin,
+  spectators, desync reports and Back to lobby for a rematch.
+
+**How to start an online game and invite a friend:**
+1. Open the live link, then **Play online**. Type your name and press **Create lobby**.
+2. Press **Copy invite link** and send it to your friend. They open it, type a name and
+   land in your lobby. Or they press Play online, then **Join**, and type the code.
+3. Set the other slots to AI or Closed if you like, and pick colours. When everyone
+   has ticked Ready, press **Start**.
+4. In the match, Enter opens chat and M pauses (3 pauses each). If someone drops,
+   an AI takes their tribe after 30 s, and reopening the link brings them back.
+
+**Decisions you might want to change:**
+- The old 2-tribe match is unchanged: you're still Red (Bison Clan) against Blue (Heron).
+- **Homes** are placed so the closest pair is as far apart as possible across the
+  planet (by chord), then dealt to the tribes in a random order.
+- **Green** is rgb(20,192,112), a bright jade, the fourth tribe colour.
+- **Colours** follow the slot (slot k is colour k) unless a player picks another.
+- **The relay is deployed by GitHub Actions** with a Cloudflare API token stored as a
+  repository secret, not with `wrangler login`, which needs a browser on the same
+  machine (docs/RELAY.md).
+- **Sculpting has no owner rule:** any tribe's Spiritcaller can raise or lower land
+  anywhere. This was already true; with 4 tribes it may matter more. I left it alone.
+
+**Left / known:**
+- A spectator's top bar shows tribe 0's numbers.
+- Three-tribe matches and mixed difficulties weren't balance-swept. Earlier they could
+  stall; the general fixes below should help, but there is no table for them.
+- The 4-AI win table is on target but rests on small numbers. Any AI or sim change
+  will move it, and `npm run balance -- --ffa` re-records it.
+- **Your one task:** the Cloudflare token was typed in chat once. Roll it in Cloudflare
+  and update the GitHub secret `CLOUDFLARE_API_TOKEN` (docs/RELAY.md, Changing the token).
+
+### Part 1: up to four tribes (sim)
+- `createMatch(seed, { tribes })` with 2–4 `{ colour, ai }`. `rival: true` is the old
+  shorthand and plays identically (`rivalry-recorded.json` didn't change from Part 1 alone).
+- `Tribe.colour` and `Tribe.ai` are in the checksum. Homes come from `findHomeSet` (kin.ts):
+  3 tribes sit 46–68% of the widest chord apart, 4 tribes 39–54% (seed 12 at 30%).
+- `orderCommands` rotates which player's commands go first each tick. `validCommand`
+  is the one validator, shared with the relay.
+- `checksumSections` (planet, entities, tribes, fog, missiles, rng) and `dumpState`
+  for desync reports.
+- 4-tribe tick: 0.64–0.73 ms on average.
+
+### Part 2: the AI against several enemies, and balance
+- `RivalAI.targetTribe`: the last attacker within 3 minutes, else the nearest known
+  tribe by walking distance (water steps count double), with late-game finishing-off.
+  Every wave, raid and spell goes for the target first.
+- **Fixes the 4-AI matches needed** (the first three apply to 2 tribes too):
+  - a canoe wave stranded ashore disembarks and raids after 4 minutes;
+  - over-long walks are split into reachable parts;
+  - a canoe wave with no one aboard goes on foot for 6 minutes;
+  - waves search a hidden tribe's home in widening rings;
+  - late reinforcements go in batches of 6;
+  - each AI thinks on its own tick.
+- **2 tribes, seeds 1–20, Normal:** Bison 11, Heron 9, all within 60 min (longest
+  57:58). Re-recorded, since four end times moved and no winner changed.
+- **4 AIs, seeds 1–12, Normal:** wins by slot and colour 4/3/2/3, all within 90 min
+  (longest 79:32, mean about 58:46). Recorded in `tests/full/ffa-01` to `ffa-04`.
+- **Tick time with 4 AIs at 30 minutes:** 2.0–2.8 ms on average, with the worst ticks
+  17–24 ms against a 100 ms turn.
+
+### Part 3: lobbies (offline)
+- The title has Single player and Play online. The offline lobby has up to 3 AI tribes
+  with difficulty and colour, plus seed, reveal and speed, and a world preview showing
+  the home spots.
+- Tribe colours are fed to the shaders per tribe. The rival HUD has up to 3 rows.
+  `?ais=N` starts a quick N-AI match.
+
+### Part 4: the relay
+- `server/relay/room.ts` (the lobby and the clock, with injected `now` and `random`,
+  tested with fake sockets), `worker.ts` (the Worker and Durable Object), `dev.ts`
+  (Node `ws` on port 8787 for `npm run relay:dev`) and `wrangler.toml` (SQLite Durable
+  Object class, free plan).
+- Safety: 4 KB per message, 30 messages a second, commands checked with `validCommand`,
+  build and protocol checks, and lobbies expire after 10 minutes empty or 4 hours old.
+- Deployed by `.github/workflows/relay.yml`: it checks and tests the relay, registers
+  the workers.dev subdomain if needed, deploys, then smoke-tests the live relay
+  (`server/relay/smoke.mjs`). The first live smoke test made lobby VXM25, joined it
+  and was welcomed.
+- The free-plan limits were re-checked on developers.cloudflare.com (docs/RELAY.md).
+
+### Parts 5–8: online lobbies, the networked match, desyncs, drops
+- `src/net/connection.ts` paces sends at 22 a second and keeps the rejoin token.
+- `src/net/lockstep.ts` (`LockstepClient`) has a 0–2 turn jitter buffer, catches up
+  8 ticks a frame, and replays fast when more than 50 behind.
+- Every client runs the AIs; only the host sends their commands.
+- `src/net/report.ts` builds desync reports, and `npm run replay <report>` finds the
+  first difference.
+- **Client** (`src/client/netUi.ts`, `lobby/onlineLobby.ts`, `lobby/onlineSession.ts`,
+  `localTribe.ts`): the local tribe comes from the match instead of a fixed 0, and debug
+  scenes and keys are off online. The client has banners for pause, catching up, AI in
+  control and rejoining, plus the players panel, chat, the 4-tribe end screen and the
+  desync screen.
+- **Measured:**
+  - Click to applied: 105–119 ms between two Node clients on real WebSockets.
+  - Simulated network: 198 ms (297 ms on a slow link).
+  - In the browser check, software rendering on the build machine held pages to about
+    4 fps, so the latency there (1–3 s) is that machine's.
+- **Rejoin:**
+  - Replaying a 30-minute match takes about 18 s.
+  - In the browser check, the player reloaded at tick 3,880 and had their tribe back
+    170 s later.
+- **Desync:** caught at the tick it happened, in the right section (entities), and
+  reported with the first mismatch at that tick.
+
+### Part 9: tests
+- **New:** tests/sim/tribes13, ownership13, target13; tests/relay/room (37) and dev;
+  tests/net/{harness,script,lockstep,desync,lockstepClient,connection};
+  tests/client/stage13client and online13; tests/full/{ffa-01..04, net-rejoin,
+  rejoin-time}.
+- **`npm test`:** 85 files, 897 passed, 1 skipped. On the build VM, whose speed
+  varies, it takes 89–103 s.
+  - To bring it down, `npm test` now runs shorter versions of four checks. Two of the
+    quick AI seeds play a single sim, and seed 34's second sim plays 10 minutes. The
+    lockstep e2e runs 1,500 ticks and the walkway check 10 minutes.
+  - test:full and the nightly run keep the full versions.
+  - On the GitHub runner `npm test` took 2 m 40 s before the trim.
+- **`npm run test:full`:** 102 files, 938 tests passed in 8 m 44 s (both sweeps, the full-length twins, lockstep 3,000 ticks, rejoin).
+- **Browser check:** `node scripts/online13.cjs` runs two humans and two AIs in a
+  4-tribe match through `relay:dev`. 169 checksums matched, and all 592 matched after a
+  rejoin.
+
+### Part 10: screenshots and docs
+- `docs/screenshots/stage-13/before/` (title and match start) and `after/`:
+  - title.jpg and match-start.jpg (match-start after 20 s: on the build VM the opening fly-in is still going at 6 s);
+  - the online set: lobby, the friend's view, invite code, countdown, match from both
+    sides, players panel, dropped, AI in control, rejoining, rejoined, watching,
+    Yellow and Green close up, desync and desync saved.
+- DESIGN.md has a "Four tribes and online matches (stage 13)" section. docs/RELAY.md
+  covers the live relay, the GitHub deploy, changing the token and the free-plan limits.

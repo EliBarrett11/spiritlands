@@ -545,6 +545,75 @@ Client only; the sim does not know about any of this. It uses no new art: every 
   - `?debug=perfunits`: the 300-unit battle, timed by `node scripts/perfunits.cjs`.
   - `node scripts/unitmatch.cjs`: the relief-against-flat match check.
 
+## Four tribes and online matches (stage 13)
+
+### Up to four tribes (`src/sim/tribes.ts`)
+- `createMatch(seed, { tribes: [{ colour, ai }, ...] })` makes 2 to 4 tribes. The old
+  `rival: true` shorthand still makes the 2-tribe match: tribe 0 the human (Red, Bison
+  Clan), tribe 1 the AI (Blue, Heron Clan), and plays exactly as before.
+- **Colours:** 0 Blue (Heron Clan), 1 Red (Bison Clan), 2 Yellow (Owl Clan), 3 Green
+  (Serpent Clan). The sim and AI never read a colour; it is only drawn and hashed.
+  Offline and in lobbies, slot k has colour k unless a player picks another.
+- **Homes:** chosen from candidate spots so that the closest pair is as far apart as
+  possible (by chord across the planet), on fair ground, then dealt to the tribes in an
+  order the match RNG picks. 3 tribes sit 46–68% of the widest chord apart, 4 tribes 39–54%.
+- **Rules between tribes:** every other tribe is an enemy (no teams). A tribe is out
+  when it has no Kin, units or standing buildings left; the last tribe standing wins.
+- **Command order:** each tick's commands are sorted by player, starting from a player
+  that rotates with the tick (`orderCommands`), so no slot always acts first.
+  Commands from players that aren't tribes of the match are dropped.
+
+### The AI with several enemies (`src/ai/rival.ts`)
+- `targetTribe`: the tribe that attacked it within the last 3 minutes, else the nearest
+  tribe it knows (by walking distance from home, water steps counting double), else -1.
+  Late in a 3–4 tribe match, a tribe down to 2 or fewer known buildings is finished first.
+- Waves, raids, spells and Fire Mountain go for the target's things first. The target is
+  held while a wave is out, so "The Owl Clan is coming" names the right clan.
+- With 3–4 tribes each AI thinks on its own tick of the 2-second cycle.
+- Balance (Normal): 2 tribes, seeds 1–20: Bison 11, Heron 9, all within 60 min.
+  4 AIs, seeds 1–12: wins by slot 4/3/2/3, all within 90 min (longest 79:32).
+
+### Lobbies (client, `src/client/lobby/`)
+- The title has **Single player** and **Play online**. Single player opens an offline
+  lobby: up to 3 AI tribes, each with a difficulty and colour, plus seed, reveal map and speed.
+- **Play online:** your name (remembered), **Create lobby** or **Join** with a 5-letter
+  code. An invite link `…/spiritlands/?join=CODE` goes straight to that lobby.
+- In a lobby: the code in large letters, Copy code / Copy invite link, the 4 slots
+  (open, human, AI with difficulty, closed), colours, pings, ready ticks, chat. The host
+  sets the slots and settings, can kick, and presses Start when everyone is ready; the
+  relay counts 3-2-1.
+
+### The relay (`server/relay/`, docs/RELAY.md)
+- A Cloudflare Worker plus one Durable Object per lobby, on the free plan. It holds the
+  lobby, stamps each command with the sender's player, and is the match clock: it sends
+  one turn every 100 ms (50 ms at speed 2) carrying that tick's commands.
+- Safety: messages over 4 KB or more than 30 a second are dropped (3 seconds of flooding
+  closes the socket); every command is checked with the sim's own `validCommand`;
+  a game whose build or protocol differs from the lobby's is refused with a clear message.
+- Lobbies close after 10 minutes with nobody connected, or 4 hours after they were made.
+
+### The networked match (`src/net/`)
+- **Lockstep:** every client runs the same sim and applies turn T's commands on tick T.
+  Your orders go to the relay and come back in a later turn (about 0.1–0.2 s on a good
+  connection). A small jitter buffer (0–2 turns) smooths uneven arrival; a client that
+  falls behind catches up several ticks a frame.
+- **AI tribes online:** every client runs the AIs (they're deterministic); only the host
+  sends their commands.
+- **Desync check:** every 10 ticks each client sends a checksum in six sections (planet,
+  entities, tribes, fog, missiles, rng). If they differ, everyone sees the desync screen,
+  can save a report (JSON) and go back to the lobby; `npm run replay <report>` finds the
+  first tick and section that differ.
+- **Pause:** 3 pauses per player, up to 60 s each; the banner shows who paused.
+- **Dropped players:** after 30 s without a connection an AI takes over that tribe.
+  Coming back with the same browser (the rejoin token is
+  kept per lobby) replays the match to the current tick and hands the tribe back.
+  **Leave match** gives the tribe to the AI for good.
+- **Spectators:** joining a running match offers **Watch**: the whole map revealed, no
+  orders, the players panel shown. Defeated players become spectators.
+- **In the match:** players panel (colour, clan, name, AI/human, ping, status), chat
+  (Enter), notes such as "Red (Bison Clan) lost connection", the end screen for up to 4
+  tribes, and **Back to lobby** for a rematch.
+
 ## Art and rendering
 
 The client only; none of this touches the sim or its determinism.
