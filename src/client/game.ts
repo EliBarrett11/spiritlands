@@ -23,12 +23,21 @@ import { DebugHud } from './hud';
 import { loadAtlas, loadTerrainTextures } from './assets';
 import { SculptTool, INPUT_DELAY } from './sculptTool';
 import { createToolbar } from './toolbar';
-import { RivalHud, TribeHud } from './hud';
+import { RivalHud, TribeHud, type RivalInfo } from './hud';
 import { Minimap } from './minimap';
 import { FOG_SEEN, FogView, type FogMatch } from './fogView';
 import { RivalAI, PHASE_ATTACK } from '../ai/rival';
 import { DIFF_NORMAL, difficultyIndex } from '../sim/difficulty';
-import { Alerts, EndScreen, MatchControls, PauseMenu, TitleScreen, matchOver, type MatchSettings } from './matchUi';
+import { Alerts, EndScreen, MatchControls, PauseMenu, TitleScreen, loadSettings, matchOver, saveSettings } from './matchUi';
+// Stage 13: four tribes, their colours, and the lobby.
+import { clanName } from './names';
+import { setTribePalette, setTribePaletteFrom, tribeCss } from './tribePalette';
+import type { LobbyView, StartInfo } from '../net/protocol';
+import { emptySlot, lobbyView, type LobbyIntents } from './lobby/lobbyRules';
+import { matchOptionsFrom, startInfoFrom, urlLobby, type MatchPlan } from './lobby/matchOptions';
+import { OFFLINE_SLOT, OfflineLobby } from './lobby/offlineLobby';
+import { LobbyScreen } from './lobby/lobbyScreen';
+import { NO_RELAY_MESSAGE, relayUrl } from './lobby/relay';
 import { packAtlas } from './spriteAtlas';
 import { EntityView, packIds, positionDir, FOOT_DEPTH_BIAS_CELLS, BUILDING_DEPTH_BIAS_CELLS } from './entityView';
 // Stage 11c (relief): depth relief, contact shadows, smoke and doorway pools, and the perf page.
@@ -101,10 +110,11 @@ function speedFromUrl(): number {
 /**
  * Stage 7: match options in the URL skip the title screen: ?seed=, ?rival=off,
  * ?difficulty=easy|normal|hard, ?quality=low|high (and any ?debug= page).
+ * Stage 13: and ?ais=1..3, a quick offline match against that many AIs.
  */
 function urlSkipsTitle(): boolean {
   const q = new URLSearchParams(location.search);
-  return ['seed', 'rival', 'difficulty', 'quality', 'debug', 'kin', 'speed', 'autoplay'].some((k) => q.has(k));
+  return ['seed', 'rival', 'difficulty', 'quality', 'debug', 'kin', 'speed', 'autoplay', 'ais'].some((k) => q.has(k));
 }
 
 /** The rival's difficulty from ?difficulty=, else `fallback`. */
@@ -244,15 +254,19 @@ export async function startGame(container: HTMLElement): Promise<void> {
   const LOCAL_PLAYER = 0;
   const kinCount = kinFromUrl();
   // Stage 6: the Heron Clan (player 1, blue) on the far side, run by the AI. ?rival=off for sandbox play.
-  let rivalOn = new URLSearchParams(location.search).get('rival') !== 'off';
+  // Stage 13: every match comes from a lobby (the URL's, the single-player lobby, later an online one) through matchOptionsFrom.
   /** Stage 10: fog of war, unless ?fog=off or the title's "Reveal the map". */
   const fogUrlOff = new URLSearchParams(location.search).get('fog') === 'off';
   let fogOn = !fogUrlOff;
   let fog: FogView | null = null;
   /** Enemy buildings already announced on the minimap ("Discovered"). */
   const discovered = new Set<number>();
-  let difficulty = difficultyFromUrl(DIFF_NORMAL);
-  let rivalAI: RivalAI | null = null;
+  const difficulty = difficultyFromUrl(DIFF_NORMAL);
+  /** The match being played: from the lobby's start (matchOptionsFrom). */
+  let lastStart: StartInfo = startInfoFrom(urlLobby(location.search, difficulty, settings.playerName), seed);
+  let plan: MatchPlan = matchOptionsFrom(lastStart, OFFLINE_SLOT);
+  /** Stage 13: one AI per AI tribe (offline the client runs them all), with its wave phase last tick (for "The Owl Clan is coming"). */
+  let rivalAIs: { tribe: number; ai: RivalAI; lastPhase: number }[] = [];
   /** Debug: ?autoplay=1 lets an AI play our tribe too (AI against AI, for testing and screenshots). */
   const autoplay = new URLSearchParams(location.search).get('autoplay') === '1';
   let selfAI: RivalAI | null = null;
@@ -264,11 +278,14 @@ export async function startGame(container: HTMLElement): Promise<void> {
   /** Builds the world for a seed. With keepView, the camera and sun stay put (used by reset). */
   const newWorld = (s: number, keepView = false) => {
     seed = s;
-    const options = { kinCount, rival: rivalOn, difficulty, fog: fogOn, comingSoon: new URLSearchParams(location.search).get('debug') === 'stages' };
+    const options = { ...plan.options, kinCount, fog: fogOn, comingSoon: new URLSearchParams(location.search).get('debug') === 'stages' };
     match = createMatch(seed, options);
-    rivalAI = rivalOn ? new RivalAI(1, { difficulty }) : null;
-    selfAI = autoplay ? new RivalAI(LOCAL_PLAYER, { difficulty, attacks: rivalOn }) : null;
-    lastPhase = 0;
+    // Stage 13: every tribe drawn in its own colour (shaders, models, minimap, HUD).
+    setTribePaletteFrom(match);
+    rivalAIs = plan.ais
+      .filter((a) => a.tribe !== LOCAL_PLAYER && a.tribe < match.tribes.length)
+      .map((a) => ({ tribe: a.tribe, ai: new RivalAI(a.tribe, { difficulty: a.difficulty }), lastPhase: 0 }));
+    selfAI = autoplay ? new RivalAI(LOCAL_PLAYER, { difficulty, attacks: match.tribes.length > 1 }) : null;
     attackAlertAt = -999;
     endShownFor = null;
     alerts?.clear();
@@ -322,8 +339,6 @@ export async function startGame(container: HTMLElement): Promise<void> {
   let labels: LodgeLabels | undefined;
   let alerts: Alerts | undefined;
   let endScreen: EndScreen | undefined;
-  /** The rival AI's wave phase last tick (for "The Heron Clan is coming"). */
-  let lastPhase = 0;
   /** Seconds (page time) of the last "under attack" alert. */
   let attackAlertAt = -999;
   let attackCheckAt = -999;
@@ -593,7 +608,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
     }
   };
   endScreen = new EndScreen(document.body, {
-    again: () => startMatch({ ...title.settings, seed: '' }),
+    // A new world, the same tribes.
+    again: () => startMatch({ ...lastStart, seed: randomSeed() }),
     menu: () => toMenu(),
   });
   const pauseMenu = new PauseMenu(document.body, {
@@ -612,19 +628,19 @@ export async function startGame(container: HTMLElement): Promise<void> {
   };
   const toggleSpeed = () => { speed = speed >= 2 ? 1 : 2; };
   const matchControls = new MatchControls(document.body, { pause: togglePause, speed: toggleSpeed });
-  /** Starts a match with the title screen's settings. */
-  const startMatch = (st: MatchSettings) => {
+  /** Starts a match: from the lobby's start (stage 13; offline the client makes it, online the relay sends it). */
+  const startMatch = (start: StartInfo) => {
+    lastStart = start;
+    plan = matchOptionsFrom(start, OFFLINE_SLOT);
+    lobbyScreen.shown(false);
+    title.showMain();
     title.hide();
     endScreen!.hide();
     controls!.keySpin.set(0, 0);
-    rivalOn = st.rival;
-    fogOn = !fogUrlOff && !st.reveal;
-    difficulty = difficultyIndex(st.difficulty);
-    if (difficulty < 0) difficulty = DIFF_NORMAL;
-    if (st.quality !== quality) applyQuality(st.quality);
-    const s = st.seed !== '' && Number.isFinite(Number(st.seed)) ? Number(st.seed) | 0 : randomSeed();
-    setUrlSeed(s);
-    newWorld(s);
+    fogOn = !fogUrlOff && !plan.reveal;
+    speed = plan.speed;
+    setUrlSeed(plan.seed);
+    newWorld(plan.seed);
     groups.clear();
   };
   /** Back to the title screen: the planet turns behind it. */
@@ -632,13 +648,81 @@ export async function startGame(container: HTMLElement): Promise<void> {
     endScreen!.hide();
     pauseMenu.hide();
     alerts!.clear();
+    title.showMain();
     selection!.selected.clear();
     closeOthers('sculpt');
     sculpt!.setTool(null);
     controls!.targetDist = TITLE_DIST;
     title.show([renderer.domElement]);
   };
-  const title = new TitleScreen(document.body, startMatch);
+  // Stage 13: the lobby screen (single player now; online later), shown in the title's overlay.
+  let lobby: OfflineLobby | null = null;
+  const intents: LobbyIntents = {
+    setSlot: (slot, kind, ai) => lobby?.setSlot(slot, kind, ai),
+    kick: (slot) => lobby?.kick(slot),
+    colour: (c, slot) => lobby?.colour(c, slot),
+    ready: (on) => { if (lobby) lobby.ready(on); else onlinePreviewReady(on); },
+    settings: (st) => lobby?.settings(st),
+    chat: (text) => lobby?.chat(text),
+    start: () => lobby?.start(),
+    leave: () => leaveLobby(),
+    name: (n) => lobby?.name(n),
+  };
+  const lobbyScreen = new LobbyScreen({ intents, onBack: () => intents.leave() });
+  /** Remembers the single-player lobby (its AI slots and settings) for next time. */
+  const rememberLobby = (v: LobbyView) => {
+    const st = loadSettings();
+    st.ais = v.slots.slice(1).map((sl) => (sl.kind === 'ai' ? sl.ai : -1));
+    st.seed = v.settings.seed;
+    st.reveal = v.settings.reveal;
+    st.speed = v.settings.speed;
+    saveSettings(st);
+  };
+  const openSinglePlayer = () => {
+    const st = loadSettings();
+    lobby = new OfflineLobby({
+      name: settings.playerName,
+      colour: settings.colour,
+      ais: st.ais.filter((a) => a >= 0),
+      settings: { seed: st.seed, reveal: st.reveal, speed: st.speed },
+      onChange: (v) => { lobbyScreen.render(v, OFFLINE_SLOT); if (v.phase === 'lobby') rememberLobby(v); },
+      onCountdown: (n) => lobbyScreen.countdown(n),
+      onStart: (start) => { lobbyScreen.countdown(0); lobby = null; startMatch(start); },
+      onLeave: () => { lobby = null; lobbyScreen.shown(false); title.showMain(); },
+      onRemember: (name, colour) => settings.set({ playerName: name, colour }),
+    });
+    lobbyScreen.setMode(false);
+    lobbyScreen.render(lobby.lobby, OFFLINE_SLOT);
+    title.showLobby(lobbyScreen.el, (e) => lobbyScreen.key(e));
+    lobbyScreen.shown(true);
+  };
+  // Play online: the lobby screen in online mode, once a relay is set up. Creating
+  // and joining lobbies over the relay come in a later step; until then it shows
+  // how a fresh online lobby will look, and Start stays off.
+  let onlineView: LobbyView | null = null;
+  const onlinePreviewReady = (on: boolean) => {
+    if (!onlineView) return;
+    onlineView.slots[0]!.ready = on;
+    lobbyScreen.render(onlineView, 0, 'Online lobbies (create and join) arrive in the next step.');
+  };
+  const openOnline = () => {
+    const url = relayUrl();
+    if (!url) { title.message(NO_RELAY_MESSAGE); return; }
+    lobby = null;
+    const you = { ...emptySlot('closed'), kind: 'human' as const, name: settings.playerName, colour: settings.colour, ping: -1, connected: true };
+    onlineView = lobbyView([you, emptySlot('open'), emptySlot('open'), emptySlot('open')], { seed: '', reveal: false, speed: 1 });
+    lobbyScreen.setMode(true);
+    lobbyScreen.render(onlineView, 0, `Relay: ${url}. Online lobbies (create and join) arrive in the next step.`);
+    title.showLobby(lobbyScreen.el, (e) => lobbyScreen.key(e));
+    lobbyScreen.shown(true);
+  };
+  const leaveLobby = () => {
+    if (lobby) { lobby.leave(); return; }
+    onlineView = null;
+    lobbyScreen.shown(false);
+    title.showMain();
+  };
+  const title = new TitleScreen(document.body, { single: openSinglePlayer, online: openOnline });
   if (showTitle) {
     controls.targetDist = TITLE_DIST;
     // After the rest of the HUD is built (below), so it is hidden too.
@@ -915,15 +999,15 @@ export async function startGame(container: HTMLElement): Promise<void> {
     if (!matchOver(match)) sculpt!.issueCommands(match.tick, queue);
     // The rival's AI reads the match and sends commands through the same queue.
     if (selfAI) for (const c of selfAI.think(match)) queue.push(c);
-    if (rivalAI) {
-      for (const c of rivalAI.think(match)) queue.push(c);
-      // A wave sets off: "The Heron Clan is coming".
-      if (rivalAI.phase === PHASE_ATTACK && lastPhase !== PHASE_ATTACK && match.tribes.length > 1) {
-        const lead = rivalAI.group.map((id) => match.entities.byId.get(id)).find((e) => e && e.kind === KIND_KIN && isActive(e));
+    for (const r of rivalAIs) {
+      for (const c of r.ai.think(match)) queue.push(c);
+      // A wave sets off: "The Heron Clan is coming" (stage 13: named by the tribe's colour).
+      if (r.ai.phase === PHASE_ATTACK && r.lastPhase !== PHASE_ATTACK && match.tribes.length > 1) {
+        const lead = r.ai.group.map((id) => match.entities.byId.get(id)).find((e) => e && e.kind === KIND_KIN && isActive(e));
         const at = lead ? entityView!.dirOf(match, lead, 1, new THREE.Vector3()) : null;
-        if (at) raiseAlert('The Heron Clan is coming', at);
+        if (at) raiseAlert(`The ${clanName(match, r.tribe)} is coming`, at);
       }
-      lastPhase = rivalAI.phase;
+      r.lastPhase = r.ai.phase;
     }
     const applied = queue.take(match.tick);
     entityView!.snapshot(match);
@@ -1232,33 +1316,40 @@ export async function startGame(container: HTMLElement): Promise<void> {
       else building++;
     }
     let spears = 0;
-    const rival = { name: 'Heron Clan (rival)', kin: 0, spears: 0, lodges: 0, building: 0 };
+    // Stage 13: every other tribe (up to three), named and coloured by its colour.
+    const rivals: RivalInfo[] = match.tribes.filter((t) => t.id !== LOCAL_PLAYER).map((t) => ({
+      name: clanName(match, t.id), tribe: t.id, css: tribeCss(t.id), defeated: t.defeated >= 0, kin: 0, spears: 0, lodges: 0, building: 0,
+    }));
+    const rivalOf = (tribe: number) => rivals.find((r) => r.tribe === tribe);
     // Stage 10: with fog, the rival's counts are only what we can see (buildings: what we remember).
     const fogKnown = fog!.on ? (u: number) => entityView!.known(match, u) : undefined;
     const seen = (u: number) => !fogKnown || fogKnown(u) >= FOG_SEEN;
     for (const e of match.entities.list) {
       if (e.kind === KIND_KIN && e.role === ROLE_SPEAR && isActive(e)) {
-        if (e.tribe === 0) spears++;
-        else if (e.tribe === 1 && seen(e.node)) rival.spears++;
-      } else if (e.kind === KIND_KIN && e.role === ROLE_KIN && e.tribe === 1 && seen(e.node)) {
-        rival.kin++;
-      } else if (e.kind === KIND_LODGE && e.tribe === 1 && !e.wreck && !fogKnown) {
-        if (e.built) rival.lodges++;
-        else rival.building++;
+        if (e.tribe === LOCAL_PLAYER) spears++;
+        else if (seen(e.node)) { const r = rivalOf(e.tribe); if (r) r.spears++; }
+      } else if (e.kind === KIND_KIN && e.role === ROLE_KIN && e.tribe !== LOCAL_PLAYER && seen(e.node)) {
+        const r = rivalOf(e.tribe);
+        if (r) r.kin++;
+      } else if (e.kind === KIND_LODGE && e.tribe !== LOCAL_PLAYER && !e.wreck && !fogKnown) {
+        const r = rivalOf(e.tribe);
+        if (r) { if (e.built) r.lodges++; else r.building++; }
       }
     }
     tribeHud.update({
       wood: match.tribes[0]?.wood ?? 0, kin: counts.total, housing: housingOf(match, 0),
       busy: counts.busy, idle: counts.idle, home: counts.home, praying: counts.praying, lodges, building, spears,
+      clan: clanName(match, LOCAL_PLAYER), css: tribeCss(LOCAL_PLAYER),
     });
     const memory = fogKnown ? (match as FogMatch).memory?.[LOCAL_PLAYER] ?? [] : [];
     const remembered: { tribe: number; node: number; dir: THREE.Vector3 }[] = [];
     for (const m of memory) {
       const e = match.entities.byId.get(m.id);
-      const tribe = e && e.kind === KIND_LODGE ? e.tribe : 1;
-      if (!m.gone && !m.wreck && tribe === 1) {
-        if (m.built) rival.lodges++;
-        else rival.building++;
+      const tribe = m.tribe ?? (e && e.kind === KIND_LODGE ? e.tribe : 1);
+      const r = rivalOf(tribe);
+      if (!m.gone && !m.wreck && r) {
+        if (m.built) r.lodges++;
+        else r.building++;
       }
       // A "Discovered" ping the first time we see each enemy building.
       if (!discovered.has(m.id)) {
@@ -1267,7 +1358,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
       }
       if (!m.gone) remembered.push({ tribe, node: m.node, dir: positionDir(match.planet.n, m.face, m.gi * 65536, m.gj * 65536, new THREE.Vector3()) });
     }
-    rivalHud.update(match.tribes.length > 1 ? rival : null);
+    rivalHud.update(rivals);
     minimap.update(dt, match, camera, LOCAL_PLAYER, landVersion, fogKnown, remembered);
     requestAnimationFrame(frame);
   };
@@ -1297,7 +1388,9 @@ export async function startGame(container: HTMLElement): Promise<void> {
         match: (ids: string[], fovs?: number[], images?: boolean) => runUnitMatch(renderer, packed, unitDepth, ids, fovs, images),
       },
       spells, spellFx, unitFx, vehicles, vehicleDebug, dust, groups, saveGroup, recallGroup, focusCaller, composer, goHome, startMatch, toMenu, title, endScreen, alerts, raiseAlert,
-      get rivalAI() { return rivalAI; },
+      get rivalAI() { return rivalAIs[0]?.ai ?? null; },
+      // Stage 13: every AI tribe's AI, the plan the match came from, the lobby, and the palette (debug: setTribePalette([3, 2])).
+      get rivalAIs() { return rivalAIs; }, get plan() { return plan; }, get lobby() { return lobby; }, lobbyScreen, setTribePalette,
       get speed() { return speed; }, set speed(v: number) { speed = v; },
       get quality() { return quality; }, setQuality: applyQuality,
       /** Debug: turn the sun so it is just above the horizon (evening) over a direction. */

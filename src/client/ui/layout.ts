@@ -20,7 +20,7 @@ export interface Rect { x: number; y: number; w: number; h: number }
 /** Each dock's size in base pixels. */
 export const DOCK_SIZE: Readonly<Record<DockName, { w: number; h: number }>> = {
   topbar: { w: 780, h: 104 },
-  rival: { w: 220, h: 96 },
+  rival: { w: 236, h: 104 }, // stage 13: up to three rivals, one line each
   debug: { w: 150, h: 34 },
   alerts: { w: 560, h: 120 },
   selection: { w: 464, h: 246 },

@@ -11,7 +11,8 @@ import * as THREE from 'three';
 import { PLANET_RADIUS, type PlanetView } from './planetMesh';
 import { ROLE_ART, SHEET_POINTS, strikePoint, TRIBE_MARKER_CELLS, TRIBE_MARKER_CELLS_FAR, TRIBE_MARKER_FAR, TRIBE_MARKER_NEAR, type EntityView } from './entityView';
 import { DECAL_TRIBE } from './spriteBatch';
-import { UNIT_NAMES } from './names';
+import { TRIBE_COLOURS, UNIT_NAMES } from './names';
+import { paletteColour } from './tribePalette';
 import {
   type AnimData, deathTime, idleTime, loopTime, prayFrame, ragdollTime, strikeTime, walkTime, periodOf,
   DRINK_DRIP_FRAMES, DRINK_S, DRINK_SCOOP_FRAME, SABOTAGE_SPARK_FRAMES, drinkFrame, sabotageFrame,
@@ -71,7 +72,9 @@ const ROLES: { role: number; name: string; sheets?: string[] }[] = [
 ];
 /** Stage 11b: seconds one sabotage plays here before it starts again (the game's is 6 s). */
 const SABOTAGE_SHOW_S = 6;
-const COLUMNS = ['idle', 'walk', 'action', 'death', 'extra 1', 'extra 2', 'extra 3'];
+const COLUMNS = ['idle', 'walk', 'action', 'death', 'extra 1', 'extra 2', 'extra 3', 'idle: tribe 2', 'idle: tribe 3', 'idle: tribe 4'];
+/** Stage 13: the column of the first extra tribe colour (after the Kin's three extras). */
+const TRIBE_COL0 = 7;
 /** Kin's extra sheets. */
 const KIN_EXTRA = ['kin_chop', 'kin_carry_walk', 'kin_pray'];
 /** Walking on the spot: body heights of ground "covered" per second. */
@@ -118,6 +121,7 @@ export class AnimsDebug {
       `?debug=anims  rows: ${ROLES.map((r) => r.name).join(', ')}\n` +
       `columns: ${COLUMNS.slice(0, 4).join(', ')} (Kin also: chop, carry walk, pray); the (v5) rows: the stage 9b and 9c sheets\n` +
       '"code" = no sheet: the still is posed in code in the game.  In the game, select units and press A to play their action.\n' +
+      'stage 13: the last three columns: the idle in the other tribe colours (blue, yellow, green: tribe ids 1 to 3)\n' +
       `tribe markers: strength ${TRIBE_MARKER_NEAR} zoomed in .. ${TRIBE_MARKER_FAR} zoomed out, radius ${TRIBE_MARKER_CELLS} .. ${TRIBE_MARKER_CELLS_FAR} cells (TRIBE_MARKER_* in entityView.ts)`;
     parent.appendChild(this.caption);
   }
@@ -183,7 +187,7 @@ export class AnimsDebug {
     const seen = new Set<string>();
     ROLES.forEach((row, r) => {
       const art = ROLE_ART[row.role]!;
-      const cells: { col: number; id: string | null; t: number; opacity?: number; still?: string; slot?: number }[] = [];
+      const cells: { col: number; id: string | null; t: number; opacity?: number; still?: string; slot?: number; tribe?: number }[] = [];
       if (row.sheets) {
         row.sheets.forEach((x, k) => {
           const xd = entities.anims.get(x);
@@ -222,6 +226,12 @@ export class AnimsDebug {
         const opacity = k < playFor + 1.2 ? 1 : Math.max(0, 1 - (k - playFor - 1.2) / 0.8);
         cells.push({ col: 3, id: die, t: deathTime(dd, k), opacity });
       }
+      // Stage 13: the idle again in the other tribe colours (tribe ids 1 to 3 of the palette: blue, yellow, green by default).
+      if (row.role !== ROLE_WANDERER) {
+        for (let tribe = 1; tribe < 4; tribe++) {
+          cells.push(id ? { col: TRIBE_COL0 + tribe - 1, id: idle, t: idleTime(id, time, tribe, 1), tribe } : { col: TRIBE_COL0 + tribe - 1, id: null, t: 0, still: art.still, tribe });
+        }
+      }
       if (row.role === ROLE_KIN) {
         KIN_EXTRA.forEach((x, k) => {
           const xd = entities.anims.get(x);
@@ -233,14 +243,14 @@ export class AnimsDebug {
       }
       for (const c of cells) {
         d.copy(this.centre)
-          .addScaledVector(this.across, (c.col - 2.6) * COL_CELLS * step)
+          .addScaledVector(this.across, (c.col - 4.4) * COL_CELLS * step)
           .addScaledVector(this.down, (r - (ROLES.length - 1) / 2 - 0.4) * ROW_CELLS * step)
           .normalize();
         let pos: THREE.Vector3;
         let text: string;
         let stripId = c.id ?? c.still ?? 'kin_idle', stripIndex = 0;
         if (c.id) {
-          const res = entities.drawSheet(view, d, c.id, c.t, row.role === ROLE_WANDERER ? -1 : 0, false, c.opacity ?? 1, c.slot);
+          const res = entities.drawSheet(view, d, c.id, c.t, row.role === ROLE_WANDERER ? -1 : c.tribe ?? 0, false, c.opacity ?? 1, c.slot);
           if (!res) continue;
           pos = res.pos;
           text = c.id;
@@ -283,12 +293,16 @@ export class AnimsDebug {
             if (g) entities.emberGlows.push({ pos: res.at(g[0], g[1]), strength: g[2] });
           }
         } else {
-          pos = entities.drawStill(view, d, c.still ?? 'kin_idle').pos;
+          pos = entities.drawStill(view, d, c.still ?? 'kin_idle', c.tribe ?? 0).pos;
           stripId = c.still ?? 'kin_idle';
           text = c.col === 1 ? 'walk: code' : 'idle: still';
         }
         if (row.role !== ROLE_WANDERER) {
-          entities.decals.add(pos, entities.cell * entities.markerCells * (row.role === ROLE_CALLER ? 1.25 : 1), DECAL_TRIBE, entities.markerStrength * (c.opacity ?? 1));
+          entities.decals.add(pos, entities.cell * entities.markerCells * (row.role === ROLE_CALLER ? 1.25 : 1), DECAL_TRIBE + (c.tribe ?? 0), entities.markerStrength * (c.opacity ?? 1));
+        }
+        if (c.tribe !== undefined) {
+          const name = TRIBE_COLOURS[paletteColour(c.tribe)]!.name.toLowerCase();
+          text = `${text.replace(/_idle_loop$/, '')} ${name}`;
         }
         const key = `${r}:${c.col}`;
         seen.add(key);

@@ -4,7 +4,7 @@
 // camera to that spot. Client only: it reads the sim, nothing more.
 
 import * as THREE from 'three';
-import { TRIBE_MARKER_GAIN, TRIBE_RGB } from './spriteBatch';
+import { tribeCss } from './tribePalette';
 import type { MatchState } from '../sim/state';
 import { KIND_CIRCLE, KIND_KIN, KIND_LODGE, ROLE_WANDERER } from '../sim/entities';
 import { positionDir } from './entityView';
@@ -44,7 +44,6 @@ const PING_S = 5;
 const REFRESH_S = 0.2;
 /** Tribe colours, as the sprite shader draws them (red, blue, then spares). */
 /** Tribe colours for the minimap: the same as the ground markers under units. */
-export const TRIBE_CSS = TRIBE_RGB.map((c) => `rgb(${c.map((v) => Math.min(255, Math.round(v * TRIBE_MARKER_GAIN))).join(', ')})`);
 
 export class Minimap {
   readonly el: HTMLCanvasElement;
@@ -224,9 +223,9 @@ export class Minimap {
         positionDir(n, e.face, e.x, e.y, d);
         const [x, y, z] = project(d);
         if (z <= 0.02) continue;
-        ctx.fillStyle = TRIBE_CSS[tribe] ?? '#fff';
+        ctx.fillStyle = tribeCss(tribe);
         if (pass === 2) {
-          drawVehicleMark(ctx, x, y, e.kind, TRIBE_CSS[tribe] ?? '#fff', tribe === localTribe);
+          drawVehicleMark(ctx, x, y, e.kind, tribeCss(tribe), tribe === localTribe);
         } else if (pass === 0) {
           const s = e.kind === KIND_CIRCLE ? 6 : 4.2;
           ctx.strokeStyle = tribe === localTribe ? '#ffe9c0' : '#dfe8ff';
@@ -246,7 +245,7 @@ export class Minimap {
       const [x, y, z] = project(r.dir);
       if (z <= 0.02) continue;
       ctx.globalAlpha = 0.55;
-      ctx.fillStyle = TRIBE_CSS[r.tribe] ?? '#fff';
+      ctx.fillStyle = tribeCss(r.tribe);
       ctx.fillRect(x - 2.1, y - 2.1, 4.2, 4.2);
       ctx.strokeStyle = '#9aa3b5';
       ctx.lineWidth = 1;

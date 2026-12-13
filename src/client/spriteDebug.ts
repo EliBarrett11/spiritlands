@@ -14,6 +14,8 @@ import { TICK_RATE } from '../sim/state';
 import { CHOP_STRIKE_TICKS } from '../sim/kin';
 import { CAST_TICKS } from '../sim/spirit';
 import { WALK_SPEED_BODY } from './debugConstants';
+import { TRIBE_COLOURS } from './names';
+import { DEFAULT_PALETTE } from './tribePalette';
 
 const SCALE = 2;
 
@@ -29,13 +31,19 @@ function checker(ctx: CanvasRenderingContext2D, w: number, h: number): void {
 
 /**
  * Stage 6: `?debug=sprites&tribe=0` or `tribe=1` shows every picture in that
- * tribe's colour (red, blue), recoloured as the sprite shader does it: a
- * marked pixel (r, 0, 0) becomes the tribe colour scaled by r over the key's
- * brightness, in linear light. Without it the marked pixels show raw.
+ * tribe's colour, recoloured as the sprite shader does it: a marked pixel
+ * (r, 0, 0) becomes the tribe colour scaled by r over the key's brightness,
+ * in linear light. Without it the marked pixels show raw. Stage 13: `tribe=`
+ * counts in the default palette (0 red, 1 blue, 2 yellow, 3 green), and
+ * `colour=blue|red|yellow|green` (or 0..3, COLOUR_*) picks a colour by name;
+ * the page also starts with the unit stills in all four colours.
  */
-const TRIBE_TINTS: [number, number, number][] = [[214, 32, 26], [52, 110, 214], [214, 186, 40], [140, 70, 200]];
+const TRIBE_TINTS = DEFAULT_PALETTE.map((c) => TRIBE_COLOURS[c]!.rgb);
 const tribeParam = new URLSearchParams(location.search).get('tribe');
-const SHOW_TRIBE = tribeParam === null ? -1 : Number(tribeParam);
+const colourParam = new URLSearchParams(location.search).get('colour');
+const colourByName = colourParam === null ? -1 : TRIBE_COLOURS.findIndex((c, k) => c.name.toLowerCase() === colourParam.toLowerCase() || String(k) === colourParam);
+/** The tint shown: an index into TRIBE_TINTS (by default-palette tribe id), or -1 for raw. */
+const SHOW_TRIBE = colourByName >= 0 ? DEFAULT_PALETTE.indexOf(colourByName) : tribeParam === null ? -1 : Number(tribeParam);
 
 function recolour(img: HTMLImageElement, tribe: number): HTMLCanvasElement {
   const c = document.createElement('canvas');
@@ -129,7 +137,9 @@ export async function startSpriteDebug(root: HTMLElement): Promise<void> {
   root.appendChild(page);
   page.innerHTML = `<h1>Spiritlands sprite check</h1>
     <div class="note">Every processed sprite at ${SCALE}x. Red cross = anchor (feet / base), teal line = ground. Animation sheets first (raw cells, cleaned frames, the loop at game size and 4x with its report), then the lodge pads, then the procedural animations used where a person has no sheet.
-    <a href="?" style="color:#8fd9cf">back to the planet</a></div>`;
+    <a href="?" style="color:#8fd9cf">back to the planet</a></div>
+    <div class="note">Tribe colour: <a href="?debug=sprites" style="color:#8fd9cf">raw</a> ${TRIBE_COLOURS.map((c) =>
+      `· <a href="?debug=sprites&colour=${c.name.toLowerCase()}" style="color:${c.css}">${c.name} (${c.clan})</a>`).join(' ')}</div>`;
 
   const atlas: Atlas | null = await loadAtlas();
   if (!atlas) {
@@ -147,6 +157,26 @@ export async function startSpriteDebug(root: HTMLElement): Promise<void> {
   };
 
   const cards: Card[] = [];
+
+  // Stage 13: every unit still in each tribe colour (Blue, Red, Yellow, Green), side by side.
+  {
+    const stills = Object.entries(atlas.sprites).filter(([id, sp]) => sp.category === 'unit' && !id.startsWith('wanderer'));
+    if (stills.length) {
+      const g = section(`Tribe colours: ${TRIBE_COLOURS.map((c) => `${c.name} (${c.clan})`).join(' · ')}`);
+      for (const [id, sp] of stills.slice(0, 12)) {
+        const img = await new Promise<HTMLImageElement | null>((resolve) => {
+          const im = new Image();
+          im.onload = () => resolve(im);
+          im.onerror = () => resolve(null);
+          im.src = ASSET_BASE + sp.file;
+        });
+        if (!img) continue;
+        const { ctx, canvas } = makeCard(g, id, 'blue · red · yellow · green', sp.w * 4 + 24, sp.h);
+        checker(ctx, canvas.width, canvas.height);
+        TRIBE_COLOURS.forEach((_, c) => ctx.drawImage(recolour(img, DEFAULT_PALETTE.indexOf(c)), 16 + c * (sp.w + 8) * SCALE, 16, sp.w * SCALE, sp.h * SCALE));
+      }
+    }
+  }
 
   // Animation sheets (stage 5d).
   for (const id of Object.keys(atlas.animations ?? {})) {

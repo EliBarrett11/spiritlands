@@ -16,7 +16,8 @@
 // window.texturesDebug: { ready, count }.
 
 import { ASSET_BASE } from '../assets';
-import { TRIBE_RGB } from '../spriteBatch';
+import { TRIBE_COLOURS } from '../names';
+import { COLOUR_BLUE, COLOUR_RED } from '../../net/protocol';
 
 interface TexEntry { file: string; size: [number, number]; mask?: string; glow?: string; glowColour?: 'self'; wrap?: 'x'; steps?: number; before?: string; seam?: { before: Record<string, number[]>; after: Record<string, number[]> } }
 interface TexturesJson { palette: string[]; decalTexelsPerStep: number; tribeKeyLevel: number; tiles: Record<string, TexEntry>; decals: Record<string, TexEntry> }
@@ -144,7 +145,7 @@ export async function startTexturesDebug(app: HTMLElement): Promise<void> {
   }
 
   const key = json.tribeKeyLevel;
-  const red = TRIBE_RGB[0]!, blue = TRIBE_RGB[1]!;
+  const red = TRIBE_COLOURS[COLOUR_RED]!.rgb, blue = TRIBE_COLOURS[COLOUR_BLUE]!.rgb;
   heading(app, 'Tiles, 3×3');
   for (const [id, e] of Object.entries(json.tiles)) {
     const img = pixels(await loadImage(BASE + e.file));

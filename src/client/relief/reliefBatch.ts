@@ -21,7 +21,7 @@
 import * as THREE from 'three';
 import { COMMON, lighting } from '../shaders';
 import { DEPTH_G_SCALE } from '../spriteAtlas';
-import { TRIBE_RGB } from '../spriteBatch';
+import { TRIBE_UNIFORMS } from '../tribePalette';
 
 /** Grid cells a side: trees and props, and buildings. */
 export const TREE_RELIEF_GRID = 32;
@@ -342,10 +342,7 @@ export class ReliefBatch {
         uBuildBias: { value: 0.12 },
         uNormalMix: { value: RELIEF_NORMAL_MIX },
         uProj: { value: new THREE.Matrix4() },
-        uTribe0: { value: srgb(...TRIBE_RGB[0]!) },
-        uTribe1: { value: srgb(...TRIBE_RGB[1]!) },
-        uTribe2: { value: srgb(...TRIBE_RGB[2]!) },
-        uTribe3: { value: srgb(...TRIBE_RGB[3]!) },
+        ...TRIBE_UNIFORMS, // stage 13: shared, by tribe id, filled from each tribe's colour (tribePalette.ts)
         uTribeKey: { value: srgb(214, 0, 0).r },
       },
       vertexShader: vertex,

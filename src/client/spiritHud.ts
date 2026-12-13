@@ -4,7 +4,7 @@
 // the top bar (ui/topBar.ts). Also the overlay that draws health bars and
 // conversion rings over units.
 
-import { TRIBE_CSS } from './minimap';
+import { tribeCss } from './tribePalette';
 import type { MatchState } from '../sim/state';
 import { TICK_MS } from '../sim/state';
 import { KIND_KIN, ROLE_CALLER, type Kin } from '../sim/entities';
@@ -141,7 +141,7 @@ export class UnitBarsOverlay {
         c.globalAlpha = b.alpha ?? 1;
         c.fillStyle = f > 0.3 ? 'rgba(0,0,0,0.7)' : 'rgba(120,0,0,0.85)';
         c.fillRect(x - 1, y - 1, bw + 2, bh + 2);
-        c.fillStyle = b.tribe !== undefined && b.tribe >= 0 ? TRIBE_CSS[b.tribe] ?? '#7be35e'
+        c.fillStyle = b.tribe !== undefined && b.tribe >= 0 ? tribeCss(b.tribe)
           : f > 0.6 ? '#7be35e' : f > 0.3 ? '#f0c33c' : '#e8503a';
         c.fillRect(x, y, Math.round(bw * f), bh);
         c.globalAlpha = 1;

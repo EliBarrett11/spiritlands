@@ -16,14 +16,15 @@ import type { TribeStats } from '../sim/outcome';
 import { RESULT_DRAW, RESULT_NONE } from '../sim/outcome';
 import { TICK_MS } from '../sim/state';
 import type { Quality } from './shaders';
-import { TRIBE_CSS } from './minimap';
+import { tribeCss } from './tribePalette';
+import { clanName } from './names';
 import { settings } from './settings';
 import { ensureTheme } from './ui/theme';
 import { glyph, keycap, uiButton } from './ui/kit';
 import { dock } from './ui/layout';
 import { topBar } from './ui/topBar';
 import { sfx } from './ui/sfx';
-import { segmented, settingsPanel } from './ui/settingsPanel';
+import { settingsPanel } from './ui/settingsPanel';
 import { VEHICLE_STAT_ROWS } from './vehicleUi'; // stage 11b
 
 export type DifficultyName = 'easy' | 'normal' | 'hard';
@@ -36,13 +37,16 @@ export interface MatchSettings {
   quality: Quality;
   /** Stage 10: no fog of war (both tribes see the whole map). */
   reveal: boolean;
+  /** Stage 13: the single-player lobby's other slots: an AI difficulty (0..2) each, or -1 closed. */
+  ais: number[];
+  /** Stage 13: game speed for the match, 1 or 2. */
+  speed: number;
 }
 
 const SETTINGS_KEY = 'spiritlands.settings';
-export const TRIBE_NAMES = ['Bison Clan', 'Heron Clan', 'Gold Clan', 'Violet Clan'];
 
 export function loadSettings(): MatchSettings {
-  const d: MatchSettings = { difficulty: 'normal', seed: '', rival: true, quality: 'high', reveal: false };
+  const d: MatchSettings = { difficulty: 'normal', seed: '', rival: true, quality: 'high', reveal: false, ais: [1, -1, -1], speed: 1 };
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw) {
@@ -52,6 +56,10 @@ export function loadSettings(): MatchSettings {
       if (typeof s.rival === 'boolean') d.rival = s.rival;
       if (s.quality === 'low' || s.quality === 'high') d.quality = s.quality;
       if (typeof s.reveal === 'boolean') d.reveal = s.reveal;
+      if (Array.isArray(s.ais) && s.ais.length === 3 && s.ais.every((a) => Number.isInteger(a) && a >= -1 && a <= 2)) d.ais = s.ais;
+      else if (s.rival === false) d.ais = [-1, -1, -1]; // before stage 13: the sandbox
+      else d.ais = [Math.max(0, ['easy', 'normal', 'hard'].indexOf(d.difficulty)), -1, -1];
+      if (s.speed === 2) d.speed = 2;
     }
   } catch { /* storage blocked or bad JSON */ }
   // Stage 11: the graphics quality lives in the client settings store.
@@ -97,42 +105,39 @@ const CREST = `<svg class="crest" viewBox="0 0 240 40" aria-hidden="true">
   <path d="M100 20h-6M140 20h6" stroke="#e9dcc0" stroke-width="1.6"/>
 </svg>`;
 
-/** The title screen: Play, the match options (remembered) and the settings. */
+/**
+ * The title screen. Stage 13: Single player and Play online (both open the
+ * lobby screen, shown in this same overlay over the turning planet), and the
+ * settings. The match options moved to the lobby.
+ */
 export class TitleScreen {
   readonly el: HTMLDivElement;
-  private s: MatchSettings;
+  private panel: HTMLDivElement;
+  private note: HTMLDivElement;
+  private lobbyEl: HTMLElement | null = null;
+  private lobbyKey: ((e: KeyboardEvent) => boolean) | null = null;
 
-  constructor(parent: HTMLElement, onPlay: (s: MatchSettings) => void) {
+  constructor(parent: HTMLElement, private on: { single: () => void; online: () => void }) {
     addStyle();
-    this.s = loadSettings();
     this.el = el('div', 'mu-overlay mu-title-screen');
     const panel = el('div', 'mu-panel ui-frame title-panel');
+    this.panel = panel;
     const head = el('div', 'title-head');
     head.innerHTML = `${CREST}<div class="mu-title">Spiritlands</div>` +
-      `<div class="mu-sub">Shape the land. Grow the Bison Clan. Outlast the Heron Clan.</div>`;
+      `<div class="mu-sub">Shape the land. Grow your clan. Outlast the others.</div>`;
     panel.appendChild(head);
-    const go = () => { saveSettings(this.s); sfx.play('ui.start'); onPlay({ ...this.s, quality: settings.quality }); };
-    const play = button('Play', go, 'big primary', 'Enter');
-    play.insertAdjacentHTML('afterbegin', glyph('play'));
-    play.dataset.action = 'play';
-    panel.appendChild(play);
-    const opts = el('div', 'title-opts');
-    opts.appendChild(el('div', 'set-sec', 'The match'));
-    const row = (name: string, control: HTMLElement) => {
-      const r = el('div', 'mu-row');
-      r.append(el('label', '', name), control);
-      opts.appendChild(r);
-    };
-    row('Rival', segmented(['easy', 'normal', 'hard'] as const, ['Easy', 'Normal', 'Hard'], () => this.s.difficulty, (v) => { this.s.difficulty = v; saveSettings(this.s); }));
-    row('Rival tribe', segmented(['on', 'off'] as const, ['On', 'Sandbox'], () => (this.s.rival ? 'on' : 'off'), (v) => { this.s.rival = v === 'on'; saveSettings(this.s); }));
-    row('Reveal the map', segmented(['off', 'on'] as const, ['Off', 'On'], () => (this.s.reveal ? 'on' : 'off'), (v) => { this.s.reveal = v === 'on'; saveSettings(this.s); }));
-    const seed = el('input');
-    seed.placeholder = 'random';
-    seed.value = this.s.seed;
-    seed.addEventListener('input', () => { this.s.seed = seed.value.replace(/[^0-9-]/g, ''); saveSettings(this.s); });
-    seed.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
-    row('World seed', seed);
-    panel.appendChild(opts);
+    const single = button('Single player', () => { sfx.play('ui.open'); on.single(); }, 'big primary', 'Enter');
+    single.insertAdjacentHTML('afterbegin', glyph('play'));
+    single.dataset.action = 'single';
+    const online = button('Play online', () => { sfx.play('ui.open'); on.online(); }, 'big', 'P');
+    online.insertAdjacentHTML('afterbegin', glyph('pop'));
+    online.dataset.action = 'online';
+    const col = el('div', 'mu-col title-play');
+    col.append(single, online);
+    panel.appendChild(col);
+    this.note = el('div', 'title-note');
+    this.note.style.display = 'none';
+    panel.appendChild(this.note);
     const foot = el('div', 'title-foot');
     const set = uiButton({ icon: 'gear', label: 'Settings', key: 'O', cls: 'mu-btn', onClick: () => settingsPanel().open() });
     set.dataset.action = 'settings';
@@ -146,13 +151,60 @@ export class TitleScreen {
     this.el.style.display = 'none';
     parent.appendChild(this.el);
     window.addEventListener('keydown', (e) => {
-      if (!this.visible || settingsPanel().visible || e.target instanceof HTMLInputElement) return;
-      if (e.key === 'Enter') { e.preventDefault(); go(); }
+      if (!this.visible || settingsPanel().visible) return;
+      if (this.lobbyEl) {
+        if (this.lobbyKey?.(e)) e.preventDefault();
+        return;
+      }
+      if (e.target instanceof HTMLInputElement) return;
+      if (e.key === 'Enter') { e.preventDefault(); this.on.single(); }
+      else if (e.key === 'p' || e.key === 'P') this.on.online();
       else if (e.key === 'o' || e.key === 'O') settingsPanel().open();
     });
   }
 
-  get settings(): MatchSettings { return { ...this.s, quality: settings.quality }; }
+  /** A short note under the buttons ("Online play isn't set up yet"); '' hides it. */
+  message(text: string): void {
+    this.note.textContent = text;
+    this.note.style.display = text ? '' : 'none';
+    if (text) {
+      this.note.classList.remove('in');
+      void this.note.offsetWidth;
+      this.note.classList.add('in');
+    }
+  }
+
+  /** Shows the lobby screen in place of the title's panel (`key` gets the keys while it is up). */
+  showLobby(lobby: HTMLElement, key: (e: KeyboardEvent) => boolean): void {
+    this.message('');
+    if (this.lobbyEl !== lobby) {
+      this.lobbyEl?.remove();
+      this.lobbyEl = lobby;
+      this.el.insertBefore(lobby, this.panel);
+    }
+    this.lobbyKey = key;
+    this.panel.style.display = 'none';
+    lobby.style.display = '';
+    this.el.classList.add('lobby-mode');
+    this.el.classList.remove('in');
+    void this.el.offsetWidth;
+    this.el.classList.add('in');
+  }
+
+  /** Back to the title's own panel. */
+  showMain(): void {
+    if (this.lobbyEl) this.lobbyEl.style.display = 'none';
+    this.lobbyEl = null;
+    this.lobbyKey = null;
+    this.panel.style.display = '';
+    this.el.classList.remove('lobby-mode');
+  }
+
+  /** Whether the lobby is up. */
+  get inLobby(): boolean {
+    return this.lobbyEl !== null;
+  }
+
   /** Shows the title, hiding the game's HUD (everything on the page but `keep`). */
   show(keep: HTMLElement[] = []): void {
     reveal(this.el);
@@ -276,19 +328,24 @@ export class EndScreen {
     this.el.classList.toggle('won', won);
     this.el.classList.toggle('lost', !won && !draw);
     const banner = el('div', 'end-banner');
-    banner.innerHTML = `${CREST}<div class="mu-h end-h">${draw ? 'Both tribes are gone' : won ? 'Victory' : 'Defeat'}</div>`;
-    const loser = match.tribes.find((t) => t.defeated >= 0 && t.id !== local);
+    const n = match.tribes.length;
+    banner.innerHTML = `${CREST}<div class="mu-h end-h">${draw ? (n > 2 ? 'The last tribes fell together' : 'Both tribes are gone') : won ? 'Victory' : 'Defeat'}</div>`;
+    // Stage 13: the tribes are named by their colour's clan.
+    const losers = match.tribes.filter((t) => t.defeated >= 0 && t.id !== local);
+    const winner = r.winner >= 0 && r.winner !== local ? `The ${clanName(match, r.winner)} rules the land.` : '';
     const sub = el('div', 'mu-sub',
       draw ? 'No one is left standing.'
-        : won ? `The ${TRIBE_NAMES[loser?.id ?? 1] ?? 'rival'} is no more.` : 'Your people are gone from the land.');
+        : won ? (losers.length === 1 ? `The ${clanName(match, losers[0]!.id)} is no more.` : 'Every other clan is gone from the land.')
+          : `Your people are gone from the land.${winner ? ` ${winner}` : ''}`);
     const time = el('div', 'end-time');
     time.innerHTML = `${glyph('time')} Match time <b>${formatMatchTime(r.endTick)}</b>`;
     const table = el('table', 'mu-stats');
     const hr = el('tr');
     hr.appendChild(el('th'));
     for (const t of match.tribes) {
-      const th = el('th', '', TRIBE_NAMES[t.id] ?? `Tribe ${t.id}`);
-      th.style.color = TRIBE_CSS[t.id] ?? '#fff';
+      const th = el('th', '', clanName(match, t.id));
+      th.style.color = tribeCss(t.id);
+      if (t.id === local) th.classList.add('you');
       if (t.id === r.winner) th.classList.add('win');
       hr.appendChild(th);
     }

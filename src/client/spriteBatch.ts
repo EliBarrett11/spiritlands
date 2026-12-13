@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import { DEPTH_G_SCALE, type SpriteFrame } from './spriteAtlas';
 import { COMMON, lighting } from './shaders';
+import { TRIBE_MARKER_GAIN, TRIBE_UNIFORMS } from './tribePalette';
 
 function growAttr(old: THREE.InstancedBufferAttribute, count: number): THREE.InstancedBufferAttribute {
   const arr = new Float32Array(count * old.itemSize);
@@ -83,12 +84,10 @@ abstract class Batch {
   }
 }
 
-/** A colour given in sRGB 0-255, as the shaders' linear value. */
-/** The tribe colours (sRGB 0..255): red, blue, gold, violet. Sprites, ground markers and the minimap all use these. */
-export const TRIBE_RGB: readonly (readonly [number, number, number])[] = [[214, 32, 26], [52, 110, 214], [214, 186, 40], [140, 70, 200]];
-/** How much brighter than the cloth colour the ground markers (and minimap dots) are drawn. */
-export const TRIBE_MARKER_GAIN = 1.15;
+// Stage 13: the tribe colours are looked up by tribe id in tribePalette.ts (filled from each tribe's chosen colour).
+export { TRIBE_MARKER_GAIN };
 
+/** A colour given in sRGB 0-255, as the shaders' linear value. */
 function srgb(r: number, g: number, b: number): THREE.Color {
   return new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 }
@@ -459,10 +458,7 @@ export class SpriteBatch extends Batch {
         uLean: { value: 0.85 },
         uCamUp: { value: new THREE.Vector3(0, 1, 0) },
         uGrounded: { value: 1 },
-        uTribe0: { value: srgb(...TRIBE_RGB[0]!) },
-        uTribe1: { value: srgb(...TRIBE_RGB[1]!) },
-        uTribe2: { value: srgb(...TRIBE_RGB[2]!) },
-        uTribe3: { value: srgb(...TRIBE_RGB[3]!) },
+        ...TRIBE_UNIFORMS, // stage 13: shared, by tribe id, filled from each tribe's colour (tribePalette.ts)
         uTribeKey: { value: srgb(214, 0, 0).r },
         uBackLean: { value: THREE.MathUtils.degToRad(GROUNDED_LEAN_DEG) },
         uDepthPull: { value: GROUNDED_DEPTH_PULL },
@@ -958,10 +954,7 @@ export class DecalBatch extends Batch {
     const material = new THREE.ShaderMaterial({
       uniforms: {
         ...lighting,
-        uTribe0: { value: srgb(...TRIBE_RGB[0]!) },
-        uTribe1: { value: srgb(...TRIBE_RGB[1]!) },
-        uTribe2: { value: srgb(...TRIBE_RGB[2]!) },
-        uTribe3: { value: srgb(...TRIBE_RGB[3]!) },
+        ...TRIBE_UNIFORMS, // stage 13: shared, by tribe id, filled from each tribe's colour (tribePalette.ts)
       },
       vertexShader: decalVertex,
       fragmentShader: decalFragment,

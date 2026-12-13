@@ -65,6 +65,8 @@ export const FOG_SEEN = 2;
 /** A remembered building, as the client reads the sim's memory. */
 export interface RememberedLodge {
   id: number; btype: number; face: number; gi: number; gj: number; node: number; facing: number;
+  /** The tribe the building belonged to (the sim keeps it). */
+  tribe?: number;
   built: number; phase: number; progress: number; delivered: number; wreck: number; hp: number; gone: number;
 }
 

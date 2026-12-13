@@ -84,7 +84,7 @@ export class TopBar {
     setTip(this.pop.el, () => {
       const t = this.tribe;
       return {
-        name: 'Population', desc: 'Kin of the Bison Clan and the housing your huts give. Kin inside a hut have children.',
+        name: 'Population', desc: 'Kin of your clan and the housing your huts give. Kin inside a hut have children.',
         meta: t ? `${t.busy} busy · ${t.idle} idle · ${t.home} at home${t.praying ? ` · ${t.praying} praying` : ''}` : '',
       };
     });
