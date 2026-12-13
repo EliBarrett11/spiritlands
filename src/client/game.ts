@@ -1,7 +1,7 @@
 // The planet view: fixed-tick simulation loop plus rendering at display rate.
 
 import { ModelBuildingView, modelWorldPerStep, setModelBuildings } from './model/lodgeView'; // 11g(G)
-import { ModelOutlinePass, PIXEL_LOOK, setModelWind } from './model/pixelLook'; // 11g(G)
+import { MODEL_UNIFORMS, ModelOutlinePass, PIXEL_LOOK, setModelWind } from './model/pixelLook'; // 11g(G)
 import { SunShadow, SUN_SHADOW_MAX, SUN_SHADOW_MIN, SUN_SHADOW_REACH } from './sunShadow';
 import * as THREE from 'three';
 import { setFxNightBoost, FX_NIGHT_BOOST } from './fx/lights';
@@ -1282,7 +1282,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
       relief, life, perf3d, // stage 11c (relief)
       unitScene, perfUnits, // stage 11d
       // 11h(H): the modelled buildings: the view, the outline pass and the pixel look.
-      models: { view: modelView, outline, look: PIXEL_LOOK },
+      models: { view: modelView, outline, look: PIXEL_LOOK, uniforms: MODEL_UNIFORMS }, // 11i: uniforms for live tuning
       // Stage 11d: Unit relief, live: get(), set(on) (remembered), setAmount(x) (UNIT_RELIEF, debug).
       unitRelief: {
         get: () => unitReliefSwitch.get(),
