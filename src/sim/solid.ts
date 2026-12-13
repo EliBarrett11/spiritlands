@@ -171,22 +171,44 @@ export function wouldSeal(w: World, nodes: readonly number[], walls: ReadonlySet
 // Stage 14a: which stretch of land each point is on (walking over land, through
 // buildings: a builder or trainee must be able to walk to its building).
 
-interface LandParts { land: Uint8Array; label: Int32Array }
+interface LandParts {
+  land: Uint8Array;
+  label: Int32Array;
+  /** When the land mask was last checked: the tick, and lastChanged (the array and its length) then. */
+  tick: number;
+  changed: number[];
+  changedLen: number;
+}
 const parts = new WeakMap<object, LandParts>();
 
 /**
  * The land mass node `u` is on (a label shared by every land point joined to
- * it over land), or -1 for water. Worked out again whenever any point has
+ * it over land), or -1 for water. Worked out again whenever a point has
  * turned from land to water or back since the last time; always what the
- * current heights give.
+ * current heights give. Every height change the sim makes is listed in
+ * lastChanged (the renderer relies on it too), so only the points listed
+ * since the last call are looked at, from the same step or the one before;
+ * otherwise (a gap of a step or more, or a new world) every point is.
  */
 export function landPart(w: World, u: number): number {
   const N = w.graph.topo.uniqueCount;
   let p = parts.get(w);
   let stale = !p || p.land.length !== N;
   if (p && !stale) {
-    for (let v = 0; v < N; v++) {
-      if ((nodeHeight(w.graph, w.heights, v) > 0 ? 1 : 0) !== p.land[v]) { stale = true; break; }
+    const isLand = (g: number) => {
+      const v = w.graph.topo.uniqueOf[g]!;
+      return (nodeHeight(w.graph, w.heights, v) > 0 ? 1 : 0) === p!.land[v];
+    };
+    const now = w.lastChanged;
+    if (p.changed === now && p.tick === w.tick) {
+      for (let k = p.changedLen; k < now.length && !stale; k++) if (!isLand(now[k]!)) stale = true;
+    } else if (p.changed !== now && w.tick === p.tick + 1) {
+      for (let k = p.changedLen; k < p.changed.length && !stale; k++) if (!isLand(p.changed[k]!)) stale = true;
+      for (let k = 0; k < now.length && !stale; k++) if (!isLand(now[k]!)) stale = true;
+    } else {
+      for (let v = 0; v < N; v++) {
+        if ((nodeHeight(w.graph, w.heights, v) > 0 ? 1 : 0) !== p.land[v]) { stale = true; break; }
+      }
     }
   }
   if (stale) {
@@ -208,8 +230,11 @@ export function landPart(w: World, u: number): number {
         }
       }
     }
-    p = { land, label };
+    p = { land, label, tick: 0, changed: w.lastChanged, changedLen: 0 };
     parts.set(w, p);
   }
+  p!.tick = w.tick;
+  p!.changed = w.lastChanged;
+  p!.changedLen = w.lastChanged.length;
   return p!.label[u] ?? -1;
 }

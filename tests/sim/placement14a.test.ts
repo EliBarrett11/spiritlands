@@ -173,7 +173,7 @@ describe('the Dock', () => {
       const q = new CommandQueue();
       const cmds: [number, Omit<Command, 'tick'>][] = [[1, { type: 'PlaceBuilding', player: 0, building: 'dock', face: L.face, i: 39, j: 30, facing: 0 } as Omit<Command, 'tick'>]];
       let dock: Lodge | null = null;
-      let built = -1, launched = -1;
+      let built = -1, launched = -1, logs = 0;
       for (let t = 0; t < 4000 && launched < 0; t++) {
         for (const [at, c] of cmds) if (at === L.s.tick) q.push({ ...c, tick: at } as Command);
         step(L.s, q.take(L.s.tick));
@@ -181,17 +181,25 @@ describe('the Dock', () => {
           landMap(L.s);
           snapSpot(L.s, 0, BT_DOCK, L.face, 39, 31, 0);
         }
-        dock ??= L.s.entities.list.find((e): e is Lodge => e.kind === KIND_LODGE && e.btype === BT_DOCK && !e.dead) ?? null;
+        if (!dock) {
+          dock = L.s.entities.list.find((e): e is Lodge => e.kind === KIND_LODGE && e.btype === BT_DOCK && !e.dead) ?? null;
+          if (dock) {
+            // The felled tree's logs went to the site; the rest as if hauled (the lab's piles are far off).
+            logs = dock.delivered;
+            dock.delivered = BUILDING_TYPES[BT_DOCK]!.cost;
+          }
+        }
         if (dock && dock.built && built < 0) {
           built = L.s.tick;
           cmds.push([L.s.tick + 1, { type: 'BuildVehicle', player: 0, building: dock.id } as Omit<Command, 'tick'>]);
         }
         if (L.s.events.some((e) => e.type === 'vehicleBuilt')) launched = L.s.tick;
       }
-      return { L, dock: dock!, built, launched, tree };
+      return { L, dock: dock!, built, launched, tree, logs };
     };
     const a = play(true);
     expect(a.tree.dead).toBe(1);
+    expect(a.logs).toBe(3);
     expect(a.built).toBeGreaterThan(0);
     expect(a.launched).toBeGreaterThan(a.built);
     const canoe = a.L.s.entities.list.find((e) => e.kind === KIND_CANOE && !e.dead)!;
@@ -252,6 +260,13 @@ describe('the AI and the land', () => {
       step(m, q.take(m.tick));
     }
     expect(placed.length).toBeGreaterThan(before);
+    expect(placed.slice(before).every((c) => c.type === 'PlaceBuilding' && c.building !== 'tower')).toBe(true);
+    let sited = false;
+    for (let k = 0; k < 20 && !sited; k++) {
+      step(m, q.take(m.tick));
+      sited = m.events.some((e) => e.type === 'sitePlaced');
+    }
+    expect(sited).toBe(true);
     const next = m.entities.list.filter((e): e is Lodge => e.kind === KIND_LODGE && e.tribe === 1 && !e.dead && e !== tower && !e.built);
     expect(next.length).toBeGreaterThan(0);
     for (const l of next) for (const u of footprintOf(m, l)) expect(land[u] === 1 || landMap(m)[u] === 1).toBe(true);
