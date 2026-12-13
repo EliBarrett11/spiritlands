@@ -47,7 +47,7 @@ export const LIGHT_STEP_EDGE = 0.1;
 /** Below this mip level (log2 texels per pixel) the atlas is read at level 0 (crisp); above it, mipmapped. */
 export const MIP_START_LOD = 1.0;
 /** Outline colour: the colour under it × this. */
-export const OUTLINE_DARKEN = 0.35;
+export const OUTLINE_DARKEN = 0.25; // 11i(4): was 0.35 (closer to the unit sprites' dark outlines)
 /** Outline: a depth jump bigger than this share of the depth, or this many steps, is an edge. */
 export const OUTLINE_DEPTH_REL = 0.012;
 export const OUTLINE_DEPTH_STEPS = 0.05;

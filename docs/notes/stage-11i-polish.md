@@ -78,3 +78,66 @@ modest at the default zoom: only 8 real lights exist and the Circle's and the
 fires' outrank the doors; the rest are ground-glow decals. The balloon burner's
 pool is hard to see in a still (the burner's flame particles do not run in a
 paused game).
+
+## 4. Pixel-look tuning
+
+Grid: a Lodge with Kin and a Spearbearer beside it, by day, at close (12
+units, pitch 40°), default (55, 71°) and far (90, 71°) zoom; `grid-{close,default,far}.jpg`
+(8 variants in order a to h, left to right then top to bottom), single crops
+in `grid/<variant>-<zoom>.jpg`:
+
+| | outline darken | outline width (px) | LIGHT_STEPS | TEXELS_PER_STEP |
+| --- | --- | --- | --- | --- |
+| a-base | 0.35 | 1 | 4 | 213.3 |
+| b-dark0.20 | 0.20 | 1 | 4 | 213.3 |
+| c-dark0.50 | 0.50 | 1 | 4 | 213.3 |
+| d-width2 | 0.35 | 2 | 4 | 213.3 |
+| e-steps3 | 0.35 | 1 | 3 | 213.3 |
+| f-steps5 | 0.35 | 1 | 5 | 213.3 |
+| g-tps160 | 0.35 | 1 | 4 | 160 |
+| h-tps280 | 0.35 | 1 | 4 | 280 |
+
+Caveat: the haze and cloud drift between shots even in a paused game, so the
+default and far crops differ in fog from one variant to the next (h-far is
+almost fogged out); judge the edges and texels, not the overall brightness.
+
+What the grid shows:
+- **Outline colour:** the unit sprites have near-black outlines; at 0.35 the
+  model's outline reads as a mid-brown line, weaker than the sprites'; 0.50 is
+  weaker still. 0.20 matches the sprites best close up but goes harsh on the
+  thatch's inner creases. **Chosen: 0.25** (between the two).
+- **Outline width:** 2 px matches a sprite's outline close up (a sprite pixel
+  is about 2 to 3 screen pixels there), but the width is in screen pixels and
+  does not shrink with zoom, so at default and far it thickens every model into
+  a cartoon line much heavier than the tiny sprites. **Kept 1 px.**
+- **LIGHT_STEPS:** 3 flattens the Lodge's dome into two tones; 5 is hard to
+  tell from 4 and loses some of the banding that makes it read as pixel art.
+  **Kept 4.**
+- **TEXELS_PER_STEP:** 160 makes the thatch texels visibly bigger than the
+  sprites' pixels; 280 makes them smaller, so the model looks finer than the
+  units next to it. 213.3 is the derived match (a texel = a Kin sprite pixel)
+  and it reads as one pixel grid with the units. **Kept 213.3.**
+
+So the only change is `OUTLINE_DARKEN` 0.35 → 0.25.
+
+## Extras
+
+- **Portraits:** `PORTRAIT_PITCH_DEG` 45 for every portrait (was the start
+  camera's pitch, about 71°): the Lodges now show their walls and doors and the
+  Dock its shed front (`build-menu.jpg`). All types use the same pitch so the
+  menu stays consistent.
+- **Spirit Circle floor:** see item 2.
+
+## Checks
+
+`npx tsc --noEmit` clean; `npm test` 74 files, 748 passed, 1 skipped, 66 s;
+`npm run build` passes; `git diff main -- src/sim` empty.
+
+## Not done
+
+- The Tower's contact shadow is one square under all four legs, not four feet.
+- Ground pools round ordinary Lodges are still modest at the default zoom
+  (8 real lights). Raising `FX_LIGHTS_BY_QUALITY.high` would help but costs
+  every lit shader; not tried.
+- The balloon burner's flame particles and glow hold need a running game; only
+  its pool shows in paused shots.

@@ -51,7 +51,7 @@ async function shot(p, file) {
 }
 
 const montage = (files, file, tile) => {
-  execFileSync('montage', [...files, '-tile', tile, '-geometry', '+4+4', '-resize', '50%', '-quality', String(Q), file]);
+  execFileSync('montage', [...files, '-filter', 'point', '-resize', zn === 'close' ? '100%' : zn === 'default' ? '200%' : '300%', '-tile', tile, '-geometry', '+4+4', '-resize', '50%', '-quality', String(Q), file]);
   console.log('montage', file);
 };
 
@@ -85,6 +85,9 @@ const montage = (files, file, tile) => {
     const V = JSON.parse(process.env.VARIANTS || '[["base",0.35,1,4,213.33]]');
     const zooms = [['close', 12, 40], ['default', 55, 71], ['far', 90, 71]];
     const lodge = await nodeOf(0);
+    // Kin at the Lodge's door, to compare the model's pixels and outline against the unit sprites.
+    await p.evaluate(() => { const T = window.T, L = T.built[0]; T.open(L.node, 2, 3).slice(0, 3).forEach((v, k) => T.spawn(0, v, k === 1 ? T.ent.ROLE_SPEAR : T.ent.ROLE_KIN)); });
+    await advance(p, 2, 1);
     for (const [zn, d, pt] of zooms) {
       const files = [];
       await frame(p, [lodge], d, 20, pt, 0.95);
@@ -101,11 +104,11 @@ const montage = (files, file, tile) => {
         // Crop round the Lodge (the middle of the screen).
         const f = path.join(out, 'grid', `${vn}-${zn}.jpg`);
         fs.mkdirSync(path.dirname(f), { recursive: true });
-        await p.screenshot({ path: f, type: 'jpeg', quality: Q, clip: zn === 'close' ? { x: 240, y: 100, width: 800, height: 560 } : { x: 440, y: 200, width: 400, height: 280 } });
+        await p.screenshot({ path: f, type: 'jpeg', quality: Q, clip: zn === 'close' ? { x: 340, y: 140, width: 600, height: 420 } : zn === 'default' ? { x: 490, y: 230, width: 300, height: 210 } : { x: 540, y: 265, width: 200, height: 140 } });
         console.log('shot', f);
         files.push(f);
       }
-      execFileSync('montage', [...files, '-tile', `${Math.min(files.length, 4)}x`, '-geometry', '+4+4', '-pointsize', '22', '-quality', String(Q), path.join(out, `grid-${zn}.jpg`)]);
+      execFileSync('montage', [...files, '-filter', 'point', '-resize', zn === 'close' ? '100%' : zn === 'default' ? '200%' : '300%', '-tile', `${Math.min(files.length, 4)}x`, '-geometry', '+4+4', '-pointsize', '22', '-quality', String(Q), path.join(out, `grid-${zn}.jpg`)]);
       // Labels: the file names in order are the variant names.
       console.log('grid', zn, V.map((v) => v[0]).join(' '));
     }

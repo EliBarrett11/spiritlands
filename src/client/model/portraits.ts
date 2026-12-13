@@ -1,8 +1,8 @@
 // Stage 11h (H): the buildings' portraits for the Build menu, the building
 // panel and anything else that shows a building as a small picture. Each
-// model is rendered once, at load, small, from the game's start camera
-// (the globe camera's pitch at START_DIST, turned PORTRAIT_TURN_DEG so the
-// front shows its depth), at noon, into one atlas canvas; each type's cell
+// model is rendered once, at load, small, from 45° above (11i: was the game's
+// start camera's pitch, about 71°; PORTRAIT_PITCH_DEG), turned PORTRAIT_TURN_DEG
+// so the front shows its depth, at noon, into one atlas canvas; each type's cell
 // is then cut out as a data URL for <img> tags.
 //
 // The plan (which types, the atlas cells, each model's framing) is CPU only
@@ -26,6 +26,8 @@ const START_DIST = 55;
 const MIN_DIST = 4.5, MAX_DIST = 420;
 /** Turned this far from straight at the front, so the side shows (degrees). */
 export const PORTRAIT_TURN_DEG = 25;
+/** 11i: the portraits' pitch (degrees below the horizon). The start camera's (about 71°) showed low buildings as mostly roof; 45° shows their walls and doors. */
+export const PORTRAIT_PITCH_DEG = 45;
 /** Margin round the model inside its cell (share of the cell). */
 const MARGIN = 0.06;
 /** The backdrop, keyed out to transparent afterwards (sRGB bytes; near the menu's dark so edges blend). */
@@ -52,7 +54,7 @@ export function portraitCells(ids: readonly string[] = MODEL_IDS): Map<string, P
 
 /** The view direction (from the model to the camera, unit) for the portraits. */
 export function portraitViewDir(out = new THREE.Vector3()): THREE.Vector3 {
-  const p = THREE.MathUtils.degToRad(startPitchDeg());
+  const p = THREE.MathUtils.degToRad(PORTRAIT_PITCH_DEG); // 11i: was startPitchDeg()
   const a = THREE.MathUtils.degToRad(PORTRAIT_TURN_DEG);
   return out.set(Math.sin(a) * Math.cos(p), Math.sin(p), Math.cos(a) * Math.cos(p)).normalize();
 }
