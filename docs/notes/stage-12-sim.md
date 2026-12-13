@@ -168,7 +168,7 @@ changes. It casts Call of Kin on Wanderers it sees within range.
   minutes, which would slow `npm test`): 23 and 34 are the cheapest of seeds
   21-45 now (17-18 minutes, Heron wins), 21 the cheapest Bison win (28
   minutes). With the new rules the sweep (seeds 1-20) has seed 7 running
-  past 60 minutes and Bison winning 12 of the other 19.
+  past 60 minutes and Bison winning 11 of the other 19.
 - **The combat performance test** ("2 x 150 Kin ... under 6 ms") failed once
   at 6.45 ms during a run with everything in parallel; on its own it runs at
   about 3 ms a tick, as before stage 12. Left as it is.
