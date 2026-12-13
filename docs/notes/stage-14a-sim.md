@@ -48,7 +48,7 @@ How much land the AIs hold (points of the walking graph, about 24,600 on the pla
 
 | Seed | 10 min land (Bison/Heron) | 20 min | 30 min | outposts at 20 min |
 |---|---|---|---|---|
-| 1 | 1097 / 1477 | 1613 / 1193 | (over) | 1 / 3 |
+| 1 | 1097 / 1477 | 1613 / 1193 | 1613 / 1003 | 1 / 2 |
 | 2 | 1024 / 1009 | 1024 / 1493 | 813 / 1477 | 1 / 1 |
 | 3 | 1153 / 1131 | 1422 / 1131 | 1445 / 1615 | 1 / 0 |
 | 4 | 1031 / 1019 | 1449 / 1556 | 1449 / 1525 | 1 / 1 |
@@ -128,7 +128,12 @@ and small ponds), so it stays at the prompt's one step.
     the best forest farther out (up to 2, none already near a forest).
   - A Dock with no shore in its land: a tower 3-6 steps from a claimable shore spot, then
     the Dock once it is finished.
-  - A failed search waits 60 s before the next.
+  - A failed search waits 60 s before the next, and so does a new outpost after the last
+  (one whose site the enemy tears down is not put straight back up: on island seed 3 one
+  AI re-placed the same tower 45 times in 4 minutes before this).
+- The Dock it claimed a shore for goes there as soon as the tower is finished, whatever
+  the sea check (which flips as Land Bridges come and go) says by then; without this the
+  island seed 3 winner never sailed (the `tests/full/islands.test.ts` canoe-wave check).
 - Outposts are not manned as watchtowers and don't count toward its tower plans.
 - Builders are only sent to sites on their own land mass (a Kin on an island can't reach a
   site and was being counted as wood on its way for ever, which stalled a whole match);
@@ -143,9 +148,9 @@ tribe still in the match at 10, 20 and 30 minutes (`army` in the sweep rows).
 ### 2 tribes, seeds 1-20, Normal
 | Seed | Before | After |
 |---|---|---|
-| 1 | Heron 31:21 | Bison 28:07 |
+| 1 | Heron 31:21 | Bison 43:37 |
 | 2 | Heron 25:32 | Heron 33:00 |
-| 3 | Heron 46:21 | Heron 44:09 |
+| 3 | Heron 46:21 | Heron 52:58 |
 | 4 | Heron 25:18 | Bison 46:19 |
 | 5 | Bison 37:08 | Bison 31:40 |
 | 6 | Heron 33:44 | Bison 37:31 |
@@ -160,12 +165,12 @@ tribe still in the match at 10, 20 and 30 minutes (`army` in the sweep rows).
 | 15 | Heron 37:53 | Heron 48:25 |
 | 16 | Bison 37:43 | Bison 30:28 |
 | 17 | Bison 44:27 | Heron 27:38 |
-| 18 | Heron 28:59 | Bison 45:30 |
+| 18 | Heron 28:59 | Bison 53:50 |
 | 19 | Heron 29:45 | Heron 30:33 |
 | 20 | Bison 57:58 | Heron 42:42 |
 | **wins** | **Bison 11, Heron 9** | **Bison 10, Heron 10** |
-| longest | 57:58 | 48:25 |
-| mean length | 36:30 | 34:00 |
+| longest | 57:58 | 53:50 |
+| mean length | 36:30 | 35:38 |
 
 Army per tribe still in (40 tribe-samples at 10 and 20 min; at 30 min only the matches
 still going):
@@ -173,7 +178,7 @@ still going):
 | | 10 min | 20 min | 30 min |
 |---|---|---|---|
 | before, mean | 6.8 | 7.5 | 8.5 (n 26) |
-| after, mean | 6.7 | 8.4 | 11.3 (n 28) |
+| after, mean | 6.7 | 8.4 | 11.0 (n 30) |
 | before, median | 7 | 8 | 8 |
 | after, median | 7 | 7 | 10 |
 | before, max | 9 | 21 | 22 |
@@ -193,28 +198,28 @@ Slot k plays colour k (Blue, Red, Yellow, Green), so the slot and colour counts 
 
 | Seed | Before | After |
 |---|---|---|
-| 1 | slot 3 61:02 | slot 3 68:53 |
-| 2 | slot 1 73:22 | slot 1 60:51 |
-| 3 | slot 1 71:23 | slot 0 68:47 |
-| 4 | slot 0 79:32 | slot 0 49:27 |
+| 1 | slot 3 61:02 | slot 0 61:50 |
+| 2 | slot 1 73:22 | slot 1 54:01 |
+| 3 | slot 1 71:23 | slot 3 70:47 |
+| 4 | slot 0 79:32 | slot 0 41:39 |
 | 5 | slot 3 66:40 | slot 0 65:05 |
-| 6 | slot 0 48:53 | slot 2 41:36 |
-| 7 | slot 2 49:22 | slot 2 42:26 |
-| 8 | slot 0 52:51 | slot 0 58:34 |
-| 9 | slot 3 53:58 | slot 3 51:26 |
-| 10 | slot 0 40:23 | slot 0 52:04 |
-| 11 | slot 1 35:50 | slot 1 57:30 |
-| 12 | slot 2 71:55 | slot 2 65:08 |
-| **wins, slots 0/1/2/3** | **4 / 3 / 2 / 3** | **5 / 2 / 3 / 2** |
-| longest | 79:32 | 68:53 |
-| mean length | 58:46 | 56:49 |
+| 6 | slot 0 48:53 | slot 2 42:27 |
+| 7 | slot 2 49:22 | slot 2 46:31 |
+| 8 | slot 0 52:51 | slot 2 61:51 |
+| 9 | slot 3 53:58 | slot 1 68:48 |
+| 10 | slot 0 40:23 | slot 0 46:40 |
+| 11 | slot 1 35:50 | slot 1 49:57 |
+| 12 | slot 2 71:55 | slot 2 44:05 |
+| **wins, slots 0/1/2/3** | **4 / 3 / 2 / 3** | **4 / 3 / 4 / 1** |
+| longest | 79:32 | 70:47 |
+| mean length | 58:46 | 54:28 |
 
-All within 90 minutes; no slot or colour wins more than 5 (slot 0, Blue, is at the limit).
+All within 90 minutes; no slot or colour wins more than 4.
 
 | Army per tribe still in (48 samples each) | 10 min | 20 min | 30 min |
 |---|---|---|---|
 | before, mean / median / max | 7.1 / 8 / 9 | 6.7 / 8 / 17 | 6.8 / 6 / 21 |
-| after, mean / median / max | 6.9 / 8 / 9 | 6.7 / 7 / 16 | 8.8 / 8 / 28 |
+| after, mean / median / max | 6.9 / 8 / 9 | 7.0 / 7 / 16 | 8.2 / 7 / 28 |
 
 Re-recorded: `tests/sim/rivalry-recorded.json`, `tools/balance/latest.jsonl`,
 `tests/sim/ffa-recorded.json`, `tools/balance/ffa-latest.jsonl` (the rows now carry `army`).
