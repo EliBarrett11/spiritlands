@@ -13,14 +13,15 @@
 // - Walking there they have JOB_TRAINLINE and KIN_MOVING; on their spot,
 //   KIN_QUEUING (`jobNode` is the spot, `site` the lodge).
 // - When no one is inside, the Kin at the front (standing at the door) goes
-//   in and pays the unit's wood then. Without the wood it waits at the front
-//   (waitingForWood). The unit comes out of the door trainTicks later (the
-//   Hard rival's trainPercent applies).
+//   in. Stage 14a: training costs no wood (before, it paid the unit's wood
+//   here, or waited at the door with a log over its head). The unit comes out
+//   of the door trainTicks later (the Hard rival's trainPercent applies).
 // - A Kin in the line given any other order (or fleeing, converted, killed)
 //   leaves it, and those behind step up to their new spots. A Kin that fled
 //   from the line joins it again at the back once it stops running.
 // - If the lodge burns down or is wrecked, the line breaks up (the Kin go
-//   idle) and the unit inside is lost.
+//   idle) and (stage 14a) the Kin inside comes out of the door, still a Kin
+//   (lodges.ts wreckLodge).
 // - Train (building, count) is a shortcut: it sends the `count` nearest free
 //   Kin of the tribe (idle, gathering without a log, walking home, or resting
 //   in a lodge that keeps one inside) to the line the same way.
@@ -36,7 +37,6 @@ import {
 } from './kin';
 import { PATH_GOAL } from './pathfind';
 import { isActive } from './spirit';
-import { takeWoodNear } from './woodpiles';
 import type { PlayerId } from './commands';
 import { free } from './solid';
 import { lodgeById, nearestFreeKin } from './lodges';
@@ -211,13 +211,13 @@ export function lineArrived(w: World, k: Kin): boolean {
   return true;
 }
 
-/** Whether a Kin is at the front of its line, ready to go in, but its tribe hasn't the wood (the client shows a log). */
-export function waitingForWood(w: World, k: Kin): boolean {
-  if (k.job !== JOB_TRAINLINE || k.state !== KIN_QUEUING) return false;
-  const l = trainingLodge(w, k.site);
-  if (!l || l.line[0] !== k.id || l.trainTimer > 0) return false;
-  const tribe = w.tribes[l.tribe];
-  return !!tribe && tribe.wood < BUILDING_TYPES[l.btype]!.trainWood;
+/**
+ * Before stage 14a: whether a Kin at the front of its line was waiting for
+ * the wood to train. Training costs no wood now, so never (kept so old
+ * callers compile; the client no longer shows a log).
+ */
+export function waitingForWood(_w: World, _k: Kin): boolean {
+  return false;
 }
 
 /** The lodge is gone or wrecked: everyone in its line goes idle. */
@@ -260,7 +260,7 @@ function finishTraining(w: World, l: Lodge): void {
 /**
  * One tick of a finished unit lodge's training (after the unit update): the
  * line is tidied and its Kin sent on to their spots, the unit inside counts
- * down and comes out, and the Kin at the front goes in if it can pay.
+ * down and comes out, and the Kin at the front goes in.
  */
 export function updateTraining(w: World, l: Lodge): void {
   tidyLine(w, l);
@@ -269,17 +269,15 @@ export function updateTraining(w: World, l: Lodge): void {
     const k = inLine(w, l, l.line[0]!)!;
     if (k.state === KIN_QUEUING) {
       if (within(w.graph, k.node, l.door, 15)) {
+        // (Stage 14a: no wood; it goes straight in.)
         const type = BUILDING_TYPES[l.btype]!;
         const tribe = w.tribes[l.tribe]!;
-        if (tribe.wood >= type.trainWood) {
-          tribe.woodUsed += takeWoodNear(w, tribe.id, l.node, type.trainWood);
-          l.line.shift();
-          // The Hard rival trains faster (stage 7): trainPercent of the normal time.
-          l.trainTimer = Math.max(1, idiv(type.trainTicks * tribe.trainPercent, 100));
-          l.trainee = k.id;
-          w.events.push({ type: 'trainStart', lodge: l.id, node: l.door });
-          removeEntity(w.entities, k);
-        }
+        l.line.shift();
+        // The Hard rival trains faster (stage 7): trainPercent of the normal time.
+        l.trainTimer = Math.max(1, idiv(type.trainTicks * tribe.trainPercent, 100));
+        l.trainee = k.id;
+        w.events.push({ type: 'trainStart', lodge: l.id, node: l.door });
+        removeEntity(w.entities, k);
       } else if (--k.timer <= 0) {
         // Not at the door (its way was blocked): try again now and then.
         k.timer = LINE_RETRY_TICKS;

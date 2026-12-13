@@ -25,7 +25,7 @@ export interface TribeStats {
   built: number;
   /** Finished buildings wrecked (raided, or sculpted away). */
   buildingsLost: number;
-  /** Kin who went into a training lodge (each becomes one warrior, unless the lodge burns first). */
+  /** Kin who went into a training lodge (each becomes one warrior; stage 14a: one let out of a wrecked lodge is taken off again). */
   enlisted: number;
   /** Warriors trained (came out of a lodge). */
   trained: number;
@@ -114,6 +114,8 @@ function countEvents(w: World, events: readonly SimEvent[]): void {
       case 'lodgeDone': { const t = tribeOfEntity(w, ev.lodge); if (t) t.stats.built++; break; }
       case 'lodgeWrecked': { const t = tribeOfEntity(w, ev.lodge); if (t) t.stats.buildingsLost++; break; }
       case 'trainStart': { const t = tribeOfEntity(w, ev.lodge); if (t) t.stats.enlisted++; break; }
+      // (Stage 14a: the lodge was wrecked with a Kin training inside: it came back out, a Kin again.)
+      case 'trainCancelled': { const t = tribeOfEntity(w, ev.lodge); if (t) t.stats.enlisted--; break; }
       // Stage 11b.
       case 'vehicleBuilt': { const t = w.tribes[ev.tribe]; if (t) { if (ev.kind === KIND_CANOE) t.stats.canoesBuilt++; else t.stats.balloonsBuilt++; } break; }
       case 'vehicleWrecked': { const t = w.tribes[ev.tribe]; if (t) { if (ev.kind === KIND_CANOE) t.stats.canoesLost++; else t.stats.balloonsLost++; } break; }

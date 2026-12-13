@@ -1,5 +1,5 @@
 // Stage 10: training lines. Kin queue at a unit lodge's door, go in one at a
-// time, pay the wood as they go in, and leave the line when given other orders.
+// time (stage 14a: paying no wood), and leave the line when given other orders.
 import { describe, expect, it } from 'vitest';
 import { step } from '../../src/sim/state';
 import { KIND_KIN, ROLE_KIN, ROLE_SPEAR, type Kin, type Lodge } from '../../src/sim/entities';
@@ -51,7 +51,7 @@ describe('line spots', () => {
 });
 
 describe('training lines', () => {
-  it('Kin sent queue in order, go in one at a time and pay their wood as they go in', () => {
+  it('Kin sent queue in order and go in one at a time (stage 14a: no wood)', () => {
     const { L, l, kin } = setup(4, 30);
     const sent = kin.slice(0, 3);
     order(L, 0, { type: 'QueueTrain', units: ids(sent), building: l.id });
@@ -70,9 +70,9 @@ describe('training lines', () => {
       for (const e of L.s.events) {
         if (e.type === 'trainStart') {
           starts++;
-          // The one in front went in, and paid then.
+          // The one in front went in (stage 14a: paying nothing).
           order0.push(l.trainee);
-          expect(L.s.tribes[0]!.woodUsed - woodUsed0).toBe(starts * SPEAR_WOOD);
+          expect(L.s.tribes[0]!.woodUsed - woodUsed0).toBe(0);
         }
       }
       maxInside = Math.max(maxInside, l.trainTimer > 0 ? 1 : 0);
@@ -88,44 +88,47 @@ describe('training lines', () => {
     expect(l.queue).toBe(0);
   }, 30000);
 
-  it('the front Kin waits for wood, then goes in', () => {
+  it('stage 14a: the front Kin goes in at once with no wood in store, and nobody waits for wood', () => {
     const { L, l, kin } = setup(2, 0);
     order(L, 0, { type: 'QueueTrain', units: ids(kin), building: l.id });
-    run(L, 400, () => kin[0]!.state === KIN_QUEUING && kin[1]!.state === KIN_QUEUING);
-    // Keep the piles empty (gatherers bring logs home).
-    run(L, 100, () => { setWood(L, 0); return false; });
-    expect(l.trainTimer).toBe(0);
-    expect(l.line).toEqual(ids(kin));
-    expect(waitingForWood(L.s, kin[0]!)).toBe(true);
-    expect(waitingForWood(L.s, kin[1]!)).toBe(false);
-    expect(L.events.some((e) => e.type === 'trainStart')).toBe(false);
-    setWood(L, SPEAR_WOOD);
-    run(L, 2);
+    const used = L.s.tribes[0]!.woodUsed;
+    let emptied = 0;
+    run(L, 600, () => {
+      const before = L.s.tribes[0]!.woodUsed;
+      setWood(L, 0);
+      emptied += L.s.tribes[0]!.woodUsed - before;
+      for (const k of kin) if (!k.dead) expect(waitingForWood(L.s, k)).toBe(false);
+      return l.trainTimer > 0;
+    });
     expect(l.trainTimer).toBeGreaterThan(0);
     expect(l.trainee).toBe(kin[0]!.id);
     expect(kin[0]!.dead).toBe(1);
     expect(l.line).toEqual([kin[1]!.id]);
+    expect(L.s.tribes[0]!.woodUsed - emptied).toBe(used);
+    expect(SPEAR_WOOD).toBe(0);
   }, 30000);
 
   it('a Kin given another order leaves the line and those behind step up', () => {
-    const { L, l, kin } = setup(4, 0);
-    order(L, 0, { type: 'QueueTrain', units: ids(kin), building: l.id });
-    run(L, 400, () => kin.every((k) => k.state === KIN_QUEUING));
-    run(L, 5, () => { setWood(L, 0); return false; });
+    // (Stage 14a: the first goes straight in; a very slow training keeps the rest waiting in line.)
+    const { L, l, kin: all } = setup(5, 0);
+    L.s.tribes[0]!.trainPercent = 100000;
+    order(L, 0, { type: 'QueueTrain', units: ids(all), building: l.id });
+    const kin = all.slice(1);
+    run(L, 600, () => l.trainee === all[0]!.id && kin.every((k) => k.state === KIN_QUEUING));
     const spots = lineSpots(L.s, l);
     expect(kin.map((k) => k.jobNode)).toEqual(spots.slice(0, 4));
     order(L, 0, { type: 'MoveUnits', units: [kin[1]!.id], face: L.face, i: 40, j: 40 });
-    run(L, 2, () => { setWood(L, 0); return false; });
+    run(L, 2);
     expect(kin[1]!.job).toBe(JOB_MOVE);
     expect(l.line).toEqual([kin[0]!.id, kin[2]!.id, kin[3]!.id]);
     expect(kin[2]!.jobNode).toBe(spots[1]);
     expect(kin[3]!.jobNode).toBe(spots[2]);
-    run(L, 200, () => { setWood(L, 0); return kin[2]!.state === KIN_QUEUING && kin[3]!.state === KIN_QUEUING; });
+    run(L, 200, () => kin[2]!.state === KIN_QUEUING && kin[3]!.state === KIN_QUEUING);
     expect(within(L.s.graph, kin[2]!.node, spots[1]!, 10)).toBe(true);
     // Gathering takes one out too.
     order(L, 0, { type: 'GatherTree', units: [kin[0]!.id], tree: -1 });
     order(L, 0, { type: 'Pray', units: [kin[0]!.id] });
-    run(L, 2, () => { setWood(L, 0); return false; });
+    run(L, 2);
     expect(l.line).toEqual([kin[2]!.id, kin[3]!.id]);
     expect(kin[2]!.jobNode).toBe(spots[0]);
   }, 30000);
