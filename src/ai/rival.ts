@@ -52,23 +52,34 @@
 //     (GuardCaller): they keep round her and fight what comes near her, until
 //     the wave is over.
 //
-//   Spells (stage 9; difficulty.ts lists which spells each level may cast)
-//   - Only spells the difficulty allows, the tribe has unlocked and the mana
-//     covers; on Normal at most tier3PerWave tier-3 spells a wave; Fire
-//     Mountain (Hard) at most once a wave, and while it is awake and not yet
-//     cast this wave she keeps its mana (only Spirit Bolt may dip into it).
-//   - With the wave, in order (spellAtFight): Fire Mountain on the enemy
-//     building nearest their circle, if she is within MOUNTAIN_WALK cells of
-//     range; Spirit Ward on her wave as the fighting starts; Sky Spear on
-//     Truthsingers, then Emberthrowers; Stinging Swarm on enemies fighting her
-//     warriors, or on a lodge full of enemy Kin; Earthshake and Whirlwind on
-//     clusters of CLUSTER_MIN enemy buildings; Sky Spear on an enemy building;
-//     Spirit Bolt on the biggest cluster of enemy units.
+//   Spells (stage 9; stage 12: charging; difficulty.ts has each level's plan)
+//   - Charging (chargeList): only spells of its difficulty, at most
+//     `charging` at once, none full: the ones it needs now (Call of Kin with
+//     Wanderers known, Land Bridge with a wave cut off by water, Level Ground
+//     with no room to build), then (Hard, from 10 minutes) one great spell
+//     and nothing else beside it but those needs, then its plan's spells for the
+//     time of the match.
+//   - Casting: only with a stored charge; on Normal at most tier3PerWave
+//     tier-3 spells a wave; Fire Mountain (Hard) at most once a wave.
+//   - With the wave: Mist Veil on it in its first VEIL_SETOUT after it
+//     leaves the gathering point (veilWave). Then, in order (spellAtFight):
+//     Fire Mountain on the enemy building nearest their circle, if she is
+//     within MOUNTAIN_WALK cells of range; Night Raptor once the enemy has
+//     RAPTOR_WARRIORS warriors in the field; Spirit Ward on her wave as it
+//     comes within WARD_FIGHT cells of enemy warriors; Sky Spear on
+//     Truthsingers, then Emberthrowers; Trance Song on the biggest group of
+//     enemy followers in reach (TRANCE_MIN); Stinging Swarm on enemies
+//     fighting her warriors, or on a lodge full of enemy Kin; Earthshake,
+//     Ember Rain and Whirlwind on clusters of CLUSTER_MIN enemy buildings;
+//     Sea's Hunger on HUNGER_MIN enemy buildings near water; Sky Spear on an
+//     enemy building; Spirit Bolt on the biggest cluster of enemy units.
 //   - Fairness: never with any of her own buildings in the area, never with
 //     as many of her own units as enemies (a spell on buildings: none of hers).
-//   - At home (homeSpells): Sinking Mire in front of an enemy wave coming in,
-//     and Level Ground when there is no room left to build. Land Bridge when
-//     water cuts the army off from its target.
+//   - At home (homeSpells): Sinking Mire in front of an enemy wave coming in;
+//     Night Raptor and Trance Song (TRANCE_HOME_MIN) on enemies near home;
+//     Level Ground when there is no room left to build; Call of Kin on groups
+//     of Wanderers (CALL_GROUP). Land Bridge when water cuts the army off
+//     from its target.
 //
 //   Fog of war (stage 10)
 //   - It sees only what its tribe sees (fog.ts visibleTo): enemy units,
@@ -103,7 +114,7 @@ import { isqrt } from '../sim/fixed';
 import { nodeHeight } from '../sim/pathfind';
 import {
   type Kin, type Lodge, type Vehicle, CANOE_SEATS, KIND_BALLOON, KIND_CANOE, VEH_IDLE, vehiclesOf, KIND_CIRCLE, KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_CALLER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SPEAR, ROLE_TRUTH,
-  ROLE_WANDERER,
+  ROLE_WANDERER, isRaptor as isRaptorUnit,
 } from '../sim/entities';
 import { TREE_FULL } from '../sim/trees';
 import {
@@ -217,7 +228,7 @@ export const RAID_OUTLYING = 8;
 
 // --- stage 9: spells
 /** Spirit Ward goes up once an enemy warrior is this close (cells) to the wave, on at least WARD_MIN of it. */
-export const WARD_FIGHT = 6;
+export const WARD_FIGHT = 9;
 export const WARD_MIN = 3;
 /** Stinging Swarm: on at least SWARM_MIN enemies with her warriors within SWARM_FIGHT cells, or a lodge with SWARM_LODGE_MIN Kin in. */
 export const SWARM_MIN = 3;
@@ -240,6 +251,19 @@ export const MIRE_INNER = 7;
 export const LEVEL_MIN = 7;
 /** Stage 12: enemy warriors in the field (seen) for Night Raptor, to cast it and (Hard) to save for it rather than Fire Mountain. */
 export const RAPTOR_WARRIORS = 10;
+/** Stage 12 (Hard): it saves for Night Raptor if it saw RAPTOR_WARRIORS enemy warriors in the field this recently. */
+export const ARMY_SEEN_FOR = 3 * 60 * SECOND;
+/** Stage 12: Mist Veil goes on a wave in its first VEIL_SETOUT after it leaves the gathering point, on spots with VEIL_MIN members not yet veiled. */
+export const VEIL_SETOUT = 20 * SECOND;
+export const VEIL_MIN = 3;
+/** Stage 12: Trance Song on the biggest group of enemy followers in reach, of at least TRANCE_MIN (TRANCE_HOME_MIN at home). */
+export const TRANCE_MIN = 3;
+export const TRANCE_HOME_MIN = 5;
+/** Stage 12: Sea's Hunger on HUNGER_MIN or more enemy buildings with water within HUNGER_WATER cells. */
+export const HUNGER_MIN = 2;
+export const HUNGER_WATER = 5;
+/** Stage 12: Call of Kin on a group of CALL_GROUP Wanderers (on fewer only with every charge stored). */
+export const CALL_GROUP = 2;
 
 // --- stage 10: fog of war, scouting and healing
 /** A scout (a Kin) sets out this long into the match when no enemy building is known. */
@@ -413,6 +437,8 @@ export class RivalAI {
   boats: number[] = [];
   /** Stage 11b: one passenger left in each canoe that has landed a wave, to sail it home (phase 0 out, 1 going home, 2 getting off). */
   rowers: { vehicle: number; unit: number; phase: number }[] = [];
+  /** Stage 12: the last tick it saw RAPTOR_WARRIORS or more enemy warriors in the field (-1: never). */
+  armySeenAt = -1;
   /** Stage 11b: waves sent by canoe (for tests and the sweep). */
   canoeWaves = 0;
   /** Stage 11b (Hard): the balloon raid under way, if any (phase 0 boarding, 1 flying to land). */
@@ -606,6 +632,7 @@ export class RivalAI {
     }
 
     // Stage 12: what to charge, now the wave, the Wanderers and the building plans are up to date.
+    if (this.diff.great.length > 0 && this.enemyWarriors(m, tribe.id) >= RAPTOR_WARRIORS) this.armySeenAt = m.tick;
     this.chargingPlan(m, tribe, out);
 
     // Warriors at home (not in the group, the raid or the tower) go and guard it.
@@ -1163,6 +1190,7 @@ export class RivalAI {
   /** With the wave: spells on the fight, a bridge over water, else follow the group. */
   private callerOrders(m: MatchState, tribe: number, mana: number, caller: Kin, out: CommandPayload[]): void {
     const topo = m.graph.topo;
+    if (this.veilWave(m, tribe, caller, out)) return;
     if (this.spellAtFight(m, tribe, mana, caller, -1, out)) return;
     const goalNode = this.goalNode(m, this.goal);
     const building = m.effects.some((fx) => fx.tribe === tribe && fx.spell === SPELL_BRIDGE);
@@ -1210,8 +1238,8 @@ export class RivalAI {
    * across it, Level Ground with no room to build), then (Hard, from
    * `greatFrom`) one great spell, then its plan's spells for this stage of the
    * match, then the later stages' (so it keeps charging while it can). Only
-   * spells of `diff.spells`. Saving for a great spell, it charges only half
-   * as many others beside it.
+   * spells of `diff.spells`. Saving for a great spell, it charges nothing
+   * else but what it needs now.
    */
   chargeList(m: MatchState, t: Tribe): number[] {
     const d = this.diff;
@@ -1227,8 +1255,9 @@ export class RivalAI {
     if (this.noRoom) add(SPELL_LEVEL);
     const great = this.greatPick(m, t);
     if (great > 0) {
+      // Saving: all the income not needed now goes to it.
       add(great);
-      room = Math.max(want.length, Math.ceil(d.charging / 2) + 1);
+      room = want.length;
     }
     let stage = 0;
     for (let k = 0; k < d.plan.length; k++) if (m.tick >= d.plan[k]!.from) stage = k;
@@ -1240,8 +1269,8 @@ export class RivalAI {
   /**
    * Stage 12 (Hard): the great spell to save toward now (0: none): none
    * before `greatFrom` or while one is stored; the one it has started on, if
-   * any; else Night Raptor if the enemy has RAPTOR_WARRIORS warriors in the
-   * field, Fire Mountain if not.
+   * any; else Night Raptor if it has seen RAPTOR_WARRIORS enemy warriors in
+   * the field within ARMY_SEEN_FOR, Fire Mountain if not.
    */
   greatPick(m: MatchState, t: Tribe): number {
     const d = this.diff;
@@ -1250,7 +1279,7 @@ export class RivalAI {
     let best = 0;
     for (const sp of d.great) if (t.progress[sp]! > 0 && (best === 0 || t.progress[sp]! > t.progress[best]!)) best = sp;
     if (best > 0) return best;
-    if (d.great.includes(SP.SPELL_RAPTOR) && this.enemyWarriors(m, t.id) >= RAPTOR_WARRIORS) return SP.SPELL_RAPTOR;
+    if (d.great.includes(SP.SPELL_RAPTOR) && this.armySeenAt >= 0 && m.tick - this.armySeenAt <= ARMY_SEEN_FOR) return SP.SPELL_RAPTOR;
     return d.great.includes(SPELL_MOUNTAIN) ? SPELL_MOUNTAIN : d.great[0]!;
   }
 
@@ -1322,12 +1351,11 @@ export class RivalAI {
 
   /**
    * Spells on a fight, from where she stands (within `nearHome` cells of home
-   * if that isn't -1), in order: Fire Mountain on the enemy's home (Hard),
-   * Spirit Ward on her wave as the fighting starts, Sky Spear on Truthsingers
-   * and Emberthrowers, Stinging Swarm on enemies fighting her warriors or on
-   * lodges full of enemy Kin, Whirlwind and Earthshake on clusters of enemy
-   * buildings, Sky Spear on enemy buildings, then Spirit Bolt on the biggest
-   * cluster. Never where her own units would be as many as the enemies hit
+   * if that isn't -1), in the order the header lists them (Fire Mountain,
+   * Night Raptor, Spirit Ward, Sky Spear on Truthsingers and Emberthrowers,
+   * Trance Song, Stinging Swarm, Earthshake, Ember Rain and Whirlwind on
+   * clusters of buildings, Sea's Hunger, Sky Spear on a building, then Spirit
+   * Bolt on the biggest cluster). Never where her own units would be as many as the enemies hit
    * (a spell on buildings: none of hers there at all), never on her own buildings.
    */
   private spellAtFight(m: MatchState, tribe: number, mana: number, caller: Kin, nearHome: number, out: CommandPayload[]): boolean {
@@ -1352,7 +1380,9 @@ export class RivalAI {
         if (fair(c, true)) { if (this.cast(m, SPELL_MOUNTAIN, target, c, out)) return true; }
       }
     }
-    // Spirit Ward on her wave as the fighting starts (its dome on the most of them).
+    // Stage 12: Night Raptor once the enemy has RAPTOR_WARRIORS warriors in the field.
+    if (this.raptorAt(m, tribe, v, reach, out)) return true;
+    // Spirit Ward on her wave about to meet the enemy (its dome on the most of them).
     if (nearHome < 0 && this.phase === PHASE_ATTACK && this.may(m, tribe, SPELL_WARD, mana)) {
       const group = this.members(m, tribe, this.group);
       const r2 = stepsChord2(m.graph, SP.WARD_RADIUS * 10);
@@ -1380,6 +1410,8 @@ export class RivalAI {
         }
       }
     }
+    // Stage 12: Trance Song on the biggest group of enemy followers in reach.
+    if (this.tranceAt(m, tribe, v, reach, TRANCE_MIN, out)) return true;
     // Stinging Swarm on enemies fighting her warriors, or on a lodge full of enemy Kin.
     if (this.may(m, tribe, SPELL_SWARM, mana)) {
       const near2 = stepsChord2(m.graph, SWARM_FIGHT * 10);
@@ -1399,8 +1431,9 @@ export class RivalAI {
       }
       if (bestC) { if (this.cast(m, SPELL_SWARM, best, bestC, out)) return true; }
     }
-    // Whirlwind and Earthshake on clusters of enemy buildings.
-    for (const [spell, tenths] of [[SPELL_SHAKE, SP.SHAKE_RADIUS * 10], [SPELL_WHIRL, WHIRL_COUNT_TENTHS]] as const) {
+    // Earthshake, Ember Rain (stage 12) and Whirlwind on clusters of enemy buildings.
+    const clusters = [[SPELL_SHAKE, SP.SHAKE_RADIUS * 10], [SP.SPELL_EMBER, (SP.EMBER_RADIUS + SP.EMBER_HIT_CELLS) * 10], [SPELL_WHIRL, WHIRL_COUNT_TENTHS]] as const;
+    for (const [spell, tenths] of clusters) {
       if (!this.may(m, tribe, spell, mana)) continue;
       let best = -1, bestC: AreaCount | null = null;
       for (const l of v.enemyLodges) {
@@ -1409,6 +1442,11 @@ export class RivalAI {
         if (c.enemyLodges >= CLUSTER_MIN && fair(c, true) && (!bestC || c.enemyLodges > bestC.enemyLodges)) { best = l.node; bestC = c; }
       }
       if (bestC) { if (this.cast(m, spell, best, bestC, out)) return true; }
+    }
+    // Stage 12: Sea's Hunger on enemy buildings near water.
+    if (this.may(m, tribe, SP.SPELL_HUNGER, mana)) {
+      const spot = this.hungerTarget(m, v, reach);
+      if (spot && this.cast(m, SP.SPELL_HUNGER, spot.node, spot.c, out)) return true;
     }
     // Sky Spear on an enemy building (not already alight).
     if (this.may(m, tribe, SPELL_SKY, mana)) {
@@ -1422,12 +1460,106 @@ export class RivalAI {
     if (this.may(m, tribe, SPELL_BOLT, mana)) {
       const bolt = this.boltTarget(m, tribe, caller, mana, nearHome);
       if (bolt) {
-        this.spellOrders.push({ tick: m.tick, spell: SPELL_BOLT, enemyLodges: 0, ownLodges: 0, ...bolt });
+        this.spellOrders.push({ tick: m.tick, spell: SPELL_BOLT, enemyLodges: 0, ...bolt });
         out.push({ type: 'CastSpell', spell: SPELL_IDS[SPELL_BOLT], ...gridOf(m, bolt.node) });
         return true;
       }
     }
     return false;
+  }
+
+  /**
+   * Stage 12: Night Raptor, once the enemy has RAPTOR_WARRIORS warriors in
+   * the field that she can see: on the enemy warrior in reach with the most
+   * enemy warriors round it (the bird hunts from there). It hurts only
+   * enemies, but she still keeps to the fairness rule for the area.
+   */
+  private raptorAt(m: MatchState, tribe: number, v: Sight, reach: (spell: number, u: number) => boolean, out: CommandPayload[]): boolean {
+    if (!this.may(m, tribe, SP.SPELL_RAPTOR, 0)) return false;
+    const warriors = v.enemies.filter(isWarrior);
+    if (warriors.length < RAPTOR_WARRIORS) return false;
+    const topo = m.graph.topo;
+    const near2 = stepsChord2(m.graph, 40);
+    let best = -1, bestN = 0, bestC: AreaCount | null = null;
+    for (const e of warriors) {
+      if (!reach(SP.SPELL_RAPTOR, e.node)) continue;
+      let n = 0;
+      for (const o of warriors) if (chord2(topo, e.node, o.node) <= near2) n++;
+      if (n <= bestN) continue;
+      const c = this.countAt(m, v, e.node, 40);
+      if (c.ownLodges === 0 && c.own < c.enemies) { best = e.node; bestN = n; bestC = c; }
+    }
+    return !!bestC && this.cast(m, SP.SPELL_RAPTOR, best, bestC, out);
+  }
+
+  /**
+   * Stage 12: Trance Song on the enemy follower in reach with the most enemy
+   * followers it could take round it (not Spiritcallers, not warded), at
+   * least `min`, never with as many of hers there.
+   */
+  private tranceAt(m: MatchState, tribe: number, v: Sight, reach: (spell: number, u: number) => boolean, min: number, out: CommandPayload[]): boolean {
+    if (!this.may(m, tribe, SP.SPELL_TRANCE, 0)) return false;
+    const topo = m.graph.topo;
+    const r2 = stepsChord2(m.graph, SP.TRANCE_RADIUS * 10);
+    const takeable = v.enemies.filter((e) => e.role !== ROLE_CALLER && e.ward === 0 && e.song === 0 && !isRaptorUnit(e));
+    let best = -1, bestC: AreaCount | null = null;
+    for (const e of takeable) {
+      if (!reach(SP.SPELL_TRANCE, e.node)) continue;
+      let n = 0;
+      for (const o of takeable) if (chord2(topo, e.node, o.node) <= r2) n++;
+      if (n < min || (bestC && n <= bestC.enemies)) continue;
+      const c = this.countAt(m, v, e.node, SP.TRANCE_RADIUS * 10);
+      if (c.ownLodges === 0 && c.own < n) { best = e.node; bestC = { ...c, enemies: n }; }
+    }
+    return !!bestC && this.cast(m, SP.SPELL_TRANCE, best, bestC, out);
+  }
+
+  /**
+   * Stage 12: Sea's Hunger's spot: the enemy building in reach, with water
+   * within HUNGER_WATER cells, whose round area holds the most enemy
+   * buildings (HUNGER_MIN or more), with none of hers and none of her units.
+   */
+  hungerTarget(m: MatchState, v: Sight, reach: (spell: number, u: number) => boolean): { node: number; c: AreaCount } | null {
+    let best: { node: number; c: AreaCount } | null = null;
+    for (const l of v.enemyLodges) {
+      if (!reach(SP.SPELL_HUNGER, l.node) || m.locked[l.node]) continue;
+      // (A building is wrecked if any of its footprint is in the area: counted a cell further out.)
+      const c = this.countAt(m, v, l.node, (SP.HUNGER_RADIUS + 1) * 10);
+      if (c.enemyLodges < HUNGER_MIN || c.ownLodges > 0 || c.own > 0 || (best && c.enemyLodges <= best.c.enemyLodges)) continue;
+      let wet = false;
+      bfs(m.graph, l.node, HUNGER_WATER, (u) => {
+        if (!land(m, u)) wet = true;
+        return !wet;
+      });
+      if (wet) best = { node: l.node, c };
+    }
+    return best;
+  }
+
+  /**
+   * Stage 12: Mist Veil on a wave setting out: in its first VEIL_SETOUT
+   * after leaving the gathering point (and before it meets enemy warriors),
+   * on the member with the most unveiled members within VEIL_RADIUS
+   * (VEIL_MIN or more). From home she casts it only if the spot is near.
+   */
+  private veilWave(m: MatchState, tribe: number, caller: Kin, out: CommandPayload[]): boolean {
+    if (this.phase !== PHASE_ATTACK || this.bySea || m.tick - this.phaseTick > VEIL_SETOUT) return false;
+    if (!this.may(m, tribe, SP.SPELL_VEIL, 0)) return false;
+    const topo = m.graph.topo;
+    const group = this.members(m, tribe, this.group);
+    const v = this.sight(m, tribe);
+    const fight2 = stepsChord2(m.graph, WARD_FIGHT * 10);
+    if (group.some((k) => v.enemies.some((e) => isWarrior(e) && chord2(topo, k.node, e.node) <= fight2))) return false;
+    const r2 = stepsChord2(m.graph, SP.VEIL_RADIUS * 10);
+    const far2 = stepsChord2(m.graph, (SP.VEIL_RANGE + (this.withCaller ? 6 : 2)) * 10);
+    let best = -1, bestN = 0;
+    for (const k of group) {
+      if (k.veil > 0 || chord2(topo, caller.node, k.node) > far2) continue;
+      let n = 0;
+      for (const o of group) if (o.veil === 0 && chord2(topo, k.node, o.node) <= r2) n++;
+      if (n > bestN) { best = k.node; bestN = n; }
+    }
+    return best >= 0 && bestN >= VEIL_MIN && this.cast(m, SP.SPELL_VEIL, best, { enemies: 0, own: bestN, enemyLodges: 0, ownLodges: 0 }, out);
   }
 
   /** Fire Mountain's spot: the enemy building nearest their Spirit Circle but clear of it (its ground can't move). */
@@ -1480,6 +1612,13 @@ export class RivalAI {
         }
       }
     }
+    // Stage 12: enemies within MIRE_WATCH cells of home: Night Raptor (once the enemy has
+    // RAPTOR_WARRIORS warriors in the field) and Trance Song on a big group (TRANCE_HOME_MIN).
+    const watch2 = stepsChord2(m.graph, MIRE_WATCH * 10);
+    const homeReach = (spell: number, u: number) =>
+      chord2(topo, home, u) <= watch2 && chord2(topo, caller.node, u) <= stepsChord2(m.graph, (SPELL_RANGE[spell]! + 4) * 10);
+    if (this.raptorAt(m, tribe, v, homeReach, out)) return true;
+    if (this.tranceAt(m, tribe, v, homeReach, TRANCE_HOME_MIN, out)) return true;
     // (No other spells at home: as in stage 7, she fights with her waves. Casting at every
     // raid on home made attacks stall and matches run past an hour.)
     // No room to build: level the first empty patch of land.
@@ -1518,7 +1657,7 @@ export class RivalAI {
    * as enemies. Null if nowhere is worth it or the mana isn't there.
    */
   boltTarget(m: MatchState, tribe: number, caller: Kin, mana: number, nearHome = -1):
-    { node: number; enemies: number; own: number; singer?: boolean } | null {
+    { node: number; enemies: number; own: number; ownLodges: number; singer?: boolean } | null {
     void mana;
     if (!this.diff.spells.includes(SPELL_BOLT) || chargesOf(m.tribes[tribe]!, SPELL_BOLT) < 1) return null;
     const topo = m.graph.topo;
@@ -1528,16 +1667,21 @@ export class RivalAI {
     const hit2 = stepsChord2(m.graph, BOLT_COUNT_TENTHS);
     const enemies: Kin[] = [];
     const own: Kin[] = [];
+    // Stage 12: the bolt damages and lights buildings, so none of hers within its reach plus a footprint.
+    const ownLodges: Lodge[] = [];
+    const lodge2 = stepsChord2(m.graph, BOLT_COUNT_TENTHS + 20);
     for (const e of m.entities.list) {
+      if (e.kind === KIND_LODGE && !e.dead && !e.wreck && e.tribe === tribe) ownLodges.push(e);
       if (e.kind !== KIND_KIN || e.dead || !isActive(e) || e.state === KIN_HOME || e.state === KIN_TOWER || e.tribe < 0) continue;
       if (e.tribe === tribe) own.push(e);
       else if (e.role !== ROLE_WANDERER && visibleTo(m, tribe, e)) enemies.push(e);
     }
-    let best: { node: number; enemies: number; own: number; singer?: boolean } | null = null;
+    let best: { node: number; enemies: number; own: number; ownLodges: number; singer?: boolean } | null = null;
     let bestScore = 0;
     for (const c of enemies) {
       if (chord2(topo, caller.node, c.node) > range2) continue;
       if (nearHome >= 0 && chord2(topo, home, c.node) > home2) continue;
+      if (ownLodges.some((l) => chord2(topo, c.node, l.node) <= lodge2)) continue;
       let ne = 0, no = 0;
       for (const e of enemies) if (chord2(topo, c.node, e.node) <= hit2) ne++;
       for (const e of own) if (chord2(topo, c.node, e.node) <= hit2) no++;
@@ -1545,7 +1689,7 @@ export class RivalAI {
       // Enemy Truthsingers first: they would take her warriors.
       const singer = c.role === ROLE_TRUTH;
       const score = ne * 2 - no * 3 + (singer ? 100 : 0);
-      if (score > bestScore) { best = { node: c.node, enemies: ne, own: no, ...(singer ? { singer } : {}) }; bestScore = score; }
+      if (score > bestScore) { best = { node: c.node, enemies: ne, own: no, ownLodges: 0, ...(singer ? { singer } : {}) }; bestScore = score; }
     }
     return best;
   }
@@ -1615,18 +1759,43 @@ export class RivalAI {
       const d = chord2(m.graph.topo, home, node);
       if (d <= r2 && (best < 0 || d < bestD || (d === bestD && id < bestId))) { best = node; bestId = id; bestD = d; }
     }
+    // Stage 12: Call of Kin from range on the biggest group of Wanderers (CALL_GROUP or more; any with every charge stored).
+    if (this.callOfKin(m, home, caller, out)) return;
     if (best >= 0) {
-      // Stage 12: Call of Kin from range when a charge is stored (the Wanderers join at once).
-      const t = m.tribes.find((tr) => tr.player === this.player);
-      if (t && this.diff.spells.includes(SP.SPELL_CALL) && chargesOf(t, SP.SPELL_CALL) > 0
-        && chord2(m.graph.topo, caller.node, best) <= stepsChord2(m.graph, (SPELL_RANGE[SP.SPELL_CALL]! - 2) * 10)
-        && this.cast(m, SP.SPELL_CALL, best, NO_COUNT, out)) return;
       if (chord2(m.graph.topo, caller.node, best) > stepsChord2(m.graph, 20)) {
         out.push({ type: 'MoveUnits', units: [caller.id], ...gridOf(m, best) });
       }
     } else if (!this.patrol(m, home, caller, out) && chord2(m.graph.topo, caller.node, home) > stepsChord2(m.graph, 50)) {
       out.push({ type: 'MoveUnits', units: [caller.id], ...gridOf(m, home) });
     }
+  }
+
+  /**
+   * Stage 12: Call of Kin on the Wanderers it knows of within CONVERT_RADIUS
+   * of home or the spell's range of her: on the one with the most others
+   * within CALL_RADIUS, if they are CALL_GROUP or more, or (every charge
+   * stored) on any. Returns whether it cast.
+   */
+  callOfKin(m: MatchState, home: number, caller: Kin, out: CommandPayload[]): boolean {
+    const t = m.tribes.find((tr) => tr.player === this.player);
+    if (!t || !this.diff.spells.includes(SP.SPELL_CALL) || chargesOf(t, SP.SPELL_CALL) < 1) return false;
+    const topo = m.graph.topo;
+    const home2 = stepsChord2(m.graph, CONVERT_RADIUS * 10);
+    const range2 = stepsChord2(m.graph, (SPELL_RANGE[SP.SPELL_CALL]! - 2) * 10);
+    const ring2 = stepsChord2(m.graph, SP.CALL_RADIUS * 10);
+    const known = [...this.wanderers].sort((a, b) => a[0] - b[0]);
+    let best = -1, bestN = 0;
+    for (const [, node] of known) {
+      const d = chord2(topo, caller.node, node);
+      if (d > range2 && chord2(topo, home, node) > home2) continue;
+      let n = 0;
+      for (const [, o] of known) if (chord2(topo, node, o) <= ring2) n++;
+      // (Ties: the nearest to her.)
+      if (n > bestN || (n === bestN && best >= 0 && d < chord2(topo, caller.node, best))) { best = node; bestN = n; }
+    }
+    const full = chargesOf(t, SP.SPELL_CALL) >= SPELLS[SP.SPELL_CALL]!.charges;
+    if (best < 0 || (bestN < CALL_GROUP && !full)) return false;
+    return this.cast(m, SP.SPELL_CALL, best, { enemies: bestN, own: 0, enemyLodges: 0, ownLodges: 0 }, out);
   }
 
   /**
