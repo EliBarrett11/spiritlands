@@ -29,6 +29,12 @@ export const LODGE = {
   walls: { radius: 0.75, height: 0.68, count: 24, logRadius: 0.095 },
   wallBand: { y: 0.2, width: 0.085 },
   door: { height: KIN_H, width: 0.36, postR: 0.05, lintelR: 0.042 },
+  /**
+   * 11g(G): the door stands forward in a small porch (posts `z` from the
+   * centre, under the eave) and the lowest skirt lifts over it in a notch,
+   * so the lintel and banner show from the game's steep default camera.
+   */
+  porch: { z: 0.96, notchHalf: 0.3, notchEase: 0.3, notchLift: 0.22 },
   windows: { y: 0.4, size: 0.24 },
   roof: { eaveR: 1.0, eaveY: 0.66, peakY: 1.4, peakR: 0.15, layerOut: 0.055, rag: 0.03, ragFront: 0.012, fringe: 0.04 },
   roofBand: { width: 0.2 },
@@ -112,7 +118,8 @@ export function buildLodge(seed: number): LodgeModel {
   stoneRing(b, r, { radius: L.stones.radius, count: L.stones.count, size: L.stones.size, order0: 0, order1: 0.1, group: 1, a0: stoneGap, a1: Math.PI * 2 - stoneGap });
   const stoneNames = b.parts.filter((p) => p.kind === 'stone').map((p) => p.name);
 
-  const postZ = Math.sqrt(wallR * wallR - postX * postX);
+  const wallZ = Math.sqrt(wallR * wallR - postX * postX);
+  const postZ = Math.max(wallZ, L.porch.z); // 11g(G): forward, in the porch
   const inGap = (x: number, z: number) => z > 0 && Math.abs(x) < postX + L.walls.logRadius * 1.1;
 
   // --- Walls
@@ -137,13 +144,22 @@ export function buildLodge(seed: number): LodgeModel {
 
   // --- Door: two posts, a lintel with rope ties, a threshold
   b.begin('doorPostL', 'post', 0.47, 4, ['ground', ...stoneNames]);
-  post(b, [-postX, 0, postZ], [-postX, D.height + D.lintelR * 2 + 0.03, postZ], D.postR, { ropes: [0.32] });
+  const postTop = D.height + D.lintelR * 2 + 0.03;
+  post(b, [-postX, 0, postZ], [-postX, postTop, postZ], D.postR, { ropes: [0.32] });
   b.begin('doorPostR', 'post', 0.48, 4, ['ground', ...stoneNames]);
-  post(b, [postX, 0, postZ], [postX, D.height + D.lintelR * 2 + 0.03, postZ], D.postR, { ropes: [0.32] });
+  post(b, [postX, 0, postZ], [postX, postTop, postZ], D.postR, { ropes: [0.32] });
   b.begin('lintel', 'beam', 0.5, 4, ['doorPostL', 'doorPostR']);
   const lintelZ = postZ + D.postR * 0.3;
   const lintelHalf = postX + D.postR + 0.07;
   beam(b, [-lintelHalf, D.height + D.lintelR, lintelZ], [lintelHalf, D.height + D.lintelR, lintelZ], D.lintelR, { ropeEnds: 0.07 });
+  // 11g(G): the porch's side rails, from the post tops back to the wall.
+  if (postZ > wallZ + 0.02) {
+    const yr = D.height + D.lintelR * 2.2;
+    for (const sx of [-1, 1]) {
+      b.begin(sx < 0 ? 'porchRailL' : 'porchRailR', 'beam', 0.5, 4, [sx < 0 ? 'doorPostL' : 'doorPostR', 'inside']);
+      beam(b, [sx * postX, yr, postZ], [sx * postX, yr, wallZ - L.walls.logRadius * 0.9], D.lintelR * 0.8, {});
+    }
+  }
 
   // --- The banner in the door (cloth, sways from its top edge)
   b.begin('banner', 'cloth', 0.52, 14, ['lintel'], 'cloth');
@@ -177,6 +193,7 @@ export function buildLodge(seed: number): LodgeModel {
       innerR: () => (k === 0 ? wallR - L.walls.logRadius * 1.6 : roofProfile(yEdge) + prevOut - 0.012),
       innerY: () => (k === 0 ? wallTop - 0.025 : yEdge + 0.008),
       topClose: k === SKIRTS.length - 1,
+      notch: k === 0 ? { half: L.porch.notchHalf, lift: L.porch.notchLift, ease: L.porch.notchEase } : undefined, // 11g(G)
     });
     if (k === 0) minEdgeFront = res.minEdgeFront;
     // The blue band round the middle skirt (on its visible part).
@@ -261,6 +278,7 @@ export function buildLodge(seed: number): LodgeModel {
       doorWidth: (postX - D.postR) * 2,
       featherTop,
       windows,
+      smoke: [0, LODGE.roof.peakY + 0.04, 0], // 11g(G): the smoke hole under the crown (the game's smoke)
     },
     size: { eaves, height, footprint: [LODGE_TYPE.width, LODGE_TYPE.depth] },
   };

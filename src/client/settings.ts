@@ -12,6 +12,8 @@
 export type Quality = 'high' | 'low';
 /** Stage 11c: how buildings are drawn (buildings3d.ts): flat pictures, pictures in relief, or shapes. */
 export type BuildingLook = 'flat' | 'relief' | 'shapes';
+/** 11g(G): how the Lodge is drawn (lodgeStyle.ts): the 11f painted shape, or the modelled Lodge. */
+export type LodgeStyle = 'painted' | 'modelled';
 
 export interface ClientSettings {
   /** How bright nights are: 0 dark .. 1 bright. 0.5 is the designed look. */
@@ -28,6 +30,8 @@ export interface ClientSettings {
   buildingLook: BuildingLook;
   /** Stage 11d: units drawn as lit, rounded relief (default on); off: the flat frames. */
   unitRelief: boolean;
+  /** 11g(G): the Lodge style (default painted). */
+  lodgeStyle: LodgeStyle;
 }
 
 export type SettingsKey = keyof ClientSettings;
@@ -46,6 +50,7 @@ export const DEFAULT_SETTINGS: Readonly<ClientSettings> = Object.freeze({
   effectsVolume: 0.8,
   buildingLook: 'shapes',
   unitRelief: true,
+  lodgeStyle: 'painted', // 11g(G)
 });
 
 /** The storage the store uses (localStorage in the browser; tests pass their own). */
@@ -75,6 +80,7 @@ export function sanitizeSettings(raw: Partial<Record<SettingsKey, unknown>>, bas
     effectsVolume: unit(raw.effectsVolume, base.effectsVolume),
     buildingLook: raw.buildingLook === 'flat' || raw.buildingLook === 'relief' || raw.buildingLook === 'shapes' ? raw.buildingLook : base.buildingLook,
     unitRelief: typeof raw.unitRelief === 'boolean' ? raw.unitRelief : base.unitRelief,
+    lodgeStyle: raw.lodgeStyle === 'painted' || raw.lodgeStyle === 'modelled' ? raw.lodgeStyle : base.lodgeStyle, // 11g(G)
   };
 }
 
@@ -121,6 +127,8 @@ export class SettingsStore {
   get buildingLook(): BuildingLook { return this.s.buildingLook; }
   get unitRelief(): boolean { return this.s.unitRelief; }
   set unitRelief(v: boolean) { this.set({ unitRelief: v }); }
+  get lodgeStyle(): LodgeStyle { return this.s.lodgeStyle; } // 11g(G)
+  set lodgeStyle(v: LodgeStyle) { this.set({ lodgeStyle: v }); }
 
   /** Changes some settings; saves and tells the listeners if anything changed. */
   set(patch: Partial<ClientSettings>): void {

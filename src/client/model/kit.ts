@@ -437,6 +437,8 @@ export function thatchSkirt(
     profile: (y: number) => number; yEdge: number; yTop: number; out: number; segments: number; rows?: number;
     rag: number; ragFront?: number; innerR: (a: number) => number; innerY: (a: number) => number; fringe: number; fringeUp?: number;
     fringeOn?: boolean; topClose?: boolean;
+    /** 11g(G): a porch notch: the lower edge lifted by `lift` over the front (+z), `half` radians either side, easing out over `ease` more. */
+    notch?: { half: number; lift: number; ease: number };
   },
 ): { edge: number[]; minEdgeFront: number } {
   const seg = o.segments;
@@ -458,12 +460,23 @@ export function thatchSkirt(
     // Stepped: each column keeps its drop (a ragged, saw-tooth edge).
     return { drop: drop[i]! * (1 - t) + drop[i + 1]! * t, wob: wob[i]! * (1 - t) + wob[i + 1]! * t };
   };
+  // 11g(G): the porch notch's lift at angle a (0 at the front).
+  const lift = (a: number): number => {
+    const n = o.notch;
+    if (!n) return 0;
+    const d = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+    if (d <= n.half) return n.lift;
+    if (d >= n.half + n.ease) return 0;
+    const t = 1 - (d - n.half) / n.ease;
+    return n.lift * t * t * (3 - 2 * t);
+  };
   const outer = (u: number, v: number): V3 => {
     // v = 0 top .. 1 lower edge
     const a = u * Math.PI * 2;
     const c = colAt(u);
-    const y = o.yTop + (o.yEdge - o.yTop) * v - c.drop * v * v;
-    const rr = o.profile(Math.max(y, o.yEdge)) + o.out + c.wob * v + 0.01 * v * v;
+    const yEdge = o.yEdge + lift(a); // 11g(G)
+    const y = o.yTop + (yEdge - o.yTop) * v - c.drop * v * v;
+    const rr = o.profile(Math.max(y, yEdge)) + o.out + c.wob * v + 0.01 * v * v;
     return [Math.sin(a) * rr, y, Math.cos(a) * rr];
   };
   const H = Math.hypot(o.yTop - o.yEdge, o.profile(o.yEdge) - o.profile(o.yTop));
@@ -537,7 +550,9 @@ export function lathe(b: GeoBuilder, c: V3, profile: [number, number][], segment
   b.surface(segments, n * 2, at, (u, v) => {
     if (pl) {
       const p = at(u, v);
-      return [0.5 + (p[0] - c[0]) / pl.w, (pl.top - (p[1] - c[1])) / pl.h];
+      // 11g(G): the back half takes the picture as seen from behind (not mirrored); the seam is at the sides.
+      const back = Math.cos(u * Math.PI * 2) < 0 ? -1 : 1;
+      return [0.5 + (back * (p[0] - c[0])) / pl.w, (pl.top - (p[1] - c[1])) / pl.h];
     }
     return [u, v];
   }, { slot, mode: o.mode ?? (pl ? MODE_WRAP : MODE_TILE), closedU: true, flip: true });

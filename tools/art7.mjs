@@ -684,6 +684,9 @@ async function contactSheet(results, path) {
     if (r.glow) items.push({ img: r.glow, S });
   }
   const maxW = 1900;
+  // 11g(G): decals are shrunk at 213 texels per step now (the model's density), up to 376 texels wide:
+  // each item's scale comes down until it fits the sheet's width (and about 600 px of height).
+  for (const it of items) it.S = Math.max(1, Math.min(it.S, Math.floor((maxW - 2 * pad) / it.img.w), Math.floor(600 / it.img.h)));
   let x = pad, y = pad, rowH = 0;
   const placed = [];
   for (const it of items) {

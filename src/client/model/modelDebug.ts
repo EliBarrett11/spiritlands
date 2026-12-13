@@ -29,7 +29,7 @@ import { ShapesView, type ShapePlacement } from '../proxy/shapesView';
 import { buildLodge, KIN_H, type LodgeModel } from './lodge';
 import { loadModelAtlas, type ModelAtlas } from './atlas';
 import {
-  applyPixelLook, createOccluderNormalMaterial, MODEL_LAYER, ModelOutlinePass, modelMesh, PIXEL_LOOK, setHalfRes,
+  applyPixelLook, createOccluderNormalMaterial, MODEL_LAYER, MODEL_UNIFORMS, ModelOutlinePass, modelMesh, PIXEL_LOOK, setHalfRes,
   setModelLook, TEXELS_PER_STEP, useAtlas, useModelPass,
 } from './pixelLook';
 
@@ -342,5 +342,8 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
     measure,
     info,
     settings: S,
+    // 11g(G): for scripts/stable11g.cjs (the stability test on rendered pixels).
+    ctx: { THREE, renderer, camera, modelled, meshes, cell: CELL, uniforms: MODEL_UNIFORMS, get model() { return model; } },
+    unlit: (on: boolean) => { MODEL_UNIFORMS.uUnlit.value = on ? 1 : 0; render(); },
   };
 }

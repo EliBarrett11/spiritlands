@@ -3,6 +3,9 @@
 import { cycleLook, getLook, lookFromUrl, LOOK_NAMES, setLook } from './buildings3d'; // 11f(K): setTurning gone (Follow removed)
 import { loadLibrary6, setMaxAnisotropy } from './proxy/library'; // 11e(C): the v6 four-view buildings
 import { ShapesView } from './proxy/shapesView';
+import { ModelBuildingView, modelWorldPerStep, setModelBuildings } from './model/lodgeView'; // 11g(G)
+import { ModelOutlinePass, PIXEL_LOOK, setModelWind } from './model/pixelLook'; // 11g(G)
+import { lodgeStyleSwitch } from './lodgeStyle'; // 11g(G)
 import { SunShadow, SUN_SHADOW_MAX, SUN_SHADOW_MIN, SUN_SHADOW_REACH } from './sunShadow';
 import * as THREE from 'three';
 import { setFxNightBoost, FX_NIGHT_BOOST } from './fx/lights';
@@ -377,6 +380,15 @@ export async function startGame(container: HTMLElement): Promise<void> {
   (window as unknown as { shapes?: ShapesView }).shapes = shapes;
   life.shapes = shapes; // stage 11c (relief): smoke and doorway pools on the proxies
   (window as unknown as { looks?: object }).looks = { setLook }; // 11f(K)
+  // 11g(G): the Modelled Lodge (Lodge style, remembered; ?lodge=modelled for one visit). Its model and atlas load the first time it is chosen.
+  const modelView = new ModelBuildingView();
+  setModelBuildings(modelView);
+  scene.add(modelView.group);
+  entityView.sunShadowOn = () => sunShadow.on;
+  lodgeStyleSwitch.fromUrl(location.search);
+  const loadModel = () => { if (lodgeStyleSwitch.modelled) void modelView.load(); };
+  loadModel();
+  lodgeStyleSwitch.onChange(loadModel);
   const issue = (cmd: CommandPayload) => {
     // Stage 7: once the match is over, no more orders (the world keeps animating).
     if (matchOver(match)) return;
@@ -403,6 +415,24 @@ export async function startGame(container: HTMLElement): Promise<void> {
   spellFx = new SpellFx(() => ({ match, view, entities: entityView! }), dust, floats, camera);
   scene.add(spellFx.show.group);
   composer.insertPass(spellFx.fx.stage.pass, 1); // stage 11 fx: heat haze and shockwaves (High)
+  // 11g(G): the model outline, straight after the RenderPass (it reads that pass's depth), before the haze and bloom.
+  // It runs only while a Modelled Lodge is in view; the composer's targets get a depth texture the first time.
+  const outline = new ModelOutlinePass(scene, camera, modelWorldPerStep(entityView.cell));
+  outline.root = modelView.group;
+  outline.sceneDepth = true;
+  outline.enabled = false;
+  composer.insertPass(outline, 1);
+  let outlineDepth = false;
+  const outlineOn = (on: boolean) => {
+    if (on && !outlineDepth) {
+      outlineDepth = true;
+      for (const rt of [composer.renderTarget1, composer.renderTarget2]) {
+        rt.dispose();
+        rt.depthTexture = new THREE.DepthTexture(Math.max(1, rt.width), Math.max(1, rt.height));
+      }
+    }
+    outline.enabled = on;
+  };
   unitFx = new UnitFx(() => ({ match, view, entities: entityView! }), spellFx, dust, floats);
   // Stage 11b: canoes and balloons (vehicleUi.ts glues vehicleView, vehicleFx and the passenger panel).
   vehicles = new VehicleClient({
@@ -1076,6 +1106,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     const ourCaller = caller();
     entityView!.guardIcon = !!ourCaller && selection!.selected.has(ourCaller.id);
     shapes.begin();
+    modelView.begin(); // 11g(G)
     unitRelief.low = quality === 'low'; // stage 11d
     shapes.low = quality === 'low'; // 11e(C): the coarser bins on Low
     unitRelief.begin(camera);
@@ -1116,7 +1147,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
       }
     }
     // Buildings and units: fire, smoke, glows, wind, building life (buildingFx.ts).
-    buildingFx.update(fxDt, (now - startTime) / 1000, entityView!, camera, (st, sp) => entityView!.sprites.setWind(st, sp));
+    buildingFx.update(fxDt, (now - startTime) / 1000, entityView!, camera, (st, sp) => { entityView!.sprites.setWind(st, sp); setModelWind(st, sp); }); // 11g(G): + the model's wind
     // Stage 11c (relief): contact shadows, smoke and doorway pools (Relief and Shapes looks).
     buildingFx.living = looks3d.getLook() !== 'flat' && looks3d.UPGRADES.living;
     life.update(match, view, camera, entityView!, relief, spellFx!.fx, fxDt, (now - startTime) / 1000);
@@ -1141,6 +1172,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     entityView!.finish();
     unitRelief.end(); // stage 11d
     shapes.end(camera);
+    modelView.end(camera); // 11g(G)
     vehicles!.finish(camera); // stage 11b
     entityView!.sprites.setCamera(camera);
     entityView!.silhouettes.setCamera(camera);
@@ -1181,7 +1213,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
     unitRelief.setCamera(camera);
     const shapesCast = getLook() === 'shapes' && shapes.drawn > 0;
     const unitsCast = unitRelief.on && unitRelief.drawn > 0;
-    if ((shapesCast || unitsCast) && SUN_SHADOWS) {
+    const modelCast = modelView.drawn > 0 && PIXEL_LOOK.shadows; // 11g(G): Modelled Lodges cast (and receive) sun shadows
+    if ((shapesCast || unitsCast || modelCast) && SUN_SHADOWS) {
       const half = THREE.MathUtils.clamp(controls!.dist * SUN_SHADOW_REACH, SUN_SHADOW_MIN, SUN_SHADOW_MAX);
       const target = _shadowTarget.copy(camera.position).normalize().multiplyScalar(PLANET_RADIUS);
       camera.getWorldDirection(_shadowLook);
@@ -1189,13 +1222,16 @@ export async function startGame(container: HTMLElement): Promise<void> {
       if (hit !== null) target.copy(camera.position).addScaledVector(_shadowLook, hit);
       if (sunShadow.fit(target, sunDir, half)) {
         if (shapesCast) shapes.renderShadow(renderer, sunShadow);
-        if (unitsCast) unitRelief.renderShadow(renderer, sunShadow, !shapesCast);
+        if (modelCast) modelView.renderShadow(renderer, sunShadow, !shapesCast); // 11g(G)
+        if (unitsCast) unitRelief.renderShadow(renderer, sunShadow, !shapesCast && !modelCast);
       }
     } else sunShadow.on = false;
     sunShadow.setSampling(sunShadow.on);
     // Stage 11d: with real unit shadows, only a faint contact blob stays under each unit.
     entityView!.unitBlob = unitsCast && sunShadow.on ? UNIT_BLOB_SHADOWED : 1;
     spellFx!.beforeRender(renderer, camera, paused || pauseMenu.visible ? 0 : dt); // stage 11 fx: lights, trails, depth, distortion
+    // 11g(G): the outline only while a Modelled Lodge is in view (and on High, which has the composer).
+    outlineOn(quality === 'high' && PIXEL_LOOK.outline && modelView.visible > 0);
     if (quality === 'high') composer.render(dt);
     else renderer.render(scene, camera);
     adaptResolution(dt);
@@ -1275,6 +1311,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
       camera, controls, sculpt, scene, renderer, PLANET_RADIUS, selection, entityView, issue, build,
       relief, life, looks3d, perf3d, // stage 11c (relief)
       unitScene, perfUnits, // stage 11d
+      // 11g(G): the Lodge style, live: get(), set('painted' | 'modelled') (remembered); the model view and outline pass.
+      lodgeStyle: { get: () => lodgeStyleSwitch.get(), set: (v: 'painted' | 'modelled') => lodgeStyleSwitch.set(v), view: modelView, outline, look: PIXEL_LOOK },
       // Stage 11d: Unit relief, live: get(), set(on) (remembered), setAmount(x) (UNIT_RELIEF, debug).
       unitRelief: {
         get: () => unitReliefSwitch.get(),
@@ -1312,7 +1350,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
           spellFx!.update(TICK_MS / 1000, 0);
           unitFx!.update(TICK_MS / 1000, 0, (performance.now() - startTime) / 1000);
           // Stage 11b (art): building fire and smoke step too, so a burning building shows in a paused shot.
-          buildingFx.update(TICK_MS / 1000, (performance.now() - startTime) / 1000, entityView!, camera, (st, sp) => entityView!.sprites.setWind(st, sp));
+          buildingFx.update(TICK_MS / 1000, (performance.now() - startTime) / 1000, entityView!, camera, (st, sp) => { entityView!.sprites.setWind(st, sp); setModelWind(st, sp); }); // 11g(G): + the model's wind
           life.update(match, view, camera, entityView!, relief, spellFx!.fx, TICK_MS / 1000, (performance.now() - startTime) / 1000); // stage 11c (relief)
           vehicles!.updateFx(TICK_MS / 1000, (performance.now() - startTime) / 1000); // stage 11b
           dust.update(TICK_MS / 1000);

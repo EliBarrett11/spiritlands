@@ -14,7 +14,7 @@
 - `glow/<id>.png` (grey).
 - `mask/<id>.png` (grey, 0 or 255; 255 means the texel takes the tribe colour).
 - `textures.json`: the contract fields `palette`, `tiles`, `decals`, `file`, `size`, `mask` and `glow`, plus these extras:
-  - `decalTexelsPerStep`: 80.
+  - `decalTexelsPerStep`: 213 (was 80; see Decals).
   - `tribeKeyLevel`: 214.
   - `wrap: "x"` on `band_blue` and `thatch_fringe`.
   - `steps` on each decal: the part size it was shrunk for.
@@ -33,16 +33,19 @@
 
   The Lodge's 24 wall logs are about 0.2 steps each, so M will want to stretch the logs tile by about 1.6× round the wall, or put `bark` on each log.
 
-**Decals.** These are shrunk to a texel density of `DECAL_TEXELS_PER_STEP` = 80, the middle of the 64 to 96 range a Lodge about 2 steps wide would use. Each decal's size is its part's size in steps × 80, and the other side follows the art's aspect.
+**Decals.** These are shrunk to a texel density of `DECAL_TEXELS_PER_STEP` = 213. Each decal's size is its part's size in steps × 213, and the other side follows the art's aspect.
+
+- **Why 213, not 80:** Part T first used 80, the middle of the 64 to 96 range a Lodge about 2 steps wide would use. Part M then set the model's `TEXELS_PER_STEP` to 128 / 0.6 = 213.3, so that a Lodge texel is exactly as big on screen as a Kin's sprite pixel, and raised `DECAL_TEXELS_PER_STEP` to match. At 80 the decals' texels were 2.7 times the tiles' texels on the same model.
+- **The contact sheet** (`--sheet`) crashed after that change: the bigger decals (the fringe strip is 376 wide, repeated three times) no longer fitted the 1900-pixel sheet at their fixed 4–8× scale. Each item's scale now comes down until it fits the sheet's width and about 600 px of height (part G).
 
 | Decal | Part size (steps) | Texels | Notes |
 | --- | --- | --- | --- |
-| thatch_fringe | 0.28 tall | 138×22 | The middle 80% of the strip (the curled ends are dropped), made to repeat left to right |
-| banner_door | 0.46 wide (the rod spans the posts; the opening is 0.36) | 37×46 | Tribe mask |
-| window | 0.25 wide | 20×18 | Glow |
-| feather_blue, feather_teal, feather_cream | 0.4 long | 8×30 each | |
-| crown_band | 0.55 wide | 44×27 | |
-| lantern | 0.36 tall | 12×28 | Glow |
+| thatch_fringe | 0.28 tall | 376×60 (138×22 at 80) | The middle 80% of the strip (the curled ends are dropped), made to repeat left to right |
+| banner_door | 0.46 wide (the rod spans the posts; the opening is 0.36) | 98×121 (37×46) | Tribe mask |
+| window | 0.25 wide | 53×49 (20×18) | Glow |
+| feather_blue, feather_teal, feather_cream | 0.4 long | 21×85 each (8×30) | |
+| crown_band | 0.55 wide | 117×71 (44×27) | |
+| lantern | 0.36 tall | 33×77 (12×28) | Glow |
 
 If M settles on a different `TEXELS_PER_STEP`, change `DECAL_TEXELS_PER_STEP` (or a decal's `steps`) in `tools/art7.mjs` and re-run.
 
@@ -118,6 +121,8 @@ Some "after" numbers rise without the tile getting worse (thatch y, logs y). The
 - **Result:** the window has 59 texels over 64 and the lantern 54: the pane and the globe, with the bright core at full strength.
 
 ## How they read (honest view)
+
+(Written at 80 texels per step. At 213 the decals are 2.7 times bigger and their detail reads: the window's lattice, the lantern's net and the feathers' quills now show on the contact sheet. The sizes in brackets below are the old ones.)
 
 The contact sheet is `docs/screenshots/stage-11g/textures/contact.jpg`. The debug page shot is `debug-textures.jpg`.
 
