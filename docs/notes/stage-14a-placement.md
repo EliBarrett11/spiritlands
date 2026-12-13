@@ -78,3 +78,12 @@ tooltip, the "can't train" note, and the log over a queuing Kin's head is gone
   rebuilt only when `landVersion` changes.
 - `scripts/place14a.cjs`: screenshots into
   `docs/screenshots/stage-14a/work-placement/`.
+
+## Ghost black-screen fix
+
+On some Dock spots and camera angles the whole 3D view went black while the
+ghost showed. The ghost shader (src/client/model/lodgeView.ts, GHOST_FRAG)
+took `pow(1.0 - f, 3.0)` with `f = abs(dot(n, v))`, which can come out a hair
+over 1; pow() of a negative is NaN in GLSL, and the bloom pass spread the NaN
+over the whole screen. `f` is now clamped to 1 (a one-line change in the
+model folder, the only one there).
