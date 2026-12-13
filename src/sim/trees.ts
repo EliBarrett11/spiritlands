@@ -6,7 +6,7 @@ import { type Graph, MAX_NEIGHBOURS, bfs } from './graph';
 import { nodeHeight } from './pathfind';
 import {
   type EntityStore, type Tree, KIND_TREE, TREE_ORANGE, TREE_PINE, TREE_SPIRIT,
-  addEntity, placeAtNode, removeEntity,
+  addEntity, compactEntities, placeAtNode, removeEntity,
 } from './entities';
 import { FX_ONE } from './fixed';
 import { type Topology, chord2 } from './topology';
@@ -120,9 +120,15 @@ const FOREST_FAIR_MIN_STEPS = 5;
  * sides until every home has as many as the richest. Each grove grows around
  * a random good spot on that side, nearest spots first. Returns the counts
  * before.
+ *
+ * Stage 13: with `trim` (three or four tribes), a side that runs out of good
+ * ground before it catches up sets the count instead: the other sides lose
+ * their trees farthest from home until every home has as many. (Two tribes
+ * keep the stage 8 rule unchanged, so their matches are as before.)
  */
 export function evenForests(
   store: EntityStore, graph: Graph, heights: Int32Array, rng: Rng, blocked: Uint8Array, homes: number[], reach2: number,
+  trim = false,
 ): number[] {
   const topo = graph.topo;
   const sideOf = (u: number): number => {
@@ -164,6 +170,21 @@ export function evenForests(
       const used = new Set(near);
       for (let i = spots.length - 1; i >= 0; i--) if (used.has(spots[i]!)) spots.splice(i, 1);
     }
+    counts[k] = want - need;
+  }
+  const least = Math.min(...counts);
+  if (trim && least < want) {
+    const bySide: { t: Tree; d: number }[][] = homes.map(() => []);
+    for (const e of store.list) {
+      if (e.kind !== KIND_TREE || e.dead) continue;
+      const side = sideOf(e.node);
+      if (side >= 0) bySide[side]!.push({ t: e, d: chord2(topo, homes[side]!, e.node) });
+    }
+    for (const list of bySide) {
+      list.sort((a, b) => b.d - a.d || b.t.id - a.t.id);
+      for (let x = 0; x < list.length - least; x++) removeEntity(store, list[x]!.t);
+    }
+    compactEntities(store);
   }
   return before;
 }

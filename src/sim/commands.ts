@@ -134,3 +134,112 @@ export class CommandQueue {
     return n;
   }
 }
+
+/**
+ * Stage 13: the order a tick's commands are applied in, for a match of `n`
+ * tribes: by player, taking turns going first tick by tick (the key is
+ * (player - tick) mod n, smallest first), then in the order given (arrival).
+ * A stable sort, so for two tribes it is CommandQueue's order. step() puts
+ * every tick's commands in this order itself. Returns a new array.
+ */
+export function orderCommands<C extends { player: number }>(cmds: readonly C[], tick: number, n: number): C[] {
+  if (n <= 1 || cmds.length <= 1) return cmds.slice();
+  const key = (p: number) => (((p - tick) % n) + n) % n;
+  return cmds
+    .map((c, i) => ({ c, i, k: key(c.player) }))
+    .sort((a, b) => a.k - b.k || a.i - b.i)
+    .map((e) => e.c);
+}
+
+// --- checking commands from the network (stage 13). No imports, so the relay can use it alone.
+
+/** Most units one command may name. */
+export const CMD_MAX_UNITS = 512;
+/** Most points in a Patrol. */
+export const CMD_MAX_POINTS = 8;
+/** Longest building or spell id. */
+export const CMD_MAX_ID = 32;
+
+type FieldKind = 'int' | 'int?' | 'bool' | 'bool?' | 'id' | 'units' | 'units?' | 'points';
+
+const BRUSH: Record<string, FieldKind> = { face: 'int', i: 'int', j: 'int', radius: 'int' };
+const AT: Record<string, FieldKind> = { face: 'int', i: 'int', j: 'int' };
+
+/** Each command type's fields (besides `type`, and the `tick` and `player` the relay stamps). */
+const COMMAND_FIELDS: Record<string, Record<string, FieldKind>> = {
+  noop: {},
+  RaiseLand: BRUSH,
+  LowerLand: BRUSH,
+  FlattenLand: BRUSH,
+  MoveUnits: { units: 'units', ...AT, queued: 'bool?' },
+  GatherTree: { units: 'units', tree: 'int' },
+  PlaceBuilding: { building: 'id', ...AT, facing: 'int?' },
+  Pray: { units: 'units' },
+  CastSpell: { spell: 'id', ...AT },
+  SetCharging: { spell: 'id', on: 'bool' },
+  Train: { building: 'int', count: 'int' },
+  Attack: { units: 'units', target: 'int', queued: 'bool?' },
+  AttackMove: { units: 'units', ...AT, queued: 'bool?' },
+  Guard: { units: 'units', ...AT, radius: 'int' },
+  EnterTower: { units: 'units', tower: 'int' },
+  ExitTower: { units: 'units' },
+  Dance: { units: 'units', campfire: 'int' },
+  QueueTrain: { units: 'units', building: 'int' },
+  GuardCaller: { units: 'units' },
+  Patrol: { units: 'units', points: 'points' },
+  StandGround: { units: 'units', on: 'bool' },
+  Board: { units: 'units', vehicle: 'int' },
+  MoveVehicle: { vehicle: 'int', ...AT },
+  Unload: { vehicle: 'int', units: 'units?', face: 'int?', i: 'int?', j: 'int?' },
+  BuildVehicle: { building: 'int' },
+};
+
+function plainObject(v: unknown): v is Record<string, unknown> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
+  const proto = Object.getPrototypeOf(v);
+  return proto === Object.prototype || proto === null;
+}
+
+function intList(v: unknown, max: number): boolean {
+  return Array.isArray(v) && v.length <= max && v.every((x) => Number.isSafeInteger(x));
+}
+
+function fieldOk(kind: FieldKind, v: unknown): boolean {
+  switch (kind) {
+    case 'int': return Number.isSafeInteger(v);
+    case 'int?': return v === undefined || Number.isSafeInteger(v);
+    case 'bool': return typeof v === 'boolean';
+    case 'bool?': return v === undefined || typeof v === 'boolean';
+    case 'id': return typeof v === 'string' && v.length <= CMD_MAX_ID;
+    case 'units': return intList(v, CMD_MAX_UNITS);
+    case 'units?': return v === undefined || intList(v, CMD_MAX_UNITS);
+    case 'points':
+      return Array.isArray(v) && v.length <= CMD_MAX_POINTS && v.every((p) => plainObject(p)
+        && Object.keys(p).every((k) => k === 'face' || k === 'i' || k === 'j')
+        && Number.isSafeInteger(p.face) && Number.isSafeInteger(p.i) && Number.isSafeInteger(p.j));
+  }
+}
+
+/**
+ * Stage 13: whether `cmd` is a well-formed command: a plain object of a
+ * known `type` with exactly that type's fields (optional ones may be left
+ * out), each of the right type, numbers only safe integers, unit lists at
+ * most CMD_MAX_UNITS long and patrols at most CMD_MAX_POINTS. `tick` and
+ * `player`, if there, must be integers too. It doesn't check the command
+ * makes sense in the match (the sim's orders do that).
+ */
+export function validCommand(cmd: unknown): cmd is CommandPayload {
+  if (!plainObject(cmd) || typeof cmd.type !== 'string') return false;
+  if (!Object.prototype.hasOwnProperty.call(COMMAND_FIELDS, cmd.type)) return false;
+  const fields = COMMAND_FIELDS[cmd.type]!;
+  for (const k of Object.keys(cmd)) {
+    if (k === 'type') continue;
+    if (k === 'tick' || k === 'player') {
+      if (!Number.isSafeInteger(cmd[k])) return false;
+      continue;
+    }
+    if (!Object.prototype.hasOwnProperty.call(fields, k)) return false;
+  }
+  for (const k of Object.keys(fields)) if (!fieldOk(fields[k]!, cmd[k])) return false;
+  return true;
+}
