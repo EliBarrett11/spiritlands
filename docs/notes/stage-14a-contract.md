@@ -88,6 +88,9 @@ export function defaultFacing(w: World, tribe: number, btype: number, face: numb
 
 ## Vehicles client (owner: vehicles agent)
 - `src/client/model/vehicles/` (canoe, balloon), shared with the Dock and the Balloon
-  Lodge models. Setting "Boats and balloons: Models / Pictures"; `?vehicles=sprite`;
-  `?debug=model&building=canoe|balloon`.
+  Lodge models. `?debug=model&building=canoe|balloon` (with Elliott's painting beside
+  each, as a reference).
+- **Elliott's change (after the prompt):** the models fully replace the pictures. There's
+  no Models / Pictures setting and no `?vehicles=sprite`; the picture path for moving
+  canoes and balloons is removed.
 - Doesn't touch `src/sim/` or the build tool.
