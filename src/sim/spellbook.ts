@@ -23,34 +23,40 @@ import { chord2 } from './topology';
 import { HEIGHT_MAX, HEIGHT_MIN } from './planet';
 import { PATH_GOAL, nodeHeight } from './pathfind';
 import {
-  type Kin, type Lodge, KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_CALLER, ROLE_KIN, ROLE_SHADE, ROLE_SPEAR, kinOf, nearestNode,
-  removeEntity,
+  type Kin, type Lodge, KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_CALLER, ROLE_KIN, ROLE_RAPTOR, ROLE_SHADE, ROLE_SPEAR, ROLE_WANDERER,
+  isRaptor, kinOf, nearestNode, removeEntity,
 } from './entities';
 import {
   type Tribe, type World, JOB_MOVE, JOB_NONE, KIN_CASTING, KIN_CHANTING, KIN_DEAD, KIN_DYING, KIN_FIGHTING, KIN_HOME, KIN_IDLE,
-  KIN_MOVING, KIN_SABOTAGE, KIN_THROWN, KIN_TOWER, exitLodge, repathAcross, requestPath, resume, stepsChord2, walkUnit,
+  KIN_MOVING, KIN_SABOTAGE, KIN_SPEED, KIN_THROWN, KIN_TOWER, KIN_WADING, TASK_NONE, exitLodge, repathAcross, requestPath, resume, spawnKinAt,
+  stepsChord2, walkUnit,
 } from './kin';
 import { footprintOf, removeSite, wreckLodge, WRECK_TICKS } from './lodges';
 import { igniteTree } from './trees';
-import { igniteLodge } from './combat';
+import { damageBuilding, igniteLodge, seen } from './combat';
 import { BUILDING_TYPES } from './buildings';
 import {
   BOLT_DAMAGE, BOLT_FLIGHT_TICKS, BOLT_RADIUS, BOLT_THROW_MAX, BOLT_THROW_MIN, BRIDGE_HEIGHT, BRIDGE_MAX_TICKS, BRIDGE_RISE,
   BRIDGE_ROLL_TICKS, GROUND_LAVA, GROUND_MIRE, GROUND_PLAIN, GROUND_ROCK, LAVA_BURN_PERCENT, LAVA_BURN_TICKS, LAVA_CHANNELS,
-  LAVA_MAX_STEPS, LAVA_STEP_TICKS, LAVA_TICKS, LEVEL_RADIUS, LEVEL_TICKS, MAX_TIER, MIRE_RADIUS, MIRE_SINK_TICKS, MIRE_TICKS,
+  LAVA_MAX_STEPS, LAVA_STEP_TICKS, LAVA_TICKS, LEVEL_RADIUS, LEVEL_TICKS, MIRE_RADIUS, MIRE_SINK_TICKS, MIRE_TICKS,
   MOUNTAIN_PEAK, MOUNTAIN_RADIUS, MOUNTAIN_RISE_TICKS, PANIC_TICKS, SHAKE_CRACK_PERCENT, SHAKE_DROP_MAX, SHAKE_DROP_MIN,
   SHAKE_KNOCK_TICKS, SHAKE_PLATES, SHAKE_RADIUS, SHAKE_TICKS, SKY_BURN_DAMAGE, SKY_BURN_TICKS, SKY_DAMAGE, SKY_DELAY_TICKS,
   SKY_DIRECT_TENTHS, SKY_SPLASH, SKY_SPLASH_TENTHS, SPELLS, SPELL_BOLT, SPELL_BRIDGE, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN,
   SPELL_SHAKE, SPELL_SKY, SPELL_SWARM, SPELL_WARD, SPELL_WHIRL, SWARM_DAMAGE, SWARM_ESCAPE, SWARM_RADIUS, SWARM_TICKS,
-  TIER_FOLLOWERS, WARD_RADIUS, WARD_TICKS, WHIRL_DAMAGE, WHIRL_REACH_TENTHS, WHIRL_STEP_TICKS, WHIRL_THROW_MAX, WHIRL_THROW_MIN,
-  WHIRL_TICKS, WHIRL_WANDER,
+  WARD_RADIUS, WARD_TICKS, WHIRL_DAMAGE, WHIRL_REACH_TENTHS, WHIRL_STEP_TICKS, WHIRL_THROW_MAX, WHIRL_THROW_MIN,
+  WHIRL_TICKS, WHIRL_WANDER, BOLT_BUILDING_DAMAGE, BOLT_BURN_DAMAGE, BOLT_BURN_TICKS, CALL_RADIUS, EMBER_BURN_DAMAGE,
+  EMBER_BURN_TICKS, EMBER_DAMAGE, EMBER_HIT_CELLS, EMBER_RADIUS, EMBER_STONES, EMBER_TICKS, FISSURE_BURN_CELLS, FISSURE_BURN_DAMAGE,
+  FISSURE_BURN_TICKS, FISSURE_DAMAGE, FISSURE_DROP, FISSURE_LENGTH, FISSURE_MAX, FISSURE_MIN, FISSURE_TICKS, HEIGHT_STEP, HUNGER_DEPTH,
+  HUNGER_RADIUS, HUNGER_TICKS, RAPTOR_DAMAGE, RAPTOR_DIVE_TENTHS, RAPTOR_DIVE_TICKS, RAPTOR_HUNT_CELLS, RAPTOR_SPEED, RAPTOR_TICKS,
+  SPELL_CALL, SPELL_EMBER, SPELL_HUNGER, SPELL_RAPTOR, SPELL_TRANCE, SPELL_VEIL, TRANCE_RADIUS, TRANCE_TICKS, VEIL_RADIUS, VEIL_TICKS,
 } from './spells';
 // (A cycle with spirit.ts, as with combat.ts: only functions are shared, used at run time.)
-import { FRIENDLY_FIRE, applyDamage, isActive, offsetTo, throwUnit } from './spirit';
+import { FRIENDLY_FIRE, applyDamage, convertWanderer, isActive, offsetTo, throwUnit } from './spirit';
 import { foldPosition } from './spirit';
 import { type Vehicle, KIND_CANOE, vehiclesOf } from './entities';
 import { damageVehicle, wreckVehicle, wrecked } from './vehicles';
 import { KIN_ABOARD } from './kin';
+import { intoWater } from './vehicles';
 
 /** A spell under way. Part of the sim state (the checksum covers every field). */
 export interface SpellEffect {
@@ -71,9 +77,9 @@ export interface SpellEffect {
 }
 
 // ---------------------------------------------------------------------------
-// Tiers
+// Which spells a tribe may use
 
-/** Kin and warriors (not the Spiritcaller or Wanderers) alive in a tribe. */
+/** Kin and warriors (not the Spiritcaller, Wanderers or a Night Raptor) alive in a tribe. */
 export function followersOf(w: World, tribe: number): number {
   let n = 0;
   for (const e of kinOf(w.entities)) {
@@ -84,25 +90,12 @@ export function followersOf(w: World, tribe: number): number {
 }
 
 /**
- * Whether a tribe may cast a spell. The one place that decides: today a spell
- * unlocks with its tier, and tiers unlock as the tribe grows (updateTiers);
- * later, Ancestor Totems will unlock spells here instead.
+ * Whether a tribe may charge and cast a spell. The one place that decides.
+ * Stage 12: every spell, from the first tick (no tiers); later, Ancestor
+ * Totems may lock spells here.
  */
-export function spellUnlocked(tribe: Tribe, spell: number): boolean {
-  const s = SPELLS[spell];
-  return !!s && s.tier > 0 && s.tier <= tribe.tier;
-}
-
-/** Unlocks the next tiers for tribes that have grown enough. A tier once unlocked stays. */
-export function updateTiers(w: World): void {
-  for (const t of w.tribes) {
-    if (t.tier >= MAX_TIER) continue;
-    const n = followersOf(w, t.id);
-    while (t.tier < MAX_TIER && n >= TIER_FOLLOWERS[t.tier + 1]!) {
-      t.tier++;
-      w.events.push({ type: 'tierUp', tribe: t.id, tier: t.tier });
-    }
-  }
+export function spellUnlocked(_tribe: Tribe, spell: number): boolean {
+  return spell > 0 && spell < SPELLS.length;
 }
 
 // ---------------------------------------------------------------------------
@@ -288,8 +281,23 @@ function tickEffect(w: World, fx: SpellEffect): boolean {
     case SPELL_MIRE: return mireTick(w, fx);
     case SPELL_SHAKE: return shakeTick(w, fx);
     case SPELL_MOUNTAIN: return mountainTick(w, fx);
+    // Stage 12
+    case SPELL_CALL: callNow(w, fx); return true;
+    case SPELL_VEIL: veilNow(w, fx); return true;
+    case SPELL_TRANCE: tranceNow(w, fx); return true;
+    case SPELL_HUNGER: return hungerTick(w, fx);
+    case SPELL_EMBER: return emberTick(w, fx);
+    case SPELL_RAPTOR: raptorNow(w, fx); return true;
   }
   return true;
+}
+
+/**
+ * Stage 12: whether a spell's blow may throw a unit: not one under a Spirit
+ * Ward, and never a Night Raptor (it flies).
+ */
+function throwable(e: Kin): boolean {
+  return e.ward === 0 && !isRaptor(e);
 }
 
 // ---------------------------------------------------------------------------
@@ -320,7 +328,15 @@ export function boltImpact(w: World, node: number, tribe = -1, fx: SpellEffect |
     const tx = d > 0 ? idiv(dx * dist, d) : dist;
     const ty = d > 0 ? idiv(dy * dist, d) : 0;
     spellHurt(w, src, e, dmg);
-    if (e.state !== KIN_DYING) throwUnit(e, tx, ty);
+    // (Stage 12: a warded unit stands its ground; a thrown one can land in deep water and drown, or fall: spirit.ts.)
+    if (e.state !== KIN_DYING && throwable(e)) throwUnit(e, tx, ty);
+  }
+  // Stage 12: buildings in the blast take BOLT_BUILDING_DAMAGE and burn a little.
+  const area = new Set(nodesWithin(w, node, BOLT_RADIUS));
+  for (const l of lodgesOn(w, area)) {
+    damageBuilding(w, l, BOLT_BUILDING_DAMAGE, src.caster);
+    if (l.wreck || l.dead) w.events.push({ type: 'spellWreck', spell: SPELL_BOLT, tribe: src.tribe, lodge: l.id, node: l.node });
+    else igniteLodge(l, BOLT_BURN_DAMAGE, BOLT_BURN_TICKS);
   }
   // Stage 11b: canoes and balloons in the blast take the blow (they aren't thrown).
   for (const v of vehiclesNear(w, tribe, node, stepsChord2(w.graph, BOLT_RADIUS * 10))) {
@@ -425,6 +441,10 @@ function swarmTick(w: World, fx: SpellEffect): boolean {
   }
   for (const e of unitsNear(w, fx, fx.node, r2)) {
     if (e.state === KIN_THROWN) continue;
+    if (isRaptor(e)) {
+      if (t % 10 === 0) spellHurt(w, fx, e, SWARM_DAMAGE);
+      continue;
+    }
     if (e.panic === 0) startPanic(w, e, fx.node);
     e.panic = PANIC_TICKS;
     // Stung once a second.
@@ -558,7 +578,7 @@ function wardNow(w: World, fx: SpellEffect): void {
   const r2 = r2Of(w, WARD_RADIUS);
   for (const e of kinOf(w.entities)) {
     if (e.dead || e.tribe !== fx.tribe || e.state === KIN_DYING || e.state === KIN_DEAD || e.state === KIN_HOME || e.state === KIN_ABOARD) continue;
-    if (chord2(w.graph.topo, fx.node, e.node) > r2) continue;
+    if (isRaptor(e) || chord2(w.graph.topo, fx.node, e.node) > r2) continue;
     e.ward = WARD_TICKS;
     w.events.push({ type: 'warded', unit: e.id, node: e.node });
   }
@@ -603,7 +623,7 @@ function whirlTick(w: World, fx: SpellEffect): boolean {
   for (const e of unitsNear(w, fx, pos, reach2)) {
     if (e.state === KIN_THROWN) continue;
     spellHurt(w, fx, e, WHIRL_DAMAGE, true);
-    if (e.state === KIN_DYING) continue;
+    if (e.state === KIN_DYING || !throwable(e)) continue;
     const [ox, oy] = offsetTo(w, e, pos);
     let dx = -ox, dy = -oy;
     let len = isqrt(dx * dx + dy * dy);
@@ -678,7 +698,7 @@ function mireTick(w: World, fx: SpellEffect): boolean {
 
 /** Whether a unit is up and in the open (the mire and lava take anyone there, the caster's own side too). */
 function caughtBy(e: Kin): boolean {
-  return !e.dead && isActive(e) && e.state !== KIN_HOME && e.state !== KIN_TOWER;
+  return !e.dead && isActive(e) && e.state !== KIN_HOME && e.state !== KIN_TOWER && !isRaptor(e);
 }
 
 function startSink(w: World, k: Kin, tribe: number): void {
@@ -728,18 +748,122 @@ function shakeTick(w: World, fx: SpellEffect): boolean {
     // Stage 11b: canoes in it are swamped (a balloon rides it out).
     for (const v of vehiclesNear(w, -1, fx.node, r2Of(w, SHAKE_RADIUS), true)) wreckBy(w, v, fx);
     for (const e of unitsNear(w, fx, fx.node, r2Of(w, SHAKE_RADIUS))) {
-      if (e.state === KIN_THROWN) continue;
+      if (e.state === KIN_THROWN || isRaptor(e)) continue;
       e.stun = SHAKE_KNOCK_TICKS;
       w.events.push({ type: 'knockdown', unit: e.id, node: e.node });
     }
+    // Stage 12: the fire fissures, and their extra drop.
+    fx.data = fissures(w, area);
+    const at = new Map<number, number>();
+    fx.nodes.forEach((u, k) => at.set(u, k));
+    for (const u of fissureNodes(fx)) {
+      const k = at.get(u);
+      if (k !== undefined) fx.order[k]! += FISSURE_DROP;
+    }
   }
   const t = ++fx.timer;
-  for (let k = 0; k < fx.nodes.length; k++) {
-    const drop = fx.order[k]!;
-    const delta = idiv(drop * t, SHAKE_TICKS) - idiv(drop * (t - 1), SHAKE_TICKS);
-    if (delta !== 0) setHeight(w, fx, fx.nodes[k]!, heightOf(w, fx.nodes[k]!) - delta);
+  if (t <= SHAKE_TICKS) {
+    for (let k = 0; k < fx.nodes.length; k++) {
+      const drop = fx.order[k]!;
+      const delta = idiv(drop * t, SHAKE_TICKS) - idiv(drop * (t - 1), SHAKE_TICKS);
+      if (delta !== 0) setHeight(w, fx, fx.nodes[k]!, heightOf(w, fx.nodes[k]!) - delta);
+    }
   }
-  return t >= SHAKE_TICKS;
+  if (t === SHAKE_TICKS) fissureFlood(w, fx);
+  fissureFire(w, fx, t);
+  return t >= Math.max(SHAKE_TICKS, FISSURE_TICKS);
+}
+
+/**
+ * Stage 12: Earthshake's fire fissures, from the match RNG: FISSURE_MIN to
+ * FISSURE_MAX of them, each a walk of up to FISSURE_LENGTH points from a
+ * point of the area toward another (the nearest neighbour to it each step,
+ * ties to the lowest id), within the area. As [count, len, nodes..., len, nodes...].
+ */
+function fissures(w: World, area: readonly number[]): number[] {
+  const out = [0];
+  if (area.length === 0) return out;
+  const inArea = new Set(area);
+  const topo = w.graph.topo;
+  const n = rngRange(w.rng, FISSURE_MIN, FISSURE_MAX);
+  for (let f = 0; f < n; f++) {
+    const start = area[rngInt(w.rng, area.length)]!;
+    const goal = area[rngInt(w.rng, area.length)]!;
+    const line = [start];
+    let cur = start;
+    while (line.length < FISSURE_LENGTH && cur !== goal) {
+      let next = cur, bestD = chord2(topo, cur, goal);
+      for (let k = 0; k < w.graph.count[cur]!; k++) {
+        const v = w.graph.nbr[cur * 8 + k]!;
+        const d = chord2(topo, v, goal);
+        if (inArea.has(v) && (d < bestD || (d === bestD && v < next))) { next = v; bestD = d; }
+      }
+      if (next === cur) break;
+      cur = next;
+      line.push(cur);
+    }
+    out[0]!++;
+    out.push(line.length, ...line);
+  }
+  return out;
+}
+
+/** Every point of an Earthshake's fissures (in order, repeats left in). */
+export function fissureNodes(fx: SpellEffect): number[] {
+  const out: number[] = [];
+  const d = fx.data;
+  let p = 1;
+  for (let c = 0; c < (d[0] ?? 0); c++) {
+    const len = d[p]!;
+    for (let k = 0; k < len; k++) out.push(d[p + 1 + k]!);
+    p += 1 + len;
+  }
+  return out;
+}
+
+/**
+ * Stage 12: where a fissure has sunk to sea level or below, the sea floods in:
+ * the shaken land beside it no higher than a step drops to sea level too.
+ */
+function fissureFlood(w: World, fx: SpellEffect): void {
+  const area = new Set(fx.nodes);
+  const done = new Set<number>();
+  for (const u of fissureNodes(fx)) {
+    if (done.has(u) || heightOf(w, u) > 0) continue;
+    done.add(u);
+    let flooded = false;
+    for (let k = 0; k < w.graph.count[u]!; k++) {
+      const v = w.graph.nbr[u * 8 + k]!;
+      const hv = heightOf(w, v);
+      if (!area.has(v) || hv <= 0 || hv > HEIGHT_STEP || w.locked[v]) continue;
+      setHeight(w, fx, v, 0);
+      flooded = true;
+    }
+    w.events.push({ type: 'fissureFlood', node: u, tribe: fx.tribe, spread: flooded });
+  }
+}
+
+/** Stage 12: the fissures burn for FISSURE_TICKS: units on them hurt once a second; buildings and trees near them catch fire. */
+function fissureFire(w: World, fx: SpellEffect, t: number): void {
+  if (t > FISSURE_TICKS) return;
+  const line = new Set(fissureNodes(fx));
+  if (line.size === 0) return;
+  if (t === 1) {
+    const near = new Set<number>();
+    for (const u of line) for (const v of nodesWithin(w, u, FISSURE_BURN_CELLS)) near.add(v);
+    for (const l of lodgesOn(w, near)) {
+      igniteLodge(l, FISSURE_BURN_DAMAGE, FISSURE_BURN_TICKS);
+      w.events.push({ type: 'spellBurn', spell: fx.spell, tribe: fx.tribe, lodge: l.id, node: l.node });
+    }
+    for (const e of w.entities.list) {
+      if (e.kind === KIND_TREE && !e.dead && line.has(e.node) && igniteTree(e, 40)) w.events.push({ type: 'treeBurn', tree: e.id, node: e.node });
+    }
+  }
+  if (t % 10 !== 1) return;
+  for (const e of kinOf(w.entities)) {
+    if (!caught(e, fx) || isRaptor(e) || !line.has(e.node)) continue;
+    spellHurt(w, fx, e, FISSURE_DAMAGE);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -844,6 +968,266 @@ function mountainTick(w: World, fx: SpellEffect): boolean {
     spellHurt(w, fx, e, DEADLY);
   }
   return false;
+}
+
+// ---------------------------------------------------------------------------
+// Stage 12: Call of Kin, Mist Veil, Trance Song
+
+/** Every Wanderer within CALL_RADIUS of the target joins the caster's tribe at once and walks home. */
+function callNow(w: World, fx: SpellEffect): void {
+  const tribe = w.tribes[fx.tribe];
+  if (!tribe) return;
+  const r2 = r2Of(w, CALL_RADIUS);
+  let n = 0;
+  for (const e of kinOf(w.entities)) {
+    if (e.dead || e.role !== ROLE_WANDERER || !isActive(e) || chord2(w.graph.topo, fx.node, e.node) > r2) continue;
+    convertWanderer(w, e, tribe);
+    n++;
+  }
+  w.events.push({ type: 'callOfKin', node: fx.node, tribe: fx.tribe, count: n });
+}
+
+/** Own units within VEIL_RADIUS (never a Spiritcaller or a Night Raptor) are veiled for VEIL_TICKS. */
+function veilNow(w: World, fx: SpellEffect): void {
+  const r2 = r2Of(w, VEIL_RADIUS);
+  for (const e of kinOf(w.entities)) {
+    if (e.dead || e.tribe !== fx.tribe || !isActive(e) || e.state === KIN_HOME || e.role === ROLE_CALLER || isRaptor(e)) continue;
+    if (chord2(w.graph.topo, fx.node, e.node) > r2) continue;
+    e.veil = VEIL_TICKS;
+    w.events.push({ type: 'veiled', unit: e.id, node: e.node });
+  }
+}
+
+/** Whether a unit is a follower Trance Song can take: a Kin or a warrior, up and in the open, not warded. */
+function entranceable(e: Kin): boolean {
+  if (e.dead || !isActive(e) || e.state === KIN_HOME || e.state === KIN_TOWER || e.ward > 0) return false;
+  return e.role === ROLE_KIN || (e.role >= ROLE_SPEAR && e.role <= ROLE_SHADE);
+}
+
+/** A unit changes sides (Trance Song, and its end): it drops every order and stands, for its new tribe to use. */
+function changeSides(e: Kin, tribe: number): void {
+  e.tribe = tribe;
+  e.orders = [];
+  e.target = -1;
+  e.amove = -1;
+  e.post = -1;
+  e.guard = 0;
+  e.speedCap = 0;
+  e.atkTimer = 0;
+  e.backed = 0;
+  e.fightBack = 0;
+  e.flee = 0;
+  e.convert = 0;
+  e.job = JOB_NONE;
+  e.jobTree = -1;
+  e.jobNode = -1;
+  e.site = -1;
+  e.task = TASK_NONE;
+  e.patrol = [];
+  e.patrolIdx = 0;
+  e.path = [];
+  e.pathIdx = 0;
+  e.pathPending = 0;
+  e.state = KIN_IDLE;
+  e.timer = 5;
+}
+
+/**
+ * Enemy followers within TRANCE_RADIUS (never a Spiritcaller; a Spirit Ward
+ * stops it) fight for the caster's tribe for TRANCE_TICKS, then go back
+ * (updateSongs). One already entranced by the caster's enemy is taken over
+ * (it still goes back to its own tribe at the end).
+ */
+function tranceNow(w: World, fx: SpellEffect): void {
+  const r2 = r2Of(w, TRANCE_RADIUS);
+  for (const e of kinOf(w.entities)) {
+    if (e.tribe < 0 || e.tribe === fx.tribe || !entranceable(e) || chord2(w.graph.topo, fx.node, e.node) > r2) continue;
+    const home = e.song > 0 ? e.songTribe : e.tribe;
+    if (home === fx.tribe) {
+      // One of the caster's own, entranced away: it comes home at once.
+      e.song = 0;
+      e.songTribe = -1;
+      changeSides(e, home);
+      w.events.push({ type: 'tranceEnd', unit: e.id, node: e.node, tribe: home });
+      continue;
+    }
+    e.songTribe = home;
+    e.song = TRANCE_TICKS;
+    changeSides(e, fx.tribe);
+    w.events.push({ type: 'entranced', unit: e.id, node: e.node, tribe: fx.tribe, from: home });
+  }
+}
+
+/** Each tick (state.step): entranced units count down, and go back to their own tribe at the end. */
+export function updateSongs(w: World): void {
+  for (const e of kinOf(w.entities)) {
+    if (e.dead || e.song <= 0 || --e.song > 0) continue;
+    const home = e.songTribe;
+    e.songTribe = -1;
+    if (e.state === KIN_DYING || e.state === KIN_DEAD) continue;
+    if (e.state === KIN_HOME || e.state === KIN_TOWER || e.state === KIN_THROWN || e.state === KIN_ABOARD) {
+      e.tribe = home; // (it walks out to its own side later)
+    } else changeSides(e, home);
+    w.events.push({ type: 'tranceEnd', unit: e.id, node: e.node, tribe: home });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Stage 12: Sea's Hunger
+
+/**
+ * The land within HUNGER_RADIUS sinks to HUNGER_DEPTH over HUNGER_TICKS (land
+ * already lower stays). Buildings there are wrecked at once. As each unit's
+ * ground goes under, the water rule takes it there and then, before it can
+ * wade off (vehicles.intoWater: with land within a step it climbs out; in
+ * deep water it drowns after DROWN_TICKS unless land comes back within a
+ * step). The effect stays until the last of them has drowned, to credit them
+ * to the spell; `data` holds the units it put in deep water.
+ */
+function hungerTick(w: World, fx: SpellEffect): boolean {
+  if (fx.timer === 0) {
+    fx.nodes = nodesWithin(w, fx.node, HUNGER_RADIUS).filter((u) => !w.locked[u]);
+    fx.order = fx.nodes.map((u) => heightOf(w, u));
+    for (const l of lodgesOn(w, maskOf(w, fx.nodes))) spellWreck(w, fx, l, false);
+  }
+  const t = ++fx.timer;
+  // Credit the drowned (the water rule killed them during the last unit update).
+  let k = 0;
+  for (const id of fx.data) {
+    const e = w.entities.byId.get(id);
+    if (!e || e.kind !== KIND_KIN || e.dead) continue;
+    if (e.hp <= 0) w.events.push({ type: 'spellKill', spell: fx.spell, tribe: fx.tribe, unit: e.id, node: e.node });
+    else if (e.drown > 0) fx.data[k++] = id;
+  }
+  fx.data.length = k;
+  if (t <= HUNGER_TICKS) {
+    for (let n = 0; n < fx.nodes.length; n++) {
+      const h0 = fx.order[n]!;
+      if (h0 <= HUNGER_DEPTH) continue;
+      setHeight(w, fx, fx.nodes[n]!, h0 + idiv((HUNGER_DEPTH - h0) * t, HUNGER_TICKS));
+    }
+    const area = new Set(fx.nodes);
+    for (const e of kinOf(w.entities)) {
+      if (!caughtBy(e) || e.id === fx.caster || e.drown > 0 || e.state === KIN_WADING || !area.has(e.node) || heightOf(w, e.node) > 0) continue;
+      intoWater(w, e, fx.tribe);
+      if (e.drown > 0) fx.data.push(e.id);
+    }
+    if (t === HUNGER_TICKS) w.events.push({ type: 'hungerDone', node: fx.node, tribe: fx.tribe });
+  }
+  return t >= HUNGER_TICKS && fx.data.length === 0;
+}
+
+// ---------------------------------------------------------------------------
+// Stage 12: Ember Rain
+
+/**
+ * EMBER_STONES stones at points the match RNG picks (at the start) within
+ * EMBER_RADIUS, landing one after another over EMBER_TICKS (`order`: the
+ * tick each lands). Each: EMBER_DAMAGE to everyone within EMBER_HIT_CELLS;
+ * buildings and trees there catch fire.
+ */
+function emberTick(w: World, fx: SpellEffect): boolean {
+  if (fx.timer === 0) {
+    const area = nodesWithin(w, fx.node, EMBER_RADIUS);
+    for (let k = 0; k < EMBER_STONES && area.length > 0; k++) {
+      fx.nodes.push(area[rngInt(w.rng, area.length)]!);
+      fx.order.push(1 + idiv(k * EMBER_TICKS, EMBER_STONES));
+    }
+  }
+  const t = ++fx.timer;
+  const r2 = r2Of(w, EMBER_HIT_CELLS);
+  for (let k = 0; k < fx.nodes.length; k++) {
+    if (fx.order[k] !== t) continue;
+    const at = fx.nodes[k]!;
+    w.events.push({ type: 'emberStone', node: at, tribe: fx.tribe });
+    for (const e of unitsNear(w, fx, at, r2)) spellHurt(w, fx, e, EMBER_DAMAGE);
+    for (const v of vehiclesNear(w, fx.tribe, at, r2)) damageVehicle(w, v, EMBER_DAMAGE, fx.caster, fx.tribe);
+    const spot = new Set<number>();
+    for (const u of nodesWithin(w, at, EMBER_HIT_CELLS)) if (chord2(w.graph.topo, at, u) <= r2) spot.add(u);
+    for (const l of lodgesOn(w, spot)) {
+      igniteLodge(l, EMBER_BURN_DAMAGE, EMBER_BURN_TICKS);
+      w.events.push({ type: 'spellBurn', spell: fx.spell, tribe: fx.tribe, lodge: l.id, node: l.node });
+    }
+    for (const e of w.entities.list) {
+      if (e.kind === KIND_TREE && !e.dead && spot.has(e.node) && igniteTree(e, 40)) w.events.push({ type: 'treeBurn', tree: e.id, node: e.node });
+    }
+  }
+  let last = 0;
+  for (const o of fx.order) if (o > last) last = o;
+  return t >= last;
+}
+
+// ---------------------------------------------------------------------------
+// Stage 12: Night Raptor (a unit, ROLE_RAPTOR; kin.ts calls updateRaptor in its place)
+
+/** The bird appears at the target, owned by the caster's tribe, for RAPTOR_TICKS. */
+function raptorNow(w: World, fx: SpellEffect): void {
+  const k = spawnKinAt(w, fx.tribe, fx.node, ROLE_RAPTOR);
+  k.timer = RAPTOR_TICKS;
+  k.atkTimer = 0;
+  k.target = -1;
+  k.state = KIN_IDLE;
+  w.events.push({ type: 'raptorSpawn', unit: k.id, node: k.node, tribe: fx.tribe });
+}
+
+/** Whether a Night Raptor of `tribe` hunts `e`: an enemy follower (Kin or warrior) up in the open that its tribe sees now. */
+function preyOf(w: World, tribe: number, e: Kin): boolean {
+  if (e.dead || e.tribe < 0 || e.tribe === tribe || !isActive(e) || e.state === KIN_HOME || e.state === KIN_TOWER) return false;
+  if (!(e.role === ROLE_KIN || (e.role >= ROLE_SPEAR && e.role <= ROLE_SHADE))) return false;
+  return seen(w, tribe, e);
+}
+
+/**
+ * A Night Raptor's tick: it leaves when its time is up; otherwise it keeps on
+ * its prey (or picks the nearest it sees within RAPTOR_HUNT_CELLS, ties to the
+ * lowest id), flies straight at it over anything, and within
+ * RAPTOR_DIVE_TENTHS dives for RAPTOR_DAMAGE every RAPTOR_DIVE_TICKS.
+ */
+export function updateRaptor(w: World, k: Kin): void {
+  if (--k.timer <= 0) {
+    w.events.push({ type: 'raptorGone', unit: k.id, node: k.node, tribe: k.tribe });
+    removeEntity(w.entities, k);
+    return;
+  }
+  if (k.atkTimer > 0) k.atkTimer--;
+  let prey: Kin | null = null;
+  const cur = w.entities.byId.get(k.target);
+  if (cur && cur.kind === KIND_KIN && preyOf(w, k.tribe, cur)) prey = cur;
+  else {
+    const topo = w.graph.topo;
+    const r2 = r2Of(w, RAPTOR_HUNT_CELLS);
+    let bestD = 0;
+    for (const e of kinOf(w.entities)) {
+      const d = chord2(topo, k.node, e.node);
+      if (d > r2 || (prey && d >= bestD) || !preyOf(w, k.tribe, e)) continue;
+      prey = e;
+      bestD = d;
+    }
+    k.target = prey ? prey.id : -1;
+  }
+  if (!prey) {
+    k.state = KIN_IDLE;
+    return;
+  }
+  const [ox, oy] = offsetTo(w, k, prey.node);
+  const dist = isqrt(ox * ox + oy * oy);
+  const reach = idiv(RAPTOR_DIVE_TENTHS * FX_ONE, 10);
+  if (dist > reach) {
+    k.state = KIN_MOVING;
+    const step = Math.min(dist, idiv(KIN_SPEED * RAPTOR_SPEED, 100));
+    const [f, fx2, fy2] = foldPosition(w.graph.n, k.face, k.x + idiv(ox * step, dist), k.y + idiv(oy * step, dist));
+    k.face = f;
+    k.x = fx2;
+    k.y = fy2;
+    k.node = nearestNode(w.graph, f, fx2, fy2);
+    return;
+  }
+  k.state = KIN_IDLE;
+  if (k.atkTimer > 0) return;
+  k.atkTimer = RAPTOR_DIVE_TICKS;
+  const fx: SpellEffect = { spell: SPELL_RAPTOR, tribe: k.tribe, caster: k.id, node: prey.node, timer: 0, nodes: [], order: [], data: [] };
+  w.events.push({ type: 'raptorDive', unit: k.id, target: prey.id, node: prey.node });
+  spellHurt(w, fx, prey, RAPTOR_DAMAGE, true);
 }
 
 // ---------------------------------------------------------------------------

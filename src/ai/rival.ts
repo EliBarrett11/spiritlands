@@ -116,8 +116,9 @@ import {
 import { SPOT_OK, checkLodgeSpot, defaultFacing, levelJumpsAt, pierNode, lodgeById } from '../sim/lodges';
 import { BALLOON_WOOD, CANOE_MAX, CANOE_WOOD, vehicleById, vehicleCount, wrecked } from '../sim/vehicles';
 import { MAX_NEIGHBOURS } from '../sim/graph';
+import type { Tribe } from '../sim/kin';
 import {
-  MAX_HP, SECOND, SPELL_BOLT, SPELL_BRIDGE, SPELL_COST, SPELL_IDS, SPELL_RANGE, isActive,
+  MAX_HP, SECOND, SPELL_BOLT, SPELL_BRIDGE, SPELL_IDS, SPELL_RANGE, chargesOf, isActive,
 } from '../sim/spirit';
 import * as SP from '../sim/spells';
 import {
@@ -447,6 +448,7 @@ export class RivalAI {
     if (!tribe || tribe.defeated >= 0 || m.result.endTick >= 0) return [];
     const out: CommandPayload[] = [];
     const tick = m.tick + COMMAND_LEAD;
+    this.chargingPlan(tribe, out);
 
     const units: Kin[] = [];
     const lodges: Lodge[] = [];
@@ -594,12 +596,12 @@ export class RivalAI {
     if (caller && (!caller.spell || this.callerHome)) {
       const hurt = this.callerHome;
       const away = this.withCaller && (this.phase === PHASE_GATHER || this.phase === PHASE_ATTACK);
-      if (away && !hurt) this.callerOrders(m, tribe.id, tribe.mana, caller, out);
+      if (away && !hurt) this.callerOrders(m, tribe.id, 0, caller, out);
       else if (hurt) {
         if (chord2(m.graph.topo, caller.node, tribe.homeNode) > stepsChord2(m.graph, 30) && caller.jobNode !== tribe.homeNode) {
           out.push({ type: 'MoveUnits', units: [caller.id], ...gridOf(m, tribe.homeNode) });
         }
-      } else if (!this.homeSpells(m, tribe.id, tribe.mana, caller, out)) this.convertOrders(m, tribe.homeNode, caller, out);
+      } else if (!this.homeSpells(m, tribe.id, 0, caller, out)) this.convertOrders(m, tribe.homeNode, caller, out);
     }
 
     // Warriors at home (not in the group, the raid or the tower) go and guard it.
@@ -1188,17 +1190,30 @@ export class RivalAI {
   /** Whether the difficulty and the tribe allow a spell now, and the mana is there (tier 3: one a wave on Normal). */
   may(m: MatchState, tribe: number, spell: number, mana: number): boolean {
     const t = m.tribes[tribe]!;
-    if (!this.diff.spells.includes(spell) || !spellUnlocked(t, spell) || mana < SPELL_COST[spell]!) return false;
+    void mana;
+    // Stage 12: a stored charge, not mana, pays for a cast.
+    if (!this.diff.spells.includes(spell) || !spellUnlocked(t, spell) || chargesOf(t, spell) < 1) return false;
     if (SPELLS[spell]!.tier === 3 && this.diff.tier3PerWave >= 0 && this.tier3 >= this.diff.tier3PerWave) return false;
     if (spell === SPELL_MOUNTAIN && this.mountainWave === this.waves) return false; // one a wave
-    // Hard, with Fire Mountain awake and not yet called this wave: she saves for it.
-    if (spell !== SPELL_MOUNTAIN && spell !== SPELL_BOLT && this.savingForMountain(m, tribe)
-      && mana - SPELL_COST[spell]! < SPELL_COST[SPELL_MOUNTAIN]!) return false;
+    // (Stage 12: Fire Mountain charges on its own, so there is no saving mana for it.)
     return true;
   }
 
-  private savingForMountain(m: MatchState, tribe: number): boolean {
-    return this.diff.spells.includes(SPELL_MOUNTAIN) && spellUnlocked(m.tribes[tribe]!, SPELL_MOUNTAIN) && this.mountainWave !== this.waves;
+  /**
+   * Stage 12, a basic charging plan (the full one comes later): charge the
+   * first `diff.charging` spells of the difficulty's list (in its order) that
+   * aren't full, and nothing else. Orders only what changes.
+   */
+  private chargingPlan(t: Tribe, out: CommandPayload[]): void {
+    const want = new Set<number>();
+    for (const sp of this.diff.spells) {
+      if (want.size >= this.diff.charging) break;
+      if (spellUnlocked(t, sp) && chargesOf(t, sp) < SPELLS[sp]!.charges) want.add(sp);
+    }
+    for (let sp = 1; sp < SPELLS.length; sp++) {
+      const on = want.has(sp);
+      if (!!t.charging[sp] !== on) out.push({ type: 'SetCharging', spell: SPELL_IDS[sp]!, on });
+    }
   }
 
   /** Orders a spell; false (and nothing ordered) if the ground there is unexplored (stage 10: the sim would refuse it). */
@@ -1446,7 +1461,8 @@ export class RivalAI {
    */
   boltTarget(m: MatchState, tribe: number, caller: Kin, mana: number, nearHome = -1):
     { node: number; enemies: number; own: number; singer?: boolean } | null {
-    if (!this.diff.spells.includes(SPELL_BOLT) || mana < SPELL_COST[SPELL_BOLT]!) return null;
+    void mana;
+    if (!this.diff.spells.includes(SPELL_BOLT) || chargesOf(m.tribes[tribe]!, SPELL_BOLT) < 1) return null;
     const topo = m.graph.topo;
     const range2 = stepsChord2(m.graph, SPELL_RANGE[SPELL_BOLT]! * 10);
     const home2 = nearHome < 0 ? 0 : stepsChord2(m.graph, nearHome * 10);
@@ -1542,6 +1558,11 @@ export class RivalAI {
       if (d <= r2 && (best < 0 || d < bestD || (d === bestD && id < bestId))) { best = node; bestId = id; bestD = d; }
     }
     if (best >= 0) {
+      // Stage 12: Call of Kin from range when a charge is stored (the Wanderers join at once).
+      const t = m.tribes.find((tr) => tr.player === this.player);
+      if (t && this.diff.spells.includes(SP.SPELL_CALL) && chargesOf(t, SP.SPELL_CALL) > 0
+        && chord2(m.graph.topo, caller.node, best) <= stepsChord2(m.graph, (SPELL_RANGE[SP.SPELL_CALL]! - 2) * 10)
+        && this.cast(m, SP.SPELL_CALL, best, NO_COUNT, out)) return;
       if (chord2(m.graph.topo, caller.node, best) > stepsChord2(m.graph, 20)) {
         out.push({ type: 'MoveUnits', units: [caller.id], ...gridOf(m, best) });
       }

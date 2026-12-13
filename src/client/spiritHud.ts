@@ -8,7 +8,7 @@ import { TRIBE_CSS } from './minimap';
 import type { MatchState } from '../sim/state';
 import { TICK_MS } from '../sim/state';
 import { KIND_KIN, ROLE_CALLER, type Kin } from '../sim/entities';
-import { MANA_CAP, MAX_HP, SECOND, manaIncome } from '../sim/spirit';
+import { RESERVE_MAX, MAX_HP, SECOND, manaIncome } from '../sim/spirit';
 import { KIN_DEAD, KIN_DYING } from '../sim/kin';
 import { ASSET_BASE } from './assets';
 import type { UnitBar } from './entityView';
@@ -100,7 +100,8 @@ export class SpiritHud {
     this.hpFill.style.width = `${pct.toFixed(1)}%`;
     this.hpFill.parentElement!.classList.toggle('low', pct < 35);
     const inc = manaIncome(match, tribe).perSecond;
-    topBar().setMana(tribe.mana / 100, MANA_CAP / 100, inc / 100);
+    // Stage 12: the orb shows the spare-mana reserve (the spells' own charges are on the bar).
+    topBar().setMana(tribe.reserve / 100, RESERVE_MAX / 100, inc / 100);
     topBar().setTime(clock(match.tick));
   }
 }

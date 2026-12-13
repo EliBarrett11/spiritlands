@@ -52,7 +52,7 @@ import { type Fx, FX_ONE, fxCos, fxSin, idiv, isqrt } from './fixed';
 import { aliasOnFace, MAX_NEIGHBOURS } from './graph';
 import { FACES } from './planet';
 import { MAX_CLIMB, nodeHeight } from './pathfind';
-import { type Kin, kinOf, nearestNode } from './entities';
+import { type Kin, isRaptor, kinOf, nearestNode } from './entities';
 import { GROUND_LAVA, GROUND_MIRE } from './spells';
 import { BODY_RADIUS_MILLI, UNITS } from './units';
 import {
@@ -82,7 +82,8 @@ export function bodyRadius(k: Kin): Fx {
 /** Whether a unit has a body on the ground (not inside a lodge or tower, flying, dying or dead). */
 export function hasBody(k: Kin): boolean {
   const s = k.state;
-  return !k.dead && s !== KIN_HOME && s !== KIN_TOWER && s !== KIN_THROWN && s !== KIN_DYING && s !== KIN_DEAD && s !== KIN_ABOARD;
+  // (Stage 12: a Night Raptor flies: no body on the ground.)
+  return !k.dead && s !== KIN_HOME && s !== KIN_TOWER && s !== KIN_THROWN && s !== KIN_DYING && s !== KIN_DEAD && s !== KIN_ABOARD && !isRaptor(k);
 }
 
 /** Whether a unit is walking a path. */

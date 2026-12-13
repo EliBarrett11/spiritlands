@@ -3,7 +3,7 @@
 // the rival's lodges take, so it has to be part of the deterministic state).
 
 import {
-  SPELL_BOLT, SPELL_BRIDGE, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_SHAKE, SPELL_SKY, SPELL_SWARM, SPELL_WARD,
+  SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_SHAKE, SPELL_SKY, SPELL_SWARM, SPELL_WARD,
   SPELL_WHIRL,
 } from './spells';
 
@@ -22,6 +22,8 @@ export interface Difficulty {
   firstSize: number;
   /** Stage 9: the spells the rival's Spiritcaller may cast (once her tribe has unlocked them). */
   spells: readonly number[];
+  /** Stage 12: how many of `spells` (the first not full, in order) the rival keeps charging at once. */
+  charging: number;
   /** Stage 9: tier 3 spells she may cast per wave (-1: no limit). */
   tier3PerWave: number;
   /** The rival's training time, in per cent of normal. */
@@ -42,21 +44,21 @@ export interface Difficulty {
 /** A minute in ticks (10 a second). */
 const MIN = 600;
 
-const TIER_1_2 = [SPELL_BOLT, SPELL_SWARM, SPELL_BRIDGE, SPELL_LEVEL, SPELL_SKY, SPELL_WARD] as const;
+const TIER_1_2 = [SPELL_BOLT, SPELL_CALL, SPELL_SWARM, SPELL_BRIDGE, SPELL_LEVEL, SPELL_SKY, SPELL_WARD] as const;
 const TIER_3 = [SPELL_WHIRL, SPELL_MIRE, SPELL_SHAKE] as const;
 
 export const DIFFICULTIES: readonly Difficulty[] = [
   {
-    name: 'Easy', firstWave: 12 * MIN, waveEvery: 6 * MIN, firstSize: 4, spells: [SPELL_BOLT], tier3PerWave: 0,
+    name: 'Easy', firstWave: 12 * MIN, waveEvery: 6 * MIN, firstSize: 4, spells: [SPELL_BOLT, SPELL_CALL], charging: 2, tier3PerWave: 0,
     trainPercent: 100, mix: [70, 30, 0, 0], boats: 0,
   },
   {
-    name: 'Normal', firstWave: 8 * MIN, waveEvery: 5 * MIN, firstSize: 6, spells: [...TIER_1_2, ...TIER_3], tier3PerWave: 1,
+    name: 'Normal', firstWave: 8 * MIN, waveEvery: 5 * MIN, firstSize: 6, spells: [...TIER_1_2, ...TIER_3], charging: 4, tier3PerWave: 1,
     trainPercent: 100, mix: [55, 25, 20, 0], boats: 1,
   },
   {
     name: 'Hard', firstWave: 5 * MIN, waveEvery: 4 * MIN, firstSize: 8, spells: [...TIER_1_2, ...TIER_3, SPELL_MOUNTAIN],
-    tier3PerWave: -1, trainPercent: 80, mix: [45, 25, 15, 15], boats: 2,
+    charging: 5, tier3PerWave: -1, trainPercent: 80, mix: [45, 25, 15, 15], boats: 2,
   },
 ];
 

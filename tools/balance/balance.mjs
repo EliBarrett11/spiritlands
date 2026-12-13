@@ -33,8 +33,12 @@ const SWEEP = Array.from({ length: 20 }, (_, k) => k + 1);
  * seeds 21-45 to play (17 and 28 minutes), 31 a Bison win, and 24 (31
  * minutes) starts with the homes on different landmasses and has the Heron
  * Spiritcaller bridging.
+ * Re-picked at stage 12 (charging, the full spell book): 24 and 31 now run
+ * 40 and 49 minutes. 23 and 34 are the cheapest of seeds 21-45 to play (17
+ * and 18 minutes, Heron wins) and 21 is the cheapest Bison win (28 minutes).
+ * To be picked again after the stage 12 balance step.
  */
-export const QUICK = [24, 31, 34];
+export const QUICK = [21, 23, 34];
 
 const only = process.argv[2] ? process.argv[2].split(',').map(Number) : null;
 // (QUICK_TRY=21,22,...: extra seeds to play while choosing new quick seeds; they go into latest.jsonl only.)

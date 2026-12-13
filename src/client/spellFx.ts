@@ -165,6 +165,9 @@ export class SpellFx {
 
   /** Reacts to one sim event (called after each tick). */
   onEvent(ev: SimEvent): void {
+    // Stage 12 placeholders: the new spells borrow existing effects until their own are made.
+    if (ev.type === 'emberStone' || ev.type === 'raptorDive') this.onEvent({ type: 'boltHit', node: ev.node });
+    else if (ev.type === 'fissureFlood' || ev.type === 'hungerDone') this.onEvent({ type: 'splash', node: ev.node });
     this.show.onEvent(ev);
     const f = this.show.pendingFlash;
     if (f) {
