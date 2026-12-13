@@ -10,10 +10,11 @@ import { CommandQueue, type Command } from '../../src/sim/commands';
 import { RESULT_NONE } from '../../src/sim/outcome';
 import { DIFF_NORMAL, difficultyIndex } from '../../src/sim/difficulty';
 import { RivalAI } from '../../src/ai/rival';
-import { SPELL_COUNT } from '../../src/sim/spells';
+import { SPELL_COUNT, SPELLS } from '../../src/sim/spells';
 import { KIND_KIN, KIND_LODGE, ROLE_KIN } from '../../src/sim/entities';
 import { BT_CAMPFIRE } from '../../src/sim/buildings';
 import { KIN_DANCING } from '../../src/sim/kin';
+import { SECOND, manaIncome } from '../../src/sim/spirit';
 
 const seeds = (process.env.SEEDS ?? '1').split(',').map(Number);
 const out = process.env.OUT ?? 'balance.jsonl';
@@ -26,6 +27,14 @@ it('sweep', () => {
     const q = new CommandQueue();
     const ais = [new RivalAI(0, { difficulty }), new RivalAI(1, { difficulty })];
     const casts = m.tribes.map(() => new Array<number>(SPELL_COUNT).fill(0));
+    // Stage 12: charges gained per spell, ticks spent charging per spell, the
+    // mana earned (whole mana, summed each second), and when the earnings
+    // first covered each great spell's cost (all of it into one spell from the start).
+    const charged = m.tribes.map(() => new Array<number>(SPELL_COUNT).fill(0));
+    const chargingTicks = m.tribes.map(() => new Array<number>(SPELL_COUNT).fill(0));
+    const earned = m.tribes.map(() => 0);
+    const earnedAt10 = m.tribes.map(() => 0);
+    const covers = m.tribes.map(() => SPELLS.map(() => -1));
     let chants = 0;
     // Stage 9b: Campfires finished, the most Kin dancing at once, Kin fighting back, and kills by Kin clubs (per tribe).
     const campfires = m.tribes.map(() => 0);
@@ -39,6 +48,7 @@ it('sweep', () => {
       const clubbed = new Map<number, number>();
       for (const ev of m.events) {
         if (ev.type === 'spellRelease') casts[ev.tribe]![ev.spell]!++;
+        else if (ev.type === 'charged') charged[ev.tribe]![ev.spell]!++;
         else if (ev.type === 'converted' && ev.chant) chants++;
         else if (ev.type === 'fightBack') {
           const k = m.entities.byId.get(ev.unit);
@@ -52,6 +62,16 @@ it('sweep', () => {
           if (l && l.kind === KIND_LODGE && l.btype === BT_CAMPFIRE) campfires[l.tribe]!++;
         }
       }
+      if (m.tick % SECOND === 0) {
+        for (const t of m.tribes) {
+          earned[t.id]! += manaIncome(m, t).perSecond;
+          for (let sp = 1; sp < SPELL_COUNT; sp++) {
+            if (t.charging[sp]) chargingTicks[t.id]![sp]! += SECOND;
+            if (covers[t.id]![sp]! < 0 && earned[t.id]! >= SPELLS[sp]!.cost * 100) covers[t.id]![sp] = m.tick;
+          }
+          if (m.tick === 10 * 60 * SECOND) earnedAt10[t.id] = Math.floor(earned[t.id]! / 100);
+        }
+      }
       if (m.tick % 100 === 0) {
         const n = m.tribes.map(() => 0);
         for (const e of m.entities.list) if (e.kind === KIND_KIN && e.state === KIN_DANCING && e.tribe >= 0) n[e.tribe]!++;
@@ -61,7 +81,7 @@ it('sweep', () => {
     const ms = (performance.now() - t0) / Math.max(1, m.tick);
     const row = {
       seed, winner: m.result.winner, end: m.result.winner === RESULT_NONE ? -1 : m.result.endTick, ms: +ms.toFixed(2),
-      casts, chants, stats: m.tribes.map((t) => t.stats),
+      casts, charged, chargingTicks, earned: earned.map((e) => Math.floor(e / 100)), earnedAt10, covers, chants, stats: m.tribes.map((t) => t.stats),
       campfires, maxDancers, fightBacks, clubKills, kinDefences: ais.map((ai) => ai.kinDefences),
       // Stage 11b: waves sent by canoe and balloon raids landed, per side.
       canoeWaves: ais.map((ai) => ai.canoeWaves), balloonRaids: ais.map((ai) => ai.balloonRaids),

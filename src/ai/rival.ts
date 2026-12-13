@@ -238,6 +238,8 @@ export const MIRE_WATCH = 22;
 export const MIRE_INNER = 7;
 /** Level Ground: at least this far from home (cells), clear of the circle's ring. */
 export const LEVEL_MIN = 7;
+/** Stage 12: enemy warriors in the field (seen) for Night Raptor, to cast it and (Hard) to save for it rather than Fire Mountain. */
+export const RAPTOR_WARRIORS = 10;
 
 // --- stage 10: fog of war, scouting and healing
 /** A scout (a Kin) sets out this long into the match when no enemy building is known. */
@@ -448,7 +450,6 @@ export class RivalAI {
     if (!tribe || tribe.defeated >= 0 || m.result.endTick >= 0) return [];
     const out: CommandPayload[] = [];
     const tick = m.tick + COMMAND_LEAD;
-    this.chargingPlan(tribe, out);
 
     const units: Kin[] = [];
     const lodges: Lodge[] = [];
@@ -603,6 +604,9 @@ export class RivalAI {
         }
       } else if (!this.homeSpells(m, tribe.id, 0, caller, out)) this.convertOrders(m, tribe.homeNode, caller, out);
     }
+
+    // Stage 12: what to charge, now the wave, the Wanderers and the building plans are up to date.
+    this.chargingPlan(m, tribe, out);
 
     // Warriors at home (not in the group, the raid or the tower) go and guard it.
     const inWave = new Set([...this.group, ...this.raiders, ...this.escort, ...this.boatCrew()]);
@@ -1200,16 +1204,70 @@ export class RivalAI {
   }
 
   /**
-   * Stage 12, a basic charging plan (the full one comes later): charge the
-   * first `diff.charging` spells of the difficulty's list (in its order) that
-   * aren't full, and nothing else. Orders only what changes.
+   * Stage 12: the spells it wants charging now, best first, at most
+   * `diff.charging` and none full: those it needs now (Call of Kin with
+   * Wanderers known, Land Bridge with a wave cut off by water or the target
+   * across it, Level Ground with no room to build), then (Hard, from
+   * `greatFrom`) one great spell, then its plan's spells for this stage of the
+   * match, then the later stages' (so it keeps charging while it can). Only
+   * spells of `diff.spells`. Saving for a great spell, it charges only half
+   * as many others beside it.
    */
-  private chargingPlan(t: Tribe, out: CommandPayload[]): void {
-    const want = new Set<number>();
-    for (const sp of this.diff.spells) {
-      if (want.size >= this.diff.charging) break;
-      if (spellUnlocked(t, sp) && chargesOf(t, sp) < SPELLS[sp]!.charges) want.add(sp);
+  chargeList(m: MatchState, t: Tribe): number[] {
+    const d = this.diff;
+    const want: number[] = [];
+    let room = d.charging;
+    const add = (sp: number) => {
+      if (want.length >= room || want.includes(sp) || !d.spells.includes(sp)) return;
+      if (!spellUnlocked(t, sp) || chargesOf(t, sp) >= SPELLS[sp]!.charges) return;
+      want.push(sp);
+    };
+    if (this.wanderers.size > 0) add(SP.SPELL_CALL);
+    if (this.cut || (this.sea && !this.bySea && this.withCaller)) add(SPELL_BRIDGE);
+    if (this.noRoom) add(SPELL_LEVEL);
+    const great = this.greatPick(m, t);
+    if (great > 0) {
+      add(great);
+      room = Math.max(want.length, Math.ceil(d.charging / 2) + 1);
     }
+    let stage = 0;
+    for (let k = 0; k < d.plan.length; k++) if (m.tick >= d.plan[k]!.from) stage = k;
+    for (let k = stage; k < d.plan.length; k++) for (const sp of d.plan[k]!.spells) add(sp);
+    for (let k = stage - 1; k >= 0; k--) for (const sp of d.plan[k]!.spells) add(sp);
+    return want;
+  }
+
+  /**
+   * Stage 12 (Hard): the great spell to save toward now (0: none): none
+   * before `greatFrom` or while one is stored; the one it has started on, if
+   * any; else Night Raptor if the enemy has RAPTOR_WARRIORS warriors in the
+   * field, Fire Mountain if not.
+   */
+  greatPick(m: MatchState, t: Tribe): number {
+    const d = this.diff;
+    if (d.great.length === 0 || d.greatFrom < 0 || m.tick < d.greatFrom) return 0;
+    if (d.great.some((sp) => chargesOf(t, sp) > 0)) return 0;
+    let best = 0;
+    for (const sp of d.great) if (t.progress[sp]! > 0 && (best === 0 || t.progress[sp]! > t.progress[best]!)) best = sp;
+    if (best > 0) return best;
+    if (d.great.includes(SP.SPELL_RAPTOR) && this.enemyWarriors(m, t.id) >= RAPTOR_WARRIORS) return SP.SPELL_RAPTOR;
+    return d.great.includes(SPELL_MOUNTAIN) ? SPELL_MOUNTAIN : d.great[0]!;
+  }
+
+  /** Enemy warriors it can see out of their buildings (Stage 12: for Night Raptor). */
+  enemyWarriors(m: MatchState, tribe: number): number {
+    let n = 0;
+    for (const e of m.entities.list) {
+      if (e.kind !== KIND_KIN || e.dead || e.tribe < 0 || e.tribe === tribe || !isWarrior(e) || !isActive(e)) continue;
+      if (e.state === KIN_HOME || e.state === KIN_TOWER) continue;
+      if (visibleTo(m, tribe, e)) n++;
+    }
+    return n;
+  }
+
+  /** Stage 12: turns charging on for chargeList's spells and off for the rest, ordering only what changes. */
+  private chargingPlan(m: MatchState, t: Tribe, out: CommandPayload[]): void {
+    const want = new Set(this.chargeList(m, t));
     for (let sp = 1; sp < SPELLS.length; sp++) {
       const on = want.has(sp);
       if (!!t.charging[sp] !== on) out.push({ type: 'SetCharging', spell: SPELL_IDS[sp]!, on });
