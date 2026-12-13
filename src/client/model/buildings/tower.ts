@@ -36,7 +36,7 @@ export const TOWER = {
   lantern: { h: 0.2, r: 0.058 },
 };
 
-/** The knee: share of a unit's height the railing must leave visible (rules6.ts KNEE_SHARE). */
+/** The knee: share of a unit's height the railing must leave visible (buildingRules.ts KNEE_SHARE). */
 export const TOWER_KNEE = 0.28 * DOOR_H;
 
 export function buildTower(seed: number): BuildingModel {
