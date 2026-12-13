@@ -705,3 +705,45 @@ export function hexa(b: GeoBuilder, p: V3[], slot: SlotId, o: { bottom?: boolean
   if (o.bottom) tris.push(...q(b0, b1, b2, b3));
   b.faceted(tris, slot);
 }
+
+/**
+ * 11h(B3): latheTiled: like lathe (profile [r, y] from the top down, round
+ * the y axis through `c`), but with tile UVs in steps (u round the widest
+ * circumference, v along the profile), for tiled stone, wood and wicker.
+ */
+export function latheTiled(b: GeoBuilder, c: V3, profile: [number, number][], segments: number, slot: SlotId): void {
+  const n = profile.length - 1;
+  const lens = [0];
+  for (let i = 0; i < n; i++) lens.push(lens[i]! + Math.hypot(profile[i + 1]![0] - profile[i]![0], profile[i + 1]![1] - profile[i]![1]));
+  const rMax = Math.max(...profile.map((p) => p[0]));
+  const at = (u: number, v: number): V3 => {
+    const f = v * n, i = Math.min(n - 1, Math.floor(f)), t = f - i;
+    const rr = profile[i]![0] + (profile[i + 1]![0] - profile[i]![0]) * t;
+    const y = profile[i]![1] + (profile[i + 1]![1] - profile[i]![1]) * t;
+    const a = u * Math.PI * 2;
+    return [c[0] + Math.sin(a) * rr, c[1] + y, c[2] + Math.cos(a) * rr];
+  };
+  b.surface(segments, n * 2, at, (u, v) => {
+    const f = v * n, i = Math.min(n - 1, Math.floor(f)), t = f - i;
+    return [u * Math.PI * 2 * rMax, lens[i]! + (lens[i + 1]! - lens[i]!) * t];
+  }, { slot, closedU: true, flip: true });
+}
+
+/** 11h(B3): loopTube: a tube along a closed path of points (rope ties round stones, headbands). */
+export function loopTube(b: GeoBuilder, pts: V3[], radius: number, slot: SlotId = 'rope', o: { seg?: number } = {}): void {
+  const n = pts.length, seg = o.seg ?? 6;
+  const P = (i: number) => pts[((i % n) + n) % n]!;
+  const at = (u: number, v: number): V3 => {
+    const f = u * n, i = Math.floor(f) % n, t = f - Math.floor(f);
+    const p = lerp3(P(i), P(i + 1), t);
+    const tan = norm(sub(P(i + 1), P(i - 1 < 0 ? n - 1 : i - 1)));
+    const tan2 = norm(sub(P(i + 2), P(i)));
+    const T = norm(lerp3(tan, tan2, t));
+    const [e1, e2] = frame(T);
+    const a = v * Math.PI * 2;
+    return add(p, add(mul(e1, Math.cos(a) * radius), mul(e2, Math.sin(a) * radius)));
+  };
+  let L = 0;
+  for (let i = 0; i < n; i++) L += len(sub(P(i + 1), P(i)));
+  b.surface(n, seg, at, (u, v) => [u * L, v * Math.PI * 2 * radius], { slot, closedU: true, flip: true });
+}

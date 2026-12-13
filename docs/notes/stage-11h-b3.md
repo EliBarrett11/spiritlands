@@ -54,3 +54,48 @@ Built bottom up: footing stones, then the railing posts (from the ground), the p
 - The deck is wider than the painting's round deck (forced by the footprint), and its middle is fairly empty.
 - At night the lanterns and burner glow only a little, as the Lodge's lantern does. The tuning is 11i's.
 - The hut's window is mostly under its eaves.
+
+## Spirit Circle (round, inside ±2.6)
+
+`src/client/model/buildings/spirit_circle.ts`, `buildSpiritCircle(seed)`, test `tests/client/model11h-spirit_circle.test.ts` (with `footprint: SPIRIT_CIRCLE.footprint`). Extra shots from a lower camera: `spirit_circle_low_front.jpg` and `spirit_circle_low_back.jpg`.
+
+Built bottom up: the rubble edge stones, the raised floor, the 3 steps, the standing stones (each then its band, ropes and glyphs), the totem with its face, spiral, belt and banner, the lantern posts, the altar, its band and rim, the headband, the lanterns, the flame, and last the headdress feathers (order 1).
+
+### Measured sizes (steps)
+
+| Part | Size |
+| --- | --- |
+| Floor (`stone_floor` top, `stones` side) | r 1.95, top 0.20; 26 rubble stones round it at r 2.03 (outer edge about 2.25) |
+| Standing stones (`standing_stone`) | 6, centres at r 1.60, at ±48°, ±92° and ±136° from the front; about 0.62 wide, 0.36 deep, 0.70 tall (±7%), domed tops, seeded bumps and lean |
+| Bands | `band_blue` from 0.18 to 0.36 up each stone, a rope at each edge |
+| Glyphs | `diamond_glyph` 0.18, on the outer and inner face of each stone, at 0.50 |
+| Totem (`standing_stone`) | at the back (180°, r 1.60), 0.70 × 0.46, 1.40 tall (2.0× the stones); `totem_face` 0.42 × 0.62 to the centre; `spiral` 0.30 and a `banner_tall` cloth 0.32 × 0.64 on its back, hung from a rope belt; a rope headband with the crown band; 14 feathers to 1.82 |
+| Steps | 3, 1.0 wide, 0.15 treads, tops 0.15, 0.10 and 0.05; out to z 2.40 |
+| Lantern posts | 2, at ±22°, r 1.80, to 0.52; lanterns 0.27 tall, r 0.095 |
+| Altar (`standing_stone`) | r 0.42 (0.46 at its foot), 0.24 tall on the floor, a `band_blue` band and a stone rim |
+| Flame | two crossed `flame_cyan` cards 0.30 × 0.52 on the altar |
+| Top | 1.82 (the headdress) |
+
+Every vertex is inside radius 2.6 (tested), and every standing stone vertex is between 1.3 and 1.9 from the centre (tested).
+
+### Anchors
+
+- `anchors.extra.flameCyan`: the altar's top centre, where the spirit flame burns. The flame is modelled (two crossed self-glowing `flame_cyan` cards on the feathers mesh, so they sway), because the old flame was part of the painting, not an effect. A cyan flame effect can sit on this anchor too.
+- `anchors.lanterns`: the two cyan lanterns. Their glass is the `flame_cyan` decal wrapped round them (MODE_WRAP), so they glow cyan in their own colour. If the game adds light pools at `lanterns`, it should tint these cyan, not firelight orange.
+- `anchors.extra.totemFace` (the glowing face) and `anchors.extra.steps` (the steps' front edge, on the facing line).
+- `anchors.fire` and `smoke` are empty.
+
+### Decisions
+
+- **7 standing_stone blocks: 6 stones and the totem.** The painting has 6 stones and the totem in the horseshoe, symmetric about the steps. Seven stones plus a totem at the back can't be symmetric, so the totem (a taller `standing_stone` block) is the seventh, as painted. The test counts 7.
+- **The stones stay at r 1.60** (the sim's solid radius), the fixed size, and they are wider than the plan's (0.62) so the horseshoe reads closed, as painted. The floor shrinks to 1.95, so the stones stand near its edge, as painted.
+- **The lanterns glow cyan** through the flame decal wrapped round them. There is no cyan lantern texture.
+- **The banner** on the totem's back is a hand-built cloth strip (it hangs straight down the back face from the belt); `clothQuad` would centre it on the belt.
+- **Stone shape:** a superellipse section (a rounded block), 12% taper, a dome over the top 28%. The pole never closes to a point (a degenerate pole breaks the touch check's distances).
+
+### What's weak
+
+- The floor is large and empty between the stones and the altar (the stone radius is fixed, and the painting's floor has a carved ring pattern I did not add).
+- The stone texture is cooler and greyer than the painting's warm sandstone.
+- No braids hang from the totem's headdress, and it has no bone tusks.
+- From the default camera the totem's face is seen from above, so its glow reads less than in the painting.

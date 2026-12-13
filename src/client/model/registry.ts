@@ -15,6 +15,7 @@ import { type BuildingModel, footprintOf, SPIRIT_CIRCLE } from './building';
 import { buildLodge } from './lodge';
 import { buildPlaceholder } from './buildings/placeholder';
 import { buildBalloonLodge } from './buildings/balloon_lodge';
+import { buildSpiritCircle } from './buildings/spirit_circle';
 
 export interface RegistryEntry {
   build(seed: number): BuildingModel;
@@ -59,8 +60,7 @@ BUILDING_MODELS.dock = { build: (seed) => buildPlaceholder(footprintOf('dock'), 
 BUILDING_MODELS.balloon_lodge = { build: buildBalloonLodge, door: false, paintingId: 'balloon_lodge' };
 
 // --- spirit_circle (round, not a BUILDING_TYPES entry): Spirit Circle
-// TODO 11h: replace with buildSpiritCircle from './buildings/spirit_circle'.
-BUILDING_MODELS.spirit_circle = { build: (seed) => buildPlaceholder(SPIRIT_CIRCLE.footprint, seed), door: false, paintingId: 'spirit_circle', placeholder: true };
+BUILDING_MODELS.spirit_circle = { build: buildSpiritCircle, door: false, paintingId: 'spirit_circle' };
 
 // --- campfire (2×2): Campfire
 // TODO 11h: replace with buildCampfire from './buildings/campfire'.
