@@ -671,7 +671,8 @@
         49
       ],
       "steps": 0.25,
-      "glow": "glow/window.png"
+      "glow": "glow/window.png",
+      "before": "compare/window.png"
     },
     "feather_blue": {
       "file": "decals/feather_blue.png",
@@ -679,7 +680,8 @@
         21,
         85
       ],
-      "steps": 0.4
+      "steps": 0.4,
+      "before": "compare/feather_blue.png"
     },
     "feather_teal": {
       "file": "decals/feather_teal.png",
@@ -687,7 +689,8 @@
         21,
         85
       ],
-      "steps": 0.4
+      "steps": 0.4,
+      "before": "compare/feather_teal.png"
     },
     "feather_cream": {
       "file": "decals/feather_cream.png",
@@ -695,7 +698,8 @@
         21,
         85
       ],
-      "steps": 0.4
+      "steps": 0.4,
+      "before": "compare/feather_cream.png"
     },
     "crown_band": {
       "file": "decals/crown_band.png",
@@ -712,7 +716,8 @@
         77
       ],
       "steps": 0.36,
-      "glow": "glow/lantern.png"
+      "glow": "glow/lantern.png",
+      "before": "compare/lantern.png"
     },
     "banner_tall": {
       "file": "decals/banner_tall.png",

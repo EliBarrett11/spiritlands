@@ -90,12 +90,15 @@ export const TILES = {
 export const DECALS = {
   thatch_fringe: { steps: 0.28, by: 'h', wrapX: true },
   banner_door: { steps: 0.46, by: 'w', mask: true },
-  window: { steps: 0.25, by: 'w', glow: [0.23, 0.25, 0.77, 0.75] },
-  feather_blue: { steps: 0.4, by: 'h' },
-  feather_teal: { steps: 0.4, by: 'h' },
-  feather_cream: { steps: 0.4, by: 'h' },
+  // 11i(1): `sharpen` (unsharp mask after the shrink, before the palette step), `rim` (a dark
+  // outline from the alpha edge, inside the silhouette) and `spine` (a lighter quill down the
+  // middle). Each also keeps the plain result in compare/<id>.png for ?debug=textures.
+  window: { steps: 0.25, by: 'w', glow: [0.23, 0.25, 0.77, 0.75], sharpen: { amount: 1.1 } },
+  feather_blue: { steps: 0.4, by: 'h', rim: 0.5, spine: 0.4 },
+  feather_teal: { steps: 0.4, by: 'h', rim: 0.5, spine: 0.4 },
+  feather_cream: { steps: 0.4, by: 'h', rim: 0.42, spine: 0.3 },
   crown_band: { steps: 0.55, by: 'w' },
-  lantern: { steps: 0.36, by: 'h', glow: [0.05, 0.26, 0.95, 0.55] },
+  lantern: { steps: 0.36, by: 'h', glow: [0.05, 0.26, 0.95, 0.55], sharpen: { amount: 1.0 } },
   // 11h(F): batch 2, at the sizes the parts lists want after the door rule (about ×0.8 of the draft).
   //   banner_tall: 0.5 tall (Ember Lodge corners, War Lodge back door, the totem's back, the balloon deck's rail).
   //   canoe_top: 1.1 long, bow at the top of the image (the Dock's waiting canoe).
@@ -469,6 +472,74 @@ function quantize(img, match) {
 const clamp255 = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
 
 // ---------------------------------------------------------------------------
+// 11i(1): small-decal clean-up (after the shrink, before the palette step)
+
+/**
+ * Unsharp mask on a shrunk float image: colour += amount × (colour − its
+ * 3×3 blur), the blur weighted by alpha (clear texels don't pull the edge
+ * toward the magenta key). Alpha is unchanged. Restores the lattice and net
+ * lines the area shrink averaged away.
+ */
+export function unsharp(img, amount = 1) {
+  const out = { w: img.w, h: img.h, data: new Float32Array(img.data) };
+  const K = [1, 2, 1];
+  for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) {
+    const o = (y * img.w + x) * 4;
+    if (img.data[o + 3] < 128) continue;
+    let r = 0, g = 0, b = 0, wsum = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const xx = x + dx, yy = y + dy;
+      if (xx < 0 || yy < 0 || xx >= img.w || yy >= img.h) continue;
+      const s = (yy * img.w + xx) * 4;
+      const wgt = K[dx + 1] * K[dy + 1] * (img.data[s + 3] / 255);
+      r += img.data[s] * wgt; g += img.data[s + 1] * wgt; b += img.data[s + 2] * wgt; wsum += wgt;
+    }
+    if (wsum <= 0) continue;
+    out.data[o] = clamp255(img.data[o] + amount * (img.data[o] - r / wsum));
+    out.data[o + 1] = clamp255(img.data[o + 1] + amount * (img.data[o + 1] - g / wsum));
+    out.data[o + 2] = clamp255(img.data[o + 2] + amount * (img.data[o + 2] - b / wsum));
+  }
+  return out;
+}
+
+/**
+ * A dark rim inside the silhouette: every opaque texel (alpha ≥ 128) with a
+ * clear 4-neighbour (or on the image's edge) is scaled by `dark`. The shape
+ * is unchanged (no texel gains or loses alpha).
+ */
+export function alphaRim(img, dark = 0.5) {
+  const out = { w: img.w, h: img.h, data: new Float32Array(img.data) };
+  const solid = (x, y) => x >= 0 && y >= 0 && x < img.w && y < img.h && img.data[(y * img.w + x) * 4 + 3] >= 128;
+  for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) {
+    if (!solid(x, y)) continue;
+    if (solid(x - 1, y) && solid(x + 1, y) && solid(x, y - 1) && solid(x, y + 1)) continue;
+    const o = (y * img.w + x) * 4;
+    for (let k = 0; k < 3; k++) out.data[o + k] *= dark;
+  }
+  return out;
+}
+
+/**
+ * A lighter spine: in each row whose opaque span is at least 5 texels wide,
+ * the span's middle texel moves `light` of the way to warm white (a quill
+ * that follows the feather's curve). Rows within 8% of either end are left
+ * alone (the tip and the bare quill end).
+ */
+export function spine(img, light = 0.4) {
+  const out = { w: img.w, h: img.h, data: new Float32Array(img.data) };
+  const y0 = Math.round(img.h * 0.08), y1 = Math.round(img.h * 0.92);
+  for (let y = y0; y < y1; y++) {
+    let a = -1, b = -1;
+    for (let x = 0; x < img.w; x++) if (img.data[(y * img.w + x) * 4 + 3] >= 128) { if (a < 0) a = x; b = x; }
+    if (a < 0 || b - a + 1 < 5) continue;
+    const o = (y * img.w + Math.round((a + b) / 2)) * 4;
+    const W = [250, 240, 214];
+    for (let k = 0; k < 3; k++) out.data[o + k] += (W[k] - out.data[o + k]) * light;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
 // Masks and glow
 
 /**
@@ -758,6 +829,11 @@ async function processDecal(id, spec, match) {
   const H = spec.by === 'h' ? px : Math.max(1, Math.round(px / aspect));
   let small = areaResizeAlpha(src, W, H);
   if (spec.wrapX) small = makeTileable(small, { x: true, y: false }).img;
+  // 11i(1): the plain shrink, kept for ?debug=textures' before/after; then the clean-up.
+  const plain = spec.sharpen || spec.rim || spec.spine ? quantize(small, match) : null;
+  if (spec.sharpen) small = unsharp(small, spec.sharpen.amount);
+  if (spec.spine) small = spine(small, spec.spine);
+  if (spec.rim) small = alphaRim(small, spec.rim);
   const out = quantize(small, match);
   // Trim rows and columns the shrink left empty.
   const t = alphaBounds(out);
@@ -795,6 +871,12 @@ async function processDecal(id, spec, match) {
     notes.push(`${m.count} tribe texels`);
   }
   await writePng(final, join(OUT, `decals/${id}.png`), 4);
+  if (plain) {
+    // 11i(1): same trim as the result (the clean-up never changes alpha).
+    mkdirSync(join(OUT, 'compare'), { recursive: true });
+    await writePng(trim(plain), join(OUT, `compare/${id}.png`), 4);
+    entry.before = `compare/${id}.png`;
+  }
   return { entry, out: final, notes, glow: glowImg, mask: maskImg };
 }
 
