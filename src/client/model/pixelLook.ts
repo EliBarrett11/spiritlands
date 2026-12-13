@@ -147,9 +147,18 @@ const VERT = /* glsl */ `
         float f1 = sin(t * 1.9 + aPart * 2.3), f2 = sin(t * 4.7 + aPart * 5.1);
         p += (windL * (0.55 + 0.45 * f1) * gust + side * 0.35 * f2) * w * uSwayAmp * k;
       #else
-        // Cloth swings from its top edge, along its normal, more at the hem.
-        float s = sin(t * 2.1 + aPart) + 0.35 * sin(t * 5.3 + w * 6.0);
-        p += (normal * s * 0.8 + windL * 0.5 * gust) * pow(w, 1.4) * uSwayAmp * k;
+        if (w > 1.5) {
+          // 11h(B3): breathing cloth (the Balloon Lodge's balloon): a sway weight of 2 + b
+          // (b 0 at the tie .. 1 at the crown) swells and sinks along the normal with the
+          // burner's slow pulse (wind or not), and leans downwind, more towards the crown.
+          float b = w - 2.0;
+          float breath = sin(uTime * 0.9 + aPart * 0.7) + 0.25 * sin(uTime * 2.3);
+          p += normal * breath * b * uSwayAmp * 0.9 + windL * b * b * uSwayAmp * k * (1.4 + 0.6 * gust);
+        } else {
+          // Cloth swings from its top edge, along its normal, more at the hem.
+          float s = sin(t * 2.1 + aPart) + 0.35 * sin(t * 5.3 + w * 6.0);
+          p += (normal * s * 0.8 + windL * 0.5 * gust) * pow(w, 1.4) * uSwayAmp * k;
+        }
       #endif
     #endif
     // Charred: the roof sinks.

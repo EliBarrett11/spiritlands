@@ -20,6 +20,9 @@ import { buildDock } from './buildings/dock';
 import { buildTruthLodge } from './buildings/truth_lodge';
 import { buildEmberLodge } from './buildings/ember_lodge';
 import { buildSpearLodge } from './buildings/spear_lodge';
+import { buildBalloonLodge } from './buildings/balloon_lodge';
+import { buildSpiritCircle } from './buildings/spirit_circle';
+import { buildCampfire } from './buildings/campfire';
 
 export interface RegistryEntry {
   build(seed: number): BuildingModel;
@@ -54,17 +57,14 @@ BUILDING_MODELS.tower = { build: buildTower, door: false, paintingId: 'tower' };
 // --- dock (3×3): Dock (the shed's door faces inland, -z; the pier is the sim's door node, +z)
 BUILDING_MODELS.dock = { build: buildDock, door: true, paintingId: 'dock' };
 
-// --- balloon_lodge (4×2): Balloon Lodge (a ramp, no door)
-// TODO 11h: replace with buildBalloonLodge from './buildings/balloon_lodge'.
-BUILDING_MODELS.balloon_lodge = { build: (seed) => buildPlaceholder(footprintOf('balloon_lodge'), seed), door: false, paintingId: 'balloon_lodge', placeholder: true };
+// --- balloon_lodge (4×2): Balloon Lodge (a ramp, no door; hide `hideable` while a built balloon waits at extra.balloonWait)
+BUILDING_MODELS.balloon_lodge = { build: buildBalloonLodge, door: false, paintingId: 'balloon_lodge' };
 
 // --- spirit_circle (round, not a BUILDING_TYPES entry): Spirit Circle
-// TODO 11h: replace with buildSpiritCircle from './buildings/spirit_circle'.
-BUILDING_MODELS.spirit_circle = { build: (seed) => buildPlaceholder(SPIRIT_CIRCLE.footprint, seed), door: false, paintingId: 'spirit_circle', placeholder: true };
+BUILDING_MODELS.spirit_circle = { build: buildSpiritCircle, door: false, paintingId: 'spirit_circle' };
 
-// --- campfire (2×2): Campfire
-// TODO 11h: replace with buildCampfire from './buildings/campfire'.
-BUILDING_MODELS.campfire = { build: (seed) => buildPlaceholder(footprintOf('campfire'), seed), door: false, paintingId: 'campfire', placeholder: true };
+// --- campfire (2×2): Campfire (the fire is the existing effect at anchors.fire[0])
+BUILDING_MODELS.campfire = { build: buildCampfire, door: false, paintingId: 'campfire' };
 
 // ---------------------------------------------------------------------------
 
