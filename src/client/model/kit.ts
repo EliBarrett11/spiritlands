@@ -653,3 +653,378 @@ export function box(b: GeoBuilder, min: V3, max: V3, slot: SlotId, o: { open?: (
   if (!open.has('left')) tris.push(...q([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]));
   b.faceted(tris, slot);
 }
+
+// ---------------------------------------------------------------------------
+// 11h(B2): small builders for the Shade Lodge, Tower and Dock.
+
+/**
+ * 11h(B2): patch(nu, nv, pos, slot): any surface with tiled UVs in steps
+ * (arc length along u at each v, and along v at each u), so a sagging cloth
+ * wall or a sloping deck keeps the fixed texel density. `sway` (u, v) for
+ * cloth. Normals as GeoBuilder.surface (d/du × d/dv; `flip` turns them).
+ */
+export function patch(
+  b: GeoBuilder, nu: number, nv: number, pos: (u: number, v: number) => V3, slot: SlotId,
+  o: { flip?: boolean; double?: boolean; sway?: (u: number, v: number) => number; shell?: SurfaceOpts['shell']; swapUV?: boolean } = {},
+): void {
+  const N = 8;
+  const arcU = (u: number, v: number) => { let s = 0; let p = pos(0, v); for (let i = 1; i <= N; i++) { const q = pos((u * i) / N, v); s += len(sub(q, p)); p = q; } return s; };
+  const arcV = (u: number, v: number) => { let s = 0; let p = pos(u, 0); for (let i = 1; i <= N; i++) { const q = pos(u, (v * i) / N); s += len(sub(q, p)); p = q; } return s; };
+  b.surface(nu, nv, pos, (u, v) => (o.swapUV ? [arcV(u, v), -arcU(u, v)] : [arcU(u, v), -arcV(u, v)]), { slot, flip: o.flip, double: o.double, sway: o.sway, shell: o.shell });
+}
+
+/**
+ * 11h(B2): gem(c, r): a small turquoise ball (a pole cap or a bead): a
+ * sphere mapped flat from the front onto the turquoise gem in the middle of
+ * the crown_band decal (there is no turquoise tile). `squash` flattens it.
+ */
+export function gem(b: GeoBuilder, c: V3, r: number, o: { squash?: number; seg?: number } = {}): void {
+  const sq = o.squash ?? 1;
+  const seg = o.seg ?? 8;
+  const at = (u: number, v: number): V3 => {
+    const th = v * Math.PI, a = u * Math.PI * 2;
+    return [c[0] + Math.sin(th) * Math.sin(a) * r, c[1] + Math.cos(th) * r * sq, c[2] + Math.sin(th) * Math.cos(a) * r];
+  };
+  // The gem in crown_band (117×71): about u 0.45..0.55, v 0.14..0.29 (v = 0 at the image's top).
+  b.surface(seg, Math.max(4, seg - 2), at, (u, v) => {
+    const p = at(u, v);
+    return [0.45 + 0.1 * (0.5 + (0.5 * (p[0] - c[0])) / r), 0.14 + 0.15 * (0.5 - (0.5 * (p[1] - c[1])) / (r * sq))];
+  }, { slot: 'crown_band', mode: MODE_DECAL, closedU: true, flip: true });
+}
+
+/**
+ * 11h(B2): card(top, down, n, length, width, slot): a hanging strip (a
+ * feather or a tassel) from `top` along `down`, facing `n`, both sides. It
+ * sways from its top (put it in the feathers or cloth mesh). Feather decals
+ * have the tip at the image's top, so `tipDown` (default) flips v.
+ */
+export function card(b: GeoBuilder, top: V3, down: V3, n: V3, length: number, width: number, slot: SlotId, o: { tipDown?: boolean } = {}): void {
+  const d = norm(down);
+  const right = norm(cross(d, norm(n)));
+  const tipDown = o.tipDown ?? true;
+  b.surface(1, 4, (u, v) => add(top, add(mul(right, (u - 0.5) * width), mul(d, v * length))), (u, v) => [u, tipDown ? 1 - v : v],
+    { slot, mode: MODE_DECAL, double: true, sway: (_u, v) => v });
+}
+
+/**
+ * 11h(B2): strip(pts, across, width, slot): a band strip (band_blue, strip
+ * mode) along a polyline of centre points, `across(i)` the unit direction
+ * across it at each point (both sides are drawn).
+ */
+export function strip(b: GeoBuilder, pts: V3[], across: (i: number) => V3, width: number, slot: SlotId = 'band_blue'): void {
+  const n = pts.length - 1;
+  const cum = [0];
+  for (let i = 1; i <= n; i++) cum.push(cum[i - 1]! + len(sub(pts[i]!, pts[i - 1]!)));
+  const at = (u: number) => { const f = Math.min(n - 1e-9, u * n), i = Math.floor(f), t = f - i; return { p: lerp3(pts[i]!, pts[i + 1]!, t), a: norm(lerp3(across(i), across(i + 1), t)), s: cum[i]! + (cum[i + 1]! - cum[i]!) * t }; };
+  b.surface(n, 1, (u, v) => { const q = at(u); return add(q.p, mul(q.a, (0.5 - v) * width)); }, (u, v) => [at(u).s / width, v], { slot, mode: MODE_STRIP, flip: true, double: true });
+}
+
+// ---------------------------------------------------------------------------
+// 11h(B1): builders for the Truthsinger, Ember and War Lodges.
+
+/**
+ * 11h(B1): a surface whose facing is chosen by a direction: the normal at its
+ * middle points along `outward` (so the solid material's front side shows).
+ */
+export function orientedSurface(
+  b: GeoBuilder, nu: number, nv: number, pos: (u: number, v: number) => V3, uv: (u: number, v: number) => [number, number],
+  outward: V3, o: Omit<SurfaceOpts, 'flip'>,
+): void {
+  const e = 1e-3;
+  const n = cross(sub(pos(0.5 + e, 0.5), pos(0.5 - e, 0.5)), sub(pos(0.5, 0.5 + e), pos(0.5, 0.5 - e)));
+  b.surface(nu, nv, pos, uv, { ...o, flip: dot(n, outward) < 0 });
+}
+
+/**
+ * 11h(B1): the carved disc and turquoise gem of the crown_band decal (texels of
+ * its 117 × 71 image): centre and radius of the whole disc, and of the gem.
+ */
+export const CROWN_GEM = { w: 117, h: 71, cx: 58.5, cy: 15.8, disc: 14.5, gem: 6.5 } as const;
+
+/**
+ * 11h(B1): gemKnob: a small turquoise ball (the crown_band gem mapped onto a
+ * squashed sphere from above), for post caps and studs. `squash` scales y.
+ */
+export function gemKnob(b: GeoBuilder, c: V3, radius: number, o: { squash?: number; seg?: number } = {}): void {
+  const sq = o.squash ?? 0.85, seg = o.seg ?? 10;
+  const G = CROWN_GEM;
+  const at = (u: number, v: number): V3 => {
+    const a = u * Math.PI * 2, t = v * Math.PI; // v 0 top .. 1 bottom
+    return [c[0] + Math.sin(a) * Math.sin(t) * radius, c[1] + Math.cos(t) * radius * sq, c[2] + Math.cos(a) * Math.sin(t) * radius];
+  };
+  b.surface(seg, 6, at, (u, v) => {
+    const p = at(u, v);
+    return [(G.cx + (G.gem * (p[0] - c[0])) / radius) / G.w, (G.cy + (G.gem * (p[2] - c[2])) / radius) / G.h];
+  }, { slot: 'crown_band', mode: MODE_DECAL, closedU: true, flip: true });
+}
+
+/**
+ * 11h(B1): medallion: a raised round boss: a short drum (`rimSlot` tile) of
+ * `radius`, `height` tall from `c` (its base centre), whose slightly domed top
+ * carries the crown_band's carved disc and turquoise gem (mapped from above,
+ * the front of the picture to +z).
+ */
+export function medallion(b: GeoBuilder, c: V3, radius: number, height: number, o: { rimSlot?: SlotId; dome?: number; seg?: number } = {}): void {
+  const seg = o.seg ?? 20, dome = o.dome ?? height * 0.35;
+  tube(b, c, add(c, [0, height, 0]), radius, radius * 0.97, { slot: o.rimSlot ?? 'bark', seg });
+  const G = CROWN_GEM;
+  const top = c[1] + height;
+  const at = (u: number, v: number): V3 => {
+    const a = u * Math.PI * 2, rr = radius * 0.97 * (1 - v);
+    return [c[0] + Math.sin(a) * rr, top + dome * (1 - (1 - v) ** 2), c[2] + Math.cos(a) * rr];
+  };
+  b.surface(seg, 3, at, (u, v) => {
+    const p = at(u, v);
+    return [(G.cx + (G.disc * (p[0] - c[0])) / radius) / G.w, (G.cy + (G.disc * (p[2] - c[2])) / radius) / G.h];
+  }, { slot: 'crown_band', mode: MODE_DECAL, closedU: true, flip: false });
+}
+
+/**
+ * 11h(B1): wallArc: part of an upright cylinder wall round the y axis, from
+ * angle a0 to a1 (radians from +z, x = sin a), tiled UVs in steps, facing out
+ * (or in, `inward`).
+ */
+export function wallArc(b: GeoBuilder, o: { radius: number; y0: number; y1: number; a0: number; a1: number; slot: SlotId; seg?: number; inward?: boolean }): void {
+  const seg = o.seg ?? 24;
+  const at = (u: number, v: number): V3 => {
+    const a = o.a0 + (o.a1 - o.a0) * u;
+    return [Math.sin(a) * o.radius, o.y1 + (o.y0 - o.y1) * v, Math.cos(a) * o.radius];
+  };
+  const am = (o.a0 + o.a1) / 2;
+  const out: V3 = [Math.sin(am), 0, Math.cos(am)];
+  orientedSurface(b, seg, 2, at, (u, v) => [u * (o.a1 - o.a0) * o.radius, v * (o.y1 - o.y0)], o.inward ? mul(out, -1) : out, { slot: o.slot });
+}
+
+/**
+ * 11h(B1): meridianStrap: a strip running up a surface of revolution along one
+ * meridian (azimuth `az`, radians from +z), from height y0 to y1, `width`
+ * wide, kept at `radiusAt(y)` from the axis. Strip mode (band_blue: the
+ * pattern runs along the strap).
+ */
+export function meridianStrap(b: GeoBuilder, o: { az: number; y0: number; y1: number; width: number; radiusAt: (y: number) => number; slot?: SlotId; rows?: number }): void {
+  const rows = o.rows ?? 12;
+  const radial: V3 = [Math.sin(o.az), 0, Math.cos(o.az)];
+  const tangent: V3 = [Math.cos(o.az), 0, -Math.sin(o.az)];
+  const at = (u: number, v: number): V3 => {
+    const y = o.y0 + (o.y1 - o.y0) * v;
+    const r = o.radiusAt(y);
+    return add(add(mul(radial, r), [0, y, 0]), mul(tangent, (u - 0.5) * o.width));
+  };
+  // Arc length for the strip's u (in strip widths).
+  let L = 0;
+  for (let i = 0; i < rows; i++) L += len(sub(at(0.5, (i + 1) / rows), at(0.5, i / rows)));
+  const mid = at(0.5, 0.5);
+  orientedSurface(b, 1, rows, at, (u, v) => [(v * L) / o.width, u], [mid[0], 0.6, mid[2]], { slot: o.slot ?? 'band_blue', mode: MODE_STRIP });
+}
+
+/**
+ * 11h(B1): hipRoof: a thatch roof over a rectangle. The eave rectangle (at
+ * `yEdge`, x0..x1 by z0..z1) rises to a top rectangle (at `yTop`, tx0..tx1 by
+ * tz0..tz1): a hip roof when the top is a ridge line inside, a gable end when
+ * the top reaches the eave's x (that end face is then upright), a flat-topped
+ * hip (a platform) when the top is a rectangle. Each sloped face is its own
+ * surface with a seeded ragged eave (corners kept sealed), the thatch_fringe
+ * strip hanging below it and an underside back in to the wall top (`inner`
+ * rectangle at `innerY`). `skip` leaves faces out ('front' +z, 'back', 'left'
+ * -x, 'right'). `topClose` caps a flat top. Returns the faces' outward normals.
+ */
+export function hipRoof(
+  b: GeoBuilder, r: Rand, o: {
+    x0: number; x1: number; z0: number; z1: number; yEdge: number;
+    tx0: number; tx1: number; tz0: number; tz1: number; yTop: number;
+    inner: [number, number, number, number]; innerY: number;
+    rag: number; fringe: number; fringeUp?: number; segPerStep?: number; rows?: number;
+    skip?: ('front' | 'back' | 'left' | 'right')[]; topClose?: boolean; fringeOn?: boolean;
+  },
+): void {
+  const skip = new Set(o.skip ?? []);
+  const E: V3[] = [[o.x0, o.yEdge, o.z1], [o.x1, o.yEdge, o.z1], [o.x1, o.yEdge, o.z0], [o.x0, o.yEdge, o.z0]];
+  const T: V3[] = [[o.tx0, o.yTop, o.tz1], [o.tx1, o.yTop, o.tz1], [o.tx1, o.yTop, o.tz0], [o.tx0, o.yTop, o.tz0]];
+  const [ix0, ix1, iz0, iz1] = o.inner;
+  const I: V3[] = [[ix0, o.innerY, iz1], [ix1, o.innerY, iz1], [ix1, o.innerY, iz0], [ix0, o.innerY, iz0]];
+  const names = ['front', 'right', 'back', 'left'] as const;
+  const outs: V3[] = [[0, 0, 1], [1, 0, 0], [0, 0, -1], [-1, 0, 0]];
+  const sps = o.segPerStep ?? 14;
+  for (let f = 0; f < 4; f++) {
+    if (skip.has(names[f]!)) continue;
+    const e0 = E[f]!, e1 = E[(f + 1) % 4]!, t0 = T[f]!, t1 = T[(f + 1) % 4]!;
+    const out = outs[f]!;
+    const edgeL = len(sub(e1, e0));
+    if (edgeL < 1e-6) continue;
+    const seg = Math.max(2, Math.round(edgeL * sps));
+    const drop: number[] = [];
+    for (let i = 0; i <= seg; i++) drop.push(i === 0 || i === seg ? 0 : o.rag * (0.25 + 0.75 * r()) * (i % 2 ? 0.55 : 1));
+    const dropAt = (u: number) => { const fi = u * seg, i = Math.min(seg - 1, Math.floor(fi)), t = fi - i; return drop[i]! * (1 - t) + drop[i + 1]! * t; };
+    const pos = (u: number, v: number): V3 => {
+      // v 0 top .. 1 eave
+      const p = lerp3(lerp3(t0, t1, u), lerp3(e0, e1, u), v);
+      const d = dropAt(u) * v * v;
+      return [p[0] + out[0] * d * 0.3, p[1] - d, p[2] + out[2] * d * 0.3];
+    };
+    const slant = len(sub(lerp3(t0, t1, 0.5), lerp3(e0, e1, 0.5)));
+    // An upright face (the top edge right above the eave): a gable end, closed by gableEnd instead.
+    if (dot(sub(lerp3(e0, e1, 0.5), lerp3(t0, t1, 0.5)), out) < 1e-6) continue;
+    // The face's outward direction: horizontal out plus up.
+    const fn = norm([out[0], 0.8, out[2]]);
+    orientedSurface(b, seg, o.rows ?? 4, pos, (u, v) => [u * edgeL, v * slant], fn, { slot: 'thatch', shell: () => fn });
+    // Underside: the eave edge back in to the wall top.
+    const i0 = I[f]!, i1 = I[(f + 1) % 4]!;
+    orientedSurface(b, seg, 1, (u, v) => lerp3(pos(u, 1), lerp3(i0, i1, u), v), (u, v) => [u * edgeL, v * 0.2], [out[0] * 0.3, -1, out[2] * 0.3], { slot: 'thatch' });
+    if (o.fringeOn !== false && o.fringe > 0) {
+      const fr = o.fringe, upL = o.fringeUp ?? 0.1, total = upL + fr;
+      const fpos = (u: number, v: number): V3 => {
+        const d = v * total;
+        if (d <= upL) {
+          const p = pos(u, Math.max(0, 1 - (upL - d) / Math.max(1e-6, slant)));
+          return [p[0] + out[0] * 0.007 + fn[0] * 0.004, p[1] + 0.004, p[2] + out[2] * 0.007 + fn[2] * 0.004];
+        }
+        const e = pos(u, 1), k = (d - upL) / fr, oo = 0.007 + k * 0.01;
+        return [e[0] + out[0] * oo, e[1] - k * fr + 0.004, e[2] + out[2] * oo];
+      };
+      orientedSurface(b, seg, 4, fpos, (u, v) => [(u * edgeL) / total, v], fn, { slot: 'thatch_fringe', mode: MODE_STRIP, double: true, shell: () => fn });
+    }
+  }
+  if (o.topClose && o.tx1 - o.tx0 > 1e-6 && o.tz1 - o.tz0 > 1e-6) {
+    b.faceted([[T[3]!, T[0]!, T[1]!], [T[3]!, T[1]!, T[2]!]], 'thatch');
+  }
+}
+
+/**
+ * 11h(B1): gableEnd: an upright triangle (planks or logs) closing a gable,
+ * from the eave corners `a`, `c` up to the ridge point `top`, facing `out`.
+ */
+export function gableEnd(b: GeoBuilder, a: V3, c: V3, top: V3, out: V3, slot: SlotId = 'planks'): void {
+  const n = cross(sub(c, a), sub(top, a));
+  b.faceted([dot(n, out) >= 0 ? [a, c, top] : [a, top, c]], slot);
+}
+
+/** 11h(B1): the lantern decal's glowing core (texels of its 33 × 77 image): bright warm glow for embers and vent mouths. */
+export const LANTERN_CORE = { w: 33, h: 77, cx: 16.5, cy: 30, r: 4.5 };
+
+/**
+ * 11h(B1): glowDisc: a glowing disc (the lantern's core mapped flat), centre `c`, facing `n`:
+ * embers, coals, torch flames' beds and vent mouths glow warm at night.
+ */
+export function glowDisc(b: GeoBuilder, c: V3, n: V3, radius: number, bulge = 0): void {
+  const nn = norm(n);
+  const ref: V3 = Math.abs(nn[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+  const e1 = norm([ref[1] * nn[2] - ref[2] * nn[1], ref[2] * nn[0] - ref[0] * nn[2], ref[0] * nn[1] - ref[1] * nn[0]]);
+  const e2: V3 = [nn[1] * e1[2] - nn[2] * e1[1], nn[2] * e1[0] - nn[0] * e1[2], nn[0] * e1[1] - nn[1] * e1[0]];
+  const at = (u: number, v: number): V3 => {
+    const a = u * Math.PI * 2, rr = radius * (1 - v);
+    return add(add(c, add(mul(e1, Math.cos(a) * rr), mul(e2, Math.sin(a) * rr))), mul(nn, bulge * (1 - (1 - v) ** 2)));
+  };
+  orientedSurface(b, 12, 2, at, (u, v) => {
+    const a = u * Math.PI * 2;
+    return [(LANTERN_CORE.cx + Math.cos(a) * LANTERN_CORE.r * (1 - v)) / LANTERN_CORE.w, (LANTERN_CORE.cy + Math.sin(a) * LANTERN_CORE.r * (1 - v)) / LANTERN_CORE.h];
+  }, nn, { slot: 'lantern', mode: MODE_DECAL, closedU: true });
+}
+
+// ---------------------------------------------------------------------------
+// 11h(B3): additions for the Balloon Lodge, Spirit Circle and Campfire.
+
+/**
+ * 11h(B3): the sway weight that marks breathing cloth. A cloth-mesh vertex
+ * with weight SWAY_BREATH + b (b 0 at the tie .. 1 at the crown) swells and
+ * sinks along its normal and leans downwind (pixelLook.ts, `11h(B3)`), so
+ * the balloon breathes; weights 0..1 sway as before.
+ */
+export const SWAY_BREATH = 2;
+
+/**
+ * 11h(B3): offsetBuild(offset, fn): runs `fn` (which begins its own parts and
+ * may use the origin-centred builders: ringOfLogs, thatchSkirt, band,
+ * featherFan) and moves everything it added by `offset`, bounds included.
+ */
+export function offsetBuild(b: GeoBuilder, offset: V3, fn: () => void): void {
+  const bufs = (b as unknown as { buf: Record<MeshKind, Buffers> }).buf;
+  const start: Record<MeshKind, number> = { solid: bufs.solid.pos.length, feathers: bufs.feathers.pos.length, cloth: bufs.cloth.pos.length };
+  const firstPart = b.parts.length;
+  fn();
+  for (const k of ['solid', 'feathers', 'cloth'] as MeshKind[]) {
+    const pos = bufs[k].pos;
+    for (let i = start[k]; i < pos.length; i += 3) {
+      pos[i] += offset[0];
+      pos[i + 1] += offset[1];
+      pos[i + 2] += offset[2];
+    }
+  }
+  for (let p = firstPart; p < b.parts.length; p++) {
+    const P = b.parts[p]!;
+    if (!Number.isFinite(P.min[0])) continue;
+    for (let k = 0; k < 3; k++) {
+      P.min[k] += offset[k]!;
+      P.max[k] += offset[k]!;
+    }
+  }
+}
+
+/** 11h(B3): a torus round the y axis through `c` (rope coils, rim rings): ring radius R, tube radius rt. Tiled UVs in steps. */
+export function torus(b: GeoBuilder, c: V3, R: number, rt: number, slot: SlotId = 'rope', o: { seg?: number; tubeSeg?: number } = {}): void {
+  const seg = o.seg ?? 16, ts = o.tubeSeg ?? 6;
+  b.surface(seg, ts, (u, v) => {
+    const a = u * Math.PI * 2, t = v * Math.PI * 2;
+    const rr = R + Math.cos(t) * rt;
+    return [c[0] + Math.sin(a) * rr, c[1] + Math.sin(t) * rt, c[2] + Math.cos(a) * rr];
+  }, (u, v) => [u * Math.PI * 2 * R, v * Math.PI * 2 * rt], { slot, closedU: true });
+}
+
+/**
+ * 11h(B3): hexa(corners, slot): a six-sided solid from 8 corners (the bottom
+ * four in the order -x-z, +x-z, +x+z, -x+z as on an axis box, then the top
+ * four above them), flat
+ * shaded with box-mapped tile UVs: ramps, steps, slabs, bevelled stones.
+ * The bottom is left out unless `bottom` is set (it stands on something).
+ */
+export function hexa(b: GeoBuilder, p: V3[], slot: SlotId, o: { bottom?: boolean } = {}): void {
+  const q = (a: V3, c: V3, d: V3, e: V3): V3[][] => [[a, c, d], [a, d, e]];
+  const [b0, b1, b2, b3, t0, t1, t2, t3] = p as [V3, V3, V3, V3, V3, V3, V3, V3];
+  const tris: V3[][] = [
+    ...q(t0, t3, t2, t1), // top
+    ...q(b0, t0, t1, b1), ...q(b1, t1, t2, b2), ...q(b2, t2, t3, b3), ...q(b3, t3, t0, b0),
+  ];
+  if (o.bottom) tris.push(...q(b0, b1, b2, b3));
+  b.faceted(tris, slot);
+}
+
+/**
+ * 11h(B3): latheTiled: like lathe (profile [r, y] from the top down, round
+ * the y axis through `c`), but with tile UVs in steps (u round the widest
+ * circumference, v along the profile), for tiled stone, wood and wicker.
+ */
+export function latheTiled(b: GeoBuilder, c: V3, profile: [number, number][], segments: number, slot: SlotId): void {
+  const n = profile.length - 1;
+  const lens = [0];
+  for (let i = 0; i < n; i++) lens.push(lens[i]! + Math.hypot(profile[i + 1]![0] - profile[i]![0], profile[i + 1]![1] - profile[i]![1]));
+  const rMax = Math.max(...profile.map((p) => p[0]));
+  const at = (u: number, v: number): V3 => {
+    const f = v * n, i = Math.min(n - 1, Math.floor(f)), t = f - i;
+    const rr = profile[i]![0] + (profile[i + 1]![0] - profile[i]![0]) * t;
+    const y = profile[i]![1] + (profile[i + 1]![1] - profile[i]![1]) * t;
+    const a = u * Math.PI * 2;
+    return [c[0] + Math.sin(a) * rr, c[1] + y, c[2] + Math.cos(a) * rr];
+  };
+  b.surface(segments, n * 2, at, (u, v) => {
+    const f = v * n, i = Math.min(n - 1, Math.floor(f)), t = f - i;
+    return [u * Math.PI * 2 * rMax, lens[i]! + (lens[i + 1]! - lens[i]!) * t];
+  }, { slot, closedU: true, flip: true });
+}
+
+/** 11h(B3): loopTube: a tube along a closed path of points (rope ties round stones, headbands). */
+export function loopTube(b: GeoBuilder, pts: V3[], radius: number, slot: SlotId = 'rope', o: { seg?: number } = {}): void {
+  const n = pts.length, seg = o.seg ?? 6;
+  const P = (i: number) => pts[((i % n) + n) % n]!;
+  const at = (u: number, v: number): V3 => {
+    const f = u * n, i = Math.floor(f) % n, t = f - Math.floor(f);
+    const p = lerp3(P(i), P(i + 1), t);
+    const tan = norm(sub(P(i + 1), P(i - 1 < 0 ? n - 1 : i - 1)));
+    const tan2 = norm(sub(P(i + 2), P(i)));
+    const T = norm(lerp3(tan, tan2, t));
+    const [e1, e2] = frame(T);
+    const a = v * Math.PI * 2;
+    return add(p, add(mul(e1, Math.cos(a) * radius), mul(e2, Math.sin(a) * radius)));
+  };
+  let L = 0;
+  for (let i = 0; i < n; i++) L += len(sub(P(i + 1), P(i)));
+  b.surface(n, seg, at, (u, v) => [u * L, v * Math.PI * 2 * radius], { slot, closedU: true, flip: true });
+}
