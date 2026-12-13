@@ -13,7 +13,7 @@ import {
 import {
   type Building, type EntityStore, type Kin, type Lodge, type Tree, KIND_CANOE, KIND_CIRCLE, KIND_KIN, KIND_LODGE, KIND_TREE,
   ROLE_CALLER, ROLE_EMBER, ROLE_KIN, ROLE_TRUTH, ROLE_WANDERER, ORDER_MOVE,
-  addEntity, nearestNode, nodeCoords, nodeFace, placeAtNode,
+  addEntity, isRaptor, nearestNode, nodeCoords, nodeFace, placeAtNode,
 } from './entities';
 import {
   PILE_MAX, START_PILES, addWood, dropLog, dropTarget, hasWoodRoom, nearestPileWithLogs, pileAt, pilesOf, removeSunkPiles,
@@ -36,7 +36,7 @@ import { busy, exitTower, isWarrior, nextQueued, prepareCombat, resolveCombat, t
 import { UNITS } from './units';
 import { type TribeStats, newStats } from './outcome';
 import type { Missile, PendingConvert, PendingHit } from './combat';
-import { type SpellEffect, addQueuedEffects, updatePanic, updateSink } from './spellbook';
+import { type SpellEffect, addQueuedEffects, updatePanic, updateRaptor, updateSink } from './spellbook';
 import { SPELL_COUNT, START_CHARGING } from './spells';
 import { danceArrived, updateDancing } from './campfire';
 import { boardArrived, canoePathFound, canoePathRequest, updateDrowning } from './vehicles';
@@ -264,6 +264,26 @@ export type SimEvent =
   | { type: 'chargeHint'; tribe: number }
   /** Stage 12: a spell stored a charge (`charges` now). */
   | { type: 'charged'; tribe: number; spell: number; charges: number }
+  /** Stage 12: Call of Kin landed (`count` Wanderers joined; each also has its 'converted' event). */
+  | { type: 'callOfKin'; node: number; tribe: number; count: number }
+  /** Stage 12: a unit is veiled by Mist Veil, or its veil ends (wore off or it struck). */
+  | { type: 'veiled' | 'veilEnd'; unit: number; node: number }
+  /** Stage 12: Trance Song: a unit now fights for `tribe` (from `from`); the song ends and it is back with `tribe`. */
+  | { type: 'entranced'; unit: number; node: number; tribe: number; from: number }
+  | { type: 'tranceEnd'; unit: number; node: number; tribe: number }
+  /** Stage 12: Sea's Hunger has sunk its ground (the water rule takes those in it now). */
+  | { type: 'hungerDone'; node: number; tribe: number }
+  /** Stage 12: an Ember Rain stone lands. */
+  | { type: 'emberStone'; node: number; tribe: number }
+  /** Stage 12: an Earthshake fissure at sea level lets the water in (`spread`: the land beside it sank too). */
+  | { type: 'fissureFlood'; node: number; tribe: number; spread: boolean }
+  /** Stage 12: a spell set a building alight (Earthshake's fissures, Ember Rain) without wrecking it. */
+  | { type: 'spellBurn'; spell: number; tribe: number; lodge: number; node: number }
+  /** Stage 12: a Night Raptor appears, dives on `target`, or leaves when its time is up (killed: a 'death'). */
+  | { type: 'raptorSpawn' | 'raptorGone'; unit: number; node: number; tribe: number }
+  | { type: 'raptorDive'; unit: number; target: number; node: number }
+  /** Stage 12: a thrown unit landed far below where it was thrown from (`damage` taken). */
+  | { type: 'fell'; unit: number; node: number; damage: number }
   /** A unit (or building) a spell killed (or wrecked), for the per-spell counts. */
   | { type: 'spellKill'; spell: number; tribe: number; unit: number; node: number }
   | { type: 'spellWreck'; spell: number; tribe: number; lodge: number; node: number }
@@ -525,6 +545,7 @@ export function spawnKinAt(w: World, tribe: number, u: number, role = ROLE_KIN):
     hidden: 0, reveal: 0, trance: 0, chant: 0, hush: 0, backed: 0, speedCap: 0, orders: [],
     panic: 0, ward: 0, sink: 0, stun: 0, fightBack: 0,
     patrol: [], patrolIdx: 0, stand: 0, hurtTick: 0, vehicle: -1, drown: 0,
+    veil: 0, song: 0, songTribe: -1,
   });
   const j = (FX_ONE * 3) / 10;
   placeAtNode(w.graph, kin, u, rngRange(w.rng, -j, j), rngRange(w.rng, -j, j));
@@ -1178,7 +1199,7 @@ export function updateKin(w: World): void {
   // Nobody stands inside a building: anyone found on a blocked node (placed
   // there, landing from a throw) steps out to the nearest free node.
   for (const e of evictUnits(w, (k) => k.state !== KIN_HOME && k.state !== KIN_TOWER && k.state !== KIN_THROWN && k.state !== KIN_DYING
-    && k.state !== KIN_ABOARD)) {
+    && k.state !== KIN_ABOARD && !isRaptor(k))) {
     if (e.goalNode >= 0 && (e.pathPending || e.pathIdx < e.path.length)) requestPath(w, e, e.goalNode, e.goalMode, e.stopShort);
   }
   const needs: TribeNeeds[] = w.tribes.map(() => ({ pop: 0, gatherers: 0, incoming: new Map() }));
@@ -1200,6 +1221,8 @@ export function updateKin(w: World): void {
     // (Stage 11b: units aboard a canoe or balloon do nothing; vehicles.ts moves them with it.)
     if (e.kind !== KIND_KIN || e.dead || e.state === KIN_HOME || e.state === KIN_ABOARD) continue;
     if (updateBody(w, e)) continue;
+    // Stage 12: a Night Raptor flies and hunts on its own (spellbook.ts).
+    if (isRaptor(e)) { updateRaptor(w, e); continue; }
     // Stage 11b: in deep water, a unit drowns (or climbs out if land comes within a step).
     if (e.drown > 0) { updateDrowning(w, e); continue; }
     // Stage 9: knocked down, sinking or panicking, a unit does nothing else.
@@ -1252,7 +1275,7 @@ export function ownUnits(w: World, player: PlayerId, units: unknown): Kin[] {
     if (!isInt(id) || seen.has(id)) continue;
     seen.add(id);
     const e = w.entities.byId.get(id);
-    if (!e || e.kind !== KIND_KIN || e.dead || !isActive(e)) continue;
+    if (!e || e.kind !== KIND_KIN || e.dead || !isActive(e) || isRaptor(e)) continue;
     if (e.tribe < 0 || w.tribes[e.tribe]?.player !== player) continue;
     if (e.state === KIN_HOME) {
       const lodge = lodgeById(w, e.lodge);

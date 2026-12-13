@@ -7,7 +7,7 @@
 // for good. With two or more tribes, the match ends when only one is left
 // standing (or none, a draw).
 
-import { KIND_CANOE, KIND_KIN, KIND_LODGE, ROLE_CALLER, ROLE_KIN, ROLE_WANDERER, type Kin } from './entities';
+import { KIND_CANOE, KIND_KIN, KIND_LODGE, ROLE_CALLER, ROLE_KIN, ROLE_WANDERER, isRaptor, type Kin } from './entities';
 import type { SimEvent, Tribe, World } from './kin';
 
 export interface TribeStats {
@@ -131,7 +131,7 @@ function countEvents(w: World, events: readonly SimEvent[]): void {
         const t = w.tribes[ev.tribe];
         if (!t) break;
         if (ev.role === ROLE_KIN) t.stats.kinLost++;
-        else if (ev.role !== ROLE_CALLER) t.stats.unitsLost++;
+        else if (ev.role !== ROLE_CALLER && !isRaptor(ev)) t.stats.unitsLost++;
         if (ev.killer >= 0 && ev.killer !== ev.tribe) {
           const k = w.tribes[ev.killer];
           if (k) k.stats.kills++;
@@ -159,7 +159,7 @@ export function updateOutcome(w: World & { result: MatchResult; tick: number }, 
   for (const e of w.entities.list) {
     if (e.dead) continue;
     if (e.kind === KIND_KIN) {
-      if (e.tribe >= 0 && e.role !== ROLE_CALLER && e.role !== ROLE_WANDERER && isAlive(e)) pop[e.tribe]!++;
+      if (e.tribe >= 0 && e.role !== ROLE_CALLER && e.role !== ROLE_WANDERER && !isRaptor(e) && isAlive(e)) pop[e.tribe]!++;
     } else if (e.kind === KIND_LODGE) {
       if (!e.wreck) buildings[e.tribe]!++;
     }

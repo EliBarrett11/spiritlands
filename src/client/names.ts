@@ -3,7 +3,7 @@
 // spearbearer_*, BT_SPEAR, SPEAR_*): only these strings are shown.
 
 import { BT_BALLOON, BT_CAMPFIRE, BT_DOCK, BT_EMBER, BT_HUT, BT_SHADE, BT_SPEAR, BT_TOWER, BT_TRUTH } from '../sim/buildings';
-import { ROLE_CALLER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_SPEAR, ROLE_TRUTH, ROLE_WANDERER } from '../sim/entities';
+import { ROLE_CALLER, ROLE_EMBER, ROLE_KIN, ROLE_SHADE, ROLE_RAPTOR, ROLE_SPEAR, ROLE_TRUTH, ROLE_WANDERER } from '../sim/entities';
 
 /** Shown name of each unit, by role (ROLE_*). Stage 9c: the Spearbearer became the Shieldbearer. */
 export const UNIT_NAMES: Readonly<Record<number, string>> = {
@@ -14,6 +14,8 @@ export const UNIT_NAMES: Readonly<Record<number, string>> = {
   [ROLE_EMBER]: 'Emberthrower',
   [ROLE_TRUTH]: 'Truthsinger',
   [ROLE_SHADE]: 'Shade',
+  // Stage 12: the Night Raptor spell's bird (drawn as a placeholder until the effects stage).
+  [ROLE_RAPTOR]: 'Night Raptor',
 };
 
 /** Shown name of each building, by type (BT_*). Stage 9c: the Spear Lodge became the War Lodge. */

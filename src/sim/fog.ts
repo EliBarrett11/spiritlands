@@ -130,7 +130,7 @@ function lodgeInSight(w: World, tribe: number, l: Lodge): boolean {
 export function visibleTo(w: World, tribe: number, e: Entity): boolean {
   if (e.kind === KIND_KIN) {
     if (e.tribe === tribe && tribe >= 0) return true;
-    if (e.role === ROLE_SHADE && e.hidden && tribe >= 0) return false;
+    if ((e.role === ROLE_SHADE || e.veil > 0) && e.hidden && tribe >= 0) return false;
     return seesNode(w, tribe, e.node);
   }
   if (e.kind === KIND_LODGE) return (e.tribe === tribe && tribe >= 0) || lodgeInSight(w, tribe, e);

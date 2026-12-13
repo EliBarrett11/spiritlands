@@ -82,6 +82,17 @@ export const ROLE_SPEAR = 3;
 export const ROLE_EMBER = 4;
 export const ROLE_TRUTH = 5;
 export const ROLE_SHADE = 6;
+/**
+ * Stage 12: a Night Raptor (the spell, spellbook.ts): a flying spirit bird of
+ * the caster's tribe. Not a follower or a warrior: it can't be ordered,
+ * flies over anything, hunts on its own and leaves after RAPTOR_TICKS.
+ */
+export const ROLE_RAPTOR = 7;
+
+/** Stage 12: whether a unit is a Night Raptor (it flies: no ground rules, no melee can reach it). */
+export function isRaptor(k: { role: number }): boolean {
+  return k.role === ROLE_RAPTOR;
+}
 
 /** Queued order kinds (Kin.orders, stage 8). */
 export const ORDER_MOVE = 1;
@@ -210,6 +221,15 @@ export interface Kin extends EntityBase {
    * one step) drowns; 0 when not in deep water (vehicles.ts, the water rule).
    */
   drown: number;
+  // --- stage 12 (spells)
+  /** Ticks left under a Mist Veil: hidden from the enemy as a Shade is (combat.prepareCombat); striking ends it. */
+  veil: number;
+  /**
+   * Trance Song: ticks left fighting for another tribe, and the tribe it goes
+   * back to then (-1 when not entranced). `tribe` is the tribe it fights for meanwhile.
+   */
+  song: number;
+  songTribe: number;
 }
 
 export interface Building extends EntityBase {

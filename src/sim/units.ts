@@ -3,8 +3,10 @@
 // copy it and the tests can check it. Times are ticks (10 a second), ranges
 // are cells (grid steps), speeds are per cent of a Kin's walking speed.
 //
-// This module imports nothing from the rest of the sim, so every other
-// module can read it without an import cycle.
+// This module imports nothing from the rest of the sim but spells.ts (which
+// imports nothing), so every other module can read it without an import cycle.
+
+import { RAPTOR_HP, RAPTOR_SIGHT, RAPTOR_SPEED } from './spells';
 
 /** Ticks per second (a test checks it matches state.TICK_RATE). */
 const S = 10;
@@ -149,6 +151,8 @@ export const UNITS: readonly UnitStats[] = [
   { name: 'Emberthrower', hp: EMBER_HP, speed: EMBER_SPEED, melee: EMBER_SWAT, meleeTicks: SWAT_TICKS, range: EMBER_RANGE, strong: [SPEAR] },
   { name: 'Truthsinger', hp: TRUTH_HP, speed: TRUTH_SPEED, melee: TRUTH_SWAT, meleeTicks: SWAT_TICKS, range: 0, strong: [SPEAR, KIN] },
   { name: 'Shade', hp: SHADE_HP, speed: SHADE_SPEED, melee: SHADE_DAMAGE, meleeTicks: SHADE_ATTACK_TICKS, range: 0, strong: [EMBER] },
+  // Stage 12: the Night Raptor (its dive is in spellbook.ts; the numbers in spells.ts).
+  { name: 'Night Raptor', hp: RAPTOR_HP, speed: RAPTOR_SPEED, melee: 0, meleeTicks: 0, range: 0, strong: [] },
 ];
 
 /** Health of each role (spirit.ts's MAX_HP is this). */
@@ -173,6 +177,7 @@ export const SIGHT: readonly number[] = [
   7, // Emberthrower
   7, // Truthsinger
   7, // Shade
+  RAPTOR_SIGHT, // Night Raptor (stage 12)
 ];
 /** Every building sees this far (a site too), the Spirit Circle further, and a manned Lookout Tower furthest. */
 export const SIGHT_BUILDING = 5;
@@ -203,6 +208,7 @@ export const BODY_RADIUS_MILLI: readonly number[] = [
   350, // Emberthrower
   350, // Truthsinger
   350, // Shade
+  350, // Night Raptor (it flies: no body on the ground, spacing.ts)
 ];
 
 // --- Stage 11b: the canoe and the balloon (vehicles.ts), and Wanderers drinking (spirit.ts)

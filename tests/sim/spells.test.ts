@@ -13,7 +13,7 @@ import { plantTree, TREE_FULL } from '../../src/sim/trees';
 import { BT_HUT } from '../../src/sim/buildings';
 import { SPOT_GROUND, SPOT_OK, checkLodgeSpot, footprintOf } from '../../src/sim/lodges';
 import { applyDamage, callerOf, MAX_HP, SPELL_COST, SPELL_IDS, SPELL_MAX_CHARGES, SPELL_RANGE } from '../../src/sim/spirit';
-import { nodesWithin, queueEffect, spellUnlocked } from '../../src/sim/spellbook';
+import { fissureNodes, nodesWithin, queueEffect, spellUnlocked } from '../../src/sim/spellbook';
 import * as SP from '../../src/sim/spells';
 import {
   CHANT_HUSH_TICKS, CONVERT_WARRIOR_TICKS, SPEAR_HP, FIREBALL_SPLASH,
@@ -288,13 +288,25 @@ describe('the spells', () => {
     expect(k.stun).toBeGreaterThan(SP.SHAKE_KNOCK_TICKS - 3);
     expect(hut.wreck).toBeGreaterThan(0);
     expect(ev(L, 'spellWreck').some((e) => e.spell === SP.SPELL_SHAKE)).toBe(true);
+    const fx = L.s.effects.find((e) => e.spell === SP.SPELL_SHAKE)!;
+    // Stage 12: its fire fissures drop FISSURE_DROP more, and let the sea in where they reach it.
+    const line = new Set(fissureNodes(fx));
     run(L, SP.SHAKE_TICKS + 2);
     expect(k.stun).toBe(0);
     const drops = new Set<number>();
-    for (const u of nodesWithin(L.s, nodeOf(L.s, L.face, 32, 32), SP.SHAKE_RADIUS)) {
+    const area = nodesWithin(L.s, nodeOf(L.s, L.face, 32, 32), SP.SHAKE_RADIUS);
+    const flooded = new Set(L.events.filter((e) => e.type === 'fissureFlood').map((e) => (e as { node: number }).node));
+    const g = L.s.graph;
+    const besideFlood = (u: number) => [...flooded].some((f) => {
+      for (let k = 0; k < g.count[f]!; k++) if (g.nbr[f * 8 + k] === u) return true;
+      return f === u;
+    });
+    for (const u of area) {
+      if (line.has(u) || besideFlood(u)) continue;
       drops.add(10 - nodeHeight(L.s.graph, L.s.heights, u));
     }
     expect([...drops].sort((x, y) => x - y)).toEqual([SP.SHAKE_DROP_MIN, SP.SHAKE_DROP_MAX]);
+    expect(line.size).toBeGreaterThanOrEqual(SP.FISSURE_MIN);
   });
 
   it('Fire Mountain: a cone rises, lava runs down, kills and burns, then cools to rock nobody can build on until levelled', () => {

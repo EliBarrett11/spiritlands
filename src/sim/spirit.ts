@@ -22,8 +22,8 @@ import {
   KIN_DANCING, KIN_IDLE, KIN_MOVING, KIN_PRAYING, KIN_THROWN, KIN_TOWER, KIN_WADING, TASK_NONE, ownUnits, requestPath, resume, spawnKinAt,
   stepsChord2, within, KIN_ABOARD, KIN_DRINKING, JOB_DRINK,
 } from './kin';
-import { leaveVehicle } from './vehicles';
-import { DRINK_CHANCE, DRINK_RANGE, DRINK_TICKS } from './units';
+import { intoWater, leaveVehicle } from './vehicles';
+import { DRINK_CHANCE, DRINK_RANGE, DRINK_TICKS, FALL_DAMAGE } from './units';
 import { MAX_NEIGHBOURS } from './graph';
 import { capacityOf } from './lodges';
 import { UNIT_HP } from './units';
@@ -335,7 +335,9 @@ function die(w: World, kin: Kin): void {
   kin.sink = 0;
   kin.ward = 0;
   if (kin.role === ROLE_CALLER) kin.convert = RESPAWN_TICKS;
-  w.events.push({ type: 'death', unit: kin.id, role: kin.role, node: kin.node, tribe: kin.tribe, killer: kin.hitBy });
+  // (Stage 12: one entranced by a Trance Song dies as one of its own tribe.)
+  const tribe = kin.song > 0 ? kin.songTribe : kin.tribe;
+  w.events.push({ type: 'death', unit: kin.id, role: kin.role, node: kin.node, tribe, killer: kin.hitBy });
 }
 
 /**
@@ -401,6 +403,19 @@ function updateThrown(w: World, kin: Kin): void {
   }
   kin.state = KIN_IDLE;
   kin.timer = 5;
+  // Stage 12: a long fall hurts; deep water drowns (the water rule, vehicles.ts).
+  const [f0, x0, y0] = foldPosition(w.graph.n, kin.throwFace, kin.throwX0, kin.throwY0);
+  const from = nodeHeight(w.graph, w.heights, nearestNode(w.graph, f0, x0, y0));
+  const to = nodeHeight(w.graph, w.heights, kin.node);
+  if (from - Math.max(0, to) >= SP.THROW_FALL_HEIGHT) {
+    w.events.push({ type: 'fell', unit: kin.id, node: kin.node, damage: FALL_DAMAGE });
+    applyDamage(w, kin, FALL_DAMAGE, -1, kin.hitBy, false);
+    if (kin.hp <= 0) return;
+  }
+  if (to <= 0) {
+    intoWater(w, kin, kin.hitBy);
+    if (kin.drown > 0) return;
+  }
   if (kin.role === ROLE_KIN && kin.job !== JOB_NONE) resume(w, kin);
 }
 
@@ -589,6 +604,11 @@ export function updateConversion(w: World, kin: Kin, tick = 0): void {
   }
   if (++kin.convert < CONVERT_TICKS) return;
   convert(w, kin, by);
+}
+
+/** A Wanderer joins `tribe` (a Spiritcaller's conversion, or stage 12's Call of Kin) and walks home. */
+export function convertWanderer(w: World, kin: Kin, tribe: Tribe): void {
+  convert(w, kin, tribe);
 }
 
 function convert(w: World, kin: Kin, tribe: Tribe): void {
