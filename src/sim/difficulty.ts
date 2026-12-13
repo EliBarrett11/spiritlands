@@ -3,7 +3,7 @@
 // the rival's lodges take, so it has to be part of the deterministic state).
 
 import {
-  SPELL_BOLT, SPELL_BRIDGE, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_SHAKE, SPELL_SKY, SPELL_SWARM, SPELL_WARD,
+  SPELL_BOLT, SPELL_BRIDGE, SPELL_CALL, SPELL_LEVEL, SPELL_MIRE, SPELL_MOUNTAIN, SPELL_SHAKE, SPELL_SKY, SPELL_SWARM, SPELL_WARD,
   SPELL_WHIRL,
 } from './spells';
 
@@ -44,12 +44,12 @@ export interface Difficulty {
 /** A minute in ticks (10 a second). */
 const MIN = 600;
 
-const TIER_1_2 = [SPELL_BOLT, SPELL_SWARM, SPELL_BRIDGE, SPELL_LEVEL, SPELL_SKY, SPELL_WARD] as const;
+const TIER_1_2 = [SPELL_BOLT, SPELL_CALL, SPELL_SWARM, SPELL_BRIDGE, SPELL_LEVEL, SPELL_SKY, SPELL_WARD] as const;
 const TIER_3 = [SPELL_WHIRL, SPELL_MIRE, SPELL_SHAKE] as const;
 
 export const DIFFICULTIES: readonly Difficulty[] = [
   {
-    name: 'Easy', firstWave: 12 * MIN, waveEvery: 6 * MIN, firstSize: 4, spells: [SPELL_BOLT], charging: 1, tier3PerWave: 0,
+    name: 'Easy', firstWave: 12 * MIN, waveEvery: 6 * MIN, firstSize: 4, spells: [SPELL_BOLT, SPELL_CALL], charging: 2, tier3PerWave: 0,
     trainPercent: 100, mix: [70, 30, 0, 0], boats: 0,
   },
   {

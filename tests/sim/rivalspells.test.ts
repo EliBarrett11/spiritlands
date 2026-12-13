@@ -11,7 +11,7 @@ import { KIND_KIN, ROLE_EMBER, ROLE_KIN, ROLE_SPEAR, ROLE_TRUTH, placeAtNode, ty
 import { spawnKinAt } from '../../src/sim/kin';
 import { callerOf, fillCharges } from '../../src/sim/spirit';
 import { DIFF_EASY, DIFF_HARD, DIFF_NORMAL } from '../../src/sim/difficulty';
-import { SPELLS, SPELL_BOLT, SPELL_MOUNTAIN, SPELL_SKY, SPELL_WARD } from '../../src/sim/spells';
+import { SPELLS, SPELL_BOLT, SPELL_CALL, SPELL_MOUNTAIN, SPELL_SKY, SPELL_WARD } from '../../src/sim/spells';
 import { PHASE_ATTACK, RivalAI } from '../../src/ai/rival';
 import { updateFog } from '../../src/sim/fog';
 import { spellOrderErrors } from './aimatch';
@@ -80,10 +80,11 @@ function scene(difficulty: number, ticks: number, setup?: (s: MatchState, ais: R
 const used = (ai: RivalAI) => [...new Set(ai.spellOrders.map((o) => o.spell))].sort((a, b) => a - b);
 
 describe('the rival\'s spells', () => {
-  it('Easy casts Spirit Bolt only, even with every spell awake', () => {
+  it('Easy casts Spirit Bolt (and Call of Kin, stage 12) only, even with every charge stored', () => {
     const { ais, errors } = scene(DIFF_EASY, 900);
     expect(errors).toEqual([]);
-    expect(used(ais[1]!)).toEqual([SPELL_BOLT]);
+    expect(used(ais[1]!).includes(SPELL_BOLT)).toBe(true);
+    expect(used(ais[1]!).every((sp) => sp === SPELL_BOLT || sp === SPELL_CALL)).toBe(true);
   }, 60_000);
 
   it('Normal: tiers 1 and 2, one tier 3 spell a wave at most, never Fire Mountain; the rules hold', () => {

@@ -1558,6 +1558,11 @@ export class RivalAI {
       if (d <= r2 && (best < 0 || d < bestD || (d === bestD && id < bestId))) { best = node; bestId = id; bestD = d; }
     }
     if (best >= 0) {
+      // Stage 12: Call of Kin from range when a charge is stored (the Wanderers join at once).
+      const t = m.tribes.find((tr) => tr.player === this.player);
+      if (t && this.diff.spells.includes(SP.SPELL_CALL) && chargesOf(t, SP.SPELL_CALL) > 0
+        && chord2(m.graph.topo, caller.node, best) <= stepsChord2(m.graph, (SPELL_RANGE[SP.SPELL_CALL]! - 2) * 10)
+        && this.cast(m, SP.SPELL_CALL, best, NO_COUNT, out)) return;
       if (chord2(m.graph.topo, caller.node, best) > stepsChord2(m.graph, 20)) {
         out.push({ type: 'MoveUnits', units: [caller.id], ...gridOf(m, best) });
       }

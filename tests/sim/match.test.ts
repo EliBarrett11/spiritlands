@@ -17,7 +17,7 @@ import {
 import { RESULT_NONE } from '../../src/sim/outcome';
 import { DIFFICULTIES, DIFF_EASY, DIFF_HARD, DIFF_NORMAL, WAVE_MAX, waveSize } from '../../src/sim/difficulty';
 import { PHASE_ATTACK, PHASE_RETREAT, RivalAI } from '../../src/ai/rival';
-import { SPELLS } from '../../src/sim/spells';
+import { SPELLS, SPELL_CALL } from '../../src/sim/spells';
 
 const N = 64;
 const MIN = 600;
@@ -82,10 +82,11 @@ describe('difficulty', () => {
     expect([h.firstWave, h.waveEvery, h.firstSize, h.trainPercent]).toEqual([5 * MIN, 4 * MIN, 8, 80]);
     // Stage 9: Easy casts Spirit Bolt only; Normal tiers 1 and 2 and one tier 3 spell a wave; Hard those and Fire Mountain.
     const tiers = (d: typeof e) => d.spells.map((sp) => SPELLS[sp]!.tier);
-    expect(e.spells).toEqual([SPELL_BOLT]);
-    expect(tiers(n).sort()).toEqual([1, 1, 1, 2, 2, 2, 3, 3, 3]);
+    // Stage 12: and Call of Kin on every level (charged from the start).
+    expect(e.spells).toEqual([SPELL_BOLT, SPELL_CALL]);
+    expect(tiers(n).sort()).toEqual([1, 1, 1, 1, 2, 2, 2, 3, 3, 3]);
     expect(n.tier3PerWave).toBe(1);
-    expect(tiers(h).sort()).toEqual([1, 1, 1, 2, 2, 2, 3, 3, 3, 4]);
+    expect(tiers(h).sort()).toEqual([1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4]);
     expect(h.tier3PerWave).toBe(-1);
     expect(waveSize(n, 0)).toBe(6);
     expect(waveSize(n, 1)).toBe(8);

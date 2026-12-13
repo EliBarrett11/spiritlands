@@ -3,7 +3,7 @@ import { createMatch, step, type MatchState } from '../../src/sim/state';
 import { CommandQueue, type Command } from '../../src/sim/commands';
 import { KIND_KIN, ROLE_CALLER, ROLE_KIN } from '../../src/sim/entities';
 import { chargesOf } from '../../src/sim/spirit';
-import { SPELL_BRIDGE, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_SHAKE, SPELL_SKY, SPELL_WARD, SPELL_WHIRL, SPELLS } from '../../src/sim/spells';
+import { SPELL_BRIDGE, SPELL_CALL, SPELL_LEVEL, SPELL_MOUNTAIN, SPELL_SHAKE, SPELL_SKY, SPELL_WARD, SPELL_WHIRL, SPELLS } from '../../src/sim/spells';
 import { spellUnlocked } from '../../src/sim/spellbook';
 import { RESULT_NONE, expectedKin } from '../../src/sim/outcome';
 import { DIFF_NORMAL } from '../../src/sim/difficulty';
@@ -17,7 +17,7 @@ export function spellOrderErrors(m: MatchState, ai: RivalAI, tribe: number, o: S
   if (!ai.diff.spells.includes(o.spell)) out.push(`${at}: not allowed on ${ai.diff.name}`);
   if (!spellUnlocked(m.tribes[tribe]!, o.spell)) out.push(`${at}: locked`);
   if (chargesOf(m.tribes[tribe]!, o.spell) < 1) out.push(`${at}: no charge`);
-  if (o.spell === SPELL_WARD || o.spell === SPELL_BRIDGE) return out;
+  if (o.spell === SPELL_WARD || o.spell === SPELL_BRIDGE || o.spell === SPELL_CALL) return out;
   if (o.ownLodges > 0) out.push(`${at}: on ${o.ownLodges} own buildings`);
   if (o.spell === SPELL_LEVEL) return out;
   const onBuildings = o.spell === SPELL_WHIRL || o.spell === SPELL_SHAKE || o.spell === SPELL_MOUNTAIN || o.spell === SPELL_SKY;
