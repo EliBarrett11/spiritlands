@@ -371,6 +371,7 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
       if (building !== undefined) await setBuilding(building);
       if (o.seed !== undefined) rebuild(o.seed);
       Object.assign(S, rest);
+      S.painted = false; // 11h(H): no painted shape any more
       render();
     },
     measure,

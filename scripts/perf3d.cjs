@@ -1,6 +1,7 @@
 // Stage 11c (relief): frame cost of the ?debug=perf3d village (60 buildings
-// of every type, 400 trees) in each look (flat, relief, shapes) at each
-// quality (high, low).
+// of every type, 400 trees) at each quality (high, low). 11h(H): every
+// building is its model, so there is one look ('models', no &look=); an
+// older build can still be measured in its looks with --looks=shapes etc.
 //
 // Usage: start the dev server (npx vite --port 5195), then
 //   node scripts/perf3d.cjs [port] [frames] [warmup] [--gpu] [--looks=flat,relief,shapes]
@@ -17,7 +18,7 @@ try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require(
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const gpu = process.argv.includes('--gpu');
 const looksArg = process.argv.find((a) => a.startsWith('--looks='));
-const LOOKS = looksArg ? looksArg.slice(8).split(',') : ['flat', 'relief', 'shapes'];
+const LOOKS = looksArg ? looksArg.slice(8).split(',') : ['models'];
 // 11g(G): --variants=name:urlSuffix,... runs each look once per variant (the
 // suffix is added to the page URL; a name ending in "-nooutline" also turns
 // the Modelled Lodge outline off), and --qualities=high,low picks qualities.
@@ -77,12 +78,13 @@ function probe() {
     for (const quality of QUALITIES) {
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
       await page.addInitScript(probe);
-      await page.goto(`http://localhost:${port}/spiritlands/?seed=1&rival=off&fog=off&debug=perf3d&look=${look}${variant.url}`, { timeout: 300000 });
+      await page.goto(`http://localhost:${port}/spiritlands/?seed=1&rival=off&fog=off&debug=perf3d${look === 'models' ? '' : `&look=${look}`}${variant.url}`, { timeout: 300000 });
       await page.waitForFunction(() => window.spirit && window.spirit.entityView, null, { timeout: 300000 });
       const renderer = await page.evaluate(([q, noOutline]) => {
         const s = window.spirit;
         s.setQuality(q);
-        if (noOutline && s.lodgeStyle) s.lodgeStyle.look.outline = false;
+        const mv = s.models || s.lodgeStyle;
+        if (noOutline && mv) mv.look.outline = false;
         const gl = s.renderer.getContext();
         const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
         if (ext) { window.__perf.ext = ext; window.__perf.gl = gl; }
@@ -96,8 +98,9 @@ function probe() {
       const r = await page.evaluate(() => {
         const p = window.__perf; p.on = false;
         const s = window.spirit;
-        const lv = s.lodgeStyle && s.lodgeStyle.view;
-        return { cb: p.cb, dt: p.dt, calls: p.calls, tris: p.tris, gpu: p.gpu, relief: s.relief.stats, life: s.life.stats, modelled: lv ? { drawn: lv.drawn, visible: lv.visible, outline: s.lodgeStyle.outline ? s.lodgeStyle.outline.enabled : null } : null };
+        const mv = s.models || s.lodgeStyle;
+        const lv = mv && mv.view;
+        return { cb: p.cb, dt: p.dt, calls: p.calls, tris: p.tris, gpu: p.gpu, relief: s.relief.stats, life: s.life.stats, modelled: lv ? { drawn: lv.drawn, visible: lv.visible, low: lv.low, outline: mv.outline ? mv.outline.enabled : null } : null };
       });
       const row = {
         look, variant: variant.name, quality, renderer, modelled: r.modelled, frames: r.cb.length,
