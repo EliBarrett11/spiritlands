@@ -182,9 +182,9 @@ changes. It casts Call of Kin on Wanderers it sees within range.
   60 minutes, is the only one with a wave), so there's no seed to move the
   test to. The rest of `test:full` passes (866 tests).
 - The rivalry recordings and quick seeds (above).
-- Timing: the machine was shared with other agents while this was built
-  (load average 20-26 on 4 cores), so `npm test` took 5 m 20 s here and the
-  per-tick performance tests (combat, lodges, pathfinding) and one 60 s
-  plots test failed on time only; each passes when run alone. The quick
-  rivalry seeds are now 37,000 ticks between them, down from 45,000, so
-  `npm test` should be no slower than before stage 12 on a quiet machine.
+- Timing: on a quieter machine `npm test` passes in full: 67 files, 842
+  tests, 89.0 s (1 m 29 s wall), the same as before stage 12 (89.2 s). Under
+  heavy load from other agents (load 20-26 on 4 cores) it took 5 m 20 s and
+  the per-tick performance tests and one 60 s plots test failed on time
+  only. The quick rivalry seeds are now 37,000 ticks between them, down from
+  45,000.
