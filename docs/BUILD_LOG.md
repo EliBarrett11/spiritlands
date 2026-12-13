@@ -1,5 +1,43 @@
 # Build log
 
+## Overnight summary for Elliott (2026-12-13)
+
+**Live:** https://elibarrett11.github.io/spiritlands/
+
+**Finished:**
+- **Stage 11g, modelled Lodge trial:** the texture pipeline, the kit, the modelled Lodge, the pixel look, the game wiring, tests and docs.
+- **Stage 11h, every building modelled:** all 10 building types are real 3D models from your v7 art, every door one Kin tall. The painted, relief and shape buildings, their settings and 431 old files are removed. Sites assemble part by part, burning chars and collapse drops the parts in order, the Build menu has portraits and the placement ghost is the model.
+- **Stage 11i, polish items 1–4:** weak textures fixed in code, grounding, night lighting, and pixel-look tuning. The summary is at the top of the 11i entry.
+- **Stage 12, the spell book, with your amendment:**
+  - 16 spells with no tier locks, and per-spell charging: right-click a spell to charge it, your income is shared between the charging spells, and each stores its own charges.
+  - A new spell panel grouped by kind (attack, people, land, great), with effects for all the new spells, including a code-drawn Night Raptor.
+  - The rival charges by plan on each difficulty.
+  - Balance: Bison 11, Heron 9 over seeds 1–20, all within 60 minutes.
+
+**Left:**
+- 11i item 5 (per-building variation from the sim id) and item 6 (Low-quality speed). Low quality is about 10% slower than 11f.
+- On Hard the rival never cast Night Raptor in 8 test matches.
+
+**What to try first:**
+1. A match at the default zoom, then close up: the new buildings. Wait for night.
+2. Build (B): the portraits, the ghost, and a building assembling.
+3. The spell panel: right-click Sky Spear or Trance Song to charge it, then cast it. Shift+T is Night Raptor and Shift+Y is Fire Mountain (each about 10 minutes of income).
+4. `?debug=model&building=spirit_circle` (or any building) shows each model beside your painting.
+
+**Decisions you might want to change:**
+- **Great spells:** Night Raptor and Fire Mountain cost 1100 and 1200 a charge, not 450 and 500. At your costs one could be cast at about 3 minutes; the amendment said to raise them if one came before about 10 minutes.
+- **Mana:** now a "reserve" (at most 200) that fills when nothing is charging and pours into charging spells at double rate.
+- **Keys:** spells 11–16 are Shift+Q to Shift+Y, so the planet reset moved from Shift+R to F9. Ctrl plus a key also charges, but Ctrl+W can close a browser tab, so right-click is the main way.
+- **Ember Rain:** Hard only. The amendment gives Normal spells 1–13.
+- **Spell panel:** two rows, because 16 buttons don't fit in one at 1280×800.
+- **Buildings:** sized strictly by the door rule, so the round Lodges read mostly as roof from the steep default camera.
+- **Spirit Circle:** built to the plan, so it is larger and sparser than your painting.
+- **War Lodge:** three square roofs, not a rounded U.
+- **Outline:** darker (× 0.25).
+- **Portraits:** drawn at a 45° pitch.
+- **Pushing under load:** with several agents sharing the machine, the sim speed tests (for example "under 6 ms a tick") failed on time only. I counted a run as green when every other test passed and those speed tests passed when re-run alone; `src/sim` was unchanged by the building stages. The final checks were run on a quiet machine.
+
+
 ## Stage 1: setup and planet (2026-12-08)
 
 Prompt: [`prompts/stage-01-setup-and-planet.md`](prompts/stage-01-setup-and-planet.md)
@@ -3090,3 +3128,81 @@ This stage ran overnight and unattended: Elliott chose the modelled buildings fr
 - **Burning by day:** reads weakly; the flames carry it.
 - **Dock:** a Dock placed a cell back from the water has its pier on the sand.
 - **Lanterns:** they glow only faintly at night (11i item 3).
+
+## Stage 11i: polish (2026-12-13)
+
+### Summary for Elliott
+**What changed overnight:**
+- Every building is now a real 3D model in your pixel-art look, built from your v7 textures (11g–11h).
+- The old painted, relief and baked-shape buildings are gone, along with their settings.
+- Polish (11i):
+  - rope, logs, windows, lanterns and feathers improved in code;
+  - buildings sit better on the ground;
+  - warmer night lights and a lit Spirit Circle;
+  - the pixel-look settings checked against the unit sprites.
+- The full spell book with per-spell charging (stage 12) also landed. See the Overnight summary at the top of this file.
+
+**Live link:** https://elibarrett11.github.io/spiritlands/
+
+**What to try first:**
+1. Start a match and look round your village at the default zoom, then zoom in close. Every building is a model, and each door is exactly one Kin tall.
+2. Open Build (B) and see the new portraits. Place a building and watch the see-through ghost turn green or red.
+3. Let a building go up, and watch it assemble from the footing to the crown.
+4. Wait for night: windows, lanterns, braziers and the Spirit Circle's cyan flame light the village.
+5. `?debug=model&building=lodge` (or `truth_lodge`, `ember_lodge`, `spear_lodge`, `shade_lodge`, `tower`, `dock`, `balloon_lodge`, `spirit_circle`, `campfire`) shows each model beside your painting, with a turntable and every pixel-look toggle.
+6. `?debug=textures` shows every texture, with the 11i before/after row.
+
+**Screenshots to look at:**
+- `docs/screenshots/stage-11h/game/`: village-day-000/045, village-night-000, build-menu, site-000/050/100, tower-manned, dock-canoe, balloon-waiting.
+- `docs/screenshots/stage-11h/model/<building>/<building>_side_by_side.jpg`: each model beside your painting.
+- `docs/screenshots/stage-11i/polish/`: night-default-before/after, night-circle-before/after, ground-before/after, grid-close/default/far.
+- `docs/screenshots/stage-11i/textures/`: decals_before_after, tower_day_fxoff/fxon.
+
+**Decisions you might want to change:**
+- **Building sizes:** set strictly by the door rule. From the steep default camera, the round Lodges read mostly as roof. Lowering the default camera pitch, or giving the walls a little more height, would show more wall.
+- **Spirit Circle:** built to the plan (stones at radius 1.6, floor to 1.95). It is larger and sparser than your painting. Closer, bigger stones would match better.
+- **War Lodge:** has three square hip roofs, not your painting's rounded U of thatch.
+- **Turquoise parts** (caps and medallions): reuse the gem from `crown_band`, because there is no turquoise texture.
+- **Outline:** darker than in 11g (colour × 0.25), and 1 px. 2 px matched the sprites close up but was too heavy at default zoom.
+- **Light steps:** 4. **Texel size:** 213 a step, one Kin sprite pixel.
+- **Portraits:** drawn at a 45° pitch so the walls and doors show.
+- **Night:** window and lantern glow is 1.7× its 11g strength. Empty Lodges are lit at half strength.
+- **Low quality:** about 10% slower than 11f, because the models have no coarse Low version yet.
+
+**Needs new art from you:** nothing is blocking. These would help:
+- **Bolder textures:** fatter logs (5–6 logs a tile), chunkier rope (4–5 strands), a window with a bold single cross, and a warmer sandstone floor for the Spirit Circle.
+- **A turquoise tile** for caps and medallions.
+- **A plain painted diamond decal** (no glow) for tents and ring stones.
+
+### Items done (about 1.5 hours, as the follow-up asked)
+1. **Weak textures, in code** (`tools/art7.mjs`, `src/client/model/texFx11i.ts`):
+   - **Rope:** drawn in the shader as twisted strands in rope colours, snapped to the texel grid. This is the clearest win.
+   - **Window and lantern:** sharpened before the palette step (the lattice reads again), plus a night glow boost and halo.
+   - **Feathers:** a dark rim that keeps the silhouette, and a lighter spine.
+   - **Logs and bark:** a stepped bark bump and a per-log tint. Modest.
+   - **Comparison:** `?debug=textures` has a before/after row, and `?debug=model` has an "11i(1) texture fixes" toggle.
+2. **Grounding** (`src/client/model/polish11i.ts`):
+   - The contact shadow now runs under the footing stones.
+   - Stepped dark occlusion where upright walls meet the ground: up to 50%, gone by 0.34 steps. Floors and yards are untouched.
+   - The Spirit Circle's cool grey floor is lifted toward warm sandstone.
+3. **Night:**
+   - Glow 1.2 → 1.7.
+   - Door pools at 3.0 with 3.6 cells of reach, and lantern pools halfway to the ground.
+   - Fire pools at 2.4.
+   - The Spirit Circle gets cyan pools at the altar and the totem; before, it was a near-black disc at night.
+   - The balloon burner gets a warm pool.
+4. **Pixel look:** compared at three zooms against the sprites (`grid-*.jpg`). Outline colour 0.35 → 0.25. Width 1 px, LIGHT_STEPS 4 and TEXELS_PER_STEP 213 kept (reasons above). Portraits moved to a 45° pitch.
+
+### Next (not done tonight)
+5. **Variation:** seed each building from its sim id, so neighbouring Lodges differ slightly (log lean, stones, feather order).
+6. **Speed check on Low quality,** with a frame-time table. 11h measured Low at about 10% slower than 11f, and a coarse Low version of each model would fix it.
+- **Also:**
+  - four shadows under the Tower's legs instead of one;
+  - more than 8 real lights at night;
+  - a stronger burning look by day;
+  - a Dock built a cell back from the water has its pier on sand.
+
+### Tests
+- `tests/client/texFx11i.test.ts`: geometry is still deterministic with the log tints.
+- `tests/client/polish11i.test.ts`: the shadow follows each model's footing, and the occlusion touches only walls near the ground.
+- `npm test`: 748 passed in 66 s on a quiet machine. `src/sim` is unchanged by 11i.
