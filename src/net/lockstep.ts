@@ -90,6 +90,8 @@ export interface LockstepOptions {
   replayThink?: ReplayThink;
   /** Called after every tick (the game screen takes the tick's events here). */
   onStep?: (m: MatchState) => void;
+  /** Called before every tick (the game screen snapshots positions to interpolate from). */
+  onBeforeStep?: (m: MatchState) => void;
   /** The jitter buffer's least and most turns held (defaults 0 and TARGET_BUFFER; equal values fix it). */
   minBuffer?: number;
   maxBuffer?: number;
@@ -172,6 +174,7 @@ export class LockstepClient {
   private makeAI: AIFactory;
   private replayThink: ReplayThink;
   private onStep: ((m: MatchState) => void) | undefined;
+  private onBeforeStep: ((m: MatchState) => void) | undefined;
   private readonly matchExtra: Partial<MatchOptions>;
   /** Turns held back now (adaptive, minBuffer..maxBuffer). */
   buffer: number;
@@ -200,6 +203,7 @@ export class LockstepClient {
     this.makeAI = opts.makeAI ?? defaultAIFactory;
     this.replayThink = opts.replayThink ?? 'all';
     this.onStep = opts.onStep;
+    this.onBeforeStep = opts.onBeforeStep;
     this.matchExtra = opts.matchOptions ?? {};
     this.minBuffer = Math.max(0, opts.minBuffer ?? 0);
     this.maxBuffer = Math.max(this.minBuffer, opts.maxBuffer ?? TARGET_BUFFER);
@@ -230,6 +234,15 @@ export class LockstepClient {
   /** More than 2 s behind: show "Catching up". */
   get catchingUp(): boolean {
     return this.behindTicks > 2 * this.tickRate;
+  }
+
+  /**
+   * How far the frame clock is into the next tick, 0..1, for interpolating
+   * between the last two ticks (1 while waiting for turns: show the last tick).
+   */
+  get alpha(): number {
+    if (this.filling || this.paused || this.replaying) return 1;
+    return Math.max(0, Math.min(1, (this.acc * this.tickRate) / 1000));
   }
 
   /** Fast replay progress, 0..1 (1 when not replaying). */
@@ -526,6 +539,7 @@ export class LockstepClient {
     const tick = m.tick;
     // The AIs look at the match before the tick, as offline.
     if (this.ais.size > 0) this.runAIs(tick);
+    this.onBeforeStep?.(m);
     step(m, this.turns[tick]!);
     this.onStep?.(m);
     const at = this.arrived.get(tick);

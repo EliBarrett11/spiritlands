@@ -40,6 +40,7 @@ import { throwHandFire } from './fx/emberHands';
 import { RAMP, TILE } from './fx/textures';
 import { G_SHOCK } from './fx/groundFx';
 import { RIBBON_FLAME, RIBBON_SMOKE, type Ribbon } from './fx/ribbons';
+import { localTribe } from './localTribe'; // stage 13: our tribe online
 
 /** A scorch mark lasts this long (seconds), fading all the way. */
 export const SCORCH_S = 20;
@@ -198,7 +199,7 @@ export class UnitFx {
       case 'hushed': {
         // Only for your own singers: the enemy's chants breaking off is noise.
         const who = match.entities.byId.get(ev.unit);
-        if (!who || who.kind !== KIND_KIN || who.tribe !== 0) break;
+        if (!who || who.kind !== KIND_KIN || who.tribe !== localTribe()) break;
         const p = this.unitPos(ev.unit, cell * 0.8);
         if (p) this.floats.spawn(p, 'hushed');
         break;

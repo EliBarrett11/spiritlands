@@ -116,6 +116,8 @@ export class TitleScreen {
   private note: HTMLDivElement;
   private lobbyEl: HTMLElement | null = null;
   private lobbyKey: ((e: KeyboardEvent) => boolean) | null = null;
+  private rejoinBtn: HTMLButtonElement;
+  private onRejoin: (() => void) | null = null;
 
   constructor(parent: HTMLElement, private on: { single: () => void; online: () => void }) {
     addStyle();
@@ -133,7 +135,12 @@ export class TitleScreen {
     online.insertAdjacentHTML('afterbegin', glyph('pop'));
     online.dataset.action = 'online';
     const col = el('div', 'mu-col title-play');
-    col.append(single, online);
+    // Stage 13: "Rejoin match (ABCDE)" when a token from an earlier visit is stored.
+    this.rejoinBtn = button('Rejoin match', () => this.onRejoin?.(), 'rejoin', 'J');
+    this.rejoinBtn.insertAdjacentHTML('afterbegin', glyph('patrol'));
+    this.rejoinBtn.dataset.action = 'rejoin';
+    this.rejoinBtn.style.display = 'none';
+    col.append(single, online, this.rejoinBtn);
     panel.appendChild(col);
     this.note = el('div', 'title-note');
     this.note.style.display = 'none';
@@ -159,8 +166,17 @@ export class TitleScreen {
       if (e.target instanceof HTMLInputElement) return;
       if (e.key === 'Enter') { e.preventDefault(); this.on.single(); }
       else if (e.key === 'p' || e.key === 'P') this.on.online();
+      else if ((e.key === 'j' || e.key === 'J') && this.onRejoin) this.onRejoin();
       else if (e.key === 'o' || e.key === 'O') settingsPanel().open();
     });
+  }
+
+  /** Stage 13: offers "Rejoin match (CODE)" (null hides it). */
+  setRejoin(code: string | null, on: (() => void) | null): void {
+    this.onRejoin = code ? on : null;
+    this.rejoinBtn.style.display = code ? '' : 'none';
+    const lb = this.rejoinBtn.querySelector('.lb');
+    if (lb) lb.textContent = code ? `Rejoin match (${code})` : 'Rejoin match';
   }
 
   /** A short note under the buttons ("Online play isn't set up yet"); '' hides it. */
@@ -200,6 +216,11 @@ export class TitleScreen {
     this.el.classList.remove('lobby-mode');
   }
 
+  /** Stage 13: whether `el` is the panel shown in place of the title's (the lobby, or the Play online panel). */
+  showing(el: HTMLElement): boolean {
+    return this.lobbyEl === el && el.style.display !== 'none';
+  }
+
   /** Whether the lobby is up. */
   get inLobby(): boolean {
     return this.lobbyEl !== null;
@@ -232,11 +253,19 @@ export class TitleScreen {
 /** The pause menu: Resume, Settings, Restart, Main menu. */
 export class PauseMenu {
   readonly el: HTMLDivElement;
+  private restartBtn: HTMLButtonElement;
+  private menuBtn: HTMLButtonElement;
+  private title: HTMLDivElement;
+  private confirm: HTMLDivElement;
+  private online = false;
+  private onLeave: (() => void) | null = null;
   constructor(parent: HTMLElement, on: { resume: () => void; restart: () => void; menu: () => void }) {
     addStyle();
     this.el = el('div', 'mu-overlay mu-dim mu-pause');
     const panel = el('div', 'mu-panel ui-frame pause-panel');
-    panel.innerHTML = `${CREST}<div class="mu-h">Paused</div>`;
+    panel.innerHTML = CREST;
+    this.title = el('div', 'mu-h', 'Paused');
+    panel.appendChild(this.title);
     const col = el('div', 'mu-col');
     const resume = button('Resume', on.resume, 'primary', 'M');
     resume.insertAdjacentHTML('afterbegin', glyph('play'));
@@ -246,10 +275,22 @@ export class PauseMenu {
     set.dataset.action = 'settings';
     const restart = button('Restart', on.restart, '', 'R');
     restart.insertAdjacentHTML('afterbegin', glyph('patrol'));
-    const menu = button('Main menu', on.menu, '', 'Q');
+    const menu = button('Main menu', () => (this.online ? this.askLeave() : on.menu()), '', 'Q');
     menu.insertAdjacentHTML('afterbegin', glyph('home'));
+    menu.dataset.action = 'menu';
+    this.restartBtn = restart;
+    this.menuBtn = menu;
     col.append(resume, set, restart, menu);
     panel.appendChild(col);
+    // Stage 13: online, Leave match asks first.
+    this.confirm = el('div', 'pause-confirm');
+    this.confirm.innerHTML = '<p>Leave the match? Your tribe goes to the AI and you can\'t come back.</p>';
+    const yes = button('Leave match', () => { this.confirm.style.display = 'none'; this.onLeave?.(); }, 'primary');
+    yes.dataset.action = 'leave-confirm';
+    const no = button('Stay', () => { this.confirm.style.display = 'none'; });
+    this.confirm.append(yes, no);
+    this.confirm.style.display = 'none';
+    panel.appendChild(this.confirm);
     panel.appendChild(el('div', 'mu-hint', 'M or Esc to resume'));
     this.el.appendChild(panel);
     this.el.style.display = 'none';
@@ -259,12 +300,26 @@ export class PauseMenu {
       if (!this.visible || settingsPanel().visible || e.repeat) return;
       const k = e.key.toLowerCase();
       if (k === 'o') set.click();
-      else if (k === 'r' && !e.shiftKey) restart.click();
+      else if (k === 'r' && !e.shiftKey && !this.online) restart.click();
       else if (k === 'q') menu.click();
     });
   }
-  show(): void { reveal(this.el); sfx.play('ui.open'); }
+  show(): void { this.confirm.style.display = 'none'; reveal(this.el); sfx.play('ui.open'); }
   hide(): void { if (this.visible) sfx.play('ui.close'); this.el.style.display = 'none'; }
+
+  /** Stage 13: online the menu doesn't stop the world (the title says so), Restart goes and Main menu becomes Leave match. */
+  setOnline(online: boolean, onLeave: (() => void) | null = null, heading = 'Paused'): void {
+    this.online = online;
+    this.onLeave = onLeave;
+    this.restartBtn.style.display = online ? 'none' : '';
+    const lb = this.menuBtn.querySelector('.lb');
+    if (lb) lb.textContent = online ? 'Leave match' : 'Main menu';
+    this.title.textContent = heading;
+  }
+
+  private askLeave(): void {
+    this.confirm.style.display = '';
+  }
   get visible(): boolean { return this.el.style.display !== 'none'; }
 }
 
@@ -297,6 +352,8 @@ export function formatMatchTime(ticks: number): string {
 export class EndScreen {
   readonly el: HTMLDivElement;
   private body: HTMLDivElement;
+  private againBtn: HTMLButtonElement;
+  private menuBtn: HTMLButtonElement;
   constructor(parent: HTMLElement, on: { again: () => void; menu: () => void }) {
     addStyle();
     this.el = el('div', 'mu-overlay mu-dim mu-end');
@@ -309,6 +366,8 @@ export class EndScreen {
     again.dataset.action = 'again';
     const menu = button('Main menu', on.menu, '', 'Q');
     menu.insertAdjacentHTML('afterbegin', glyph('home'));
+    this.againBtn = again;
+    this.menuBtn = menu;
     row.append(again, menu);
     panel.appendChild(row);
     this.el.appendChild(panel);
@@ -321,20 +380,36 @@ export class EndScreen {
     });
   }
 
-  show(match: MatchState, local: number): void {
+  /** Stage 13: the buttons' labels (online: Back to lobby, Leave). */
+  setLabels(again: string, menu: string): void {
+    const a = this.againBtn.querySelector('.lb'), m = this.menuBtn.querySelector('.lb');
+    if (a) a.textContent = again;
+    if (m) m.textContent = menu;
+  }
+
+  /**
+   * Who won and every tribe's stats (up to four columns). `local` -1: a
+   * spectator. `names` (online): each tribe's player, under its clan.
+   */
+  show(match: MatchState, local: number, names: readonly string[] = []): void {
     const r = match.result;
-    const won = r.winner === local;
+    const won = local >= 0 && r.winner === local;
     const draw = r.winner === RESULT_DRAW;
+    const watching = local < 0;
     this.el.classList.toggle('won', won);
-    this.el.classList.toggle('lost', !won && !draw);
+    this.el.classList.toggle('lost', !won && !draw && !watching);
+    this.el.classList.toggle('many', match.tribes.length > 2);
     const banner = el('div', 'end-banner');
     const n = match.tribes.length;
-    banner.innerHTML = `${CREST}<div class="mu-h end-h">${draw ? (n > 2 ? 'The last tribes fell together' : 'Both tribes are gone') : won ? 'Victory' : 'Defeat'}</div>`;
+    const head = watching ? (draw ? 'A draw' : r.winner >= 0 ? `The ${clanName(match, r.winner)} wins` : 'The match is over')
+      : draw ? (n > 2 ? 'The last tribes fell together' : 'Both tribes are gone') : won ? 'Victory' : 'Defeat';
+    banner.innerHTML = `${CREST}<div class="mu-h end-h">${head}</div>`;
     // Stage 13: the tribes are named by their colour's clan.
     const losers = match.tribes.filter((t) => t.defeated >= 0 && t.id !== local);
     const winner = r.winner >= 0 && r.winner !== local ? `The ${clanName(match, r.winner)} rules the land.` : '';
     const sub = el('div', 'mu-sub',
-      draw ? 'No one is left standing.'
+      watching ? (draw ? 'No one is left standing.' : r.winner >= 0 ? `The ${clanName(match, r.winner)} rules the land.` : '')
+      : draw ? 'No one is left standing.'
         : won ? (losers.length === 1 ? `The ${clanName(match, losers[0]!.id)} is no more.` : 'Every other clan is gone from the land.')
           : `Your people are gone from the land.${winner ? ` ${winner}` : ''}`);
     const time = el('div', 'end-time');
@@ -345,6 +420,7 @@ export class EndScreen {
     for (const t of match.tribes) {
       const th = el('th', '', clanName(match, t.id));
       th.style.color = tribeCss(t.id);
+      if (names[t.id]) th.appendChild(el('small', '', names[t.id]!));
       if (t.id === local) th.classList.add('you');
       if (t.id === r.winner) th.classList.add('win');
       hr.appendChild(th);

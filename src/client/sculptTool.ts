@@ -49,7 +49,7 @@ export class SculptTool {
     private dom: HTMLElement,
     private camera: THREE.PerspectiveCamera,
     public view: PlanetView,
-    private player: PlayerId,
+    public player: PlayerId,
     private spaceHeld: () => boolean,
   ) {
     this.ringPos = new Float32Array((RING_SEGMENTS + 1) * 2 * 3);
@@ -115,7 +115,7 @@ export class SculptTool {
   }
 
   /** Called once per sim tick, before the tick is stepped. */
-  issueCommands(currentTick: number, queue: CommandQueue): Command | null {
+  issueCommands(currentTick: number, queue: Pick<CommandQueue, 'push'>): Command | null {
     if (!this.painting || !this.tool || !this.hover || this.spaceHeld()) return null;
     const cmd: Command = {
       type: COMMAND_TYPE[this.tool],

@@ -33,11 +33,22 @@ import { Alerts, EndScreen, MatchControls, PauseMenu, TitleScreen, loadSettings,
 import { clanName } from './names';
 import { setTribePalette, setTribePaletteFrom, tribeCss } from './tribePalette';
 import type { LobbyView, StartInfo } from '../net/protocol';
-import { emptySlot, lobbyView, type LobbyIntents } from './lobby/lobbyRules';
+import { lobbyView, type LobbyIntents } from './lobby/lobbyRules';
 import { matchOptionsFrom, startInfoFrom, urlLobby, type MatchPlan } from './lobby/matchOptions';
 import { OFFLINE_SLOT, OfflineLobby } from './lobby/offlineLobby';
 import { LobbyScreen } from './lobby/lobbyScreen';
 import { NO_RELAY_MESSAGE, relayUrl } from './lobby/relay';
+// Stage 13 (online): the relay session, the lockstep match, and their screens.
+import { createLobby, loadRejoin } from '../net/connection';
+import { LockstepClient } from '../net/lockstep';
+import { ReportBuilder, reportSource } from '../net/report';
+import type { PlayerView, RelayMessage } from '../net/protocol';
+import { OnlineSession } from './lobby/onlineSession';
+import { ONLINE_TAB_KEY, inviteLink, joinCodeFrom, offersWatch, rejoinChoice } from './lobby/onlineLobby';
+import { DesyncScreen, MatchChat, NetBanner, PlayOnlinePanel, PlayersPanel, RejoinOverlay, clock, colourLabel, desyncText, noteText, type PlayerRow } from './netUi';
+import { TRIBE_COLOURS } from './names';
+import { setLocalTribe, viewTribeOf } from './localTribe';
+import { formatMatchTime } from './matchUi';
 import { packAtlas } from './spriteAtlas';
 import { EntityView, packIds, positionDir, FOOT_DEPTH_BIAS_CELLS, BUILDING_DEPTH_BIAS_CELLS } from './entityView';
 // Stage 11c (relief): depth relief, contact shadows, smoke and doorway pools, and the perf page.
@@ -56,7 +67,8 @@ import { FloatingText } from './floatText';
 import { BuildTool, LodgeLabels } from './buildTool';
 import { KIND_CIRCLE, KIND_KIN, KIND_LODGE, KIND_TREE, ROLE_KIN, ROLE_SPEAR, ROLE_WANDERER, type Kin } from '../sim/entities';
 import { KIN_HOME, KIN_IDLE, KIN_MOVING, JOB_NONE } from '../sim/kin';
-import { housingOf } from '../sim/lodges';
+import { SPOT_OK, checkLodgeSpot, housingOf } from '../sim/lodges';
+import { buildingTypeOf } from '../sim/buildings';
 import { BUILDING_TYPES, TRAIN_QUEUE_MAX } from '../sim/buildings';
 import { TrainPanel } from './trainPanel';
 import { BuildingFx } from './buildingFx';
@@ -114,6 +126,8 @@ function speedFromUrl(): number {
  */
 function urlSkipsTitle(): boolean {
   const q = new URLSearchParams(location.search);
+  // Stage 13: ?debug=desync (dev) is for online matches: the title stays.
+  if (q.get('debug') === 'desync' && [...q.keys()].every((k) => k === 'debug' || k === 'desyncAt' || k === 'relay' || k === 'join')) return false;
   return ['seed', 'rival', 'difficulty', 'quality', 'debug', 'kin', 'speed', 'autoplay', 'ais'].some((k) => q.has(k));
 }
 
@@ -155,6 +169,23 @@ export function sunDirection(tick: number, out: THREE.Vector3, phase = 0): THREE
   return out.set(Math.cos(a), 0.38 * Math.sin(a * 1.0 + 0.6), Math.sin(a)).normalize();
 }
 
+/** Stage 13 (online): "The Owl Clan is coming" once this many of its warriors are in sight... */
+const HOME_ARMY_MIN = 3;
+/** ...within this many cells of our home... */
+const HOME_ARMY_CELLS = 40;
+/** ...and again for that tribe only after its army has been gone this long (seconds). */
+const HOME_ARMY_EVERY_S = 60;
+/** Dev only, ?debug=desync[&desyncAt=N]: this client knocks hp off a Kin at tick N (default 300), to see the desync screen. */
+/** While catching up by fast replay, draw the world this often (ms). */
+const CATCH_UP_DRAW_MS = 500;
+const DEBUG_DESYNC_AT = (() => {
+  if (!import.meta.env.DEV || typeof location === 'undefined') return -1;
+  const q = new URLSearchParams(location.search);
+  if (q.get('debug') !== 'desync') return -1;
+  const n = Number.parseInt(q.get('desyncAt') ?? '', 10);
+  return Number.isFinite(n) && n > 0 ? n : 300;
+})();
+
 /** Camera distance when a world starts: close enough to see the village. */
 const START_DIST = 55;
 /** Camera distance behind the title screen: the whole planet. */
@@ -171,12 +202,12 @@ const MOTE_COLOR = new THREE.Color(0.35, 0.95, 0.9);
 const HIT_SPARK = new THREE.Color(1.0, 0.78, 0.4);
 const HIT_FLASH = new THREE.Color(1.0, 0.95, 0.8);
 
-/** Where the camera starts: between the Spirit Circle and the starting lodge. */
-function villageDir(match: MatchState, view: PlanetView): THREE.Vector3 {
-  const home = match.tribes[0];
+/** Where the camera starts: between the Spirit Circle and the starting lodge (stage 13: of our tribe). */
+function villageDir(match: MatchState, view: PlanetView, tribe = 0): THREE.Vector3 {
+  const home = match.tribes[tribe];
   if (!home) return view.landmarkDirection();
   const d = view.dirOf(locOfNode(match, home.homeNode));
-  const lodge = match.entities.list.find((e) => e.kind === KIND_LODGE && e.tribe === 0);
+  const lodge = match.entities.list.find((e) => e.kind === KIND_LODGE && e.tribe === tribe);
   if (lodge) d.add(view.dirOf(locOfNode(match, lodge.node))).normalize();
   return d;
 }
@@ -251,7 +282,12 @@ export async function startGame(container: HTMLElement): Promise<void> {
   let controls: GlobeCamera | undefined;
   let sculpt: SculptTool | undefined;
   let entityView: EntityView | undefined;
-  const LOCAL_PLAYER = 0;
+  /** Stage 13: our tribe (0 offline; online the tribe of our slot; a spectator looks on as tribe 0). */
+  let LOCAL_PLAYER = 0;
+  /** Stage 13: online, the relay session and (in a match) its LockstepClient. */
+  let net: { session: OnlineSession; lc: LockstepClient | null } | null = null;
+  /** Stage 13: the whole map shown (a spectator, or a defeated player watching on). */
+  let revealAll = false;
   const kinCount = kinFromUrl();
   // Stage 6: the Heron Clan (player 1, blue) on the far side, run by the AI. ?rival=off for sandbox play.
   // Stage 13: every match comes from a lobby (the URL's, the single-player lobby, later an online one) through matchOptionsFrom.
@@ -276,16 +312,17 @@ export async function startGame(container: HTMLElement): Promise<void> {
   let speed = speedFromUrl();
 
   /** Builds the world for a seed. With keepView, the camera and sun stay put (used by reset). */
-  const newWorld = (s: number, keepView = false) => {
+  const newWorld = (s: number, keepView = false, given: MatchState | null = null) => {
     seed = s;
     const options = { ...plan.options, kinCount, fog: fogOn, comingSoon: new URLSearchParams(location.search).get('debug') === 'stages' };
-    match = createMatch(seed, options);
+    // Stage 13: online the LockstepClient built the match from the relay's start message.
+    match = given ?? createMatch(seed, options);
     // Stage 13: every tribe drawn in its own colour (shaders, models, minimap, HUD).
     setTribePaletteFrom(match);
-    rivalAIs = plan.ais
+    rivalAIs = (given ? [] : plan.ais) // online the LockstepClient runs every AI tribe
       .filter((a) => a.tribe !== LOCAL_PLAYER && a.tribe < match.tribes.length)
       .map((a) => ({ tribe: a.tribe, ai: new RivalAI(a.tribe, { difficulty: a.difficulty }), lastPhase: 0 }));
-    selfAI = autoplay ? new RivalAI(LOCAL_PLAYER, { difficulty, attacks: match.tribes.length > 1 }) : null;
+    selfAI = autoplay && !given ? new RivalAI(LOCAL_PLAYER, { difficulty, attacks: match.tribes.length > 1 }) : null;
     attackAlertAt = -999;
     endShownFor = null;
     alerts?.clear();
@@ -311,13 +348,14 @@ export async function startGame(container: HTMLElement): Promise<void> {
     fog?.texture.dispose();
     fog = new FogView(match.planet.n);
     discovered.clear();
-    fog.update(0, match, LOCAL_PLAYER, false);
-    if (entityView) entityView.fog = fog;
+    fog.update(0, match, LOCAL_PLAYER, revealAll);
+    if (entityView) { entityView.fog = fog; entityView.localTribe = LOCAL_PLAYER; }
+    armyNear.clear();
     if (sculpt) sculpt.view = view;
     if (controls) controls.probe = view;
     if (keepView) return;
     // Start looking at our village.
-    const landmark = villageDir(match, view);
+    const landmark = villageDir(match, view, LOCAL_PLAYER);
     // Start in late morning over the first view.
     const probe = new THREE.Vector3();
     let best = -2;
@@ -342,6 +380,9 @@ export async function startGame(container: HTMLElement): Promise<void> {
   /** Seconds (page time) of the last "under attack" alert. */
   let attackAlertAt = -999;
   let attackCheckAt = -999;
+  /** Stage 13 (online): enemy armies seen near our home, by tribe (for "The Owl Clan is coming"), and when each was last announced. */
+  const armyNear = new Map<number, number>();
+  let armyCheckAt = -999;
   /** The match whose end screen is up (or queued). */
   let endShownFor: MatchState | null = null;
   newWorld(seed);
@@ -392,8 +433,19 @@ export async function startGame(container: HTMLElement): Promise<void> {
   const issue = (cmd: CommandPayload) => {
     // Stage 7: once the match is over, no more orders (the world keeps animating).
     if (matchOver(match)) return;
+    // Stage 13: online every order goes to the relay and lands with a turn (the feedback is already local).
+    if (net) {
+      const lc = net.lc;
+      if (lc && !lc.sendCommand(cmd)) build.showNote(noOrdersWhy(lc));
+      return;
+    }
     queue.push({ ...cmd, tick: match.tick + INPUT_DELAY, player: LOCAL_PLAYER } as Command);
   };
+  /** Why an online order went nowhere. */
+  const noOrdersWhy = (lc: LockstepClient): string =>
+    lc.myTribe < 0 ? 'You are watching this match' : lc.desync ? 'The match has stopped' : lc.paused ? 'The match is paused'
+      : lc.replaying ? (rejoining ? 'Still rejoining…' : 'Catching up…') : lc.myStatus === 'ai' ? 'The AI has your tribe until you catch up'
+        : match.tribes[lc.myTribe]?.defeated !== undefined && match.tribes[lc.myTribe]!.defeated >= 0 ? 'Your tribe is gone: you are watching' : 'Orders are off';
   selection = new SelectionControl(
     renderer.domElement, camera,
     () => ({ match, view, entities: entityView! }),
@@ -457,7 +509,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     return e && e.kind === KIND_KIN ? e : null;
   };
   /** H: glide the camera home (our village). */
-  const goHome = () => controls!.flyTo(villageDir(match, view));
+  const goHome = () => controls!.flyTo(villageDir(match, view, LOCAL_PLAYER));
   /** C or the portrait: select her and glide the camera to her. */
   const focusCaller = () => {
     const c = caller();
@@ -602,14 +654,15 @@ export async function startGame(container: HTMLElement): Promise<void> {
       positionDir(n, e.face, e.x, e.y, d);
       if (ours.some((o) => o.dot(d) > reach)) {
         attackAlertAt = nowS;
-        raiseAlert('Your village is under attack', d.clone());
+        // Stage 13: with several enemies, say which one.
+        raiseAlert(match.tribes.length > 2 ? `The ${clanName(match, e.tribe)} is attacking your village` : 'Your village is under attack', d.clone());
         return;
       }
     }
   };
   endScreen = new EndScreen(document.body, {
-    // A new world, the same tribes.
-    again: () => startMatch({ ...lastStart, seed: randomSeed() }),
+    // A new world, the same tribes (stage 13: online, Back to lobby brings the whole group back for a rematch).
+    again: () => { if (net) backToLobby(); else startMatch({ ...lastStart, seed: randomSeed() }); },
     menu: () => toMenu(),
   });
   const pauseMenu = new PauseMenu(document.body, {
@@ -619,6 +672,20 @@ export async function startGame(container: HTMLElement): Promise<void> {
   });
   const togglePause = () => {
     if (title.visible || endScreen!.visible) return;
+    const lc = net?.lc;
+    if (lc) {
+      // Stage 13: online the menu asks the relay to pause (3 a match, 60 s each); closing it asks to resume.
+      if (pauseMenu.visible) {
+        pauseMenu.hide();
+        if (lc.paused) lc.requestResume();
+      } else {
+        if (!lc.paused) lc.requestPause();
+        closeOthers('sculpt');
+        sculpt!.setTool(null);
+        pauseMenu.show();
+      }
+      return;
+    }
     if (pauseMenu.visible) pauseMenu.hide();
     else {
       closeOthers('sculpt');
@@ -626,12 +693,17 @@ export async function startGame(container: HTMLElement): Promise<void> {
       pauseMenu.show();
     }
   };
-  const toggleSpeed = () => { speed = speed >= 2 ? 1 : 2; };
+  const toggleSpeed = () => {
+    if (net?.lc) { build.showNote('Online the game speed is set in the lobby'); return; }
+    speed = speed >= 2 ? 1 : 2;
+  };
   const matchControls = new MatchControls(document.body, { pause: togglePause, speed: toggleSpeed });
   /** Starts a match: from the lobby's start (stage 13; offline the client makes it, online the relay sends it). */
   const startMatch = (start: StartInfo) => {
+    if (net) leaveOnline();
     lastStart = start;
     plan = matchOptionsFrom(start, OFFLINE_SLOT);
+    setLocal(0);
     lobbyScreen.shown(false);
     title.showMain();
     title.hide();
@@ -645,6 +717,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   };
   /** Back to the title screen: the planet turns behind it. */
   const toMenu = () => {
+    if (net) leaveOnline();
     endScreen!.hide();
     pauseMenu.hide();
     alerts!.clear();
@@ -655,20 +728,26 @@ export async function startGame(container: HTMLElement): Promise<void> {
     controls!.targetDist = TITLE_DIST;
     title.show([renderer.domElement]);
   };
-  // Stage 13: the lobby screen (single player now; online later), shown in the title's overlay.
+  // Stage 13: the lobby screen, shown in the title's overlay: single player
+  // (OfflineLobby) or online (the relay's lobby through OnlineSession).
   let lobby: OfflineLobby | null = null;
+  /** Whoever carries out the lobby screen's intents now. */
+  const ctl = (): LobbyIntents | null => lobby ?? net?.session.lobby ?? null;
   const intents: LobbyIntents = {
-    setSlot: (slot, kind, ai) => lobby?.setSlot(slot, kind, ai),
-    kick: (slot) => lobby?.kick(slot),
-    colour: (c, slot) => lobby?.colour(c, slot),
-    ready: (on) => { if (lobby) lobby.ready(on); else onlinePreviewReady(on); },
-    settings: (st) => lobby?.settings(st),
-    chat: (text) => lobby?.chat(text),
-    start: () => lobby?.start(),
+    setSlot: (slot, kind, ai) => ctl()?.setSlot(slot, kind, ai),
+    kick: (slot) => ctl()?.kick(slot),
+    colour: (c, slot) => ctl()?.colour(c, slot),
+    ready: (on) => ctl()?.ready(on),
+    settings: (st) => ctl()?.settings(st),
+    chat: (text) => ctl()?.chat(text),
+    start: () => ctl()?.start(),
     leave: () => leaveLobby(),
-    name: (n) => lobby?.name(n),
+    name: (n) => ctl()?.name(n),
   };
-  const lobbyScreen = new LobbyScreen({ intents, onBack: () => intents.leave() });
+  const lobbyScreen = new LobbyScreen({
+    intents, onBack: () => intents.leave(),
+    invite: (code) => inviteLink(location.origin, import.meta.env.BASE_URL ?? '/', code),
+  });
   /** Remembers the single-player lobby (its AI slots and settings) for next time. */
   const rememberLobby = (v: LobbyView) => {
     const st = loadSettings();
@@ -696,37 +775,376 @@ export async function startGame(container: HTMLElement): Promise<void> {
     title.showLobby(lobbyScreen.el, (e) => lobbyScreen.key(e));
     lobbyScreen.shown(true);
   };
-  // Play online: the lobby screen in online mode, once a relay is set up. Creating
-  // and joining lobbies over the relay come in a later step; until then it shows
-  // how a fresh online lobby will look, and Start stays off.
-  let onlineView: LobbyView | null = null;
-  const onlinePreviewReady = (on: boolean) => {
-    if (!onlineView) return;
-    onlineView.slots[0]!.ready = on;
-    lobbyScreen.render(onlineView, 0, 'Online lobbies (create and join) arrive in the next step.');
+
+  // ---- Stage 13: online play ----
+  /** Pages that write into the match (debug scenes) can't play online. */
+  const debugWrites = !!(fxDebug || animsDebug || scaleDebug || perf3d || unitScene || perfUnits || vehicleDebug || autoplay);
+  /** "This tab is in an online lobby or match" (a refresh rejoins it; a new tab doesn't). */
+  const markTab = (code: string | null) => {
+    try { if (code) sessionStorage.setItem(ONLINE_TAB_KEY, code); else sessionStorage.removeItem(ONLINE_TAB_KEY); } catch { /* blocked */ }
+  };
+  const tabCode = (): string | null => { try { return sessionStorage.getItem(ONLINE_TAB_KEY); } catch { return null; } };
+  const NAMED_KEY = 'spiritlands.named';
+  const named = (): boolean => { try { return localStorage.getItem(NAMED_KEY) === '1'; } catch { return false; } };
+  const rememberName = (name: string) => {
+    settings.set({ playerName: name });
+    try { localStorage.setItem(NAMED_KEY, '1'); } catch { /* blocked */ }
+  };
+  /** Drops ?join= from the address once we leave (so a refresh doesn't join again). */
+  const clearJoinUrl = () => {
+    const url = new URL(location.href);
+    if (!url.searchParams.has('join')) return;
+    url.searchParams.delete('join');
+    history.replaceState(null, '', url);
+  };
+  const playPanel = new PlayOnlinePanel({
+    create: (name) => {
+      const url = relayUrl();
+      if (!url) { playPanel.message(NO_RELAY_MESSAGE); return; }
+      rememberName(name);
+      playPanel.setBusy(true, 'Making a lobby…');
+      createLobby(url).then((code) => joinLobby(code, name, false)).catch((err: unknown) => {
+        playPanel.setBusy(false);
+        playPanel.message(err instanceof Error ? err.message : String(err));
+      });
+    },
+    join: (name, code) => { rememberName(name); joinLobby(code, name, false); },
+    watch: (name, code) => { rememberName(name); joinLobby(code, name, true); },
+    back: () => { leaveOnline(); title.showMain(); },
+  });
+  const showPlayPanel = (o: { code?: string; message?: string; focusName?: boolean; watch?: boolean } = {}) => {
+    if (!title.visible) title.show([renderer.domElement]);
+    lobbyScreen.shown(false);
+    playPanel.show({ name: settings.playerName, code: o.code, message: o.message, focusName: o.focusName });
+    if (o.watch) playPanel.message(o.message ?? '', true);
+    title.showLobby(playPanel.el, (e) => playPanel.key(e));
   };
   const openOnline = () => {
+    if (!relayUrl()) { title.message(NO_RELAY_MESSAGE); return; }
+    if (debugWrites) { title.message('Online play is off on debug pages'); return; }
+    lobby = null;
+    showPlayPanel({ focusName: !named() });
+  };
+  /** The lobby screen in online mode (the relay's view). */
+  const showOnlineLobby = (v: LobbyView, slot: number) => {
+    if (!title.visible) title.show([renderer.domElement]);
+    if (!title.showing(lobbyScreen.el)) {
+      title.showLobby(lobbyScreen.el, (e) => lobbyScreen.key(e));
+      lobbyScreen.shown(true);
+    }
+    if (v.phase === 'lobby') lobbyScreen.countdown(0);
+    lobbyScreen.render(v, slot, slot < 0 ? 'You are watching this lobby' : '');
+  };
+  /** Connects to a lobby (create, join, watch, an invite link, a rejoin). */
+  const joinLobby = (code: string, name: string, watch: boolean) => {
     const url = relayUrl();
     if (!url) { title.message(NO_RELAY_MESSAGE); return; }
+    if (net) leaveOnline();
     lobby = null;
-    const you = { ...emptySlot('closed'), kind: 'human' as const, name: settings.playerName, colour: settings.colour, ping: -1, connected: true };
-    onlineView = lobbyView([you, emptySlot('open'), emptySlot('open'), emptySlot('open')], { seed: '', reveal: false, speed: 1 });
-    lobbyScreen.setMode(true);
-    lobbyScreen.render(onlineView, 0, `Relay: ${url}. Online lobbies (create and join) arrive in the next step.`);
-    title.showLobby(lobbyScreen.el, (e) => lobbyScreen.key(e));
-    lobbyScreen.shown(true);
+    lobbyScreen.setMode(true); // (clears the chat: the relay sends the lobby's last lines on joining)
+    playPanel.setBusy(true, watch ? 'Joining as a watcher…' : 'Connecting…');
+    const session: OnlineSession = new OnlineSession({
+      url, code, name, colour: settings.colour, watch,
+      hooks: {
+        lobby: (v, slot) => { markTab(session.code); showOnlineLobby(v, slot); },
+        countdown: (n) => lobbyScreen.countdown(n),
+        chat: (who, colour, text) => {
+          if (net?.lc) matchChat.add((performance.now() - startTime) / 1000, text, who, TRIBE_COLOURS[colour]?.css ?? '');
+          else lobbyScreen.addChat(who, colour, text);
+        },
+        makeClient: (start, slot, send) => {
+          let t0 = 0;
+          const lc: LockstepClient = new LockstepClient({
+            start, slot, send,
+            onBeforeStep: (m) => {
+              t0 = performance.now();
+              if (!lc.replaying || lc.behindTicks <= 2) beforeTick();
+              // The brush paints while held: one command a tick (every other tick at 2x, for the relay's rate).
+              if (!lc.replaying && lc.canCommand && !matchOver(m) && (lc.tickRate <= 10 || m.tick % 2 === 0)) {
+                sculpt!.issueCommands(m.tick, { push: (c) => { lc.sendCommand(c); } });
+              }
+            },
+            onStep: (m) => {
+              tickMs += (performance.now() - t0 - tickMs) * 0.2;
+              if (DEBUG_DESYNC_AT >= 0 && m.tick === DEBUG_DESYNC_AT) debugDesync(m);
+              afterTick(lc.turns[m.tick - 1] ?? [], lc.replaying && lc.behindTicks > 2);
+            },
+          });
+          return lc;
+        },
+        matchStarted: (lc, fresh) => { markTab(session.code); if (fresh) startOnlineMatch(lc); else netBanner.set(''); },
+        backToLobby: (v, slot) => { endOnlineMatch(); showOnlineLobby(v, slot); },
+        relay: (msg) => onRelay(msg),
+        refused: (reason, text) => {
+          if (net?.session !== session) return;
+          const inMatch = !!net.lc;
+          net = null;
+          markTab(null);
+          if (inMatch) { endOnlineMatch(); toMenu(); }
+          showPlayPanel({ code, message: text, watch: offersWatch(reason) });
+        },
+        lost: (text, retrying) => {
+          if (net?.session !== session) return;
+          if (retrying) { if (net.lc) netBanner.set(text, 'lost'); else lobbyScreen.render(session.view ?? lobbyView([], { seed: '', reveal: false, speed: 1 }), session.slot, text); return; }
+          const inMatch = !!net.lc;
+          net = null;
+          markTab(null);
+          if (inMatch) netBanner.set(`${text}`, 'lost', { label: 'Main menu', on: () => { netBanner.set(''); endOnlineMatch(); toMenu(); } });
+          else showPlayPanel({ code, message: text });
+        },
+        reconnected: () => netBanner.set(''),
+      },
+    });
+    net = { session, lc: null };
+    session.connect();
+  };
+  /** Leaves the online lobby or match (the relay hears `leave` / `leaveMatch`). */
+  const leaveOnline = () => {
+    const n = net;
+    if (!n) return;
+    net = null;
+    n.session.leave();
+    markTab(null);
+    clearJoinUrl();
+    endOnlineMatch();
   };
   const leaveLobby = () => {
     if (lobby) { lobby.leave(); return; }
-    onlineView = null;
+    leaveOnline();
     lobbyScreen.shown(false);
-    title.showMain();
+    showPlayPanel();
   };
   const title = new TitleScreen(document.body, { single: openSinglePlayer, online: openOnline });
   if (showTitle) {
     controls.targetDist = TITLE_DIST;
     // After the rest of the HUD is built (below), so it is hidden too.
     queueMicrotask(() => title.show([renderer.domElement]));
+  }
+
+  // ---- Stage 13: the online match on this screen ----
+  const playersPanel = new PlayersPanel();
+  const netBanner = new NetBanner();
+  const rejoinOverlay = new RejoinOverlay();
+  const matchChat = new MatchChat();
+  matchChat.onSend = (text) => { net?.session.send({ t: 'chat', text }); };
+  /** The relay's last `players` view (for the pings). */
+  let lastPlayers: PlayerView[] = [];
+  let desyncShown = false;
+  /** Set when a match (re)starts here: its first fast replay is a rejoin, shown as "Rejoining… 64%".
+   *  A later replay is only a lag catch-up: the world keeps being drawn, under the "Catching up" banner. */
+  let rejoining = false;
+  let catchUpDrawAt = -1e9;
+  let report: { builder: ReportBuilder; name: string } | null = null;
+  /** Our tribe: who we command and see the world as (selection, brush, effects, fog, HUD). */
+  const setLocal = (t: number) => {
+    LOCAL_PLAYER = t;
+    setLocalTribe(t);
+    selection!.player = t;
+    sculpt!.player = t;
+    if (entityView) entityView.localTribe = t;
+  };
+  const tribeName = (lc: LockstepClient, t: number) => lc.start.tribes[t]?.name ?? '';
+  const tribeColourOf = (lc: LockstepClient, t: number) => lc.start.tribes[t]?.colour ?? 0;
+  /** The relay's `start`: the match the LockstepClient built becomes the world on screen. */
+  const startOnlineMatch = (lc: LockstepClient) => {
+    if (!net) return;
+    net.lc = lc;
+    lastStart = lc.start;
+    plan = matchOptionsFrom(lc.start, net.session.slot);
+    revealAll = lc.myTribe < 0;
+    setLocal(viewTribeOf(lc.myTribe));
+    lobbyScreen.countdown(0);
+    lobbyScreen.shown(false);
+    title.showMain();
+    title.hide();
+    endScreen!.hide();
+    pauseMenu.hide();
+    desyncScreen.hide();
+    desyncShown = false;
+    rejoining = true;
+    report = null;
+    controls!.keySpin.set(0, 0);
+    fogOn = !lc.start.reveal;
+    speed = lc.start.speed;
+    newWorld(lc.start.seed, false, lc.match);
+    groups.clear();
+    pauseMenu.setOnline(true, () => { pauseMenu.hide(); toMenu(); }, 'Menu');
+    endScreen!.setLabels('Back to lobby', 'Leave');
+    playersPanel.show(true);
+    matchChat.clear();
+    matchChat.show(true);
+    document.body.classList.toggle('net-watching', lc.myTribe < 0);
+    if (lc.myTribe < 0) build.showNote('You are watching: the whole map is revealed');
+    lc.markLoaded();
+  };
+  /** The online match's screens go (back to the lobby, or leaving). */
+  const endOnlineMatch = () => {
+    if (net) net.lc = null;
+    endScreen!.hide();
+    endScreen!.setLabels('Play again', 'Main menu');
+    pauseMenu.hide();
+    pauseMenu.setOnline(false);
+    desyncScreen.hide();
+    rejoinOverlay.hide();
+    netBanner.set('');
+    playersPanel.show(false);
+    matchChat.show(false);
+    document.body.classList.remove('net-watching');
+    revealAll = false;
+    report = null;
+  };
+  /** Back to lobby (after the end or a desync): the relay brings the whole group back. */
+  const backToLobby = () => {
+    if (!net) { toMenu(); return; }
+    net.session.send({ t: 'backToLobby' });
+    endScreen!.hide();
+  };
+  /** Relay messages in a match: notes, pauses, players. */
+  const onRelay = (msg: RelayMessage) => {
+    const lc = net?.lc;
+    if (!lc) return;
+    const nowS = (performance.now() - startTime) / 1000;
+    if (msg.t === 'players') lastPlayers = msg.players;
+    else if (msg.t === 'note') {
+      matchChat.add(nowS, noteText(msg.what, tribeColourOf(lc, msg.tribe), tribeName(lc, msg.tribe)));
+      if (msg.what === 'dropped' || msg.what === 'ai') sfxNote();
+    } else if (msg.t === 'paused') {
+      matchChat.add(nowS, msg.by >= 0 ? `${colourLabel(tribeColourOf(lc, msg.by))} paused the match` : 'The match is paused');
+    } else if (msg.t === 'resumed') {
+      matchChat.add(nowS, msg.by >= 0 ? `${colourLabel(tribeColourOf(lc, msg.by))} resumed the match` : 'The match goes on');
+    }
+  };
+  const sfxNote = () => { /* the chat line is enough; alerts are for attacks */ };
+  /** The players panel's rows. */
+  const playerRows = (lc: LockstepClient): PlayerRow[] => lc.start.tribes.map((t, k) => {
+    const pv = lastPlayers.find((p) => p.tribe === k);
+    return {
+      tribe: k, colour: t.colour, name: t.name, ai: t.ai, status: lc.status[k] ?? 'playing', ping: pv?.ping ?? -1,
+      host: lc.hostTribe === k, you: lc.myTribe === k, defeated: (lc.match.tribes[k]?.defeated ?? -1) >= 0,
+    };
+  });
+  /** Every frame of an online match: the banner, the rejoin progress, the desync screen, the players panel, chat. */
+  const netFrame = (lc: LockstepClient, nowS: number) => {
+    if (!lc.replaying) rejoining = false;
+    if (rejoining) rejoinOverlay.show(lc.progress);
+    else if (rejoinOverlay.visible) rejoinOverlay.hide();
+    playersPanel.update(playerRows(lc));
+    matchChat.update(nowS);
+    // A defeated player watches on with the map revealed.
+    if (!revealAll && lc.myTribe >= 0 && (lc.match.tribes[lc.myTribe]?.defeated ?? -1) >= 0) {
+      revealAll = true;
+      document.body.classList.add('net-watching');
+    }
+    if (lc.desync && !desyncShown) {
+      desyncShown = true;
+      pauseMenu.hide();
+      endScreen!.hide();
+      desyncScreen.show(desyncText(formatMatchTime(lc.desync.tick), lc.desync.tick, lc.desyncSections()));
+    }
+    if (report) {
+      // The report re-simulates the match: a slice a frame, with progress.
+      const done = report.builder.work(150);
+      desyncScreen.saving(!done, report.builder.progress);
+      if (done) {
+        downloadText(report.name, JSON.stringify(report.builder.result()));
+        desyncScreen.done(`Saved ${report.name}`);
+        report = null;
+      }
+    }
+    // The banner: a pause, our tribe in the AI's hands, catching up, watching.
+    if (lc.desync) netBanner.set('');
+    else if (lc.paused) {
+      const by = lc.paused.by;
+      const who = by >= 0 ? colourLabel(tribeColourOf(lc, by)) : 'The relay';
+      const left = lc.myTribe >= 0 ? lc.paused.left[lc.myTribe] ?? 0 : -1;
+      const small = `resumes by itself in ${clock(lc.pauseMsLeft())}${left >= 0 ? ` · you have ${left} pause${left === 1 ? '' : 's'} left` : ''}`;
+      netBanner.set(`Paused by ${who}<small>${small}</small>`, 'pause',
+        lc.myStatus === 'playing' ? { label: 'Resume', on: () => lc.requestResume() } : null);
+    } else if (lc.myStatus === 'ai' && !lc.desync) {
+      netBanner.set('AI in control of your tribe<small>until this game has caught up with the match</small>', 'ai');
+    } else if (lc.catchingUp) {
+      netBanner.set(`Catching up<small>${lc.behindTicks} turns behind</small>`, 'catch');
+    } else if (revealAll && !matchOver(lc.match) && !lc.desync) {
+      netBanner.set(lc.myTribe < 0 ? 'Watching<small>the whole map is revealed</small>' : 'Your tribe is gone<small>you are watching: the whole map is revealed</small>', 'watch');
+    } else if (net?.session.conn.state === 'open') netBanner.set('');
+  };
+  /** A desync report: re-simulated in slices (netFrame), then downloaded. */
+  const saveDesyncReport = () => {
+    const lc = net?.lc;
+    if (!lc || report) return;
+    report = { builder: new ReportBuilder(reportSource(lc)), name: `spiritlands-desync-${net!.session.code}-${lc.desync?.tick ?? lc.tick}-t${lc.myTribe}.json` };
+  };
+  const downloadText = (name: string, text: string) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  };
+  const desyncScreen = new DesyncScreen({
+    save: () => saveDesyncReport(),
+    lobby: () => backToLobby(),
+    leave: () => toMenu(),
+  });
+  /**
+   * Online alerts name the attacker from what we can see: an enemy tribe's
+   * army (HOME_ARMY_MIN warriors or more, in sight) entering our home area.
+   * Again for that tribe once its army has gone and HOME_ARMY_EVERY_S passed.
+   */
+  const checkArmies = (nowS: number) => {
+    if (revealAll || matchOver(match) || nowS - armyCheckAt < 1) return;
+    armyCheckAt = nowS;
+    const home = match.tribes[LOCAL_PLAYER];
+    if (!home) return;
+    const n = match.planet.n;
+    const h = view.dirOf(locOfNode(match, home.homeNode)).clone();
+    const reach = Math.cos((HOME_ARMY_CELLS * Math.PI) / (2 * (n - 1)));
+    const count = new Map<number, { k: number; at: THREE.Vector3 }>();
+    const d = new THREE.Vector3();
+    for (const e of match.entities.list) {
+      if (e.kind !== KIND_KIN || e.tribe === LOCAL_PLAYER || e.role < ROLE_SPEAR || e.role === ROLE_WANDERER || !isActive(e)) continue;
+      if (entityView!.known(match, e.node) < FOG_SEEN) continue;
+      positionDir(n, e.face, e.x, e.y, d);
+      if (d.dot(h) < reach) continue;
+      const c = count.get(e.tribe) ?? { k: 0, at: d.clone() };
+      c.k++;
+      count.set(e.tribe, c);
+    }
+    for (const t of match.tribes) {
+      if (t.id === LOCAL_PLAYER) continue;
+      const c = count.get(t.id);
+      const was = armyNear.get(t.id);
+      if (c && c.k >= HOME_ARMY_MIN) {
+        if (was === undefined || (was < 0 && nowS + was > HOME_ARMY_EVERY_S)) {
+          armyNear.set(t.id, nowS);
+          raiseAlert(`The ${clanName(match, t.id)} is coming`, c.at);
+        }
+      } else if (was !== undefined && was >= 0 && !c) armyNear.set(t.id, -nowS); // gone: remember when
+    }
+  };
+  /** Dev only (?debug=desync): knock 7 hp off one of our Kin on this client alone, so the worlds drift apart. */
+  const debugDesync = (m: MatchState) => {
+    const k = m.entities.list.find((e) => e.kind === KIND_KIN && e.tribe === Math.max(0, LOCAL_PLAYER) && isActive(e));
+    if (k && k.kind === KIND_KIN) k.hp -= 7;
+    console.warn(`debug: desync made at tick ${m.tick}`);
+  };
+  // A page load: an invite link (?join=CODE), or a stored rejoin token
+  // (refreshing mid-match rejoins at once; a token from another visit is offered on the title).
+  {
+    const saved = loadRejoin(localStorage);
+    const joinCode = joinCodeFrom(location.search);
+    const choice = rejoinChoice(saved, tabCode(), joinCode);
+    if (relayUrl() && !debugWrites) {
+      if (choice === 'auto' && saved) queueMicrotask(() => joinLobby(saved.code, settings.playerName, false));
+      else if (joinCode) {
+        if (named()) queueMicrotask(() => { showPlayPanel({ code: joinCode }); joinLobby(joinCode, settings.playerName, false); });
+        else queueMicrotask(() => showPlayPanel({ code: joinCode, message: `Joining lobby ${joinCode}: type your name, then Join`, focusName: true }));
+      } else if (choice === 'offer' && saved) {
+        title.setRejoin(saved.code, () => joinLobby(saved.code, settings.playerName, false));
+      }
+    }
   }
   const trainPanel = new TrainPanel(document.body, issue);
   // Stage 8: control groups (Ctrl+1-9 / 1-9), their tabs, and the selection panel.
@@ -832,9 +1250,12 @@ export async function startGame(container: HTMLElement): Promise<void> {
         break;
       case 'Enter':
         // Stage 10: Enter sends a patrol being picked; otherwise it keeps just
-        // the highlighted kind, for orders to it alone.
+        // the highlighted kind, for orders to it alone. Stage 13: online, Enter opens the chat line.
         if (selection!.patrolPoints) {
           if (!selection!.finishPatrol()) build.showNote('A patrol needs two or more points');
+        } else if (net?.lc) {
+          e.preventDefault();
+          matchChat.open();
         } else if (selPanel.focus >= 0) selection!.keepKind(selPanel.focus);
         break;
       case 'x': case 'X': guardCaller(); break;
@@ -861,9 +1282,9 @@ export async function startGame(container: HTMLElement): Promise<void> {
         break;
       }
       case 'F9':
-        // Stage 12: the planet reset (was Shift+R).
+        // Stage 12: the planet reset (was Shift+R). Stage 13: not online (it would write into the match).
         e.preventDefault();
-        newWorld(seed, true);
+        if (!net?.lc) newWorld(seed, true);
         break;
       case ',': nextIdleKin(); break;
       case '.': case '>': selectWarriors(e.shiftKey); break;
@@ -903,6 +1324,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
       case '[': sculpt!.setSize(sculpt!.sizeIndex - 1); break;
       case ']': sculpt!.setSize(sculpt!.sizeIndex + 1); break;
       case 'n': case 'N': {
+        if (net?.lc) break; // stage 13: not online
         const s = randomSeed();
         setUrlSeed(s);
         newWorld(s);
@@ -1001,8 +1423,10 @@ export async function startGame(container: HTMLElement): Promise<void> {
     if (selfAI) for (const c of selfAI.think(match)) queue.push(c);
     for (const r of rivalAIs) {
       for (const c of r.ai.think(match)) queue.push(c);
-      // A wave sets off: "The Heron Clan is coming" (stage 13: named by the tribe's colour).
-      if (r.ai.phase === PHASE_ATTACK && r.lastPhase !== PHASE_ATTACK && match.tribes.length > 1) {
+      // A wave sets off: "The Heron Clan is coming" (stage 13: named by the tribe's colour, and only
+      // when the wave is for us: RivalAI.targetTribe; with one rival every wave is).
+      const forUs = match.tribes.length === 2 || r.ai.targetTribe === LOCAL_PLAYER;
+      if (r.ai.phase === PHASE_ATTACK && r.lastPhase !== PHASE_ATTACK && match.tribes.length > 1 && forUs) {
         const lead = r.ai.group.map((id) => match.entities.byId.get(id)).find((e) => e && e.kind === KIND_KIN && isActive(e));
         const at = lead ? entityView!.dirOf(match, lead, 1, new THREE.Vector3()) : null;
         if (at) raiseAlert(`The ${clanName(match, r.tribe)} is coming`, at);
@@ -1010,12 +1434,24 @@ export async function startGame(container: HTMLElement): Promise<void> {
       r.lastPhase = r.ai.phase;
     }
     const applied = queue.take(match.tick);
-    entityView!.snapshot(match);
-    vehicles!.snapshot(match); // stage 11b
+    beforeTick();
     const t0 = performance.now();
     checksum = step(match, applied);
     tickMs += (performance.now() - t0 - tickMs) * 0.2;
-    for (const ev of match.events) {
+    afterTick(applied, false);
+  };
+  /** Before a tick: where everything is now, to interpolate from. */
+  const beforeTick = () => {
+    entityView!.snapshot(match);
+    vehicles!.snapshot(match); // stage 11b
+  };
+  /**
+   * After a tick (offline from simTick, online from the LockstepClient): the
+   * tick's events become effects, notes and alerts, and changed land is
+   * re-meshed. `quiet` (a rejoin's fast replay): only the land.
+   */
+  const afterTick = (applied: readonly Command[], quiet: boolean) => {
+    for (const ev of quiet ? [] : match.events) {
       spellFx!.onEvent(ev);
       unitFx!.onEvent(ev);
       const va = vehicles!.onEvent(ev, match, view); // stage 11b: sinking / falling / nowhere to land
@@ -1105,6 +1541,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     if (match.lastChanged.length > 0) {
       landVersion++;
       view.markChanged(match.lastChanged);
+      if (quiet) return;
       land = landPerMille(match.planet);
       // Dust where our own brush changed the land this tick.
       for (const c of applied) {
@@ -1122,33 +1559,63 @@ export async function startGame(container: HTMLElement): Promise<void> {
   const frame = (now: number) => {
     const dt = Math.min((now - last) / 1000, 0.25);
     last = now;
-    const menuUp = title.visible || pauseMenu.visible;
-    acc += paused || menuUp ? 0 : dt * 1000 * speed;
-    let steps = 0;
-    const maxSteps = Math.ceil(5 * speed);
-    while (acc >= TICK_MS && steps < maxSteps) {
-      simTick();
-      acc -= TICK_MS;
-      steps++;
-    }
-    if (steps === maxSteps) acc = 0; // fell far behind (tab was hidden): don't spiral
-    const alpha = acc / TICK_MS;
-    // Effects run on real time; while paused, `advance` steps them with the sim.
-    const fxDt = paused || pauseMenu.visible ? 0 : dt;
     const nowS = (now - startTime) / 1000;
+    // Stage 13: online the relay is the clock: the LockstepClient runs the ticks (no menu stops them).
+    const lc = net?.lc ?? null;
+    if (net) net.session.pump();
+    if (lc) {
+      lc.frame(now);
+      net!.session.pump();
+      netFrame(lc, nowS);
+      if (rejoining) {
+        // "Rejoining… 64%": the world isn't drawn until the replay has caught up.
+        requestAnimationFrame(frame);
+        return;
+      }
+      // A lag catch-up (fast replay on a slow page): the world is drawn twice a second,
+      // so the replay's slices get most frames and it can actually catch up.
+      if (lc.replaying && now - catchUpDrawAt < CATCH_UP_DRAW_MS) {
+        requestAnimationFrame(frame);
+        return;
+      }
+      catchUpDrawAt = now;
+    }
+    const menuUp = title.visible || (pauseMenu.visible && !lc);
+    let alpha: number;
+    if (lc) alpha = lc.alpha;
+    else {
+      acc += paused || menuUp ? 0 : dt * 1000 * speed;
+      let steps = 0;
+      const maxSteps = Math.ceil(5 * speed);
+      while (acc >= TICK_MS && steps < maxSteps) {
+        simTick();
+        acc -= TICK_MS;
+        steps++;
+      }
+      if (steps === maxSteps) acc = 0; // fell far behind (tab was hidden): don't spiral
+      alpha = acc / TICK_MS;
+    }
+    // Effects run on real time; while paused, `advance` steps them with the sim.
+    const fxDt = lc ? (lc.paused || lc.desync ? 0 : dt) : paused || pauseMenu.visible ? 0 : dt;
     titleCamera(controls!, dt, title.visible); // stage 11: the slow cinematic flight behind the title
     // The end: the defeated caller fades, the circle goes dark, then the end screen.
     if (matchOver(match) && endShownFor !== match) {
       endShownFor = match;
       const m = match;
-      setTimeout(() => { if (match === m && !title.visible) endScreen!.show(m, LOCAL_PLAYER); }, 2500);
+      setTimeout(() => {
+        if (match !== m || title.visible) return;
+        const lcNow = net?.lc;
+        if (lcNow && lcNow.match === m) endScreen!.show(m, lcNow.myTribe, lcNow.start.tribes.map((t) => t.name));
+        else endScreen!.show(m, LOCAL_PLAYER);
+      }, 2500);
     }
-    if (!menuUp) checkUnderAttack(nowS);
+    if (!menuUp && !revealAll) checkUnderAttack(nowS);
+    if (lc && !menuUp) checkArmies(nowS);
     alerts!.update(nowS);
     matchControls.update(speed);
 
     view.update(dt);
-    fog!.update(dt, match, LOCAL_PLAYER, title.visible); // stage 11: the title's planet is shown whole
+    fog!.update(dt, match, LOCAL_PLAYER, title.visible || revealAll); // stage 11: the title's planet is shown whole (stage 13: and a spectator's)
     controls!.update(dt);
     sculpt!.update(dt, controls!.dist);
     build.update(dt);
@@ -1291,7 +1758,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
     adaptResolution(dt);
     hud.update(dt, {
       tick: match.tick,
-      checksum: formatChecksum(checksum),
+      checksum: formatChecksum(lc ? lc.sums[lc.sums.length - 1]?.sum ?? 0 : checksum),
       seed,
       land,
       tool: sculpt!.tool ?? 'camera',
@@ -1308,10 +1775,10 @@ export async function startGame(container: HTMLElement): Promise<void> {
       wanderers: wandererCount(match),
       unitRelief: unitRelief.stats, // stage 11d
     });
-    const counts = EntityView.kinCounts(match);
+    const counts = EntityView.kinCounts(match, LOCAL_PLAYER);
     let lodges = 0, building = 0;
     for (const e of match.entities.list) {
-      if (e.kind !== KIND_LODGE || e.tribe !== 0 || e.wreck) continue;
+      if (e.kind !== KIND_LODGE || e.tribe !== LOCAL_PLAYER || e.wreck) continue;
       if (e.built) lodges++;
       else building++;
     }
@@ -1337,7 +1804,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
       }
     }
     tribeHud.update({
-      wood: match.tribes[0]?.wood ?? 0, kin: counts.total, housing: housingOf(match, 0),
+      wood: match.tribes[LOCAL_PLAYER]?.wood ?? 0, kin: counts.total, housing: housingOf(match, LOCAL_PLAYER),
       busy: counts.busy, idle: counts.idle, home: counts.home, praying: counts.praying, lodges, building, spears,
       clan: clanName(match, LOCAL_PLAYER), css: tribeCss(LOCAL_PLAYER),
     });
@@ -1358,7 +1825,8 @@ export async function startGame(container: HTMLElement): Promise<void> {
       }
       if (!m.gone) remembered.push({ tribe, node: m.node, dir: positionDir(match.planet.n, m.face, m.gi * 65536, m.gj * 65536, new THREE.Vector3()) });
     }
-    rivalHud.update(rivals);
+    if (lc) rivalHud.update([]); // online the players panel has the top right
+    else rivalHud.update(rivals);
     minimap.update(dt, match, camera, LOCAL_PLAYER, landVersion, fogKnown, remembered);
     requestAnimationFrame(frame);
   };
@@ -1387,6 +1855,40 @@ export async function startGame(container: HTMLElement): Promise<void> {
         /** The match check (scripts/unitmatch.cjs): each id's first frame, relief vs flat, straight on, light neutral. */
         match: (ids: string[], fovs?: number[], images?: boolean) => runUnitMatch(renderer, packed, unitDepth, ids, fovs, images),
       },
+      // Stage 13 (online): the session, the match's LockstepClient, and test hooks for the browser check.
+      net: {
+        get session() { return net?.session ?? null; }, get lc() { return net?.lc ?? null; },
+        joinLobby, leaveOnline, openOnline, showPlayPanel, playPanel, playersPanel, matchChat, desyncScreen,
+        /** Closes the socket without a word (the relay counts it as a drop). */
+        drop: (stay = false) => net?.session.drop(stay),
+        latency: () => net?.lc?.latency() ?? null,
+        /**
+         * Browser check: a few real orders through issue() (as the UI sends them):
+         * 'move' some of our Kin a few cells off, or 'build' a Lodge on the first
+         * free spot near home. Returns the command, or null.
+         */
+        order: (what: 'move' | 'build'): CommandPayload | null => {
+          const t = match.tribes[LOCAL_PLAYER];
+          if (!t || !net?.lc?.canCommand) return null;
+          const home = locOfNode(match, t.homeNode);
+          let cmd: CommandPayload | null = null;
+          if (what === 'move') {
+            const units = match.entities.list.filter((e) => e.kind === KIND_KIN && e.tribe === LOCAL_PLAYER && e.role === ROLE_KIN && isActive(e)).slice(0, 4).map((e) => e.id);
+            const k = match.tick % 4;
+            if (units.length) cmd = { type: 'MoveUnits', units, face: home.face, i: home.i + (k < 2 ? 4 : -4), j: home.j + (k % 2 ? 4 : -4) };
+          } else {
+            const bt = buildingTypeOf('lodge');
+            for (let r = 5; r < 14 && !cmd; r++) {
+              for (let a = 0; a < 16 && !cmd; a++) {
+                const i = home.i + Math.round(r * Math.cos((a * Math.PI) / 8)), j = home.j + Math.round(r * Math.sin((a * Math.PI) / 8));
+                if (checkLodgeSpot(match, home.face, i, j, 0, bt) === SPOT_OK) cmd = { type: 'PlaceBuilding', building: 'lodge', face: home.face, i, j, facing: 0 };
+              }
+            }
+          }
+          if (cmd) issue(cmd);
+          return cmd;
+        },
+      },
       spells, spellFx, unitFx, vehicles, vehicleDebug, dust, groups, saveGroup, recallGroup, focusCaller, composer, goHome, startMatch, toMenu, title, endScreen, alerts, raiseAlert,
       get rivalAI() { return rivalAIs[0]?.ai ?? null; },
       // Stage 13: every AI tribe's AI, the plan the match came from, the lobby, and the palette (debug: setTribePalette([3, 2])).
@@ -1408,6 +1910,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
       },
       get paused() { return paused; }, set paused(v: boolean) { paused = v; acc = 0; },
       advance(n: number) {
+        if (net?.lc) return; // stage 13: online the relay is the clock
         for (let k = 0; k < n; k++) {
           simTick();
           spellFx!.update(TICK_MS / 1000, 0);
