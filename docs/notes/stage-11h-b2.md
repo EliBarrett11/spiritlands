@@ -95,3 +95,50 @@ No slots were added.
 - At night the lantern glows only faintly (as the 11g Lodge's does: the shared glow strength, 11i's night item).
 - From the side (yaw 90) the pennant is edge-on and disappears.
 - From the default camera the deck is a small square: the Tower reads by its ladder and pole more than by its height.
+
+## Dock (3×3)
+
+**Orientation:** the sim's door node (0, 0, 2) is the **pier**, over water (`SPOT_SHORE`). So +z is the water side: the slipway runs down toward +z, and the canoe lies past its end. The shed's door faces **inland (-z)**. It is one Kin tall at `anchors.doorNode` = (0, 0, -2), and the standard door check runs against that node. The test also checks this orientation.
+
+**Measured sizes (steps):**
+
+| What | Size |
+| --- | --- |
+| Door | 0.6 tall (DOOR_H) × 0.4 wide, at x = 0 in the back wall (z = -1.225). The plinth is notched so the opening reaches the ground. |
+| Plinth | `stones`, 1.24 × 1.05 × 0.12 (z -1.3 .. -0.25) |
+| Shed | `woven` walls 1.1 × 0.95, from the plinth to the eaves at 0.74; log corner posts; open at the water end (a boat house) with a tie beam |
+| Roof | gabled `thatch`, 1.44 wide (eaves at 0.73, ridge at 1.12), z -1.36 .. -0.1, 0.05 thick, `thatch_fringe` at the eaves, `band_blue` over the ridge |
+| Crown | at the ridge's door end: a gem, the `crown_band` tusk bar on the gable and 9 feathers. Top about 1.38. |
+| Slipway | `planks`, 0.44 wide, from inside the shed (z -0.95, top 0.15) down to its end at z 0.62 (top 0.03), with side rails |
+| Stilts | 10 `wet_wood` stilts down to y = -0.09 (the weed line just above the foot) |
+| Walkway | `planks`, x 0.31 .. 0.6, z -0.32 .. 1.36, top 0.17; a rope rail on 3 posts and the lantern post |
+| Canoe | a dugout hull (`bark`) 0.8 long × 0.2 wide with `canoe_top` over the gunwales, its bow to +z, at z 0.65 .. 1.45 |
+| Lantern | on a bent arm from the walkway's end post (0.92 tall) |
+
+**Anchors:**
+- `door` (0, 0, -1.225), `doorTop` 0.6, `doorNode` (0, 0, -2), `doorWidth` 0.4.
+- `lanterns` = [the end lantern].
+- `extra.canoe` (0, 0.06, 1.05): the model's waiting canoe.
+- `extra.pier` (0, 0, 2): the sim's pier node, where a new canoe waits (`vehicles.ts launchNode`).
+- `extra.slipEnd` (0, 0.03, 0.62).
+- No smoke or fire.
+
+**Parts, in assembly order:** plinth (3 blocks round the door notch) and loose stones → stilts → corner posts → side and back walls → the dark inside → the slipway and its rails → the walkway → rail posts → the lantern post → the rope rail → door posts, `lintel` and wall-top → the `banner_door` cloth and two `banner_tall` banners → gables and the tie beam → the left roof slope, then the right → fringe → ridge band → canoe hull → `canoe_top` → lantern arm → lantern and tassel → the crown gem, tusk bar and feathers.
+
+**Decisions:**
+- **The canoe:** the model's canoe lies past the slipway's end, inside the footprint (z 0.65 .. 1.45), at `extra.canoe`. The sim's pier node (0, 0, 2), where a built canoe waits, is outside the footprint. It is `extra.pier`, where `rules6.ts canoeWaitPoint` / `CANOE_WAIT_OUT` used to put the waiting canoe past the 11e slip end. **The game must** either hide the model's canoe (`canoeHull` and `canoeTop`, the parts of kind `canoe`) while a real canoe waits at the pier, or keep it as decoration. I'd keep it: the two don't overlap.
+- **The water line:** the model's y = 0 is the ground at the footprint centre. Stilts reach y = -0.09 and the canoe's keel -0.05, the most the footprint check allows (≥ -0.1). Where the shore stands higher above the water, the game must sink the water half or let the stilts reach further. The parts resting in water use `'ground'` (the check's base) as their support.
+- **The shed is open at the water end** (the painting's pier view shows the slipway running into the shed). Only the inland end has the door.
+- **The crown is at the door's end of the ridge**, as painted, so from the default camera (looking from the water side) it sits behind the roof's top.
+- **The debug page's Kin** now stands just outside an opening on the -z side too (`modelDebug.ts`, `11h(B2)`), so the Dock's turntable shots show it at the shed door.
+
+**Weak:**
+- From the default camera the shed's door is hidden behind the roof, so the land side reads only from the back.
+- The `canoe_top` decal is narrow at game zoom and the hull is plain bark.
+- The ridge band reads pale (a tribe-blue `band_blue` on bright thatch).
+- There is no water surface in the model; the stilts' weed line marks it.
+
+## Checks run
+
+- `tests/client/model11h-shade_lodge.test.ts`, `model11h-tower.test.ts` and `model11h-dock.test.ts`: the standard `checkBuilding` set plus each building's own rules.
+- `npx tsc --noEmit`, the full `npm test` and `npm run build`, once at the end.

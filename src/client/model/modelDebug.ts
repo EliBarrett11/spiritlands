@@ -222,7 +222,8 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
     // 11h(F): a building with no door has its Kin beside the front, on the sim's door node line.
     const fp = model.size.footprint;
     const door = model.anchors.door ?? [model.anchors.doorNode?.[0] ?? 0, 0, Math.min(fp[1] / 2 + 0.1, model.anchors.doorNode?.[2] ?? fp[1] / 2 + 0.1)];
-    const d = new THREE.Vector3(door[0], 0, door[2] + 0.06).applyAxisAngle(new THREE.Vector3(0, 1, 0), a);
+    // 11h(B2): a little outside the opening on its own side (the Dock's shed door faces -z).
+    const d = new THREE.Vector3(door[0], 0, door[2] + (door[2] < 0 ? -0.06 : 0.06)).applyAxisAngle(new THREE.Vector3(0, 1, 0), a);
     kins[0]!.position.set(-GAP * CELL + d.x * CELL, R, d.z * CELL);
     // 11h(B2): a building with a manning stand (the Tower) has its Kin standing on it, as the game draws it.
     const stand = model.anchors.extra?.stand;

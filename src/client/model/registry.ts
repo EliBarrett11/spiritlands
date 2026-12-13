@@ -16,6 +16,7 @@ import { buildLodge } from './lodge';
 import { buildPlaceholder } from './buildings/placeholder';
 import { buildShadeLodge } from './buildings/shade_lodge';
 import { buildTower } from './buildings/tower';
+import { buildDock } from './buildings/dock';
 
 export interface RegistryEntry {
   build(seed: number): BuildingModel;
@@ -51,8 +52,7 @@ BUILDING_MODELS.shade_lodge = { build: buildShadeLodge, door: true, paintingId: 
 BUILDING_MODELS.tower = { build: buildTower, door: false, paintingId: 'tower' };
 
 // --- dock (3×3): Dock (the shed's door faces inland, -z; the pier is the sim's door node, +z)
-// TODO 11h: replace with buildDock from './buildings/dock'.
-BUILDING_MODELS.dock = { build: (seed) => buildPlaceholder(footprintOf('dock'), seed), door: true, paintingId: 'dock', placeholder: true };
+BUILDING_MODELS.dock = { build: buildDock, door: true, paintingId: 'dock' };
 
 // --- balloon_lodge (4×2): Balloon Lodge (a ramp, no door)
 // TODO 11h: replace with buildBalloonLodge from './buildings/balloon_lodge'.
