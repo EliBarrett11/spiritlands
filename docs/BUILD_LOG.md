@@ -2758,3 +2758,83 @@ Other screenshots:
 - **The Dock's lantern post** stands up as a long pole.
 - **Buildings beyond their footprint:** the War Lodge and Balloon Lodge still reach past theirs. Units now stop about 1 cell from a Lodge's wall.
 - **Sizes:** a waiting balloon is now bigger than the painted one it replaces, and building sites (flat pictures) look a little larger than the finished 3D Lodge.
+
+## Stage 11g: modelled Lodge trial (2026-12-13)
+
+Client only; `src/sim/` is unchanged. The Lodge was built as a real low-poly 3D model from a kit of parts in code, textured with Elliott's v7 art and drawn with a pixel-art look. For the trial it sat beside the painted 11f Lodge behind a "Lodge style" setting. The same night, stage 11h made the modelled buildings the only ones (see below).
+
+**Prompt:** `docs/prompts/stage-11g-modelled-lodge-trial.md`. **Contract:** `docs/notes/stage-11g-contract.md`. **Details:** `docs/notes/stage-11g-textures.md`, `-model.md` and `-game.md`.
+
+### Texture pipeline (`tools/art7.mjs`, last step of `npm run art`)
+- **Tiles:** thatch, logs, bark, planks, rope, stones and band_blue.
+  - Each is cropped to its central square and area-shrunk to 128 (rope 64, band_blue 128×64, cut to exactly 4 pattern repeats).
+  - Each is made tileable by a half-offset with a 10% soft blend band (bark needs 30%). The shift is searched between 30% and 70% so rows line up.
+  - Colours are matched to a 48-colour palette from the v6 art (median cut, then 8 rounds of k-means in CIELAB).
+- **Seams:** bark's dark side strips and planks' nail-hole columns, both present in the delivered art, are gone. The tests measure the step across the wrap against the tile's own 90th-percentile step: limit 1.2.
+- **Decals:** cut out from magenta with the sprite edge clean, trimmed, shrunk to 213 texels a step, and palette-matched.
+- **Glow maps:** for the window and the lantern, taken only inside a box over the pane or globe. Their rope ties are exactly fire-orange, so a colour rule alone lit them.
+- **Tribe masks:** band_blue and banner_door use the v5 blue key. Masked texels are baked to grey and tinted as tribe colour × v/214.
+- **Output:** 184 KB in `public/assets/buildings7/`. Two runs give byte-identical files. `?debug=textures` shows them all.
+
+### The kit and the Lodge (`src/client/model/`)
+- **The kit** (`kit.ts`): seeded, deterministic builders that write merged geometry. It has ringOfLogs, stoneRing, post, beam, ropeWrap, bentArm, band, thatchSkirt, decalQuad, clothQuad, featherFan and lathe.
+  - Each vertex carries a texture slot and mode, a sway weight, an outline group, a "shell" normal for the outline, a part index and an assembly order.
+  - UVs are in steps, so one fixed texel density holds everywhere.
+- **The Lodge** (`lodge.ts`):
+  - 14 footing stones; 24 wall logs, 0.68 tall, with a blue band; a door opening of exactly 0.60 × 0.36 (one Kin) on the sim's door node; three glowing windows.
+  - Three ragged thatch skirts to a peak at 1.4, with a crown band and about 14 feathers, and a lantern on a three-segment arm.
+  - Measured 2.07 wide at the eaves and 1.70 tall: about 9,000 vertices and 8,800 triangles.
+- **Atlas** (`atlas.ts`): one colour atlas and one maps atlas (R glow, G tribe mask), with an 8-texel gutter. Tiles wrap with `fract()` inside their rect; the mip level comes from the unwrapped coordinate.
+- **Pixel look** (`pixelLook.ts`):
+  - Nearest texels at 213 texels a step, which is exactly one Kin sprite pixel at every zoom.
+  - Light in 4 steps with about 10% soft edges. The light mix, moon rim, pools and sun shadows are kept.
+  - A 1 px outline pass on the models' own depth and shell normals, coloured × 0.35. It runs only at High quality and only when a model is on screen, and it hides behind sprites so no edge crosses a Kin.
+  - An optional half-resolution mode, off by default.
+- **`?debug=model`:** the model beside the painted Lodge and the v6 painting, with a Kin in the doorway. It has turntable, zoom, pitch, sun, tribe, progress and texel-size sliders, plus every pixel-look toggle.
+
+### In the game
+- **Setting:** "Lodge style", Painted (default) or Modelled, plus `?lodge=` for one visit.
+- **Drawing:** models stand where the painted pictures stood, at the same size. The renderer (`ModelBuildingView`) is keyed by building type, with one InstancedMesh per type and mesh kind (solid, feathers, cloth) sharing per-instance matrix, tint and effect data.
+- **Building, damage and collapse:** sites assemble from the sim's build progress. Burning darkens, charred blackens, and collapse drops parts from the top with dust.
+- **Picking and looks:** picking, selection, tribe colour, shadows and the 11f contact shadow all work.
+- **G's fixes to the model:**
+  - The door got a small porch, and the lowest thatch is notched up over it, so the lintel and banner show from the game camera.
+  - The lantern's back is no longer mirrored.
+  - The night thatch no longer turns mauve.
+
+### Frame times (`perf3d`, High, SwiftShader under load; only the ratios mean anything)
+| Village | Style | Median frame | Draw calls | Triangles |
+|---|---|---|---|---|
+| 61 buildings | Painted | 3417 ms (11f: 3500) | 217 | 2.99 M |
+| 61 buildings | Modelled (Lodge + other types as boxes) | 2850 ms | 281 | 1.65 M |
+| 43 Lodges | Painted | 2867 ms | 200 | 2.46 M |
+| 43 Lodges | Modelled, outline on | 2817 ms | 208 | 2.44 M |
+| 43 Lodges | Modelled, outline off | 2733 ms | 204 | 2.06 M |
+
+The outline costs about 3%. Half resolution made the frame about 2.7× faster in SwiftShader.
+
+### Stability
+- On the CPU, at every 5° and three zooms, the instance matrices are bit-identical and the sample points keep their texel.
+- In the browser (`scripts/stable11g.cjs`, unlit), where a texel covers 3 px or more, 97.8% of probes keep exactly the same colour.
+
+### Tests
+- `tests/tools/art11g.test.ts` covers textures, seams, decals, palette and masks.
+- `tests/client/model11g.test.ts` covers footprint, door, touching parts, top, assembly, determinism and normals.
+- `tests/client/lodge11g.test.ts` covers the setting, instances, keying by type, assembly and collapse, the mirror check and stability.
+- **Results on a quiet machine:** `npm test` passed in 84 s (829 tests).
+- **Under load:** with five agents sharing 4 cores, the sim speed tests failed on time only. Each passes alone, and `src/sim` is unchanged.
+
+### Screenshots
+- `docs/screenshots/stage-11g/before/`: the 11f Lodge at 0/90/180°, by day and night, close and at default zoom.
+- `after/painted/` and `after/modelled/`: the same set in both styles. Also `after/turntable.jpg` (both styles every 30°) and `after/modelled/assembly.jpg`.
+- `model/`: the debug comparisons, toggles, tribes and texel sizes. `textures/`: the contact sheet.
+- `game/`: the village, burning, charred, collapsing, and tribes.
+
+![modelled village](screenshots/stage-11g/game/village-modelled-day-default.jpg)
+
+### Honest verdict
+- Up close and from low angles the modelled Lodge clearly reads as Elliott's Lodge: solid and crisp, with nothing that swims. It also builds up part by part.
+- From the game's steep default camera it is smaller than the painted Lodge (the door rule) and mostly roof.
+- The thatch rows are busier than the painting's, and the feather crown is thinner.
+- Rope, logs, window, lantern and feathers lose detail at game size (11i item 1).
+- Elliott chose the modelled buildings, so stage 11h follows.

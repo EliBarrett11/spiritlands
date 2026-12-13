@@ -469,6 +469,21 @@ Client only; the sim does not know about any of this. Everything comes from Elli
   - `?debug=perf3d&look=…` builds the 61-building, 400-tree test village; `node scripts/perf3d.cjs` times it.
   - Match scores, frame times and the hard buildings are in BUILD_LOG stage 11c.
 
+## Modelled Lodge (stage 11g)
+
+Client only. The Lodge can be drawn as a real low-poly model (`src/client/model/`) instead of the 11f painted shape; stage 11h makes models the only buildings, and its section will replace this one and the 11c/11e/11f sections.
+
+- **Textures:** `tools/art7.mjs` turns `art/raw/v7/` into seamless 128² tiles and trimmed decals in `public/assets/buildings7/`. Everything is matched to a 48-colour palette from the v6 art, with glow maps and tribe masks (grey key, tint × v/214).
+- **Kit:** seeded builders in `kit.ts`, with UVs in steps at a fixed `TEXELS_PER_STEP` of 213: one texel is one Kin sprite pixel. Units are grid steps, a Kin is 0.6 tall, +z is the door side, and the origin is the footprint centre.
+- **Size rule:** the door opening is exactly one Kin tall (0.60), at the sim's door node, and the building is sized from it. The Lodge is 2.07 wide at the eaves and 1.70 tall.
+- **Pixel look** (`pixelLook.ts`):
+  - nearest texels;
+  - light in 4 steps with soft edges;
+  - the light mix, moon rim, pools and shadows are kept;
+  - a 1 px outline from model depth and shell normals, × 0.35 colour, at High only;
+  - optional half resolution.
+- **In game:** `ModelBuildingView` draws one InstancedMesh per type and mesh kind (solid, feathers, cloth). Per-instance data carries tint, progress, burn, charred and highlight. Sites assemble by each vertex's assembly order.
+
 ## Solid buildings (stage 11f)
 
 Client only. Stage 11f replaces 11e's per-camera view blending with a picture baked onto each building once. Where this section and the 11e one below disagree, this one holds.

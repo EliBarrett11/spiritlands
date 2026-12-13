@@ -51,6 +51,7 @@ import { UPGRADES, getLook } from '../buildings3d'; // 11f(K): getTurning gone (
 import { CONTACT_SHADOW, ContactShadows, contactShadowSize, contactShadowSize6 } from './contactShadow';
 import { placementAt, type ReliefView } from './reliefView'; // 11f(K): followFacing no longer needed here
 import { SHAPES_FLAT_IN_GAME, type ShapePlacement, type ShapesView } from '../proxy/shapesView';
+import { modelBuildings, placeToWorld } from '../model/lodgeView'; // 11g(G)
 
 /** One living point, proxy-local raw pixels. */
 export interface LivingPoint {
@@ -234,7 +235,9 @@ export class BuildingLife {
     const look = getLook();
     const contactOn = look !== 'flat' && CONTACT_SHADOW && UPGRADES.contact;
     const livingOn = look !== 'flat' && UPGRADES.living;
-    if (!contactOn && !livingOn) { this.contact.end(); return; }
+    // 11g(G): modelled buildings keep their contact shadow, smoke and light pools in every look.
+    const ml = ev.lodgeModelled() ? modelBuildings() : null;
+    if (!contactOn && !livingOn && !ml) { this.contact.end(); return; }
     const cell = ev.cell;
     const n = match.planet.n;
     for (const e of match.entities.list) {
@@ -249,6 +252,46 @@ export class BuildingLife {
         fam = CIRCLE_SPLIT_FAMILY;
         ev.dirOf(match, e, 1, _dir); // (the circle is drawn at its own position)
       } else continue;
+      // 11g(G): a modelled building, where the model view placed it this frame; its anchors drive the effects.
+      const mp = ml && e.kind === KIND_LODGE ? ml.placed.get(e.id) : undefined;
+      const model = mp ? ml!.modelOf(mp.type) : null;
+      if (mp && model) {
+        if (CONTACT_SHADOW && UPGRADES.contact) {
+          this.contact.add(mp.origin, mp.up, mp.right, contactShadowSize6({ shape: 'round', r: ml!.contactR(mp.type) }, mp.scale, fam, cell));
+          this.stats.contact++;
+        }
+        const lit = e.kind === KIND_LODGE && (e.occupants > 0 || e.queue > 0 || e.btype !== BT_HUT);
+        if (!UPGRADES.living || !lit) continue;
+        _up.copy(mp.origin).normalize();
+        const night = 1 - THREE.MathUtils.smoothstep(_up.dot(lighting.uSunDir.value), DOOR_POOL.duskFull, DOOR_POOL.duskStart);
+        // Smoke from the model's smoke anchors (in Flat, buildingFx puffs it, and lights the door).
+        const flat = look === 'flat';
+        const a = model.anchors;
+        a.smoke.forEach((sm, k) => {
+          if (flat) return;
+          this.stats.smokePoints++;
+          for (let m = fx.count(`${e.id}:${k}`, SMOKE.rate, dt); m > 0; m--) {
+            this.puff(fx, placeToWorld(mp, sm[0], sm[1], sm[2], _p), _up, cell, time, night, false);
+          }
+        });
+        // From dusk: a pool at the doorway and one under each lantern (anchors.door, anchors.lanterns).
+        if (night > 0.01) {
+          const pts: (readonly [number, number, number])[] = [...a.lanterns];
+          if (a.door && !flat) pts.unshift([a.door[0], 0.1, a.door[2] + 0.12]);
+          pts.forEach((q, k) => {
+            const fl = 1 - DOOR_POOL.flicker + DOOR_POOL.flicker * (0.55 + 0.3 * Math.sin(time * 9.1 + e.id * 1.7 + k) + 0.15 * Math.sin(time * 23.3 + k));
+            placeToWorld(mp, q[0], q[1], q[2], _p).addScaledVector(_up, cell * DOOR_POOL.liftCells);
+            const d2 = _p.distanceToSquared(camera.position);
+            if (d2 > DOOR_POOL.maxDist * DOOR_POOL.maxDist) return;
+            let c = this.pools[this.poolCount];
+            if (!c) this.pools.push((c = { pos: new THREE.Vector3(), colour: WARM, intensity: 0, d2: 0 }));
+            c.pos.copy(_p); c.colour = WARM; c.intensity = DOOR_POOL.intensity * night * fl; c.d2 = d2;
+            this.poolCount++;
+          });
+        }
+        continue;
+      }
+      if (look === 'flat') continue; // 11g(G): (the loop runs in Flat only for Modelled Lodges)
       const facing = e.facing;
       // Placement: the footprint's middle at the lowest ground, the ground normal, the drawn facing.
       ev.lowestGround(view, _dir, fam.cells * cell * 0.35, _c);

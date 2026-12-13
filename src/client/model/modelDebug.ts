@@ -35,7 +35,7 @@ import type { BuildingModel } from './building';
 import { MODEL_IDS, modelEntry, modelFootprint } from './registry';
 import { loadModelAtlas, type ModelAtlas } from './atlas';
 import {
-  applyPixelLook, createOccluderNormalMaterial, MODEL_LAYER, ModelOutlinePass, modelMesh, PIXEL_LOOK, setHalfRes,
+  applyPixelLook, createOccluderNormalMaterial, MODEL_LAYER, MODEL_UNIFORMS, ModelOutlinePass, modelMesh, PIXEL_LOOK, setHalfRes,
   setModelLook, TEXELS_PER_STEP, useAtlas, useModelPass,
 } from './pixelLook';
 
@@ -222,8 +222,15 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
     // 11h(F): a building with no door has its Kin beside the front, on the sim's door node line.
     const fp = model.size.footprint;
     const door = model.anchors.door ?? [model.anchors.doorNode?.[0] ?? 0, 0, Math.min(fp[1] / 2 + 0.1, model.anchors.doorNode?.[2] ?? fp[1] / 2 + 0.1)];
-    const d = new THREE.Vector3(door[0], 0, door[2] + 0.06).applyAxisAngle(new THREE.Vector3(0, 1, 0), a);
+    // 11h(B2): a little outside the opening on its own side (the Dock's shed door faces -z).
+    const d = new THREE.Vector3(door[0], 0, door[2] + (door[2] < 0 ? -0.06 : 0.06)).applyAxisAngle(new THREE.Vector3(0, 1, 0), a);
     kins[0]!.position.set(-GAP * CELL + d.x * CELL, R, d.z * CELL);
+    // 11h(B2): a building with a manning stand (the Tower) has its Kin standing on it, as the game draws it.
+    const stand = model.anchors.extra?.stand;
+    if (stand) {
+      const st = new THREE.Vector3(stand[0], 0, stand[2]).applyAxisAngle(new THREE.Vector3(0, 1, 0), a);
+      kins[0]!.position.set(-GAP * CELL + st.x * CELL, R + stand[1] * CELL, st.z * CELL);
+    }
     // The painted Lodge's door: about 0.9 steps in front of its middle at draw scale 0.75.
     const dp = new THREE.Vector3(0, 0, S.building === 'lodge' ? 0.95 : fp[1] * 0.35).applyAxisAngle(new THREE.Vector3(0, 1, 0), a);
     kins[1]!.position.set(GAP * CELL + dp.x * CELL, R, dp.z * CELL);
@@ -409,5 +416,8 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
     measure,
     info,
     settings: S,
+    // 11g(G): for scripts/stable11g.cjs (the stability test on rendered pixels).
+    ctx: { THREE, renderer, camera, modelled, meshes, cell: CELL, uniforms: MODEL_UNIFORMS, get model() { return model; } },
+    unlit: (on: boolean) => { MODEL_UNIFORMS.uUnlit.value = on ? 1 : 0; render(); },
   };
 }

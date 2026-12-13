@@ -61,6 +61,8 @@ export const FEATHER_SWAY = 0.035;
 export const CLOTH_SWAY = 0.03;
 /** Charred: above this height (steps) the roof sinks by this share. */
 export const CHAR_SINK_MODEL = { from: 0.7, amount: 0.35 } as const;
+/** 11g(G): the moon rim's share (1 was M's; the painted Lodge has no rim, and a broad one turned the thatch mauve). */
+export const MOON_RIM_SHARE = 0.3;
 /** The layer the model meshes are on for the outline pass's normal render. */
 export const MODEL_LAYER = 11;
 
@@ -147,9 +149,18 @@ const VERT = /* glsl */ `
         float f1 = sin(t * 1.9 + aPart * 2.3), f2 = sin(t * 4.7 + aPart * 5.1);
         p += (windL * (0.55 + 0.45 * f1) * gust + side * 0.35 * f2) * w * uSwayAmp * k;
       #else
-        // Cloth swings from its top edge, along its normal, more at the hem.
-        float s = sin(t * 2.1 + aPart) + 0.35 * sin(t * 5.3 + w * 6.0);
-        p += (normal * s * 0.8 + windL * 0.5 * gust) * pow(w, 1.4) * uSwayAmp * k;
+        if (w > 1.5) {
+          // 11h(B3): breathing cloth (the Balloon Lodge's balloon): a sway weight of 2 + b
+          // (b 0 at the tie .. 1 at the crown) swells and sinks along the normal with the
+          // burner's slow pulse (wind or not), and leans downwind, more towards the crown.
+          float b = w - 2.0;
+          float breath = sin(uTime * 0.9 + aPart * 0.7) + 0.25 * sin(uTime * 2.3);
+          p += normal * breath * b * uSwayAmp * 0.9 + windL * b * b * uSwayAmp * k * (1.4 + 0.6 * gust);
+        } else {
+          // Cloth swings from its top edge, along its normal, more at the hem.
+          float s = sin(t * 2.1 + aPart) + 0.35 * sin(t * 5.3 + w * 6.0);
+          p += (normal * s * 0.8 + windL * 0.5 * gust) * pow(w, 1.4) * uSwayAmp * k;
+        }
       #endif
     #endif
     // Charred: the roof sinks.
@@ -173,6 +184,7 @@ const VERT = /* glsl */ `
 
 const FRAG = /* glsl */ `
   ${COMMON}
+  #define MOON_RIM_SHARE ${MOON_RIM_SHARE.toFixed(3)}
   uniform sampler2D uColour;
   uniform sampler2D uMaps;
   uniform vec2 uAtlasSize;
@@ -221,9 +233,17 @@ const FRAG = /* glsl */ `
     float above = smoothstep(-0.25, 0.35, dot(up, uMoonDir));
     float night = nightness(up);
     float moon = stepL(max(ndm, 0.0)) * 0.85 + max((ndm + 0.4) / 1.4, 0.0) * 0.3;
-    float rim = stepL(pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 3.0)) * (0.2 + 0.25 * uNightLift);
+    // 11g(G): the rim only at the silhouette and faint: a broad blue rim on warm thatch read mauve (the painted Lodge has none).
+    float rim = stepL(pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 5.0)) * (0.2 + 0.25 * uNightLift) * MOON_RIM_SHARE;
     float fl = uFlash * (1.0 - smoothstep(0.0, uFlashRadius, length(up - uFlashDir)));
-    return amb + sunLight(up) * (sun * 1.05 + wrap) * day + uMoonColor * (moon * above + rim) * night + vec3(0.35, 1.0, 0.95) * fl;
+    vec3 st = amb + sunLight(up) * (sun * 1.05 + wrap) * day + uMoonColor * (moon * above + rim) * night + vec3(0.35, 1.0, 0.95) * fl;
+    // 11g(G): at night only the brightness is stepped; the colour is the painted Lodge's light (shadeFull's), so
+    // the moon's tint on the thatch matches it (stepping each term apart shifted the mix toward mauve).
+    vec3 un = ambientLight(n, up) + sunLight(up) * (max(ndl, 0.0) * sh * 1.05 + wrap) * day + moonLight(n, up)
+      + uMoonColor * rim * night + vec3(0.35, 1.0, 0.95) * fl;
+    const vec3 LUM = vec3(0.3, 0.55, 0.15);
+    vec3 tinted = un * (dot(st, LUM) / max(dot(un, LUM), 1e-4));
+    return mix(st, tinted, night);
   }
 
   void main() {
@@ -455,6 +475,11 @@ const OUTLINE_FRAG = /* glsl */ `
   uniform float uCrease;     // cos of the crease angle
   uniform float uGroupCrease;
   uniform float uShow;       // 1: draw the lines; 2: the lines alone (debug)
+  // 11g(G): the main render's depth: where something else (a unit, a sprite, a tree) stands in front of the model, no line.
+  uniform sampler2D tSceneDepth;
+  uniform float uHasSceneDepth;
+  uniform float uNear;
+  uniform float uFar;
   varying vec2 vUv;
   vec3 octDecode(vec2 o) {
     vec3 n = vec3(o, 1.0 - abs(o.x) - abs(o.y));
@@ -484,7 +509,13 @@ const OUTLINE_FRAG = /* glsl */ `
     vec4 col = texture2D(tDiffuse, vUv);
     vec4 p = texture2D(tModel, vUv);
     float e = 0.0;
-    if (p.b > 0.0 && p.a > -0.5) {
+    bool hidden = false;
+    if (uHasSceneDepth > 0.5 && p.b > 0.0) {
+      float d = texture2D(tSceneDepth, vUv).x;
+      float sceneZ = (uNear * uFar) / (uFar - d * (uFar - uNear));
+      hidden = sceneZ < p.b - max(uDepthAbs * 0.5, p.b * 0.004);
+    }
+    if (p.b > 0.0 && p.a > -0.5 && !hidden) {
       vec3 np = octDecode(p.rg);
       vec2 d = uTexel * uWidth;
       e = max(max(edgeWith(p, np, vec2(d.x, 0.0)), edgeWith(p, np, vec2(-d.x, 0.0))),
@@ -508,6 +539,17 @@ export class ModelOutlinePass extends Pass {
   private quad: FullScreenQuad;
   /** 0 off, 1 on, 2 the lines alone (debug). */
   show = 1;
+  /**
+   * 11g(G): draw only this object's model meshes (the game's Lodges) instead
+   * of searching the whole scene each frame.
+   */
+  root: THREE.Object3D | null = null;
+  /**
+   * 11g(G): use the depth the RenderPass wrote (the composer's targets carry
+   * a DepthTexture): a pixel where the scene is nearer than the model (a unit,
+   * a sprite, a tree in front) gets no line. Needs a perspective camera.
+   */
+  sceneDepth = false;
 
   constructor(public scene: THREE.Scene, public camera: THREE.Camera, public worldPerStep = 1) {
     super();
@@ -519,6 +561,7 @@ export class ModelOutlinePass extends Pass {
         uWidth: { value: 1 }, uDarken: { value: OUTLINE_DARKEN }, uDepthRel: { value: OUTLINE_DEPTH_REL },
         uDepthAbs: { value: OUTLINE_DEPTH_STEPS }, uCrease: { value: Math.cos((OUTLINE_CREASE_DEG * Math.PI) / 180) },
         uGroupCrease: { value: Math.cos((OUTLINE_GROUP_CREASE_DEG * Math.PI) / 180) }, uShow: { value: 1 },
+        tSceneDepth: { value: null }, uHasSceneDepth: { value: 0 }, uNear: { value: 0.1 }, uFar: { value: 1000 }, // 11g(G)
       },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: OUTLINE_FRAG,
@@ -538,7 +581,7 @@ export class ModelOutlinePass extends Pass {
     const scene = this.scene, cam = this.camera;
     const bg = scene.background, fog = scene.fog, mask = cam.layers.mask, ov = scene.overrideMaterial;
     const swapped: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
-    scene.traverse((o) => {
+    (this.root ?? scene).traverse((o) => { // 11g(G): or only the root's
       const mats = o.userData.modelMaterials as { normal?: THREE.Material } | undefined;
       if (mats?.normal && (o as THREE.Mesh).isMesh && o.layers.isEnabled(MODEL_LAYER)) {
         swapped.push([o as THREE.Mesh, (o as THREE.Mesh).material]);
@@ -554,7 +597,7 @@ export class ModelOutlinePass extends Pass {
     renderer.setRenderTarget(this.target);
     renderer.setClearColor(0x000000, 0);
     renderer.clear(true, true, false);
-    renderer.render(scene, cam);
+    renderer.render(this.root ?? scene, cam); // 11g(G)
     renderer.setRenderTarget(was);
     renderer.setClearColor(clear, alpha);
     cam.layers.mask = mask;
@@ -571,6 +614,12 @@ export class ModelOutlinePass extends Pass {
     u.tDiffuse!.value = readBuffer.texture;
     u.uShow!.value = this.show;
     u.uDepthAbs!.value = OUTLINE_DEPTH_STEPS * this.worldPerStep;
+    // 11g(G): the scene's depth, for what stands in front of the model.
+    const cam = this.camera as THREE.PerspectiveCamera;
+    const depth = this.sceneDepth && cam.isPerspectiveCamera ? readBuffer.depthTexture : null;
+    u.tSceneDepth!.value = depth;
+    u.uHasSceneDepth!.value = depth ? 1 : 0;
+    if (depth) { u.uNear!.value = cam.near; u.uFar!.value = cam.far; }
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     if (this.clear) renderer.clear();
     this.quad.render(renderer);

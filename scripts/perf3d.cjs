@@ -18,6 +18,14 @@ const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const gpu = process.argv.includes('--gpu');
 const looksArg = process.argv.find((a) => a.startsWith('--looks='));
 const LOOKS = looksArg ? looksArg.slice(8).split(',') : ['flat', 'relief', 'shapes'];
+// 11g(G): --variants=name:urlSuffix,... runs each look once per variant (the
+// suffix is added to the page URL; a name ending in "-nooutline" also turns
+// the Modelled Lodge outline off), and --qualities=high,low picks qualities.
+// e.g. --variants=painted:&lodges=all&lodge=painted,modelled:&lodges=all&lodge=modelled
+const variantsArg = process.argv.find((a) => a.startsWith('--variants='));
+const VARIANTS = variantsArg ? variantsArg.slice(11).split(',').map((v) => { const i = v.indexOf(':'); return i < 0 ? { name: v, url: '' } : { name: v.slice(0, i), url: v.slice(i + 1) }; }) : [{ name: '', url: '' }];
+const qualitiesArg = process.argv.find((a) => a.startsWith('--qualities='));
+const QUALITIES = qualitiesArg ? qualitiesArg.slice(12).split(',') : ['high', 'low'];
 const port = Number(args[0] || 5195);
 const FRAMES = Number(args[1] || 200);
 const WARMUP = Number(args[2] || 30);
@@ -65,21 +73,22 @@ function probe() {
     : { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] };
   const browser = await chromium.launch(launch);
   const rows = [];
-  for (const look of LOOKS) {
-    for (const quality of ['high', 'low']) {
+  for (const look of LOOKS) for (const variant of VARIANTS) {
+    for (const quality of QUALITIES) {
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
       await page.addInitScript(probe);
-      await page.goto(`http://localhost:${port}/spiritlands/?seed=1&rival=off&fog=off&debug=perf3d&look=${look}`, { timeout: 300000 });
+      await page.goto(`http://localhost:${port}/spiritlands/?seed=1&rival=off&fog=off&debug=perf3d&look=${look}${variant.url}`, { timeout: 300000 });
       await page.waitForFunction(() => window.spirit && window.spirit.entityView, null, { timeout: 300000 });
-      const renderer = await page.evaluate((q) => {
+      const renderer = await page.evaluate(([q, noOutline]) => {
         const s = window.spirit;
         s.setQuality(q);
+        if (noOutline && s.lodgeStyle) s.lodgeStyle.look.outline = false;
         const gl = s.renderer.getContext();
         const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
         if (ext) { window.__perf.ext = ext; window.__perf.gl = gl; }
         const dbg = gl.getExtension('WEBGL_debug_renderer_info');
         return dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
-      }, quality);
+      }, [quality, variant.name.endsWith('-nooutline')]);
       // Warm up (shaders compiled, textures up), then measure.
       await page.waitForFunction((n) => { window.__warm = (window.__warm || 0) + 1; return window.__warm > n; }, WARMUP, { polling: 'raf', timeout: 600000 });
       await page.evaluate(() => { window.__perf.on = true; });
@@ -87,10 +96,11 @@ function probe() {
       const r = await page.evaluate(() => {
         const p = window.__perf; p.on = false;
         const s = window.spirit;
-        return { cb: p.cb, dt: p.dt, calls: p.calls, tris: p.tris, gpu: p.gpu, relief: s.relief.stats, life: s.life.stats };
+        const lv = s.lodgeStyle && s.lodgeStyle.view;
+        return { cb: p.cb, dt: p.dt, calls: p.calls, tris: p.tris, gpu: p.gpu, relief: s.relief.stats, life: s.life.stats, modelled: lv ? { drawn: lv.drawn, visible: lv.visible, outline: s.lodgeStyle.outline ? s.lodgeStyle.outline.enabled : null } : null };
       });
       const row = {
-        look, quality, renderer, frames: r.cb.length,
+        look, variant: variant.name, quality, renderer, modelled: r.modelled, frames: r.cb.length,
         frameMs: stat(r.dt), jsMs: stat(r.cb), gpuMs: stat(r.gpu),
         drawCalls: stat(r.calls), triangles: stat(r.tris),
         relief: r.relief, life: r.life,

@@ -14,6 +14,15 @@ import { BUILDING_TYPES } from '../../sim/buildings';
 import { type BuildingModel, footprintOf, SPIRIT_CIRCLE } from './building';
 import { buildLodge } from './lodge';
 import { buildPlaceholder } from './buildings/placeholder';
+import { buildShadeLodge } from './buildings/shade_lodge';
+import { buildTower } from './buildings/tower';
+import { buildDock } from './buildings/dock';
+import { buildTruthLodge } from './buildings/truth_lodge';
+import { buildEmberLodge } from './buildings/ember_lodge';
+import { buildSpearLodge } from './buildings/spear_lodge';
+import { buildBalloonLodge } from './buildings/balloon_lodge';
+import { buildSpiritCircle } from './buildings/spirit_circle';
+import { buildCampfire } from './buildings/campfire';
 
 export interface RegistryEntry {
   build(seed: number): BuildingModel;
@@ -31,40 +40,31 @@ export const BUILDING_MODELS: Record<string, RegistryEntry> = {};
 BUILDING_MODELS.lodge = { build: buildLodge, door: true, paintingId: 'lodge' };
 
 // --- truth_lodge (3×3): Truthsinger Lodge
-// TODO 11h: replace with buildTruthLodge from './buildings/truth_lodge'.
-BUILDING_MODELS.truth_lodge = { build: (seed) => buildPlaceholder(footprintOf('truth_lodge'), seed), door: true, paintingId: 'truth_lodge', placeholder: true };
+BUILDING_MODELS.truth_lodge = { build: buildTruthLodge, door: true, paintingId: 'truth_lodge' };
 
 // --- ember_lodge (3×3): Ember Lodge
-// TODO 11h: replace with buildEmberLodge from './buildings/ember_lodge'.
-BUILDING_MODELS.ember_lodge = { build: (seed) => buildPlaceholder(footprintOf('ember_lodge'), seed), door: true, paintingId: 'ember_lodge', placeholder: true };
+BUILDING_MODELS.ember_lodge = { build: buildEmberLodge, door: true, paintingId: 'ember_lodge' };
 
 // --- spear_lodge (4×2): War Lodge
-// TODO 11h: replace with buildSpearLodge from './buildings/spear_lodge'.
-BUILDING_MODELS.spear_lodge = { build: (seed) => buildPlaceholder(footprintOf('spear_lodge'), seed), door: true, paintingId: 'spear_lodge', placeholder: true };
+BUILDING_MODELS.spear_lodge = { build: buildSpearLodge, door: true, paintingId: 'spear_lodge' };
 
 // --- shade_lodge (4×3): Shade Lodge
-// TODO 11h: replace with buildShadeLodge from './buildings/shade_lodge'.
-BUILDING_MODELS.shade_lodge = { build: (seed) => buildPlaceholder(footprintOf('shade_lodge'), seed), door: true, paintingId: 'shade_lodge', placeholder: true };
+BUILDING_MODELS.shade_lodge = { build: buildShadeLodge, door: true, paintingId: 'shade_lodge' };
 
 // --- tower (2×2): Lookout Tower (a ladder, no door)
-// TODO 11h: replace with buildTower from './buildings/tower'.
-BUILDING_MODELS.tower = { build: (seed) => buildPlaceholder(footprintOf('tower'), seed), door: false, paintingId: 'tower', placeholder: true };
+BUILDING_MODELS.tower = { build: buildTower, door: false, paintingId: 'tower' };
 
 // --- dock (3×3): Dock (the shed's door faces inland, -z; the pier is the sim's door node, +z)
-// TODO 11h: replace with buildDock from './buildings/dock'.
-BUILDING_MODELS.dock = { build: (seed) => buildPlaceholder(footprintOf('dock'), seed), door: true, paintingId: 'dock', placeholder: true };
+BUILDING_MODELS.dock = { build: buildDock, door: true, paintingId: 'dock' };
 
-// --- balloon_lodge (4×2): Balloon Lodge (a ramp, no door)
-// TODO 11h: replace with buildBalloonLodge from './buildings/balloon_lodge'.
-BUILDING_MODELS.balloon_lodge = { build: (seed) => buildPlaceholder(footprintOf('balloon_lodge'), seed), door: false, paintingId: 'balloon_lodge', placeholder: true };
+// --- balloon_lodge (4×2): Balloon Lodge (a ramp, no door; hide `hideable` while a built balloon waits at extra.balloonWait)
+BUILDING_MODELS.balloon_lodge = { build: buildBalloonLodge, door: false, paintingId: 'balloon_lodge' };
 
 // --- spirit_circle (round, not a BUILDING_TYPES entry): Spirit Circle
-// TODO 11h: replace with buildSpiritCircle from './buildings/spirit_circle'.
-BUILDING_MODELS.spirit_circle = { build: (seed) => buildPlaceholder(SPIRIT_CIRCLE.footprint, seed), door: false, paintingId: 'spirit_circle', placeholder: true };
+BUILDING_MODELS.spirit_circle = { build: buildSpiritCircle, door: false, paintingId: 'spirit_circle' };
 
-// --- campfire (2×2): Campfire
-// TODO 11h: replace with buildCampfire from './buildings/campfire'.
-BUILDING_MODELS.campfire = { build: (seed) => buildPlaceholder(footprintOf('campfire'), seed), door: false, paintingId: 'campfire', placeholder: true };
+// --- campfire (2×2): Campfire (the fire is the existing effect at anchors.fire[0])
+BUILDING_MODELS.campfire = { build: buildCampfire, door: false, paintingId: 'campfire' };
 
 // ---------------------------------------------------------------------------
 
