@@ -1,0 +1,47 @@
+# Deploys the online relay (server/relay) to Cloudflare Workers, free plan.
+# Needs the repository secret CLOUDFLARE_API_TOKEN (an "Edit Cloudflare
+# Workers" token). Runs when the relay changes on main, or by hand from the
+# Actions tab. See docs/RELAY.md.
+name: Deploy relay
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'server/relay/**'
+      - 'src/net/protocol.ts'
+      - 'src/sim/commands.ts'
+      - '.github/workflows/relay.yml'
+
+concurrency:
+  group: relay
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run relay:check
+      - run: npm run relay:test
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Add the repository secret CLOUDFLARE_API_TOKEN first (see docs/RELAY.md)."
+            exit 1
+          fi
+          npm run relay:deploy 2>&1 | tee deploy.log
+          url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
+          echo "Relay URL: $url"
+          echo "### Relay deployed" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`${url/https:/wss:}\`" >> "$GITHUB_STEP_SUMMARY"
