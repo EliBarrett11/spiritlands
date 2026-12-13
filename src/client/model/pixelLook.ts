@@ -28,6 +28,7 @@ import { BUILDING_LIGHT_MIX, TRIBE_LINEAR } from './light';
 import { KIN_HEIGHT_MILLI } from '../../sim/entities';
 import { ATLAS_MAX_LOD, type ModelAtlas } from './atlas';
 import { SLOTS } from './kit';
+import { FX11I_FRAG, FX11I_VERT_DECL, FX11I_VERT_MAIN } from './texFx11i'; // 11i(1)
 
 /** A Kin sprite's height in atlas pixels (atlas.json `unitHeight`: kin_idle is 128 px tall). */
 export const KIN_SPRITE_PX = 128;
@@ -74,6 +75,8 @@ export const PIXEL_LOOK = {
   halfRes: HALF_RES_DEFAULT,
   shadows: true,
   texelsPerStep: TEXELS_PER_STEP,
+  /** 11i(1): the weak-texture shader fixes (rope strands, bark bump and log tint, night glow halo); texFx11i.ts. */
+  fx11i: true,
 };
 
 /** The stage 11 wind, shared by every model material (buildingFx's setWind values: strength ~2.6, speed 1). */
@@ -128,7 +131,9 @@ const VERT = /* glsl */ `
   varying vec4 vTint;
   varying vec4 vFx;
   varying vec4 vFx2;
+  ${FX11I_VERT_DECL}
   void main() {
+    ${FX11I_VERT_MAIN}
     #ifdef USE_INSTANCING
       mat4 m = modelMatrix * instanceMatrix;
       vec4 tint = iTint; vec4 fx = iFx; vec4 fx2 = iFx2;
@@ -231,6 +236,7 @@ const FRAG = /* glsl */ `
   varying vec4 vTint;
   varying vec4 vFx;
   varying vec4 vFx2;
+  ${FX11I_FRAG}
 
   // One light term in soft steps.
   float stepL(float x) {
@@ -298,7 +304,7 @@ const FRAG = /* glsl */ `
       return;
     #else
     vec4 maps = textureLod(uMaps, a, lod);
-    vec3 rgb = c.rgb;
+    vec3 rgb = fx11iSurface(c.rgb, mode, vRect, f, sizePx, lod); // 11i(1)
     // Tribe colour: masked texels are baked grey.
     if (maps.g > 0.01) {
       vec3 tint = vTint.w > 0.5 ? vTint.rgb : uKeyTint;
@@ -312,6 +318,7 @@ const FRAG = /* glsl */ `
     vec3 up = normalize(vWorld);
     vec3 n = normalize(vNormalW);
     if (!gl_FrontFacing) n = -n;
+    n = fx11iBump(n, mode, vRect, f, px, sizePx, lod); // 11i(1)
     vec3 V = normalize(cameraPosition - vWorld);
     // Burning darkens towards charcoal (more up the walls as it spreads); charred is dark.
     float burn = vFx.z > 0.5 ? 1.0 : clamp(vFx.y, 0.0, 1.0);
@@ -346,6 +353,7 @@ const FRAG = /* glsl */ `
       float hot = vFx.z > 0.5 ? 0.35 : burn;
       lit += vec3(1.0, 0.38, 0.08) * (front * 0.9 + rim * 0.8 + crack * 0.9) * hot * fl * (1.0 - vFx2.x);
     }
+    lit += fx11iGlow(up, vRect, f, sizePx, maps.r, burn); // 11i(1)
     float hl = vFx.w;
     lit = mix(lit, vec3(1.0, 0.97, 0.85), hl * 0.3) + hl * 0.05;
     lit = haze(lit, vWorld);
@@ -371,6 +379,7 @@ export const MODEL_UNIFORMS = {
   uKeyTint: { value: TRIBE_LINEAR[1]!.clone() },
   uGlow: { value: MODEL_GLOW },
   uUnlit: { value: 0 },
+  uFx11i: { value: 1 }, // 11i(1)
 };
 
 /** Points the shared uniforms at an atlas. */
@@ -387,6 +396,7 @@ export function applyPixelLook(atlas?: ModelAtlas): void {
   MODEL_UNIFORMS.uTPS.value = PIXEL_LOOK.texelsPerStep;
   MODEL_UNIFORMS.uCrisp.value = PIXEL_LOOK.crisp ? 1 : 0;
   MODEL_UNIFORMS.uSteps.value = PIXEL_LOOK.stepped ? LIGHT_STEPS : 0;
+  MODEL_UNIFORMS.uFx11i.value = PIXEL_LOOK.fx11i ? 1 : 0; // 11i(1)
   if (atlas) {
     for (const t of [atlas.colour, atlas.maps]) {
       const mag = PIXEL_LOOK.crisp ? THREE.NearestFilter : THREE.LinearFilter;
