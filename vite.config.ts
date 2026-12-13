@@ -1,8 +1,21 @@
+import { execSync } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { defineConfig } from 'vitest/config';
 
+/** Stage 13: the build id (src/net/build.ts): VITE_BUILD_ID if set, else the git commit's short sha, else 'dev'. */
+function buildId(): string {
+  if (process.env.VITE_BUILD_ID) return process.env.VITE_BUILD_ID;
+  try {
+    return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() || 'dev';
+  } catch {
+    return 'dev';
+  }
+}
+
 export default defineConfig({
   base: '/spiritlands/',
+  // Stage 13: online lobbies refuse a mix of builds (a different build can desync).
+  define: { 'import.meta.env.VITE_BUILD_ID': JSON.stringify(buildId()) },
   // Agent worktrees live under .claude/; their edits must not reload this dev server.
   server: { watch: { ignored: ['**/.claude/**'] } },
   build: {
