@@ -406,7 +406,7 @@ class TypeModel {
 }
 
 /** Where a modelled building was placed this frame, and as what type. */
-export type ModelPlaced = LodgePlacement & { type: string };
+export type ModelPlaced = LodgePlacement & { type: string; /** 11i(3): drawn with its hideable parts hidden (no burner glow then). */ hide?: boolean };
 
 /**
  * The modelled buildings: per type (the lookup) one model and three
@@ -532,6 +532,7 @@ export class ModelBuildingView {
     let p = this.placed.get(id);
     if (!p) this.placed.set(id, (p = { ...newPlacement(), type }));
     p.type = type;
+    p.hide = !!look.hide; // 11i(3)
     lodgePlacement(ground, normal, facing, modelWorldPerStep(cell, type), p);
     t.inst.add(id, placementMatrix(p, _m), look);
     const k = p.scale;

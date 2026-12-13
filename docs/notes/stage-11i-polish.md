@@ -44,3 +44,37 @@ shadow is still one rounded square under all four legs (not four feet).
   a rectangle or a circle, and the box is what the shadow shader draws.
 - Floor colour fixed in the shader rather than by repainting the tile (no new art).
 - `window.spirit.models.uniforms` (the shared model uniforms) is exposed for live tuning from the console and the shot script.
+
+## 3. Night
+
+Found: the lanterns' pools were centred at the lantern head (plus a lift), so
+little of the light reached the ground; empty Lodges (no one at home) had no
+pool at all, which is every Lodge in a staged village; the braziers' and
+torches' pools used the door pool's reach (`FIRE6.radiusCells` was unused);
+the Spirit Circle and the Balloon Lodge's burner had anchors
+(`extra.flameCyan`, `extra.totemFace`, `extra.burner`) that nothing lit.
+
+- `MODEL_GLOW` 1.2 → 1.7 (windows, lanterns and the cyan self-glow in the model shader).
+- `DOOR_POOL`: intensity 2.2 → 3.0, reach 3 → 3.6 cells, windows 0.55 → 0.8,
+  16 pools offered (was 10; the light pool still keeps the best 8 as real
+  lights and fakes the rest as ground glows). Lantern pools now sit halfway
+  between the lantern and the ground (`lanternDrop` 0.5).
+- Empty Lodges are lit at half strength (`EMPTY_HUT_LIGHT` 0.5).
+- `FIRE6`: pool 1.6 → 2.4, reach 2.2 → 3 cells, now actually used.
+- Spirit Circle: a cyan pool at the altar flame (`SPIRIT_LIGHT` flame 2.0, 30%
+  of it by day, reach 3.8 cells) and a dimmer one at the totem's face (1.0, night
+  only). A first try at 3.2 / 4.5 cells washed the whole floor and the grass
+  round it pale green; 2.0 / 3.8 keeps a cyan centre that fades by the stones.
+- Balloon Lodge: a warm flickering pool at the burner (`BURNER_LIGHT` 2.4, 20% by
+  day, 2.8 cells) while its own balloon is shown (not while a launched one waits,
+  `ModelPlaced.hide`).
+
+Shots: `night-{default,close,circle,balloon}-{before,after}.jpg`.
+
+Honest before/after: the Spirit Circle changed most (a cyan-lit floor and altar
+instead of a near-black disc). Windows read brighter and the War Lodge's yard
+and the Ember Lodge are warmer. The pools round ordinary Lodges are still
+modest at the default zoom: only 8 real lights exist and the Circle's and the
+fires' outrank the doors; the rest are ground-glow decals. The balloon burner's
+pool is hard to see in a still (the burner's flame particles do not run in a
+paused game).

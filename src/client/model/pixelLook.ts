@@ -57,7 +57,7 @@ export const OUTLINE_GROUP_CREASE_DEG = 28;
 /** Half resolution: off by default (see the notes for the cost). */
 export const HALF_RES_DEFAULT = false;
 /** Glow brightness at full night (windows, lantern). */
-export const MODEL_GLOW = 1.2;
+export const MODEL_GLOW = 1.7; // 11i(3): was 1.2
 /** Feather sway (steps at the tip at wind strength 2.6) and cloth sway (steps at the hem). */
 export const FEATHER_SWAY = 0.035;
 export const CLOTH_SWAY = 0.03;
