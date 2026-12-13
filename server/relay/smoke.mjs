@@ -14,7 +14,18 @@ const fail = (msg) => {
   process.exit(1);
 };
 
-const res = await fetch(`${base}/lobby`, { method: 'POST', headers: { Origin: origin } });
+// A new workers.dev address can take a few minutes to get its certificate.
+let res;
+for (let attempt = 1; ; attempt++) {
+  try {
+    res = await fetch(`${base}/lobby`, { method: 'POST', headers: { Origin: origin } });
+    break;
+  } catch (e) {
+    if (attempt >= 20) fail(`could not reach the relay: ${e.cause?.code ?? e}`);
+    console.log(`not reachable yet (${e.cause?.code ?? e}), retrying in 15 s`);
+    await new Promise((r) => setTimeout(r, 15000));
+  }
+}
 if (!res.ok) fail(`POST /lobby answered ${res.status}`);
 const { code } = await res.json();
 if (typeof code !== 'string') fail('no lobby code');
