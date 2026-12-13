@@ -10,17 +10,26 @@
     "test": "vitest run",
     "test:full": "vitest run --config vitest.full.config.ts",
     "balance": "node tools/balance/balance.mjs",
-    "art": "node tools/process-art.mjs && node tools/art7.mjs"
+    "art": "node tools/process-art.mjs && node tools/art7.mjs",
+    "relay:dev": "tsx server/relay/dev.ts",
+    "relay:deploy": "wrangler deploy --config server/relay/wrangler.toml",
+    "relay:test": "vitest run tests/relay/",
+    "relay:check": "tsc -p server/relay/tsconfig.json"
   },
   "dependencies": {
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261210.1",
     "@types/node": "^26.6.11",
     "@types/three": "^0.187.0",
+    "@types/ws": "^8.18.2",
     "sharp": "^0.35.6",
+    "tsx": "^4.23.16",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.173.1",
+    "ws": "^8.23.2"
   }
 }
