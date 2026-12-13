@@ -239,7 +239,12 @@ export const EMBER_BURN_DAMAGE = 60;
 export const EMBER_BURN_TICKS = 5 * S;
 
 // --- 15 Night Raptor (stage 12): a unit (ROLE_RAPTOR) of the caster's tribe
-export const RAPTOR_COST = 450;
+/**
+ * Stage 12 balance: 1100, up from the book's 450. With no tier gates, a
+ * tribe on Normal income that charged only this from the start had it at
+ * 2:50 (median of the sweep); on the median income it now takes 10 minutes.
+ */
+export const RAPTOR_COST = 1100;
 export const RAPTOR_RANGE = 14;
 export const RAPTOR_CHARGES = 1;
 /** It lives this long, flying over anything at RAPTOR_SPEED (per cent of a Kin's walk). */
@@ -257,7 +262,8 @@ export const RAPTOR_HUNT_CELLS = 12;
 export const RAPTOR_SIGHT = 8;
 
 // --- 16 Fire Mountain
-export const MOUNTAIN_COST = 500;
+/** Stage 12 balance: 1200, up from 500 (ready at 3:12 on the median Normal income; now about 11 minutes). */
+export const MOUNTAIN_COST = 1200;
 export const MOUNTAIN_RANGE = 14;
 export const MOUNTAIN_CHARGES = 1;
 /** A cone this many cells round (6 wide) rises up to this many steps, over this long. */

@@ -72,8 +72,8 @@ describe('the spell table', () => {
       ['Earthshake', 'land', 280, 1, 12],
       ["Sea's Hunger", 'land', 220, 2, 14],
       ['Ember Rain', 'attack', 260, 1, 12],
-      ['Night Raptor', 'great', 450, 1, 14],
-      ['Fire Mountain', 'great', 500, 1, 14],
+      ['Night Raptor', 'great', 1100, 1, 14], // (stage 12 balance: up from 450)
+      ['Fire Mountain', 'great', 1200, 1, 14], // (up from 500)
     ]);
     expect(SP.SPELL_KEYS.slice(0, 10).join('')).toBe('QWERTYUIOP');
     expect(SP.SPELL_KEYS.slice(10)).toEqual(['Shift+Q', 'Shift+W', 'Shift+E', 'Shift+R', 'Shift+T', 'Shift+Y']);
