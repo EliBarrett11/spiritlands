@@ -87,7 +87,7 @@ export class SelectionControl {
     private dom: HTMLElement,
     private camera: THREE.PerspectiveCamera,
     private host: () => SelectionHost,
-    private player: PlayerId,
+    public player: PlayerId,
     /** True when selection owns the mouse (no sculpt tool, Space not held). */
     private active: () => boolean,
     private issue: (cmd: CommandPayload) => void,

@@ -16,6 +16,7 @@ import { h, keycap, setTip, uiButton } from './ui/kit';
 import { ensureTheme } from './ui/theme';
 import { topBar } from './ui/topBar';
 import { selectionSlots } from './ui/selectionDock';
+import { localTribe } from './localTribe'; // stage 13: our tribe online
 
 export interface SpiritHudActions {
   /** Portrait click: select her and move the camera to her. */
@@ -71,7 +72,7 @@ export class SpiritHud {
   }
 
   update(match: MatchState): void {
-    const tribe = match.tribes[0];
+    const tribe = match.tribes[localTribe()];
     if (!tribe) return;
     const e = match.entities.byId.get(tribe.caller);
     const caller = e && e.kind === KIND_KIN && e.role === ROLE_CALLER ? (e as Kin) : null;

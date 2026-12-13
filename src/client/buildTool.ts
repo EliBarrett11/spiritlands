@@ -20,6 +20,7 @@ import { positionDir, type BuildGhost, type ScreenSprite } from './entityView';
 import { BT_BALLOON, BT_CAMPFIRE, BT_DOCK, BT_EMBER, BT_HUT, BT_SHADE, BT_SPEAR, BT_TOWER, BT_TRUTH, BUILDING_TYPES, FACING_DIRS, TRAIN_QUEUE_MAX, buildingTypeOf, isComingSoon, sideLo } from '../sim/buildings';
 import { ROLE_EMBER, ROLE_SHADE, ROLE_SPEAR, ROLE_TRUTH } from '../sim/entities';
 import { BUILDING_NAMES, UNIT_NAMES, unitPlural } from './names';
+import { localTribe } from './localTribe'; // stage 13: our tribe online
 
 /** What the player sees of each building type (index: BT_*). */
 export const BUILDING_INFO: readonly { label: string; hint: string }[] = [
@@ -188,7 +189,7 @@ export class BuildTool {
       this.showNote(REASONS[this.reason] ?? "Can't build here");
       return;
     }
-    const tribe = match.tribes[0];
+    const tribe = match.tribes[localTribe()];
     if (tribe && tribe.wood < BUILDING_TYPES[this.btype]!.cost && !keep) {
       // Builders will chop trees for it; just say so.
       this.showNote('Not enough wood: builders will chop trees');
@@ -295,7 +296,7 @@ export class BuildTool {
 
   /** The facing for the hovered spot: door toward the Spirit Circle, plus the V turns. */
   facing(match: MatchState): number {
-    const tribe = match.tribes[0];
+    const tribe = match.tribes[localTribe()];
     if (!this.hover || !tribe) return this.turns & 3;
     return (defaultFacing(match, tribe, this.hover.face, this.hover.i, this.hover.j) + this.turns) & 3;
   }

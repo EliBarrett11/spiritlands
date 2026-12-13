@@ -24,6 +24,7 @@ import { glyph, h, setTip, type TipContent } from './ui/kit';
 import { deck } from './ui/deck';
 import { sfx } from './ui/sfx';
 import { KIND_LABEL, PANEL_ROWS, chargingReadout, keyCap, keyOf, slotState, spellGroups, whyNot } from './spellPanelState';
+import { localTribe } from './localTribe'; // stage 13: our tribe online
 
 /** The spell icons (tools/spell-icons.mjs). */
 export const SPELL_ICON_BASE = `${import.meta.env.BASE_URL}assets/ui/spells/`;
@@ -135,7 +136,7 @@ export class SpellBar {
 
   /** Stage 12: switches a spell's charging (right-click, or Ctrl with its key). */
   toggleCharging(spell: number): void {
-    const tribe = this.match?.tribes[0];
+    const tribe = this.match?.tribes[localTribe()];
     if (!tribe) return;
     const on = !slotState(tribe, spell).charging;
     this.setCharging(spell, on);
@@ -151,7 +152,7 @@ export class SpellBar {
 
   /** Left-click or the key: target the spell, or (no charge) shake and say why. Returns whether it was picked. */
   tryPick(spell: number): boolean {
-    const tribe = this.match?.tribes[0];
+    const tribe = this.match?.tribes[localTribe()];
     const why = tribe ? whyNot(tribe, spell, this.callerDown) : null;
     if (!why) {
       this.pick(spell);
@@ -213,7 +214,7 @@ export class SpellBar {
 
   update(match: MatchState, picked: number): void {
     this.match = match;
-    const tribe = match.tribes[0];
+    const tribe = match.tribes[localTribe()];
     if (!tribe) return;
     const e = match.entities.byId.get(tribe.caller);
     const caller = e && e.kind === KIND_KIN && e.role === ROLE_CALLER ? (e as Kin) : null;
@@ -268,7 +269,7 @@ export class SpellBar {
     const match = this.match;
     if (!match) return null;
     const s = SPELLS[spell]!;
-    const tribe = match.tribes[0]!;
+    const tribe = match.tribes[localTribe()]!;
     const st = slotState(tribe, spell);
     const why = whyNot(tribe, spell, this.callerDown);
     let warn: string;

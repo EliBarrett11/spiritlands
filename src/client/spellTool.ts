@@ -14,6 +14,7 @@ import { FX_ONE } from '../sim/fixed';
 import { HEIGHT_SCALE, PLANET_RADIUS, type PlanetView } from './planetMesh';
 import type { EntityView } from './entityView';
 import { DECAL_MARKER, DECAL_RING } from './spriteBatch';
+import { localTribe } from './localTribe'; // stage 13: our tribe online
 
 const RING_POINTS = 96;
 const LINE_POINTS = 48;
@@ -116,7 +117,7 @@ export class SpellTool {
   /** Ring, marker and line for this frame. Call after EntityView.update, before finish. */
   update(alpha: number): void {
     const { match, view, entities } = this.host();
-    const tribe = match.tribes[0];
+    const tribe = match.tribes[localTribe()];
     const caller = tribe ? callerOf(match, tribe) : null;
     if (!this.spell || !caller || !isActive(caller)) {
       this.ring.visible = this.line.visible = false;

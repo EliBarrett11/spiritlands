@@ -25,6 +25,28 @@ export interface LobbyScreenOptions {
   intents: LobbyIntents;
   /** Back: leave the lobby (the caller shows the title again). */
   onBack: () => void;
+  /** Online: the invite link for a code (Copy invite link). */
+  invite?: (code: string) => string;
+}
+
+/** Copies text to the clipboard (with the old select-and-copy fallback for http pages). */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); return true; }
+  } catch { /* fall back */ }
+  try {
+    const t = document.createElement('textarea');
+    t.value = text;
+    t.style.position = 'fixed';
+    t.style.opacity = '0';
+    document.body.appendChild(t);
+    t.select();
+    const ok = document.execCommand('copy');
+    t.remove();
+    return ok;
+  } catch {
+    return false;
+  }
 }
 
 /** The type selector's choices: value and label. */
@@ -45,10 +67,20 @@ interface Row {
   ping: HTMLSpanElement;
 }
 
+/** The relay counts the host's Start as the host's ready: check Start as if the host were ready. */
+export function hostReady(view: LobbyView): LobbyView {
+  const host = view.slots[view.host];
+  if (!host || host.kind !== 'human' || host.ready) return view;
+  return { ...view, slots: view.slots.map((s, k) => (k === view.host ? { ...s, ready: true } : s)) };
+}
+
 export class LobbyScreen {
   readonly el: HTMLDivElement;
   private title: HTMLDivElement;
   private code: HTMLDivElement;
+  private codeBox: HTMLDivElement;
+  private codeValue: HTMLSpanElement;
+  private copied: HTMLSpanElement;
   private rows: Row[] = [];
   private picker: HTMLDivElement;
   private pickerSlot = -1;
@@ -72,7 +104,27 @@ export class LobbyScreen {
     const head = h('div', 'lb-head');
     this.title = h('div', 'mu-h lb-title', 'Single player');
     this.code = h('div', 'lb-code');
-    head.append(this.title, this.code);
+    // Online: the code in large letters, Copy code and Copy invite link.
+    this.codeBox = h('div', 'lb-code-box');
+    this.codeValue = h('span', 'lb-code-v');
+    this.codeValue.dataset.code = '';
+    this.copied = h('span', 'lb-copied');
+    const copy = (what: 'code' | 'link') => {
+      const code = this.view?.code ?? '';
+      if (!code) return;
+      const text = what === 'code' ? code : this.o.invite?.(code) ?? code;
+      void copyText(text).then((ok) => {
+        this.copied.textContent = ok ? (what === 'code' ? 'Code copied' : 'Link copied') : 'Select and copy';
+        sfx.play('ui.toggle');
+        setTimeout(() => { this.copied.textContent = ''; }, 2500);
+      });
+    };
+    const copyCode = uiButton({ icon: 'board', label: 'Copy code', cls: 'lb-copy', tip: { name: 'Copy code', desc: 'Your friends type it in Play online, Join.' }, onClick: () => copy('code') });
+    copyCode.dataset.action = 'copy-code';
+    const copyLink = uiButton({ icon: 'pop', label: 'Copy invite link', cls: 'lb-copy', tip: { name: 'Copy invite link', desc: 'Opening the link joins this lobby.' }, onClick: () => copy('link') });
+    copyLink.dataset.action = 'copy-link';
+    this.codeBox.append(h('span', 'lb-code-l', 'Lobby code'), this.codeValue, copyCode, copyLink, this.copied);
+    head.append(this.title, this.code, this.codeBox);
     this.el.appendChild(head);
 
     const body = h('div', 'lb-body');
@@ -139,7 +191,7 @@ export class LobbyScreen {
     this.startBtn.dataset.action = 'start';
     setTip(this.startBtn, () => {
       if (!this.view) return null;
-      const c = startCheck(this.view);
+      const c = startCheck(hostReady(this.view));
       if (this.view.host !== this.mySlot) return { name: 'Start', desc: 'The host starts the match.' };
       return c.ok ? { name: 'Start', key: 'Enter', desc: isSandbox(this.view) ? 'Only your tribe: the sandbox (no win or lose).' : 'Every tribe for itself: the last one standing wins.' }
         : { name: 'Start', warn: c.why };
@@ -270,7 +322,12 @@ export class LobbyScreen {
     this.mySlot = mySlot;
     const host = this.isHost;
     const editable = view.phase === 'lobby';
-    this.code.innerHTML = this.online && view.code ? `Code <b>${view.code}</b>` : '';
+    this.code.innerHTML = '';
+    this.codeBox.classList.toggle('has', this.online && !!view.code);
+    if (this.codeValue.dataset.code !== view.code) {
+      this.codeValue.dataset.code = view.code;
+      this.codeValue.textContent = view.code;
+    }
     view.slots.forEach((s, k) => this.renderRow(this.rows[k]!, s, k, host && editable));
     if (this.pickerSlot >= 0) this.openPicker(this.pickerSlot, true); // the taken colours may have changed
     // Settings: everyone sees them, the host changes them.
@@ -286,7 +343,7 @@ export class LobbyScreen {
     const tribes = view.slots.filter(filled);
     this.preview.setHomes(seed === null ? [] : previewHomes(seed, tribes.length), tribes.map((s) => s.colour));
     // Start.
-    const check = startCheck(view);
+    const check = startCheck(hostReady(view));
     this.startBtn.disabled = !host || !check.ok || !!blocked;
     this.startBtn.classList.toggle('dis', this.startBtn.disabled);
     const n = tribes.length;
@@ -361,7 +418,7 @@ export class LobbyScreen {
   }
 
   private start(): void {
-    if (!this.view || !this.isHost || !startCheck(this.view).ok) return;
+    if (!this.view || !this.isHost || !startCheck(hostReady(this.view)).ok) return;
     sfx.play('ui.start');
     this.o.intents.start();
   }
