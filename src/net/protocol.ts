@@ -37,6 +37,21 @@ export const PAUSE_MS = 60_000;
 export const LOAD_TIMEOUT_MS = 30_000;
 /** Countdown before a match starts (seconds, one `countdown` message each). */
 export const COUNTDOWN_SECONDS = 3;
+// Added by the relay (server/relay/room.ts):
+/** The relay pings every socket this often (ms); the round trip shows as `ping` in the lobby and players views. */
+export const PING_EVERY_MS = 2_000;
+/** In the lobby, a player whose socket closed keeps their slot this long for a rejoin with the token (ms). */
+export const LOBBY_HOLD_MS = 30_000;
+/** A lobby (or running match) with nobody connected for this long is closed (ms). */
+export const EMPTY_CLOSE_MS = 10 * 60_000;
+/** A lobby open for longer than this is closed, match or not (ms). */
+export const MAX_LOBBY_MS = 4 * 60 * 60_000;
+/** A socket that goes over MAX_MESSAGES_PER_SECOND in this many seconds running is closed (refused 'flood'). */
+export const FLOOD_CLOSE_SECONDS = 3;
+/** A rejoin's turn log comes in `turns` messages of at most this many ticks each. */
+export const TURNS_CHUNK = 2_000;
+/** The lobby chat keeps this many lines; new joiners get them as `chat` messages. */
+export const CHAT_LINES = 50;
 
 /** Tribe colours, by index (the sim knows only the index; names in src/client/names.ts). */
 export const COLOUR_BLUE = 0;
@@ -156,7 +171,27 @@ export type ClientMessage =
   /** A rejoined or late client has replayed every turn and plays again. */
   | { t: 'caughtUp' }
   /** After the end screen: back to the same lobby. */
-  | { t: 'backToLobby' };
+  | { t: 'backToLobby' }
+  // Added by the relay (server/relay/room.ts):
+  /**
+   * Your tribe (or, from the host, `as` an AI tribe or one handed to the AI)
+   * was defeated: the relay stops expecting its `sum`s and drops its commands.
+   * A defeated player stays connected as a spectator and keeps getting turns.
+   */
+  | { t: 'defeated'; as?: number }
+  /**
+   * Your sim ended the match on `tick` (`winner` a tribe id, -1 a draw or no
+   * winner). The relay doesn't judge it (the end goes into the checksums); once
+   * every connected, undropped player tribe (playing or defeated) has sent
+   * `ended`, or every human tribe has left, the lobby phase becomes 'ended',
+   * turns stop, and `backToLobby` is accepted.
+   */
+  | { t: 'ended'; tick: number; winner: number };
+
+// Notes on the relay's rules (server/relay/room.ts, docs/notes/stage-13-relay.md):
+// - `start` is the host's own "ready": the host need not send `ready`; every other human must be ready.
+// - `backToLobby` works after the match ended or after a desync, from any player; it brings everyone back.
+// - Any lobby change (slots, kick, settings, colours, someone joining or leaving) un-readies everyone.
 
 // --- relay to client
 
@@ -194,6 +229,20 @@ export type RelayMessage =
   | { t: 'note'; tribe: number; what: 'dropped' | 'back' | 'ai' | 'left' }
   | { t: 'desync'; tick: number; sums: SumReport[] }
   | { t: 'closed'; message: string };
+
+/** Added by the relay: the `message` it sends with each `refused` reason. */
+export const REFUSE_MESSAGES: Record<RefuseReason, string> = {
+  outdated: 'Your game is out of date: refresh the page',
+  serverOld: 'The server is being updated: try again in a minute',
+  build: 'Your game is a different version from this lobby: refresh the page (if it keeps happening, the host should refresh too)',
+  full: 'This lobby is full',
+  noLobby: 'There is no lobby with that code',
+  running: 'A match is already running in this lobby: you can watch it',
+  kicked: 'The host removed you from the lobby',
+  origin: 'This page may not use the relay',
+  flood: 'Too many messages: disconnected',
+  closed: 'This lobby has closed',
+};
 
 /** Section names for the section hashes, in order. */
 export const SECTION_NAMES = ['planet', 'entities', 'tribes', 'fog', 'missiles', 'rng'] as const;

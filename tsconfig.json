@@ -15,5 +15,5 @@
     "noEmit": true,
     "types": ["vite/client", "node"]
   },
-  "include": ["src", "tests", "tools/**/*.ts", "vite.config.ts", "vitest.full.config.ts"]
+  "include": ["src", "tests", "tools/**/*.ts", "server/relay/room.ts", "server/relay/validate.ts", "server/relay/dev.ts", "vite.config.ts", "vitest.full.config.ts"]
 }
