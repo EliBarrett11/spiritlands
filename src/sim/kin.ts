@@ -189,6 +189,10 @@ export interface Tribe {
   defeated: number;
   /** Training time in per cent of normal (the Hard rival trains faster). */
   trainPercent: number;
+  /** Stage 13: the tribe's colour (COLOUR_* in tribes.ts; the client names it). */
+  colour: number;
+  /** Stage 13: the AI difficulty playing this tribe (DIFF_*), or -1 for a human (AI_HUMAN). */
+  ai: number;
   /** End-of-match stats (outcome.ts). */
   stats: TribeStats;
   /** Stage 9: per spell (by SPELL_*): casts released, units it killed, buildings it wrecked. */
@@ -472,7 +476,8 @@ export const HOME_PAIR_FAR_PERCENT = 60;
 /** Only the best-scoring spots (this many) are tried as the first of a pair. */
 export const HOME_PAIR_TOP = 160;
 
-export function findHomePair(graph: Graph, heights: Int32Array): [number, number] {
+/** Candidate home spots (every third node that is flat, inland land) and their scores, in node order. */
+export function homeCandidates(graph: Graph, heights: Int32Array): { cands: number[]; scores: number[] } {
   const N = graph.topo.uniqueCount;
   const H = (u: number) => nodeHeight(graph, heights, u);
   const cands: number[] = [];
@@ -499,14 +504,23 @@ export function findHomePair(graph: Graph, heights: Int32Array): [number, number
     cands.push(u);
     scores.push(land * 4 - rough + trees * 2);
   }
+  return { cands, scores };
+}
+
+/** The widest squared chord on this planet (a node to its far side). */
+function planetDiameter2(graph: Graph): number {
+  let diam = 0;
+  for (let u = 0; u < graph.topo.uniqueCount; u += 7) diam = Math.max(diam, chord2(graph.topo, 0, u));
+  return diam;
+}
+
+export function findHomePair(graph: Graph, heights: Int32Array): [number, number] {
+  const { cands, scores } = homeCandidates(graph, heights);
   if (cands.length < 2) {
     const a = findHomeSpot(graph, heights);
     return [a, findHomeSpot(graph, heights, a)];
   }
-  // The widest squared chord on this planet (a node to its far side).
-  let diam = 0;
-  for (let u = 0; u < N; u += 7) diam = Math.max(diam, chord2(graph.topo, 0, u));
-  const far = idiv(diam, 100) * HOME_PAIR_FAR_PERCENT;
+  const far = idiv(planetDiameter2(graph), 100) * HOME_PAIR_FAR_PERCENT;
   const order = cands.map((_, k) => k).sort((a, b) => scores[b]! - scores[a]! || cands[a]! - cands[b]!);
   let ba = -1, bb = -1, bestMin = -0x7fffffff, bestD = -1;
   for (const ka of order.slice(0, HOME_PAIR_TOP)) {
@@ -529,6 +543,168 @@ export function findHomePair(graph: Graph, heights: Int32Array): [number, number
     return [a, findHomeSpot(graph, heights, a)];
   }
   return [ba, bb];
+}
+
+/**
+ * Stage 13: homes for `n` tribes (1 to 4). One tribe: findHomeSpot, as
+ * always; two: findHomePair. Three or four: findHomeSet. In a fixed order
+ * (the match RNG deals them out to the tribes).
+ */
+export function findHomes(graph: Graph, heights: Int32Array, n: number): number[] {
+  if (n <= 1) return [findHomeSpot(graph, heights)];
+  if (n === 2) return findHomePair(graph, heights);
+  return findHomeSet(graph, heights, n);
+}
+
+/**
+ * Stage 13: the score floors tried for 3 or 4 homes, in per cent of the best
+ * spot's score (findHomeSpot calls 3/4 of it good), and the spread (the
+ * nearest two homes' squared chord, in per cent of the planet's widest) a
+ * floor must allow to be taken. The best possible spread on a sphere is 75
+ * for three and about 67 for four; land and flat ground allow 50 to 60 on
+ * most worlds.
+ */
+export const HOME_SET_SCORE_PERCENT = [75, 67, 50, 0] as const;
+export const HOME_SET_SPREAD_PERCENT: Record<number, number> = { 3: 45, 4: 38 };
+/** The spread given up (per cent) for better ground: see findHomeSet. */
+export const HOME_SET_SLACK_PERCENT = 10;
+/** Greedy spreads tried from this many of the best spots (see spreadSet). */
+const HOME_SET_STARTS = 8;
+/** Work limit (sets tried) for improving the most spread set, so an odd planet can't make a match slow to build. */
+const HOME_SET_BUDGET = 200_000;
+
+/**
+ * Stage 13: `n` (3 or 4) homes chosen together. Like findHomePair, the set
+ * should be far apart and its worst spot should score as well as it can:
+ *
+ *   1. Among the good spots (scoring at least the first HOME_SET_SCORE_PERCENT
+ *      of the best that lets the homes spread HOME_SET_SPREAD_PERCENT; else the
+ *      floor that spreads them most), find how far apart `n` can be: D.
+ *   2. The far floor is D less HOME_SET_SLACK_PERCENT. The fewest best spots
+ *      (by score) that hold a set that far apart: their worst score is the
+ *      best any such set can have.
+ *   3. Among every spot scoring at least that, the most spread set.
+ *
+ * Distance is the straight chord through the planet (as in findHomePair),
+ * which for homes a third of the world apart follows the walking distance
+ * closely where the land is joined: walking distance would count a sea
+ * between two homes as a wall (bridges, canoes and balloons cross it) and
+ * cost a search per spot. Returned in node order.
+ */
+export function findHomeSet(graph: Graph, heights: Int32Array, n: number): number[] {
+  const { cands, scores } = homeCandidates(graph, heights);
+  const order = cands.map((_, k) => k).sort((a, b) => scores[b]! - scores[a]! || cands[a]! - cands[b]!);
+  const pool = order.map((k) => cands[k]!);
+  const poolScore = order.map((k) => scores[k]!);
+  const P = pool.length;
+  if (P < n) return spreadFallback(graph, heights, n, pool);
+  const diam = planetDiameter2(graph);
+  const top = poolScore[0]!;
+  const want = idiv(diam, 100) * (HOME_SET_SPREAD_PERCENT[n] ?? 0);
+  // 1. The score floor, and how far apart the spots above it let the homes be.
+  let spread = -1, within = P;
+  for (const pct of HOME_SET_SCORE_PERCENT) {
+    const floor = top > 0 ? idiv(top * pct, 100) : top;
+    let k = 0;
+    while (k < P && poolScore[k]! >= floor) k++;
+    if (k < n) continue;
+    const d = spreadSet(graph, pool, k, n, false).min;
+    if (d > spread) { spread = d; within = k; }
+    if (d >= want) break;
+  }
+  if (spread <= 0) return spreadFallback(graph, heights, n, pool);
+  // 2. The fewest best spots that hold a set at least `far` apart.
+  const far = spread - idiv(spread, 100) * HOME_SET_SLACK_PERCENT;
+  // (The search is greedy, so `within` spots, where step 1 found it, is the most it looks at.)
+  let lo = n, hi = within;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (spreadSet(graph, pool, mid, n, false).min >= far) hi = mid;
+    else lo = mid + 1;
+  }
+  // 3. Every spot scoring as well as the worst of those, then the most spread set of them.
+  let k = lo;
+  while (k < P && poolScore[k] === poolScore[lo - 1]) k++;
+  return spreadSet(graph, pool, k, n, true).set.map((c) => pool[c]!).sort((x, y) => x - y);
+}
+
+/**
+ * The most spread `n` of the first `k` spots in `pool` (indices into it), by
+ * their nearest pair (squared chord): a greedy spread (each next spot the
+ * farthest from those chosen; ties to the earlier spot) from each of the
+ * first HOME_SET_STARTS spots, then, with `improve`, a bounded depth-first
+ * search for a set whose nearest pair is farther still.
+ */
+function spreadSet(graph: Graph, pool: number[], k: number, n: number, improve: boolean): { set: number[]; min: number } {
+  const topo = graph.topo;
+  let best: number[] = [];
+  let bestMin = -1;
+  const near = new Array<number>(k);
+  for (let s = 0; s < Math.min(k, HOME_SET_STARTS); s++) {
+    const set = [s];
+    for (let c = 0; c < k; c++) near[c] = chord2(topo, pool[s]!, pool[c]!);
+    let min = 0x7fffffffffff;
+    while (set.length < n) {
+      let pick = -1, pickD = -1;
+      for (let c = 0; c < k; c++) if (near[c]! > pickD) { pick = c; pickD = near[c]!; }
+      if (pickD <= 0) break;
+      set.push(pick);
+      if (pickD < min) min = pickD;
+      for (let c = 0; c < k; c++) {
+        const d = chord2(topo, pool[pick]!, pool[c]!);
+        if (d < near[c]!) near[c] = d;
+      }
+    }
+    if (set.length === n && min > bestMin) {
+      best = set;
+      bestMin = min;
+    }
+  }
+  if (improve && best.length === n) {
+    let budget = HOME_SET_BUDGET;
+    const chosen: number[] = [];
+    const go = (from: number, curMin: number): boolean => {
+      if (chosen.length === n) {
+        best = chosen.slice();
+        bestMin = curMin;
+        return false;
+      }
+      for (let c = from; c <= k - (n - chosen.length); c++) {
+        if (--budget < 0) return true;
+        let m = curMin;
+        for (const o of chosen) {
+          const d = chord2(topo, pool[o]!, pool[c]!);
+          if (d < m) m = d;
+          if (m <= bestMin) break;
+        }
+        if (m <= bestMin) continue;
+        chosen.push(c);
+        const stop = go(c + 1, m);
+        chosen.pop();
+        if (stop) return true;
+      }
+      return false;
+    };
+    go(0, 0x7fffffffffff);
+  }
+  return { set: best, min: bestMin };
+}
+
+/** Odd planets with too few good spots: the best spot, then each next the farthest from those chosen. */
+function spreadFallback(graph: Graph, heights: Int32Array, n: number, pool: number[]): number[] {
+  const out = [pool[0] ?? findHomeSpot(graph, heights)];
+  const N = graph.topo.uniqueCount;
+  while (out.length < n) {
+    let best = -1, bestD = -1;
+    for (let u = 0; u < N; u++) {
+      if (nodeHeight(graph, heights, u) <= 0 || out.includes(u)) continue;
+      let d = 0x7fffffffffff;
+      for (const o of out) d = Math.min(d, chord2(graph.topo, o, u));
+      if (d > bestD) { best = u; bestD = d; }
+    }
+    out.push(best >= 0 ? best : (out[out.length - 1]! + 1) % N);
+  }
+  return out.sort((a, b) => a - b);
 }
 
 /** A new idle unit (a Kin unless `role` says otherwise) standing near node `u`. */
@@ -564,7 +740,7 @@ function placeVillage(w: World, player: PlayerId, home: number, blocked: Uint8Ar
   placeAtNode(graph, circle, home);
   const tribe: Tribe = {
     id: w.tribes.length, player, homeNode: home, circle: circle.id, wood: 0, woodUsed: 0, woodLost: 0,
-    reserve: MANA_START, manaAcc: 0, caller: -1, defeated: -1, trainPercent: 100, stats: newStats(0),
+    reserve: MANA_START, manaAcc: 0, caller: -1, defeated: -1, trainPercent: 100, colour: 0, ai: -1, stats: newStats(0),
     charging: new Array<number>(SPELL_COUNT).fill(0), progress: new Array<number>(SPELL_COUNT).fill(0),
     charges: new Array<number>(SPELL_COUNT).fill(0), shareRem: 0,
     spellCasts: new Array<number>(SPELL_COUNT).fill(0), spellKills: new Array<number>(SPELL_COUNT).fill(0),
@@ -595,27 +771,33 @@ function placeVillage(w: World, player: PlayerId, home: number, blocked: Uint8Ar
 }
 
 /**
- * Places the tribes: the player's (`player` 0) on the best flat spot and, with
- * `rival`, a second one (player 1) as far from it as a good spot allows. Each
- * gets the Spirit Circle, a starting lodge, wood piles, `kinCount` Kin and a
- * Spiritcaller. Trees for the whole planet are generated here too, with two
- * forests a short walk from each village. Returns the player's tribe.
+ * Places the tribes: one (`count` 1 or false) on the best flat spot; two
+ * (`count` 2 or true: player 0 and a rival, player 1) as far apart as good
+ * spots allow (findHomePair); stage 13: three or four on findHomeSet's spots.
+ * Players are `player`, `player` + 1 and so on. Each gets the Spirit Circle,
+ * a starting lodge, wood piles, `kinCount` Kin and a Spiritcaller. Trees for
+ * the whole planet are generated here too, with two forests a short walk
+ * from each village, and with two or more tribes evened out (evenForests).
+ * Returns the first tribe.
  */
-export function placeTribeAndTrees(w: World, player: PlayerId, kinCount: number, rival = false): Tribe {
+export function placeTribeAndTrees(w: World, player: PlayerId, kinCount: number, count: number | boolean = 1): Tribe {
   const { graph } = w;
+  const n = count === true ? 2 : count === false ? 1 : Math.max(1, Math.min(4, count | 0));
   const blocked = new Uint8Array(graph.topo.uniqueCount);
-  let home: number, other = -1;
-  if (rival) {
+  const homes = findHomes(graph, w.heights, n);
+  if (n === 2) {
     // Stage 8: both homes chosen together, then dealt out by the RNG.
-    const [a, b] = findHomePair(graph, w.heights);
-    const flip = rngInt(w.rng, 2) === 1;
-    home = flip ? b : a;
-    other = flip ? a : b;
+    if (rngInt(w.rng, 2) === 1) homes.reverse();
   } else {
-    home = findHomeSpot(graph, w.heights);
+    // Stage 13: dealt out by the RNG (a shuffle), so no slot always gets the same kind of spot.
+    for (let k = n - 1; k > 0; k--) {
+      const r = rngInt(w.rng, k + 1);
+      const t = homes[k]!;
+      homes[k] = homes[r]!;
+      homes[r] = t;
+    }
   }
-  const tribes = [placeVillage(w, player, home, blocked)];
-  if (rival) tribes.push(placeVillage(w, player + 1, other, blocked));
+  const tribes = homes.map((home, k) => placeVillage(w, player + k, home, blocked));
 
   // Keep the villages clear of trees, and seed two forests a short walk from each.
   const nearHome: number[] = [];
@@ -630,7 +812,7 @@ export function placeTribeAndTrees(w: World, player: PlayerId, kinCount: number,
   }
   generateTrees(w.entities, graph, w.heights, w.rng, blocked, nearHome);
   // Stage 8: as many trees near each home (the side with fewer gets groves planted).
-  if (rival) evenForests(w.entities, graph, w.heights, w.rng, blocked, tribes.map((t) => t.homeNode), stepsChord2(graph, FOREST_FAIR_STEPS * 10));
+  if (n >= 2) evenForests(w.entities, graph, w.heights, w.rng, blocked, tribes.map((t) => t.homeNode), stepsChord2(graph, FOREST_FAIR_STEPS * 10), n >= 3);
 
   for (const t of tribes) {
     // Kin stand around the circle, on land, outside its footprint.

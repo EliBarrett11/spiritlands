@@ -12,3 +12,4 @@ export * from './pathfind';
 export * from './trees';
 export * from './kin';
 export * from './spirit';
+export * from './tribes';
