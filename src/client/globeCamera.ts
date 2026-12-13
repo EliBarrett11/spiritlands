@@ -157,8 +157,12 @@ export class GlobeCamera {
     this.dom.releasePointerCapture?.(e.pointerId);
   };
 
+  /** Stage 14a: wheel events something else uses (Shift+wheel turns the build ghost): no zoom for them. */
+  wheelBlocked: (e: WheelEvent) => boolean = () => false;
+
   private onWheel = (e: WheelEvent) => {
     e.preventDefault();
+    if (this.wheelBlocked(e)) return;
     const delta = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
     this.targetDist = THREE.MathUtils.clamp(this.targetDist * Math.exp(delta * 0.0015), MIN_DIST, MAX_DIST);
   };

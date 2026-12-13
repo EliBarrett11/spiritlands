@@ -77,7 +77,7 @@ export function createToolbar(_parent: HTMLElement, sculpt: SculptTool, build: B
 
   // The building cards, shown while the build tool is on.
   const menu = h('div', 'bm ui-frame');
-  menu.innerHTML = `<div class="bm-h"><span class="bm-t">Build</span><span class="bm-s">1-9 pick · V turn · Shift-click several · Esc stop</span></div>`;
+  menu.innerHTML = `<div class="bm-h"><span class="bm-t">Build</span><span class="bm-s">1-9 pick · V / Shift+wheel turn · Shift-click several · Esc stop</span></div>`;
   const grid = h('div', 'bm-grid');
   const menuBtns = BUILDING_TYPES.map((t, k) => {
     const info = BUILDING_INFO[k]!;

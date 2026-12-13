@@ -140,6 +140,11 @@ export class SettingsPanel {
         'A rumble while shaping the land and for big spells.'),
       this.row('Unit relief', this.bind(segmented(['on', 'off'] as const, ['On', 'Off'], () => (unitReliefSwitch.get() ? 'on' : 'off'), (v) => unitReliefSwitch.set(v === 'on'))),
         'Units drawn softly rounded and lit from the side the light is on, casting their real shadows. Off: the flat pictures.'),
+      // Stage 14a: land borders and trodden paths.
+      this.row('Show land borders', this.bind(segmented(['build', 'always'] as const, ['In Build mode', 'Always'], () => settings.landBorders, (v) => { settings.landBorders = v; })),
+        'Your land (where you may build) and the land of tribes you have seen.'),
+      this.row('Paths', this.bind(segmented(['on', 'off'] as const, ['On', 'Off'], () => (settings.paths ? 'on' : 'off'), (v) => { settings.paths = v === 'on'; })),
+        'Trodden earth paths between the doors of your buildings.'),
     );
     const icons = p.querySelector('.ui-slider');
     if (icons) {
