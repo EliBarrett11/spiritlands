@@ -14,6 +14,9 @@ import { BUILDING_TYPES } from '../../sim/buildings';
 import { type BuildingModel, footprintOf, SPIRIT_CIRCLE } from './building';
 import { buildLodge } from './lodge';
 import { buildPlaceholder } from './buildings/placeholder';
+import { buildShadeLodge } from './buildings/shade_lodge';
+import { buildTower } from './buildings/tower';
+import { buildDock } from './buildings/dock';
 
 export interface RegistryEntry {
   build(seed: number): BuildingModel;
@@ -43,16 +46,13 @@ BUILDING_MODELS.ember_lodge = { build: (seed) => buildPlaceholder(footprintOf('e
 BUILDING_MODELS.spear_lodge = { build: (seed) => buildPlaceholder(footprintOf('spear_lodge'), seed), door: true, paintingId: 'spear_lodge', placeholder: true };
 
 // --- shade_lodge (4×3): Shade Lodge
-// TODO 11h: replace with buildShadeLodge from './buildings/shade_lodge'.
-BUILDING_MODELS.shade_lodge = { build: (seed) => buildPlaceholder(footprintOf('shade_lodge'), seed), door: true, paintingId: 'shade_lodge', placeholder: true };
+BUILDING_MODELS.shade_lodge = { build: buildShadeLodge, door: true, paintingId: 'shade_lodge' };
 
 // --- tower (2×2): Lookout Tower (a ladder, no door)
-// TODO 11h: replace with buildTower from './buildings/tower'.
-BUILDING_MODELS.tower = { build: (seed) => buildPlaceholder(footprintOf('tower'), seed), door: false, paintingId: 'tower', placeholder: true };
+BUILDING_MODELS.tower = { build: buildTower, door: false, paintingId: 'tower' };
 
 // --- dock (3×3): Dock (the shed's door faces inland, -z; the pier is the sim's door node, +z)
-// TODO 11h: replace with buildDock from './buildings/dock'.
-BUILDING_MODELS.dock = { build: (seed) => buildPlaceholder(footprintOf('dock'), seed), door: true, paintingId: 'dock', placeholder: true };
+BUILDING_MODELS.dock = { build: buildDock, door: true, paintingId: 'dock' };
 
 // --- balloon_lodge (4×2): Balloon Lodge (a ramp, no door)
 // TODO 11h: replace with buildBalloonLodge from './buildings/balloon_lodge'.

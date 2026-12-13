@@ -638,3 +638,68 @@ export function box(b: GeoBuilder, min: V3, max: V3, slot: SlotId, o: { open?: (
   if (!open.has('left')) tris.push(...q([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]));
   b.faceted(tris, slot);
 }
+
+// ---------------------------------------------------------------------------
+// 11h(B2): small builders for the Shade Lodge, Tower and Dock.
+
+/**
+ * 11h(B2): patch(nu, nv, pos, slot): any surface with tiled UVs in steps
+ * (arc length along u at each v, and along v at each u), so a sagging cloth
+ * wall or a sloping deck keeps the fixed texel density. `sway` (u, v) for
+ * cloth. Normals as GeoBuilder.surface (d/du × d/dv; `flip` turns them).
+ */
+export function patch(
+  b: GeoBuilder, nu: number, nv: number, pos: (u: number, v: number) => V3, slot: SlotId,
+  o: { flip?: boolean; double?: boolean; sway?: (u: number, v: number) => number; shell?: SurfaceOpts['shell']; swapUV?: boolean } = {},
+): void {
+  const N = 8;
+  const arcU = (u: number, v: number) => { let s = 0; let p = pos(0, v); for (let i = 1; i <= N; i++) { const q = pos((u * i) / N, v); s += len(sub(q, p)); p = q; } return s; };
+  const arcV = (u: number, v: number) => { let s = 0; let p = pos(u, 0); for (let i = 1; i <= N; i++) { const q = pos(u, (v * i) / N); s += len(sub(q, p)); p = q; } return s; };
+  b.surface(nu, nv, pos, (u, v) => (o.swapUV ? [arcV(u, v), -arcU(u, v)] : [arcU(u, v), -arcV(u, v)]), { slot, flip: o.flip, double: o.double, sway: o.sway, shell: o.shell });
+}
+
+/**
+ * 11h(B2): gem(c, r): a small turquoise ball (a pole cap or a bead): a
+ * sphere mapped flat from the front onto the turquoise gem in the middle of
+ * the crown_band decal (there is no turquoise tile). `squash` flattens it.
+ */
+export function gem(b: GeoBuilder, c: V3, r: number, o: { squash?: number; seg?: number } = {}): void {
+  const sq = o.squash ?? 1;
+  const seg = o.seg ?? 8;
+  const at = (u: number, v: number): V3 => {
+    const th = v * Math.PI, a = u * Math.PI * 2;
+    return [c[0] + Math.sin(th) * Math.sin(a) * r, c[1] + Math.cos(th) * r * sq, c[2] + Math.sin(th) * Math.cos(a) * r];
+  };
+  // The gem in crown_band (117×71): about u 0.45..0.55, v 0.14..0.29 (v = 0 at the image's top).
+  b.surface(seg, Math.max(4, seg - 2), at, (u, v) => {
+    const p = at(u, v);
+    return [0.45 + 0.1 * (0.5 + (0.5 * (p[0] - c[0])) / r), 0.14 + 0.15 * (0.5 - (0.5 * (p[1] - c[1])) / (r * sq))];
+  }, { slot: 'crown_band', mode: MODE_DECAL, closedU: true, flip: true });
+}
+
+/**
+ * 11h(B2): card(top, down, n, length, width, slot): a hanging strip (a
+ * feather or a tassel) from `top` along `down`, facing `n`, both sides. It
+ * sways from its top (put it in the feathers or cloth mesh). Feather decals
+ * have the tip at the image's top, so `tipDown` (default) flips v.
+ */
+export function card(b: GeoBuilder, top: V3, down: V3, n: V3, length: number, width: number, slot: SlotId, o: { tipDown?: boolean } = {}): void {
+  const d = norm(down);
+  const right = norm(cross(d, norm(n)));
+  const tipDown = o.tipDown ?? true;
+  b.surface(1, 4, (u, v) => add(top, add(mul(right, (u - 0.5) * width), mul(d, v * length))), (u, v) => [u, tipDown ? 1 - v : v],
+    { slot, mode: MODE_DECAL, double: true, sway: (_u, v) => v });
+}
+
+/**
+ * 11h(B2): strip(pts, across, width, slot): a band strip (band_blue, strip
+ * mode) along a polyline of centre points, `across(i)` the unit direction
+ * across it at each point (both sides are drawn).
+ */
+export function strip(b: GeoBuilder, pts: V3[], across: (i: number) => V3, width: number, slot: SlotId = 'band_blue'): void {
+  const n = pts.length - 1;
+  const cum = [0];
+  for (let i = 1; i <= n; i++) cum.push(cum[i - 1]! + len(sub(pts[i]!, pts[i - 1]!)));
+  const at = (u: number) => { const f = Math.min(n - 1e-9, u * n), i = Math.floor(f), t = f - i; return { p: lerp3(pts[i]!, pts[i + 1]!, t), a: norm(lerp3(across(i), across(i + 1), t)), s: cum[i]! + (cum[i + 1]! - cum[i]!) * t }; };
+  b.surface(n, 1, (u, v) => { const q = at(u); return add(q.p, mul(q.a, (0.5 - v) * width)); }, (u, v) => [at(u).s / width, v], { slot, mode: MODE_STRIP, flip: true, double: true });
+}
