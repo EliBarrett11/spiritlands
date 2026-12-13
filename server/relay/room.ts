@@ -9,7 +9,7 @@
 // The rules are in docs/prompts/stage-13-online-lobbies-and-four-tribes.md
 // (Parts 4 to 8) and the design in docs/notes/stage-13-relay.md.
 
-import type { Command, CommandPayload } from '../../src/sim/commands';
+import type { Command } from '../../src/sim/commands';
 import {
   AI_TAKEOVER_MS,
   CHAT_LINES,
@@ -44,10 +44,7 @@ import {
   type SumReport,
   type TribeStatus,
 } from '../../src/net/protocol';
-import { relayValidCommand } from './validate';
-
-// TODO(stage 13 merge): replace with `validCommand` from src/sim/commands.ts.
-const validCommand: (cmd: unknown) => cmd is CommandPayload = relayValidCommand;
+import { validCommand } from '../../src/sim/commands';
 
 /** What the room needs from a WebSocket. */
 export interface RelaySocket {
