@@ -37,8 +37,9 @@ const SEAM_BAND_MAX = 1.0;
 
 describe('stage 11g textures: every batch 1 texture', () => {
   it('has its raw art and is processed', () => {
-    expect(Object.keys(TILES).sort()).toEqual([...BATCH1_TILES].sort());
-    expect(Object.keys(DECALS).sort()).toEqual([...BATCH1_DECALS].sort());
+    // 11h(F): batch 2 is added on top (tests/tools/art11h.test.ts).
+    expect(Object.keys(TILES)).toEqual(expect.arrayContaining(BATCH1_TILES));
+    expect(Object.keys(DECALS)).toEqual(expect.arrayContaining(BATCH1_DECALS));
     for (const id of [...BATCH1_TILES, ...BATCH1_DECALS]) expect(existsSync(join(RAW, `${id}.png`)), id).toBe(true);
     for (const id of BATCH1_TILES) {
       expect(json.tiles[id]?.file, id).toBe(`tiles/${id}.png`);
@@ -155,8 +156,8 @@ describe('stage 11g textures: every batch 1 texture', () => {
       expect(lit / g.data.length, `${id} glow is the light, not the whole decal`).toBeLessThan(0.4);
       expect(outside, `${id} glow outside the decal`).toBe(0);
     }
-    // Nothing else is masked or glows.
-    for (const [id, e] of Object.entries(json.decals)) {
+    // No other batch 1 decal is masked or glows.
+    for (const [id, e] of Object.entries(json.decals).filter(([k]) => BATCH1_DECALS.includes(k))) {
       if (id !== 'banner_door') expect(e.mask, id).toBeUndefined();
       if (id !== 'window' && id !== 'lantern') expect(e.glow, id).toBeUndefined();
     }
