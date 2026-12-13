@@ -25,16 +25,38 @@ import * as THREE from 'three';
 
 export type V3 = [number, number, number];
 
-/** Texture slots: index = position here. The atlas (atlas.ts) packs them in this order. */
+/**
+ * Texture slots: index = position here (stored per vertex in aMat.x, so
+ * never reorder: only append). The atlas (atlas.ts) packs them all.
+ * 11h(F): batch 2 is appended after `dark`, so batch 1's indices (and the
+ * Lodge's buffers) are unchanged. See docs/notes/stage-11h-foundation.md.
+ */
 export const SLOTS = [
   'thatch', 'logs', 'bark', 'planks', 'rope', 'stones', 'band_blue',
   'thatch_fringe', 'banner_door', 'window', 'feather_blue', 'feather_teal', 'feather_cream', 'crown_band', 'lantern',
   'dark',
+  // 11h(F): batch 2 tiles...
+  'woven', 'stone_floor', 'standing_stone', 'clay', 'clay_hot', 'sand', 'cloth_blue', 'patchwork', 'wet_wood',
+  // ...and decals.
+  'banner_tall', 'canoe_top', 'crossed_spears', 'diamond_glyph', 'flame_cyan', 'pennant', 'spiral', 'spirit_eye', 'target', 'totem_face',
 ] as const;
 export type SlotId = (typeof SLOTS)[number];
 export const slotIndex = (id: SlotId): number => SLOTS.indexOf(id);
 /** Tiles repeat both ways; the rest are decals or strips. */
-export const TILE_SLOTS: readonly SlotId[] = ['thatch', 'logs', 'bark', 'planks', 'rope', 'stones', 'band_blue', 'dark'];
+export const TILE_SLOTS: readonly SlotId[] = [
+  'thatch', 'logs', 'bark', 'planks', 'rope', 'stones', 'band_blue', 'dark',
+  'woven', 'stone_floor', 'standing_stone', 'clay', 'clay_hot', 'sand', 'cloth_blue', 'patchwork', 'wet_wood',
+];
+/** Decals (mode MODE_DECAL, uv 0..1, v = 0 at the image's top). thatch_fringe is a strip (MODE_STRIP), not listed. */
+export const DECAL_SLOTS: readonly SlotId[] = [
+  'banner_door', 'window', 'feather_blue', 'feather_teal', 'feather_cream', 'crown_band', 'lantern',
+  'banner_tall', 'canoe_top', 'crossed_spears', 'diamond_glyph', 'flame_cyan', 'pennant', 'spiral', 'spirit_eye', 'target', 'totem_face',
+];
+/** Slots with a tribe mask (their royal-blue cloth takes the tribe colour). */
+export const MASK_SLOTS: readonly SlotId[] = ['band_blue', 'banner_door', 'cloth_blue', 'patchwork', 'banner_tall', 'pennant'];
+/** Slots with a glow map: warm firelight, or (GLOW_SELF_SLOTS) their own cyan colour. Glows from dusk. */
+export const GLOW_SLOTS: readonly SlotId[] = ['window', 'lantern', 'clay_hot', 'flame_cyan', 'spiral', 'totem_face', 'diamond_glyph'];
+export const GLOW_SELF_SLOTS: readonly SlotId[] = ['flame_cyan', 'spiral', 'totem_face', 'diamond_glyph'];
 
 export const MODE_TILE = 0;
 export const MODE_STRIP = 1;
@@ -200,6 +222,7 @@ export class GeoBuilder {
 
   /** Flat-shaded triangles (stones): each face its own normal; UVs by the face's main axis (box mapping, in steps). */
   faceted(tris: V3[][], slot: SlotId): void {
+    // Winding: counter-clockwise seen from outside (the normal is (c - a) × (d - a)).
     const b = this.buf[this.part.mesh];
     const s = slotIndex(slot);
     for (const [a, c, d] of tris) {
@@ -595,4 +618,23 @@ export function featherFan(
     tips.push(pt(1));
   }
   return { tips };
+}
+
+/**
+ * 11h(F): box(min, max, slot): an axis-aligned box (flat shaded, tiled UVs
+ * in steps by box mapping, like the stones). `open` leaves faces out
+ * ('bottom' by default: it stands on something). For plinths, walls, crates.
+ */
+export function box(b: GeoBuilder, min: V3, max: V3, slot: SlotId, o: { open?: ('top' | 'bottom' | 'front' | 'back' | 'left' | 'right')[] } = {}): void {
+  const [x0, y0, z0] = min, [x1, y1, z1] = max;
+  const open = new Set(o.open ?? ['bottom']);
+  const q = (a: V3, c: V3, d: V3, e: V3): V3[][] => [[a, c, d], [a, d, e]];
+  const tris: V3[][] = [];
+  if (!open.has('top')) tris.push(...q([x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0]));
+  if (!open.has('bottom')) tris.push(...q([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]));
+  if (!open.has('front')) tris.push(...q([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]));
+  if (!open.has('back')) tris.push(...q([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]));
+  if (!open.has('right')) tris.push(...q([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]));
+  if (!open.has('left')) tris.push(...q([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]));
+  b.faceted(tris, slot);
 }

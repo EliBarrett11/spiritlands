@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 // Stage 11g (T): the v7 building textures for the modelled buildings.
 //
-// Reads Elliott's batch 1 art in art/raw/v7/ (tiles and decals on magenta)
-// and writes small, palette-matched, pixel-art textures to
-// public/assets/buildings7/:
+// Reads Elliott's art in art/raw/v7/ (batch 1, the Lodge trial, and batch 2,
+// stage 11h: everything else; tiles and decals on magenta) and writes small,
+// palette-matched, pixel-art textures to public/assets/buildings7/:
 //   tiles/<id>.png          tileable on both axes (band_blue: left to right)
 //   tiles/<id>_preview.png  the tile repeated 2×2, to check the seams
 //   decals/<id>.png         RGBA, magenta keyed out, trimmed
-//   glow/<id>.png           window, lantern: how strongly each texel glows (grey)
-//   mask/<id>.png           band_blue, banner_door: 255 = take the tribe colour
+//   glow/<id>.png           how strongly each texel glows (grey): window,
+//                           lantern, clay_hot (warm); flame_cyan, spiral,
+//                           totem_face, diamond_glyph (their own cyan colour)
+//   mask/<id>.png           255 = take the tribe colour: band_blue, banner_door,
+//                           cloth_blue, patchwork, banner_tall, pennant
 //   textures.json           palette, sizes and the files above
 //
 // Every step is plain JS on float buffers (sharp only reads and writes PNGs),
@@ -51,6 +54,26 @@ export const TILES = {
   rope: { size: [64, 64] },
   stones: { size: [128, 128] },
   band_blue: { size: [128, 64], band: true, mask: true },
+  // 11h(F): batch 2. `tone` moves the tile's mean colour to [r, g, b] (each
+  // channel scaled), before the palette step.
+  woven: { size: [128, 128] },
+  stone_floor: { size: [128, 128] },
+  standing_stone: { size: [128, 128] },
+  // Plain clay: darker and browner than clay_hot, so the Ember Lodge's cracked hot walls stand out (raw mean 220, 105, 32).
+  clay: { size: [128, 128], tone: [148, 84, 50] },
+  // The glowing cracks glow (the 'ember' rule); its clay stays as painted.
+  // Only the middle half of the art (cracks twice as thick per texel; they vanish at full size), glow ×2.5 after the shrink.
+  clay_hot: { size: [128, 128], glow: 'ember', zoom: 0.5, glowGain: 2.5 },
+  // The War Lodge's yard: toned 55% of the way from the art (224, 136, 59)
+  // to the planet's dry earth (tex_earth's mean 157, 72, 26 × the terrain
+  // shader's earth tint 0.86, 0.84, 0.86 = 135, 60, 22), so it doesn't glare.
+  sand: { size: [128, 128], tone: [175, 94, 39] },
+  cloth_blue: { size: [128, 128], mask: true },
+  patchwork: { size: [128, 128], mask: true, periodic: true },
+  // Wet stilts: the weed line is at the bottom of the art, so a post whose
+  // uv starts at 0 at its foot (kit tube) has weeds at its foot, repeating
+  // every 0.6 steps up.
+  wet_wood: { size: [128, 128], blend: 0.2 },
 };
 
 /**
@@ -73,6 +96,45 @@ export const DECALS = {
   feather_cream: { steps: 0.4, by: 'h' },
   crown_band: { steps: 0.55, by: 'w' },
   lantern: { steps: 0.36, by: 'h', glow: [0.05, 0.26, 0.95, 0.55] },
+  // 11h(F): batch 2, at the sizes the parts lists want after the door rule (about ×0.8 of the draft).
+  //   banner_tall: 0.5 tall (Ember Lodge corners, War Lodge back door, the totem's back, the balloon deck's rail).
+  //   canoe_top: 1.1 long, bow at the top of the image (the Dock's waiting canoe).
+  //   crossed_spears: 0.5 wide (over the War Lodge's back door).
+  //   diamond_glyph: 0.2 wide (on each standing stone).
+  //   flame_cyan: 0.4 tall (the Spirit Circle's altar).
+  //   pennant: 0.4 wide (the Tower's pole).
+  //   spiral: 0.3 wide (the totem's back).
+  //   spirit_eye: 0.4 wide (the Truthsinger Lodge's back wall).
+  //   target: 0.35 wide (the War Lodge's yard, stand included).
+  //   totem_face: 0.32 wide (the great totem's front).
+  // `glow`: a box (fractions of the trimmed art) for the warm rule, or a rule
+  // name over the whole art; `glowSelf`: the glow takes the texel's own
+  // colour (cyan), not the warm firelight.
+  banner_tall: { steps: 0.5, by: 'h', mask: true },
+  canoe_top: { steps: 1.1, by: 'h' },
+  crossed_spears: { steps: 0.5, by: 'w' },
+  diamond_glyph: { steps: 0.2, by: 'w', glow: 'cyan', glowSelf: true },
+  flame_cyan: { steps: 0.4, by: 'h', glow: 'flame', glowSelf: true },
+  pennant: { steps: 0.4, by: 'w', mask: true },
+  spiral: { steps: 0.3, by: 'w', glow: 'cyan', glowSelf: true },
+  spirit_eye: { steps: 0.4, by: 'w' },
+  target: { steps: 0.35, by: 'w' },
+  totem_face: { steps: 0.32, by: 'w', glow: 'cyan', glowSelf: true },
+};
+
+/**
+ * Glow rules (11h): which pixels glow and how strongly, from colour and
+ * brightness (lum 0..1). A pixel's glow is smoothstep(lum0, lum1, lum).
+ *   warm:  firelight (the batch 1 rule): red ≥ 190, green ≥ 60, blue ≤ green, hue 12 to 62°.
+ *   ember: clay_hot's cracks: bright yellow-orange (red ≥ 235, green ≥ 120), hue 15 to 62°, well above the clay.
+ *   cyan:  turquoise spirit light (eyes, gems, the spiral's groove): hue 165 to 200°, green and blue ≥ 150, the bright cores only.
+ *   flame: the cyan flame: all of it, by brightness.
+ */
+export const GLOW_RULES = {
+  warm: { test: (r, g, b, hh) => r >= 190 && g >= 60 && b <= g && hh >= 12 && hh <= 62, lum: [0.35, 0.85] },
+  ember: { test: (r, g, b, hh) => r >= 235 && g >= 120 && b <= g && hh >= 15 && hh <= 62, lum: [0.6, 0.85] },
+  cyan: { test: (r, g, b, hh) => g >= 150 && b >= 150 && hh >= 165 && hh <= 200, lum: [0.55, 0.85] },
+  flame: { test: (r, g, b, hh) => g >= 90 && b >= 90 && hh >= 160 && hh <= 205, lum: [0.3, 0.75] },
 };
 
 // ---------------------------------------------------------------------------
@@ -456,8 +518,11 @@ function hue(r, g, b) {
  * edge of the pane about half. Returns a float image with the glow in every
  * channel (alpha from the art).
  */
-export function glowMap(img, box, bounds) {
+export function glowMap(img, box, bounds, rule = 'warm') {
   const { w, h, data } = img;
+  box = box ?? [0, 0, 1, 1];
+  bounds = bounds ?? { x: 0, y: 0, w, h };
+  const R = GLOW_RULES[rule];
   const bx0 = bounds.x + box[0] * bounds.w, bx1 = bounds.x + box[2] * bounds.w;
   const by0 = bounds.y + box[1] * bounds.h, by1 = bounds.y + box[3] * bounds.h;
   const out = makeF(w, h);
@@ -468,7 +533,7 @@ export function glowMap(img, box, bounds) {
       let v = 0;
       if (data[p + 3] >= 128 && x >= bx0 && x < bx1 && y >= by0 && y < by1) {
         const hh = hue(r, g, b);
-        if (r >= 190 && g >= 60 && b <= g && hh >= 12 && hh <= 62) v = smooth(((0.3 * r + 0.59 * g + 0.11 * b) / 255 - 0.35) / 0.5) * 255;
+        if (R.test(r, g, b, hh)) v = smooth(((0.3 * r + 0.59 * g + 0.11 * b) / 255 - R.lum[0]) / (R.lum[1] - R.lum[0])) * 255;
       }
       out.data[p] = out.data[p + 1] = out.data[p + 2] = v;
       out.data[p + 3] = data[p + 3];
@@ -540,6 +605,50 @@ function bandPeriod(img) {
   return best[0];
 }
 
+/** 11h(F): the same seam blend makeTileable gave a tile (its chosen shift), on another image of the same size (a glow map). */
+function blendLike(img, shift, { x = true, y = true, blend = SEAM_BLEND } = {}) {
+  const { w, h, data } = img;
+  const half = blend / 2;
+  const out = makeF(w, h);
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      const mx = x ? 1 - smooth(Math.min(i + 0.5, w - i - 0.5) / (half * w)) : 0;
+      const my = y ? 1 - smooth(Math.min(j + 0.5, h - j - 0.5) / (half * h)) : 0;
+      const m = Math.max(mx, my);
+      const o = (j * w + i) * 4, s = (((j + shift[1]) % h) * w + ((i + shift[0]) % w)) * 4;
+      for (let c = 0; c < 4; c++) out.data[o + c] = data[o + c] * (1 - m) + data[s + c] * m;
+    }
+  }
+  return out;
+}
+
+function rollF(img, dx, dy) {
+  const out = makeF(img.w, img.h);
+  for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) {
+    const s = (((y + dy) % img.h) * img.w + ((x + dx) % img.w)) * 4, o = (y * img.w + x) * 4;
+    for (let c = 0; c < 4; c++) out.data[o + c] = img.data[s + c];
+  }
+  return out;
+}
+
+function transposeF(img) {
+  const out = makeF(img.h, img.w);
+  for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) {
+    const s = (y * img.w + x) * 4, o = (x * img.h + y) * 4;
+    for (let c = 0; c < 4; c++) out.data[o + c] = img.data[s + c];
+  }
+  return out;
+}
+
+/** 11h(F): scales each channel so the image's mean colour becomes `target` (in place; the texture's own variation is kept). */
+export function toneTo(img, target) {
+  const m = [0, 0, 0];
+  const n = img.w * img.h;
+  for (let p = 0; p < img.data.length; p += 4) for (let c = 0; c < 3; c++) m[c] += img.data[p + c];
+  const k = m.map((v, c) => target[c] / Math.max(1e-6, v / n));
+  for (let p = 0; p < img.data.length; p += 4) for (let c = 0; c < 3; c++) img.data[p + c] = clamp255(img.data[p + c] * k[c]);
+}
+
 // ---------------------------------------------------------------------------
 // The pipeline
 
@@ -555,13 +664,41 @@ async function processTile(id, spec, match) {
     const k = Math.max(1, Math.min(Math.floor(src.w / period), Math.round(want / period)));
     const cw = Math.round(k * period);
     cropBox = { x: Math.floor((src.w - cw) / 2), y: 0, w: cw, h: src.h, period, repeats: k };
+  } else if (spec.periodic) {
+    // 11h(F): a strongly periodic tile (patchwork's checks): a whole number of
+    // pattern repeats on each axis from the middle, so the wrap lands on a
+    // repeat instead of halfway through a square.
+    const px = bandPeriod(src);
+    const py = bandPeriod(transposeF(src));
+    const kx = Math.max(1, Math.floor(src.w / px)), ky = Math.max(1, Math.floor(src.h / py));
+    const cw = Math.round(kx * px), ch = Math.round(ky * py);
+    cropBox = { x: Math.floor((src.w - cw) / 2), y: Math.floor((src.h - ch) / 2), w: cw, h: ch, period: `${px}×${py}`, repeats: `${kx}×${ky}` };
   } else {
-    const s = Math.min(src.w, src.h);
+    // `zoom` < 1 keeps only the middle share (bigger features per texel: clay_hot's thin cracks).
+    const s = Math.round(Math.min(src.w, src.h) * (spec.zoom ?? 1));
     cropBox = { x: Math.floor((src.w - s) / 2), y: Math.floor((src.h - s) / 2), w: s, h: s };
   }
   const small = areaResize(cropF(src, cropBox.x, cropBox.y, cropBox.w, cropBox.h), W, H);
+  if (spec.tone) toneTo(small, spec.tone);
+  // A tile's glow is found on the full-size art (thin cracks vanish in the shrink), shrunk and
+  // strengthened (glowGain), then given the same seam blend as the colour.
+  let glowSmall = null;
+  if (spec.glow) {
+    glowSmall = areaResize(cropF(glowMap(src, null, null, spec.glow), cropBox.x, cropBox.y, cropBox.w, cropBox.h), W, H);
+    for (let p = 0; p < glowSmall.data.length; p += 4) for (let c = 0; c < 3; c++) glowSmall.data[p + c] = clamp255(glowSmall.data[p + c] * (spec.glowGain ?? 1));
+  }
   const before = spec.band ? [seamRatio(small, 0)] : [seamRatio(small, 0), seamRatio(small, 1)];
   const tiled = makeTileable(small, { x: true, y: !spec.band, blend: spec.blend });
+  if (spec.periodic) {
+    // Roll by a quarter of a repeat (half a check), so the wrap runs through
+    // the middle of a row of checks, not along their hard edges (a pure roll:
+    // the tile repeats exactly as before).
+    const rx = Math.round(W / (cropBox.w / Number.parseFloat(cropBox.period)) / 4);
+    const ry = Math.round(H / (cropBox.h / Number.parseFloat(cropBox.period.split('×')[1])) / 4);
+    tiled.img = rollF(tiled.img, rx, ry);
+    tiled.shift = [tiled.shift[0], tiled.shift[1]];
+    cropBox.roll = [rx, ry];
+  }
   const out = quantize(tiled.img, match);
   const entry = { file: `tiles/${id}.png`, size: [W, H] };
   let maskInfo = null;
@@ -569,6 +706,22 @@ async function processTile(id, spec, match) {
     maskInfo = tribeMask(out);
     await writePng(maskInfo.mask, join(OUT, `mask/${id}.png`), 1);
     entry.mask = `mask/${id}.png`;
+  }
+  let glowCount = -1, glowImgT = null;
+  if (spec.glow) {
+    // 11h(F): from the tileable float tile (before the palette step), so the glow wraps with it.
+    const g = blendLike(glowSmall, tiled.shift, { x: true, y: !spec.band, blend: spec.blend });
+    const glow = { w: W, h: H, data: new Uint8ClampedArray(W * H * 4) };
+    glowCount = 0;
+    for (let p = 0; p < g.data.length; p += 4) {
+      const v = Math.round(clamp255(g.data[p]));
+      glow.data[p] = glow.data[p + 1] = glow.data[p + 2] = v;
+      glow.data[p + 3] = 255;
+      if (v > 64) glowCount++;
+    }
+    await writePng(glow, join(OUT, `glow/${id}.png`), 1);
+    entry.glow = `glow/${id}.png`;
+    glowImgT = glow;
   }
   const after = spec.band ? [seamRatio(out, 0)] : [seamRatio(out, 0), seamRatio(out, 1)];
   if (spec.band) entry.wrap = 'x';
@@ -582,14 +735,18 @@ async function processTile(id, spec, match) {
   await writePng(repeat(out, 2, 2), join(OUT, `tiles/${id}_preview.png`), 3);
   const notes = [`crop ${cropBox.w}×${cropBox.h}${cropBox.period ? ` (${cropBox.repeats} repeats of ${cropBox.period} px)` : ''}`, `shift ${tiled.shift.join(',')}`];
   if (maskInfo) notes.push(`${maskInfo.count} tribe texels`);
-  return { entry, out, notes, mask: maskInfo?.mask };
+  if (glowCount >= 0) notes.push(`${glowCount} glowing texels`);
+  if (spec.tone) notes.push(`toned to ${spec.tone.join(',')}`);
+  return { entry, out, notes, mask: maskInfo?.mask, glow: glowImgT };
 }
 
 async function processDecal(id, spec, match) {
   const keyed = keyMagenta(await loadImage(join(RAW7, `${id}.png`)));
   const b = alphaBounds(keyed);
   let src = cropF(toFloat(keyed), b.x, b.y, b.w, b.h);
-  let glowSrc = spec.glow ? cropF(glowMap(keyed, spec.glow, b), b.x, b.y, b.w, b.h) : null;
+  const glowBox = Array.isArray(spec.glow) ? spec.glow : null;
+  const glowRule = typeof spec.glow === 'string' ? spec.glow : 'warm';
+  let glowSrc = spec.glow ? cropF(glowMap(keyed, glowBox, b, glowRule), b.x, b.y, b.w, b.h) : null;
   if (spec.wrapX) {
     // The fringe's ends curl in; keep its straight middle (the middle 80%).
     const cut = Math.round(src.w * 0.1);
@@ -626,6 +783,7 @@ async function processDecal(id, spec, match) {
     }
     await writePng(glow, join(OUT, `glow/${id}.png`), 1);
     entry.glow = `glow/${id}.png`;
+    if (spec.glowSelf) entry.glowColour = 'self';
     glowImg = glow;
     notes.push(`${lit} glowing texels`);
   }
@@ -676,10 +834,12 @@ async function contactSheet(results, path) {
   for (const r of Object.values(results.tiles)) {
     items.push({ img: repeat(r.out, 3, r.entry.wrap === 'x' ? 1 : 3), S: 2 });
     if (r.mask) items.push({ img: repeat(tinted(r.out, r.mask.data), 3, 1), S: 2 });
+    if (r.glow) items.push({ img: r.glow, S: 2 });
   }
   for (const r of Object.values(results.decals)) {
-    const S = r.out.h < 40 && r.out.w < 60 ? 8 : 6;
-    items.push({ img: wrapIf(onChecker(r.out), r.entry.wrap === 'x'), S: r.entry.wrap === 'x' ? 4 : S, row: true });
+    // 11h(F): bigger decals at a smaller zoom, so the sheet's rows still fit.
+    const S = Math.max(1, Math.min(8, Math.floor(240 / Math.max(r.out.w, r.out.h))));
+    items.push({ img: wrapIf(onChecker(r.out), r.entry.wrap === 'x'), S: r.entry.wrap === 'x' ? 1 : S, row: true });
     if (r.mask) items.push({ img: onChecker(tinted(r.out, r.mask.data)), S });
     if (r.glow) items.push({ img: r.glow, S });
   }
@@ -707,7 +867,7 @@ function wrapIf(img, on) {
 }
 
 export async function art7({ sheet } = {}) {
-  if (!existsSync(RAW7)) throw new Error('art/raw/v7/ is missing: Elliott\'s batch 1 textures are needed');
+  if (!existsSync(RAW7)) throw new Error('art/raw/v7/ is missing: Elliott\'s v7 textures are needed');
   const t0 = Date.now();
   const palette = await buildPalette();
   if (palette.length !== PALETTE_SIZE) throw new Error(`palette has ${palette.length} colours, not ${PALETTE_SIZE}`);

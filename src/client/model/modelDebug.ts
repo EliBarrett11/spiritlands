@@ -13,6 +13,10 @@
 // &w=1280&h=800 (the canvas, css px) &anim=1 (keep animating).
 //
 // window.model11g: { ready, render(), set(o), measure(frames), info }.
+//
+// 11h(F): &building=<id> (any registry id, registry.ts; default lodge) shows
+// that building's model beside its painted 11f shape and its v6 painting
+// (inset); window.model11g.set({ building }) switches it (scripts/model11h.cjs).
 
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -26,7 +30,9 @@ import { SunShadow } from '../sunShadow';
 import { drawScaleOf } from '../buildingScale';
 import { loadLibrary6, ensureType, type Type6 } from '../proxy/library';
 import { ShapesView, type ShapePlacement } from '../proxy/shapesView';
-import { buildLodge, KIN_H, type LodgeModel } from './lodge';
+import { KIN_H } from './lodge';
+import type { BuildingModel } from './building';
+import { MODEL_IDS, modelEntry, modelFootprint } from './registry';
 import { loadModelAtlas, type ModelAtlas } from './atlas';
 import {
   applyPixelLook, createOccluderNormalMaterial, MODEL_LAYER, ModelOutlinePass, modelMesh, PIXEL_LOOK, setHalfRes,
@@ -39,8 +45,12 @@ const CELL = (PLANET_RADIUS * Math.PI) / 2 / (PLANET_N - 1);
 /** The game's camera distance at the start (game.ts START_DIST) and the globe camera's zoom range. */
 const START_DIST = 55;
 const MIN_DIST = 4.5, MAX_DIST = 420;
-/** The two Lodges' centres (steps from the middle). */
-const GAP = 1.75;
+/** The two buildings' centres are ±gap steps from the middle (1.75 for the Lodge; 11h: wider for wider buildings). */
+const gapOf = (id: string) => { const f = modelFootprint(id); return Math.max(1.75, Math.max(f[0], f[1]) / 2 + 0.25); };
+/** 11h(F): the painted 11f shapes' picture width in cells (entityView's families), for their in-game size. */
+const PAINT_CELLS: Record<string, number> = {
+  lodge: 2.75, spear_lodge: 3.9, ember_lodge: 2.8, truth_lodge: 2.85, shade_lodge: 3.3, tower: 1.75, campfire: 1.95, dock: 2.7, balloon_lodge: 3.9, spirit_circle: 3,
+};
 
 const SUNS: Record<string, THREE.Vector3> = {
   noon: new THREE.Vector3(0.45, 0.85, 0.3).normalize(),
@@ -56,20 +66,22 @@ function pitchFor(dist: number): number {
 }
 
 const groundMaterial = () => new THREE.ShaderMaterial({
-  uniforms: { ...lighting },
+  uniforms: { ...lighting, uGap: { value: 1.75 * CELL }, uPatch: { value: 1.25 * CELL } },
   vertexShader: /* glsl */ `
     varying vec3 vWorld;
     void main() { vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
   fragmentShader: /* glsl */ `
     ${COMMON}
     varying vec3 vWorld;
+    uniform float uGap;
+    uniform float uPatch;
     void main() {
       vec3 up = normalize(vWorld);
       float nz = vnoise(vWorld * 1.7) * 0.6 + vnoise(vWorld * 6.0) * 0.4;
       vec3 albedo = mix(vec3(0.16, 0.24, 0.07), vec3(0.3, 0.36, 0.12), nz);
       // A worn earth patch under each footprint.
-      float d = min(length(vWorld.xz - vec2(${(-GAP * CELL).toFixed(3)}, 0.0)), length(vWorld.xz - vec2(${(GAP * CELL).toFixed(3)}, 0.0)));
-      albedo = mix(vec3(0.33, 0.25, 0.16) * (0.85 + 0.3 * nz), albedo, smoothstep(${(1.25 * CELL).toFixed(3)}, ${(1.6 * CELL).toFixed(3)}, d));
+      float d = min(length(vWorld.xz - vec2(-uGap, 0.0)), length(vWorld.xz - vec2(uGap, 0.0)));
+      albedo = mix(vec3(0.33, 0.25, 0.16) * (0.85 + 0.3 * nz), albedo, smoothstep(uPatch, uPatch * 1.28, d));
       vec3 c = shadeFull(albedo, up, up, 1.0, sunShadowMap(vWorld, up)) + albedo * fxPointLights(vWorld, up);
       gl_FragColor = vec4(c, 1.0);
       #include <tonemapping_fragment>
@@ -80,6 +92,8 @@ const groundMaterial = () => new THREE.ShaderMaterial({
 export interface ModelDebugSettings {
   yaw: number; dist: number; pitch: number; sun: string; tribe: number; progress: number; painted: boolean; time: number;
   kin: boolean; crisp: boolean; stepped: boolean; outline: number; half: boolean; shadows: boolean; tps: number;
+  /** 11h(F): the registry id shown. */
+  building: string;
 }
 
 export async function startModelDebug(app: HTMLElement): Promise<void> {
@@ -90,20 +104,24 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
     progress: num('progress', 1), kin: params.get('kin') !== '0', painted: params.get('painted') !== '0', time: num('time', 3),
     crisp: params.get('crisp') !== '0', stepped: params.get('stepped') !== '0', outline: num('outline', 1),
     half: params.get('half') === '1', shadows: params.get('shadows') !== '0', tps: num('tps', TEXELS_PER_STEP),
+    building: params.get('building') ?? 'lodge',
   };
+  let GAP = gapOf(S.building);
   document.body.style.cssText = 'margin:0;background:#15171c;overflow:hidden';
   app.style.cssText = 'position:relative';
   const W = num('w', 1280), H = num('h', 800);
   const head = document.createElement('div');
   head.style.cssText = 'position:absolute;left:8px;top:6px;font:12px monospace;color:#dde;z-index:2;text-shadow:0 1px 2px #000';
-  head.textContent = 'loading the Modelled Lodge...';
+  head.textContent = `loading the modelled ${S.building}...`;
   app.append(head);
 
   // Elliott's v6 front painting, for reference (the Flat look's picture).
+  const inset = Object.assign(document.createElement('img'), { title: 'v6 front painting' });
+  const setInset = () => { inset.src = `${ASSET_BASE}sprites/${modelEntry(S.building).paintingId}_v6.png`; };
+  setInset();
   if (params.get('inset') !== '0') {
-    const ref = Object.assign(document.createElement('img'), { src: `${ASSET_BASE}sprites/lodge_v6.png`, title: 'v6 front painting' });
-    ref.style.cssText = 'position:absolute;right:8px;bottom:8px;height:200px;z-index:2;background:#0006;border:1px solid #fff3';
-    app.append(ref);
+    inset.style.cssText = 'position:absolute;right:8px;bottom:8px;height:200px;z-index:2;background:#0006;border:1px solid #fff3';
+    app.append(inset);
   }
   const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -128,12 +146,18 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80, 1, 1).rotateX(-Math.PI / 2), groundMaterial());
   ground.position.set(0, R, 0);
   scene.add(ground);
+  {
+    const gm = ground.material as THREE.ShaderMaterial;
+    gm.uniforms.uGap!.value = GAP * CELL;
+    gm.uniforms.uPatch!.value = (Math.max(...modelFootprint(S.building)) / 2) * 0.833 * CELL;
+  }
 
   // The Modelled Lodge.
   const atlas: ModelAtlas = await loadModelAtlas();
   useAtlas(atlas);
   const t0 = performance.now();
-  let model: LodgeModel = buildLodge(num('seed', 1));
+  let seed = num('seed', 1);
+  let model: BuildingModel = modelEntry(S.building).build(seed);
   const buildMs = performance.now() - t0;
   const modelled = new THREE.Group();
   modelled.position.set(-GAP * CELL, R, 0);
@@ -145,16 +169,23 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
   // The painted 11f Lodge (Shapes look), at its in-game size.
   const lib = await loadLibrary6();
   const shapes = new ShapesView(lib);
-  const t6: Type6 | undefined = lib.get('lodge');
+  let t6: Type6 | undefined;
   scene.add(shapes.group);
-  if (t6) {
-    await new Promise<void>((resolve) => {
-      const poll = () => (ensureType(t6, shapes.lod, shapes.relief()) || t6.state[shapes.lod] === 'failed' ? resolve() : setTimeout(poll, 100));
-      poll();
-    });
-  }
   // EntityView.drawBuilding: world per frame px = cells × cell × draw scale / structPx (LODGE_FAMILY.cells 2.75, atlas structPx 320).
-  const perPx = (2.75 * CELL * drawScaleOf('lodge')) / 320;
+  let perPx = 0;
+  const loadPainted = async () => {
+    const id = modelEntry(S.building).paintingId;
+    t6 = lib.get(id);
+    perPx = ((PAINT_CELLS[id] ?? 2.75) * CELL * drawScaleOf(id)) / 320;
+    const t = t6;
+    if (t) {
+      await new Promise<void>((resolve) => {
+        const poll = () => (ensureType(t, shapes.lod, shapes.relief()) || t.state[shapes.lod] === 'failed' ? resolve() : setTimeout(poll, 100));
+        poll();
+      });
+    }
+  };
+  await loadPainted();
 
   // Kin standing in the doorways: camera-facing quads (so they can hide the outline behind them).
   const kinTex = await new THREE.TextureLoader().loadAsync(`${ASSET_BASE}sprites/kin_idle.png`).catch(() => null);
@@ -188,11 +219,13 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
     }
     shapes.end();
     // Kin in each doorway (a little in front of the opening), facing the camera.
-    const door = model.anchors.door;
+    // 11h(F): a building with no door has its Kin beside the front, on the sim's door node line.
+    const fp = model.size.footprint;
+    const door = model.anchors.door ?? [model.anchors.doorNode?.[0] ?? 0, 0, Math.min(fp[1] / 2 + 0.1, model.anchors.doorNode?.[2] ?? fp[1] / 2 + 0.1)];
     const d = new THREE.Vector3(door[0], 0, door[2] + 0.06).applyAxisAngle(new THREE.Vector3(0, 1, 0), a);
     kins[0]!.position.set(-GAP * CELL + d.x * CELL, R, d.z * CELL);
     // The painted Lodge's door: about 0.9 steps in front of its middle at draw scale 0.75.
-    const dp = new THREE.Vector3(0, 0, 0.95).applyAxisAngle(new THREE.Vector3(0, 1, 0), a);
+    const dp = new THREE.Vector3(0, 0, S.building === 'lodge' ? 0.95 : fp[1] * 0.35).applyAxisAngle(new THREE.Vector3(0, 1, 0), a);
     kins[1]!.position.set(GAP * CELL + dp.x * CELL, R, dp.z * CELL);
     kins[0]!.visible = S.kin;
     kins[1]!.visible = S.painted && S.kin;
@@ -202,8 +235,8 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
       k.quaternion.copy(camera.quaternion);
       k.rotation.set(0, Math.atan2(camera.position.x - k.position.x, camera.position.z - k.position.z), 0);
     }
-    lantern.set(...model.anchors.lantern).multiplyScalar(1);
-    modelled.localToWorld(lantern);
+    const la = model.anchors.lanterns[0];
+    if (la) { lantern.set(la[0], la[1], la[2]); modelled.localToWorld(lantern); }
   };
 
   const placeCamera = () => {
@@ -240,7 +273,7 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
     lighting.uTime.value = S.time;
     // The lantern's light pool from dusk (G wires the same anchor into the game's light pool).
     const dusk = 1 - THREE.MathUtils.smoothstep(sd.y, -0.12, 0.28);
-    if (dusk > 0.01 && S.progress >= 1) {
+    if (dusk > 0.01 && S.progress >= 1 && model.anchors.lanterns.length) {
       lighting.uFxLightPos.value[0]!.set(lantern.x, lantern.y, lantern.z, 1.6 * CELL);
       lighting.uFxLightCol.value[0]!.set(1.0 * dusk, 0.62 * dusk, 0.28 * dusk, 1);
       lighting.uFxLightCount.value = 1;
@@ -268,11 +301,26 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
     return (performance.now() - t) / frames;
   };
 
-  const rebuild = (seed: number) => {
-    model = buildLodge(seed);
+  const rebuild = (sd: number) => {
+    seed = sd;
+    model = modelEntry(S.building).build(seed);
     meshes[0]!.geometry = model.solid;
     meshes[1]!.geometry = model.feathers;
     meshes[2]!.geometry = model.cloth;
+  };
+  // 11h(F): another registry building (its model, painted shape, inset, spacing and ground patch).
+  const setBuilding = async (id: string) => {
+    if (id === S.building) return;
+    S.building = id;
+    rebuild(seed);
+    GAP = gapOf(id);
+    modelled.position.set(-GAP * CELL, R, 0);
+    const gm = ground.material as THREE.ShaderMaterial;
+    gm.uniforms.uGap!.value = GAP * CELL;
+    gm.uniforms.uPatch!.value = (Math.max(...modelFootprint(id)) / 2) * 0.833 * CELL;
+    setInset();
+    await loadPainted();
+    describeInfo();
   };
 
   // The panel.
@@ -315,20 +363,32 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
   check('stepped light', 'stepped');
   check('half resolution', 'half');
   check('sun shadows', 'shadows');
-  check('painted 11f Lodge', 'painted');
+  check('painted 11f shape', 'painted');
+  select('building', MODEL_IDS.map((id) => [id, id] as [string, string]), () => S.building, () => undefined);
+  {
+    const sel = panel.querySelectorAll('select');
+    const bs = sel[sel.length - 1]!;
+    bs.onchange = () => { void setBuilding(bs.value).then(render); };
+  }
   const ms = document.createElement('button');
   ms.textContent = 'measure frame time';
   ms.onclick = () => { ms.textContent = `${measure(20).toFixed(1)} ms/frame`; };
   panel.append(ms);
 
-  const info = {
-    atlas: atlas.source, atlasSize: [atlas.width, atlas.height], buildMs,
-    vertices: [model.solid, model.feathers, model.cloth].map((g) => g.getAttribute('position').count),
-    triangles: [model.solid, model.feathers, model.cloth].map((g) => (g.getIndex()?.count ?? 0) / 3),
-    size: model.size, anchors: model.anchors, cell: CELL,
+  const info: Record<string, unknown> = {};
+  const describeInfo = () => {
+    Object.assign(info, {
+      building: S.building, placeholder: !!modelEntry(S.building).placeholder,
+      atlas: atlas.source, atlasSize: [atlas.width, atlas.height], buildMs,
+      vertices: [model.solid, model.feathers, model.cloth].map((g) => g.getAttribute('position').count),
+      triangles: [model.solid, model.feathers, model.cloth].map((g) => (g.getIndex()?.count ?? 0) / 3),
+      size: model.size, anchors: model.anchors, cell: CELL,
+    });
+    const v = (info.vertices as number[]).reduce((a, b) => a + b, 0), t = (info.triangles as number[]).reduce((a, b) => a + b, 0);
+    head.textContent = `Modelled ${S.building}${info.placeholder ? ' (TODO 11h: placeholder)' : ''} (left) vs painted 11f (right). atlas: ${atlas.source} ${atlas.width}x${atlas.height}; ` +
+      `${v} verts, ${t} tris; ${model.size.eaves !== undefined ? `eaves ${model.size.eaves.toFixed(2)}, ` : ''}height ${model.size.height.toFixed(2)} steps`;
   };
-  head.textContent = `Modelled Lodge (left) vs painted 11f Lodge (right). atlas: ${info.atlas} ${atlas.width}x${atlas.height}; ` +
-    `${info.vertices.reduce((a, b) => a + b, 0)} verts, ${info.triangles.reduce((a, b) => a + b, 0)} tris; eaves ${model.size.eaves.toFixed(2)}, height ${model.size.height.toFixed(2)} steps`;
+  describeInfo();
 
   render();
   if (params.get('anim') === '1') {
@@ -338,7 +398,14 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
   (window as unknown as { model11g: unknown }).model11g = {
     ready: true,
     render,
-    set: (o: Partial<ModelDebugSettings> & { seed?: number }) => { if (o.seed !== undefined) rebuild(o.seed); Object.assign(S, o); render(); },
+    // 11h(F): set({ building }) is async (it loads the painted shape): await it.
+    set: async (o: Partial<ModelDebugSettings> & { seed?: number }) => {
+      const { building, ...rest } = o;
+      if (building !== undefined) await setBuilding(building);
+      if (o.seed !== undefined) rebuild(o.seed);
+      Object.assign(S, rest);
+      render();
+    },
     measure,
     info,
     settings: S,
