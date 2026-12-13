@@ -93,8 +93,13 @@ const SCENES = {
     const p = await home(b);
     const r = await p.evaluate(() => {
       const T = window.T, m = T.m;
-      // A spot by the water's edge (some cells wet), else the circle.
-      let u = window.P.coast(3, 11)[0] ?? m.tribes[0].homeNode;
+      // A spot in the shallows by home, where nothing within 2 points fits: red cells and the reason.
+      const hgt = (v) => m.heights[m.graph.g0[v]];
+      let u = m.tribes[0].homeNode;
+      for (const v of window.P.around(m.tribes[0].homeNode, 4, 12)) {
+        if (hgt(v) > 0) continue;
+        if (window.P.hover(v, 'spear_lodge').reason !== 0) { u = v; break; }
+      }
       const s = window.P.hover(u, 'spear_lodge');
       T.look(T.frameOn([u], 0.2, -3, 0.1), 26, 0.2, 50);
       return { u, reason: s.reason, snap: s.snap };
@@ -110,7 +115,7 @@ const SCENES = {
     const r = await p.evaluate(() => {
       const T = window.T, m = T.m, hm = m.tribes[0].homeNode;
       let u = null;
-      for (const v of T.clear(hm, 17, 20)) { u = v; break; }
+      for (const v of T.clear(hm, 16, 24)) { if (window.P.hover(v, 'lodge').reason === 10) { u = v; break; } }
       const s = window.P.hover(u, 'lodge');
       T.look(T.frameOn([u], 0.0, -4, 0.2), 36, 0.0, 55);
       return { u, reason: s.reason };
@@ -130,7 +135,7 @@ const SCENES = {
       const tw = T.lodge(0, hm, 20, 24, 5, [0, 1, 2, 3]);
       window.spirit.build.set('lodge');
       window.spirit.build.hoverAt(null);
-      T.look(T.frameOn([hm, ...(tw ? [tw.node] : [])], 0, 0, 0.15), 95, 0, 60);
+      T.look(T.frameOn([hm, ...(tw ? [tw.node] : [])], 0, -2, 0.15), 46, 0, 60);
       return { made: made.length, tower: !!tw };
     });
     console.log('borders', JSON.stringify(r));
@@ -148,9 +153,9 @@ const SCENES = {
       const tw = T.lodge(1, hm, 22, 25, 5, [0, 1, 2, 3]);
       if (tw) T.lodge(1, tw.node, 4, 7, 0, [0, 1, 2, 3]);
       let u = null;
-      if (tw) for (const v of T.clear(tw.node, 4, 6)) { u = v; break; }
+      if (tw) for (const v of T.open(tw.node, 3, 8)) { if (window.P.hover(v, 'lodge').reason === 11) { u = v; break; } }
       if (u !== null) window.P.hover(u, 'lodge');
-      T.look(T.frameOn([hm, tw ? tw.node : hm], 0, 0, 0.15), 80, 0, 60);
+      T.look(T.frameOn([u ?? hm, tw ? tw.node : hm], 0, -3, 0.15), 50, 0, 58);
       return { tower: !!tw, reason: window.spirit.build.reason, enemy: window.spirit.build.enemy };
     });
     console.log('borders-enemy', JSON.stringify(r));

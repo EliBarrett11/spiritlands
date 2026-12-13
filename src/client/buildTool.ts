@@ -358,6 +358,7 @@ export class BuildTool {
   /** Points the tool at a grid spot as if the mouse were there (browser checks; the next update keeps it). */
   hoverAt(loc: GridLocation | null): void {
     this.forced = loc;
+    if (loc) this.hover = loc;
     this.checkedKey = '';
   }
   private forced: GridLocation | null = null;

@@ -12,7 +12,7 @@ import * as api from '../../src/client/placementApi';
 import { SPOT_TEXT, spotText } from '../../src/client/placementText';
 import { ghostCells } from '../../src/client/buildTool';
 import { TroddenPaths, troddenPathNodes } from '../../src/client/troddenPaths';
-import { GroundMarks, landEdgeNodes } from '../../src/client/groundMarks';
+import { GroundMarks, landEdgeNodes, marksUniforms } from '../../src/client/groundMarks';
 
 /** Grid location of a node (its first alias). */
 function loc(m: MatchState, u: number): { face: number; i: number; j: number } {
@@ -199,6 +199,11 @@ describe('land borders', () => {
     marks.update(0.016, m, 0, true);
     marks.update(0.016, m, 0, true);
     expect(marks.landBuilds).toBe(2);
+    // Shown steadily (even at a slow frame rate), and faded out when asked.
+    for (let k = 0; k < 6; k++) { marks.update(0.25, m, 0, true); expect(marks.landBuilds).toBe(2); }
+    expect(marksUniforms.uLandOn.value).toBe(1);
+    for (let k = 0; k < 3; k++) marks.update(0.25, m, 0, false);
+    expect(marksUniforms.uLandOn.value).toBe(0);
     // Our land is in the red channel, at home.
     const g = m.graph.g0[m.tribes[0]!.homeNode]!;
     expect(marks.texture.image.data![g * 4]).toBe(255);

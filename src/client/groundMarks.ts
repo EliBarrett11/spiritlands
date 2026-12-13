@@ -57,13 +57,13 @@ export const MARKS_FRAGMENT = /* glsl */ `
     if (w < 0.03) return col;
     vec3 q = floor(vPos * 24.0);
     float nz = vnoise(q / 24.0 * 1.9 + 7.0) - 0.5;
-    float a = smoothstep(0.36, 0.58, w + nz * 0.24) * uPathsOn;
-    float fringe = smoothstep(0.16, 0.36, w + nz * 0.24) * (1.0 - a) * uPathsOn;
+    float a = smoothstep(0.44, 0.62, w + nz * 0.22) * uPathsOn;
+    float fringe = smoothstep(0.24, 0.44, w + nz * 0.22) * (1.0 - a) * uPathsOn;
     vec3 earth = tri(tEarth, p * 0.9, dpx * 0.9, dpy * 0.9, bw, k);
     float l = dot(earth, vec3(0.3, 0.59, 0.11));
-    vec3 packed = mix(vec3(l), earth, 0.7) * vec3(0.8, 0.72, 0.62);
+    vec3 packed = mix(vec3(l), earth, 0.35) * vec3(0.8, 0.72, 0.6);
     float r = markHash(q);
-    packed = mix(packed, vec3(0.66, 0.62, 0.55), step(0.955, r) * 0.85); // pebbles
+    packed = mix(packed, vec3(0.5, 0.47, 0.42), step(0.975, r) * 0.75); // pebbles
     packed *= 1.0 - step(0.9, r) * step(r, 0.955) * 0.22;                // dark grit
     packed *= 0.92 + 0.08 * smoothstep(0.6, 1.0, w);                     // worn deepest in the middle
     col = mix(col, col * vec3(0.78, 0.86, 0.62), fringe * 0.75);         // trampled grass at the edges
@@ -84,10 +84,10 @@ export const MARKS_FRAGMENT = /* glsl */ `
     float mine = m.r + nz;
     if (mine > 0.05) {
       float inside = smoothstep(0.42, 0.62, mine);
-      lit = mix(lit, mix(lit, uMyCol, 0.5), inside * 0.16 * uLandOn);
+      lit = mix(lit, mix(lit, uMyCol, 0.5), inside * 0.2 * uLandOn);
       float fw = fwidth(mine);
-      float line = 1.0 - smoothstep(0.05, 0.05 + 0.04 + fw * 1.5, abs(mine - 0.5));
-      lit = mix(lit, uMyCol * 1.25 + 0.08, line * 0.8 * uLandOn);
+      float line = 1.0 - smoothstep(0.1, 0.16 + fw * 1.5, abs(mine - 0.5));
+      lit = mix(lit, uMyCol * 1.4 + 0.12, line * 0.95 * uLandOn);
     }
     float en = m.g + nz;
     if (en > 0.05) {
@@ -96,11 +96,11 @@ export const MARKS_FRAGMENT = /* glsl */ `
       float inside = smoothstep(0.42, 0.62, en);
       float s = (vFogUV.x * uMarksSize.x + vFogUV.y * uMarksSize.y) * 0.8;
       float d = abs(fract(s) - 0.5);
-      float hatch = 1.0 - smoothstep(0.1, 0.1 + fwidth(s) * 1.5, d);
-      lit = mix(lit, mix(lit, ec, 0.6), inside * (0.08 + 0.32 * hatch) * uLandOn);
+      float hatch = 1.0 - smoothstep(0.05, 0.05 + fwidth(s) * 1.5, d);
+      lit = mix(lit, mix(lit, ec, 0.6), inside * (0.06 + 0.24 * hatch) * uLandOn);
       float fw = fwidth(en);
-      float line = 1.0 - smoothstep(0.05, 0.05 + 0.04 + fw * 1.5, abs(en - 0.5));
-      lit = mix(lit, ec * 1.2 + 0.06, line * 0.75 * uLandOn);
+      float line = 1.0 - smoothstep(0.1, 0.16 + fw * 1.5, abs(en - 0.5));
+      lit = mix(lit, ec * 1.3 + 0.08, line * 0.9 * uLandOn);
     }
     return lit;
   }
@@ -158,7 +158,8 @@ export class GroundMarks {
       this.buildLand(m, viewer, explored);
     }
     const target = show ? 1 : 0;
-    this.shown = target > this.shown ? Math.min(1, this.shown + dt / FADE_S) : Math.max(0, this.shown - dt / FADE_S);
+    if (this.shown < target) this.shown = Math.min(target, this.shown + dt / FADE_S);
+    else if (this.shown > target) this.shown = Math.max(target, this.shown - dt / FADE_S);
     marksUniforms.uLandOn.value = this.shown;
     const c = TRIBE_COLOURS[tribeColourIndex(m, viewer)]!;
     marksUniforms.uMyCol.value.set(`rgb(${c.rgb[0]}, ${c.rgb[1]}, ${c.rgb[2]})`);
