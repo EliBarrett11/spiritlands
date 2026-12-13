@@ -1,71 +1,21 @@
 // Stage 11b: the canoe's and balloon's pure look and input helpers
-// (vehicleLook.ts): heading to picture pose, seats, the balloon's height
-// while lowering and falling, the sinking curve, frame crops, and the
-// right-click choice and its cursor.
+// (vehicleLook.ts): the balloon's height while lowering and falling, the
+// sinking and falling motions, frame crops, and the right-click choice and
+// its cursor. (14a: the picture poses and picture seats went with the
+// pictures; the models' seats are tested in vehicles14a.test.ts.)
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { KIND_BALLOON, KIND_CANOE, VEH_IDLE, VEH_UNLOADING, VEH_WRECKED, CANOE_SEATS } from '../../src/sim/entities';
+import { KIND_BALLOON, KIND_CANOE, VEH_IDLE, VEH_UNLOADING, VEH_WRECKED } from '../../src/sim/entities';
 import { BT_BALLOON, BT_DOCK, BT_HUT } from '../../src/sim/buildings';
 import {
-  BALLOON_CRUISE_KIN, BALLOON_FALL_TICKS, BALLOON_LANDED_KIN, BALLOON_LOWER_TICKS, BALLOON_ALT_FULL, CANOE_AXIS_RAD, CANOE_MAX_TURN,
-  VEHICLE_BUILD, approachAltitude, balloonCruise, balloonFall, balloonSeat, canoeScreenPose, canoeSeat, canoeSink, cropFrame,
+  BALLOON_CRUISE_KIN, BALLOON_FALL_TICKS, BALLOON_LANDED_KIN, BALLOON_LOWER_TICKS, BALLOON_ALT_FULL,
+  VEHICLE_BUILD, approachAltitude, balloonCruise, balloonFall, canoeSink, cropFrame,
   cursorOf, fallAltitude, lowerAltitude, rightClickAction, topOf, vehicleKindOf, wreckProgress, type RightClickInput,
 } from '../../src/client/vehicleLook';
 import type { SpriteFrame } from '../../src/client/spriteAtlas';
 
 const close = (a: number, b: number, eps = 1e-6) => expect(Math.abs(a - b)).toBeLessThan(eps);
-
-describe('canoe heading to picture pose', () => {
-  it('lies unturned along its native slant, mirrored for the other slant', () => {
-    const a = canoeScreenPose(Math.cos(CANOE_AXIS_RAD), Math.sin(CANOE_AXIS_RAD));
-    expect(a.flip).toBe(false);
-    close(a.rot, 0);
-    expect(a.frontU).toBe(1);
-    const b = canoeScreenPose(Math.cos(CANOE_AXIS_RAD), -Math.sin(CANOE_AXIS_RAD));
-    expect(b.flip).toBe(true);
-    close(b.rot, 0);
-    expect(b.frontU).toBe(0); // mirrored: the right end on screen is the picture's left
-  });
-
-  it('heading left leads with the left end; the axis is the same either way', () => {
-    const r = canoeScreenPose(1, 0.2), l = canoeScreenPose(-1, -0.2);
-    close(r.axis, l.axis);
-    expect(r.flip).toBe(l.flip);
-    expect(r.frontU).toBe(1 - l.frontU);
-  });
-
-  it('turns no further than its limit and squeezes when pointing into the screen', () => {
-    const up = canoeScreenPose(0.01, 1, 0.3);
-    expect(Math.abs(up.rot)).toBeLessThanOrEqual(CANOE_MAX_TURN + 1e-9);
-    expect(up.sx).toBeGreaterThanOrEqual(0.62);
-    expect(up.sx).toBeLessThan(1);
-  });
-
-  it('keeps its last mirror near horizontal, and a still canoe keeps its pose', () => {
-    expect(canoeScreenPose(1, -0.05, 1, false).flip).toBe(false);
-    expect(canoeScreenPose(1, 0.05, 1, true).flip).toBe(true);
-    expect(canoeScreenPose(0, 0, 1, true)).toMatchObject({ flip: true, rot: 0 });
-  });
-});
-
-describe('seats', () => {
-  it('canoe seats run from the leading end to the other, in order', () => {
-    const fwd = Array.from({ length: CANOE_SEATS }, (_, k) => canoeSeat(k, 1));
-    for (let k = 1; k < fwd.length; k++) expect(fwd[k]![0]).toBeLessThan(fwd[k - 1]![0]);
-    const back = Array.from({ length: CANOE_SEATS }, (_, k) => canoeSeat(k, 0));
-    for (let k = 1; k < back.length; k++) expect(back[k]![0]).toBeGreaterThan(back[k - 1]![0]);
-    for (const [x, y] of [...fwd, ...back]) { expect(x).toBeGreaterThan(0); expect(x).toBeLessThan(1); expect(y).toBeGreaterThan(0); expect(y).toBeLessThan(1); }
-  });
-
-  it('balloon heads are centred on the basket and spread evenly', () => {
-    close(balloonSeat(0, 1), 0.5);
-    close(balloonSeat(0, 2) + balloonSeat(1, 2), 1);
-    const four = [0, 1, 2, 3].map((k) => balloonSeat(k, 4));
-    close(four[1]! - four[0]!, four[3]! - four[2]!);
-    for (const x of four) { expect(x).toBeGreaterThan(0.2); expect(x).toBeLessThan(0.8); }
-  });
-});
 
 describe('balloon height', () => {
   it('follows the sim height: on the ground at 0, cruising at full', () => {
@@ -107,20 +57,28 @@ describe('balloon height', () => {
     expect(approachAltitude(6, 1.3, 100)).toBe(1.3);
   });
 
-  it('spins and sags as it falls', () => {
-    expect(balloonFall(0)).toMatchObject({ sy: 1, flip: false, rot: 0 });
+  it('spins, sags and tips over as it falls, faster and faster, and fades as it hits', () => {
+    const start = balloonFall(0);
+    expect(start.spin).toBeCloseTo(0, 9);
+    expect(start.sag).toBeCloseTo(1, 9);
+    expect(start.tip).toBeCloseTo(0, 9);
+    expect(start.opacity).toBe(1);
     const end = balloonFall(1, -1);
-    expect(end.sy).toBeLessThan(1);
-    expect(end.rot).toBeLessThan(0);
-    expect(end.sx).toBeGreaterThanOrEqual(0.12);
+    expect(end.sag).toBeLessThan(0.8);
+    expect(end.tip).toBeLessThan(-1);
+    expect(end.spin).toBeGreaterThan(Math.PI * 4);
+    expect(end.opacity).toBe(0);
+    expect(balloonFall(0.5).spin).toBeLessThan(balloonFall(1).spin / 3);
   });
 });
 
 describe('sinking and frame crops', () => {
-  it('sinks from afloat to nearly gone, fading at the end', () => {
-    expect(canoeSink(0)).toEqual({ tilt: 0, under: 0, opacity: 1 });
+  it('tips bow down and slides under from afloat to gone, fading at the end', () => {
+    expect(canoeSink(0)).toEqual({ pitch: 0, roll: 0, under: 0, slide: 0, opacity: 1 });
     const end = canoeSink(1);
-    expect(end.under).toBeGreaterThan(0.85);
+    // Under by more than the hull's height (0.13 + 0.1 steps) and tipped bow down.
+    expect(end.under).toBeGreaterThan(0.5);
+    expect(end.pitch).toBeGreaterThan(0.3);
     expect(end.opacity).toBe(0);
     expect(canoeSink(0.5).under).toBeGreaterThan(canoeSink(0.25).under);
   });
@@ -194,9 +152,9 @@ describe('building vehicles', () => {
     expect(VEHICLE_BUILD[KIND_BALLOON]).toMatchObject({ wood: 6, ticks: 250, max: 3, seats: 4 });
   });
 
-  it('the atlas has both pictures', () => {
+  it('14a: the pictures are gone from the atlas (the vehicles are models)', () => {
     const atlas = JSON.parse(readFileSync(join(__dirname, '..', '..', 'public/assets/atlas.json'), 'utf8'));
-    expect(atlas.sprites.boat).toBeTruthy();
-    expect(atlas.sprites.balloon).toBeTruthy();
+    expect(atlas.sprites.boat).toBeUndefined();
+    expect(atlas.sprites.balloon).toBeUndefined();
   });
 });

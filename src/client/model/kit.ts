@@ -190,6 +190,12 @@ export class GeoBuilder {
         const vv = v < 0.5 ? v + 0.02 : v - 0.02;
         n = cross(sub(pos(u1, vv), pos(u0, vv)), sub(pos(u, Math.min(1, vv + e)), pos(u, Math.max(0, vv - e))));
       }
+      if (len(n) < 1e-12 && !o.closedU) {
+        // 14a: degenerate at a u end (a whole edge pinched to a point, as a canoe's tips): step inwards in u.
+        const uu = u < 0.5 ? u + 0.02 : u - 0.02;
+        n = cross(sub(pos(Math.min(1, uu + e), v), pos(Math.max(0, uu - e), v)), sub(pos(uu, v1), pos(uu, v0)));
+      }
+      if (len(n) < 1e-12) n = [0, 1, 0]; // 14a: never a zero normal (it lights to NaN, which the bloom spreads over the screen)
       n = norm(n);
       return o.flip ? mul(n, -1) : n;
     };

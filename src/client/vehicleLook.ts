@@ -37,80 +37,33 @@ export function vehicleMaxHp(kind: number): number {
   return kind === KIND_BALLOON ? BALLOON_MAX_HP : CANOE_MAX_HP;
 }
 
-// --- The canoe
+// --- The canoe (stage 14a: a 3D model, model/vehicles/canoe.ts; these are its motions)
 
-/** The canoe's length on the water (cells): the picture's width. */
-export const CANOE_CELLS = 1.9;
-/**
- * The canoe picture's long axis rises to the right at about this angle on
- * screen (measured on boat.png: bow at lower left, stern at upper right; the
- * two ends look alike).
- */
-export const CANOE_AXIS_RAD = (17 * Math.PI) / 180;
-/** The most the picture is turned in its plane to follow a heading (beyond this it is foreshortened instead). */
-export const CANOE_MAX_TURN = (58 * Math.PI) / 180;
-/** Hysteresis: a heading must pass this far through screen-horizontal before the picture mirrors (radians). */
-export const CANOE_FLIP_HOLD = (9 * Math.PI) / 180;
-/** Where the canoe sits on the water in its picture (fractions: x from the left, y from the bottom): the middle of the deck. */
-export const CANOE_ANCHOR: readonly [number, number] = [0.51, 0.53];
-/** The deck's centre line in the picture, left end and right end (fractions as CANOE_ANCHOR): the seats lie along it. */
-export const CANOE_DECK: readonly [readonly [number, number], readonly [number, number]] = [[0.25, 0.43], [0.77, 0.66]];
-/** Passengers show above the hull: this share of the unit's height (from the top). */
+/** Passengers show above the hull: this share of the unit's height (from the top; the cut is at the hips, inside the hull). */
 export const CANOE_SITTER_SHARE = 0.56;
-/** The bob on the water (share of a cell) and its rate (radians a second). */
-export const CANOE_BOB = { lift: 0.03, rate: 1.7, roll: 0.025 };
+/** The waves: lift (share of a cell), pitch and roll (radians) and their rates (radians a second). */
+export const CANOE_WAVES = { lift: 0.018, pitch: 0.03, roll: 0.035, rate: 1.7 };
+/** How low it sits: the hull drawn this far (share of a cell) under its water line, loaded and empty. */
+export const CANOE_DRAFT = { loaded: 0.03, empty: 0.0 };
 /** An empty canoe at its pier rocks (radians) at this rate. */
 export const CANOE_ROCK = { angle: 0.05, rate: 1.05 };
+/** Paddling: strokes a second (radians) and the sweep of the shaft fore and aft (radians). */
+export const PADDLE_STROKE = { rate: 2.6, sweep: 0.55, out: 0.42 };
 
 /**
- * How the canoe picture is laid on the water for a heading seen on screen
- * (`dx` right, `dy` up; any length). The picture's axis rises to the right,
- * so it is mirrored for headings falling to the right and turned in its
- * plane by what is left, up to CANOE_MAX_TURN. `foreshorten` (the heading's
- * screen length over a sideways step's) squeezes it when it points into the
- * screen. `prevFlip` keeps the last mirror near horizontal. `frontU` is the
- * picture's end (0 left, 1 right) that leads.
+ * A sinking canoe `t` (0..1) of the way under (the sim's CANOE_SINK_TICKS):
+ * it tips bow down (pitch, radians) and over a little (roll), slides forward
+ * and down under the water (cells), and fades at the very end.
  */
-export function canoeScreenPose(
-  dx: number, dy: number, foreshorten = 1, prevFlip?: boolean,
-): { flip: boolean; rot: number; sx: number; frontU: number; axis: number } {
-  if (Math.hypot(dx, dy) < 1e-9) return { flip: prevFlip ?? false, rot: 0, sx: 1, frontU: prevFlip ? 0 : 1, axis: 0 };
-  // The heading's axis, folded into (-90°, 90°]; whether it points along +axis (screen right-ish).
-  let axis = Math.atan2(dy, dx);
-  let forward = true;
-  if (axis > Math.PI / 2) { axis -= Math.PI; forward = false; } else if (axis <= -Math.PI / 2) { axis += Math.PI; forward = false; }
-  let flip = axis < 0;
-  if (prevFlip !== undefined && Math.abs(axis) < CANOE_FLIP_HOLD) flip = prevFlip;
-  const native = flip ? -CANOE_AXIS_RAD : CANOE_AXIS_RAD;
-  const rot = Math.max(-CANOE_MAX_TURN, Math.min(CANOE_MAX_TURN, axis - native));
-  // The screen-right end is the picture's right end, unless mirrored.
-  const rightU = flip ? 0 : 1;
-  return { flip, rot, sx: Math.max(0.62, Math.min(1, foreshorten)), frontU: forward ? rightU : 1 - rightU, axis };
-}
-
-/**
- * Seat `k` (boarding order: the first sits at the front) on the deck line,
- * as a picture fraction [x, y]: CANOE_SEATS seats spread evenly from the
- * leading end `frontU` to the other.
- */
-export function canoeSeat(k: number, frontU: number, seats = CANOE_SEATS): [number, number] {
-  const [a, b] = CANOE_DECK;
-  const front = frontU >= 0.5 ? b : a, back = frontU >= 0.5 ? a : b;
-  const t = (k + 0.5) / seats;
-  return [front[0] + (back[0] - front[0]) * t, front[1] + (back[1] - front[1]) * t];
-}
-
-/**
- * A sinking canoe `t` (0..1) of the way under: it tilts (radians, bow
- * down), slides under the water (share of its picture's height gone below)
- * and fades at the very end.
- */
-export function canoeSink(t: number): { tilt: number; under: number; opacity: number } {
+export function canoeSink(t: number): { pitch: number; roll: number; under: number; slide: number; opacity: number } {
   const u = Math.max(0, Math.min(1, t));
+  const e = u * u * (3 - 2 * u);
   return {
-    tilt: 0.42 * Math.sin(Math.min(1, u * 1.3) * Math.PI / 2),
-    under: 0.92 * u * u * (3 - 2 * u),
-    opacity: u < 0.85 ? 1 : Math.max(0, 1 - (u - 0.85) / 0.15),
+    pitch: 0.5 * Math.sin(Math.min(1, u * 1.4) * Math.PI / 2),
+    roll: 0.28 * e,
+    under: 0.75 * e,
+    slide: 0.6 * e,
+    opacity: u < 0.85 ? 1 : Math.max(0, (1 - u) / 0.15),
   };
 }
 
@@ -126,24 +79,13 @@ export function wreckProgress(timer: number, total: number, alpha = 0): number {
 export const BALLOON_CRUISE_KIN = 6;
 /** A lowered balloon's basket just touches the ground. */
 export const BALLOON_LANDED_KIN = 0.05;
-/** The balloon picture's height in Kin heights (the basket holds four Kin's heads). */
-export const BALLOON_HEIGHT_KIN = 4.4;
 /** Most rise and sink rates when following the sim's height (Kin heights a second; the sim climbs to full in 2 s). */
 export const BALLOON_CLIMB_RATE = 3.2;
 export const BALLOON_SINK_RATE = 3.2;
-/** Points on the balloon picture (fractions: x from the left, y from the bottom). */
-export const BALLOON_POINTS = {
-  burner: [0.5, 0.4] as [number, number],
-  envelope: [0.5, 0.74] as [number, number],
-  top: [0.5, 0.97] as [number, number],
-  /** Heads stand on this line (just above the basket's front rim), spread across it. */
-  rim: 0.215,
-  rimSpread: 0.13,
-};
-/** Heads above the rim: this share of the unit's height (from the top). */
-export const BALLOON_HEAD_SHARE = 0.3;
-/** The slow sway (radians), the tilt into its heading, and the burner's flicker rate. */
-export const BALLOON_SWAY = { angle: 0.035, rate: 0.55, tilt: 0.07 };
+/** Heads and shoulders above the rim: this share of the unit's height (from the top). */
+export const BALLOON_HEAD_SHARE = 0.5;
+/** The slow sway (radians) and its rate, and the most it tilts into its movement (radians). */
+export const BALLOON_SWAY = { angle: 0.035, rate: 0.55, tilt: 0.09 };
 /** A falling balloon turns this many times about itself on the way down. */
 export const BALLOON_FALL_TURNS = 2.2;
 
@@ -174,14 +116,18 @@ export function fallAltitude(from: number, timer: number, alpha = 0): number {
 }
 
 /**
- * A falling balloon's look at `t` (0..1): it sags (squashed), spins about
- * itself (the picture narrows and mirrors as it turns) and tips over.
+ * A falling balloon's motion at `t` (0..1, the sim's BALLOON_FALL_TICKS): it
+ * spins about itself (radians, faster and faster), sags (its height scaled
+ * by `sag`) and tips over toward `side` (radians), fading as it hits.
  */
-export function balloonFall(t: number, side = 1): { sy: number; sx: number; flip: boolean; rot: number } {
+export function balloonFall(t: number, side = 1): { spin: number; sag: number; tip: number; opacity: number } {
   const u = Math.max(0, Math.min(1, t));
-  const spin = BALLOON_FALL_TURNS * Math.PI * 2 * u * u;
-  const c = Math.cos(spin);
-  return { sy: 1 - 0.2 * smooth(u * 1.4), sx: Math.max(0.38, Math.abs(c)) * (1 + 0.1 * u), flip: c < 0, rot: side * 0.55 * smooth(u) };
+  return {
+    spin: BALLOON_FALL_TURNS * Math.PI * 2 * u * u,
+    sag: 1 - 0.28 * smooth(u * 1.3),
+    tip: side * 1.15 * smooth(u),
+    opacity: u < 0.9 ? 1 : Math.max(0, (1 - u) / 0.1),
+  };
 }
 
 /** Moves a floating height toward its target at the climb and sink rates. */
@@ -190,18 +136,7 @@ export function approachAltitude(cur: number, target: number, dt: number): numbe
   return Math.max(target, cur - BALLOON_SINK_RATE * dt);
 }
 
-/** Head `k`'s place across the basket (x fraction of the picture), for `count` passengers. */
-export function balloonSeat(k: number, count: number): number {
-  const n = Math.max(1, Math.min(BALLOON_SEATS, count));
-  return BALLOON_POINTS.burner[0] + (k - (n - 1) / 2) * BALLOON_POINTS.rimSpread * (n > 2 ? 1 : 1.2);
-}
-
 // --- Frames
-
-/** A frame with its anchor moved (fractions: x from the left, y from the bottom). */
-export function anchored(f: SpriteFrame, ax: number, ay: number): SpriteFrame {
-  return { ...f, anchorX: ax, anchorY: ay };
-}
 
 /**
  * A frame cut down to the rows between `bottom` and `top` (shares of its

@@ -23,7 +23,8 @@ describe('stage 11h: the modelled-building registry', () => {
       expect(m.solid.getIndex()!.count, id).toBeGreaterThan(0);
       expect(m.parts.length, id).toBeGreaterThan(0);
       expect(m.size.footprint, id).toEqual(modelFootprint(id));
-      expect(fitsFootprint(m, modelFootprint(id)), id).toEqual([]);
+      // 14a: the Dock's canoe floats out on the water past the jetty's footprint.
+      expect(fitsFootprint(m, modelFootprint(id), (p) => p.kind === 'canoe'), id).toEqual([]);
       expect(m.anchors.top, id).toBeGreaterThan(0);
     }
   });

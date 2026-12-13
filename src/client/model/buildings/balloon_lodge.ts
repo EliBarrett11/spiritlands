@@ -5,7 +5,10 @@
 // with blue diamond banners, a front ramp between two lantern posts, a
 // small thatched storage hut at the back left with bales and a rope coil,
 // a tall mast with a feather crown, a wicker basket, and a half-filled
-// blue-and-cream patchwork balloon leaning off to the right.
+// blue-and-cream patchwork balloon leaning off to the right. Stage 14a: the
+// basket and balloon are now the shared balloon model (vehicles/balloon.ts),
+// full and upright, tethered to the mast: the same object as the built
+// balloon that waits in front of the ramp and flies.
 //
 // Sizes: there is no door, so everything is sized against a Kin (0.6
 // steps tall). The deck is an ellipse (the 4 × 2 footprint has no room for
@@ -20,11 +23,12 @@
 
 import * as THREE from 'three';
 import {
-  GeoBuilder, SWAY_BREATH, add, band, beam, clothQuad, cross, decalQuad, featherFan, frame, hexa, lathe, len, mul, norm,
+  GeoBuilder, add, band, beam, clothQuad, cross, decalQuad, featherFan, hexa, lathe, len, mul, norm,
   offsetBuild, post, ringOfLogs, rng, stone, sub, thatchSkirt, torus, tube, type V3,
 } from '../kit';
 import { type BuildingModel, doorNodeOf, footprintOf, partsOf, topOf } from '../building';
 import { roofProfile } from '../lodge';
+import { BALLOON, BALLOON_PART_NAMES, balloonInto, envelopeRadius } from '../vehicles/balloon';
 
 /** The Balloon Lodge's sizes (steps), tuned against the painting from the default camera. */
 export const BALLOON_LODGE = {
@@ -37,29 +41,16 @@ export const BALLOON_LODGE = {
   hut: { x: -0.7, z: -0.2, scale: 0.4 },
   mast: { x: -0.18, z: -0.42, top: 1.24, r: 0.055 },
   crown: { feathers: 9, length: 0.34, width: 0.1, spread: 0.6 },
-  basket: { x: 0.34, z: 0.08, r: 0.2, h: 0.24 },
-  balloon: { mouthY: 0.7, length: 1.08, lean: [0.78, 0.6, -0.16] as V3 },
+  /** Stage 14a: where the shared balloon's basket stands on the deck. */
+  basket: { x: 0.5, z: 0.12 },
 } as const;
 
 /** The parts the game hides while a built balloon waits outside (basket, burner, ropes, balloon). */
-export const BALLOON_PARTS = ['basket', 'basketRim', 'basketBanner', 'burner', 'balloonRope0', 'balloonRope1', 'balloonRope2', 'balloonRope3', 'balloon', 'mastRope'] as const;
+export const BALLOON_PARTS = [...BALLOON_PART_NAMES, 'mastRope'] as const;
 
 export interface BalloonLodgeModel extends BuildingModel {
   /** Part names to hide while a built balloon waits at anchors.extra.balloonWait (withoutParts). */
   hideable: string[];
-}
-
-/** The balloon envelope's radius along its axis (s 0 at the mouth .. 1 at the crown). */
-const ENVELOPE: [number, number][] = [[0, 0.07], [0.08, 0.13], [0.25, 0.29], [0.45, 0.39], [0.65, 0.43], [0.8, 0.4], [0.91, 0.3], [0.97, 0.15], [1, 0]];
-function envelopeR(s: number): number {
-  for (let i = 0; i + 1 < ENVELOPE.length; i++) {
-    const [s0, r0] = ENVELOPE[i]!, [s1, r1] = ENVELOPE[i + 1]!;
-    if (s <= s1) {
-      const t = (s - s0) / (s1 - s0);
-      return r0 + (r1 - r0) * (t * t * (3 - 2 * t));
-    }
-  }
-  return 0;
 }
 
 export function buildBalloonLodge(seed: number): BalloonLodgeModel {
@@ -269,61 +260,14 @@ export function buildBalloonLodge(seed: number): BalloonLodgeModel {
   b.begin('mastGem', 'crown', 0.805, 13, ['mastRing']);
   decalQuad(b, [M.x, M.top - 0.03, M.z + M.r * 1.33], [0, 0, 1], 0.1, 0.06, 'crown_band', { lift: 0.004 });
 
-  // --- The basket, its banner and the burner
+  // --- Stage 14a: the balloon on the deck is the shared balloon model (vehicles/balloon.ts), tethered to the mast
   const K = B.basket;
-  const kc: V3 = [K.x, D.top, K.z];
-  b.begin('basket', 'basket', 0.82, 14, ['deck']);
-  lathe(b, kc, [[0.001, 0.04], [K.r - 0.03, 0.04], [K.r - 0.03, K.h], [K.r - 0.005, K.h + 0.01], [K.r + 0.01, K.h - 0.04], [K.r, 0.08], [K.r - 0.04, 0], [0.001, 0]], 20, 'woven');
-  b.begin('basketRim', 'basket', 0.825, 14, ['basket']);
-  torus(b, [K.x, D.top + K.h - 0.004, K.z], K.r - 0.008, 0.016, 'rope', { seg: 22 });
-  b.begin('basketBanner', 'cloth', 0.83, 14, ['basketRim'], 'cloth');
-  clothQuad(b, [K.x, D.top + K.h - 0.006, K.z + K.r + 0.002], [0, 0, 1], 0.13, 0.16, 'banner_tall', { belly: 0.006 });
-  b.begin('burner', 'burner', 0.84, 14, ['basket']);
-  post(b, [K.x, D.top + 0.035, K.z], [K.x, D.top + K.h + 0.08, K.z], 0.016, { caps: true });
-  const burnerC: V3 = [K.x, D.top + K.h + 0.13, K.z];
-  lathe(b, burnerC, [[0.001, 0.0], [0.055, 0.0], [0.06, -0.02], [0.045, -0.045], [0.014, -0.05], [0.001, -0.05]], 12, 'clay_hot');
-
-  // --- The balloon: a half-filled patchwork envelope leaning off to the right, tied to the basket
-  const BL = B.balloon;
-  const axis = norm(BL.lean);
-  const mouth: V3 = [K.x, BL.mouthY, K.z];
-  const [e1, e2] = frame(axis);
-  const sag = (th: number, s: number) => {
-    // Half filled: the cloth on its lower side sinks in, with soft folds between the gores.
-    const radial = add(mul(e1, Math.cos(th)), mul(e2, Math.sin(th)));
-    const down = Math.max(0, -radial[1]);
-    return (1 - 0.34 * down * Math.sin(Math.PI * Math.min(1, s * 1.1))) * (1 + 0.05 * Math.cos(th * 8) * Math.sin(Math.PI * s));
-  };
-  const envAt = (th: number, s: number): V3 => {
-    const radial = add(mul(e1, Math.cos(th)), mul(e2, Math.sin(th)));
-    return add(add(mouth, mul(axis, s * BL.length)), mul(radial, envelopeR(s) * sag(th, s)));
-  };
-  // Ropes from the basket rim up to the envelope's mouth band.
-  const ropeTh = [0.6, 2.2, 3.8, 5.4];
-  const ropeNames: string[] = [];
-  ropeTh.forEach((th, k) => {
-    const name = `balloonRope${k}`;
-    ropeNames.push(name);
-    b.begin(name, 'rope', 0.86 + k * 0.004, 15, ['basketRim', 'basket']);
-    const top = envAt(th, 0.09);
-    const dir = norm([top[0] - K.x, 0, top[2] - K.z]);
-    const foot: V3 = [K.x + dir[0] * (K.r - 0.01), D.top + K.h + 0.004, K.z + dir[2] * (K.r - 0.01)];
-    tube(b, foot, top, 0.009, 0.009, { slot: 'rope', seg: 5 });
-  });
-  b.begin('balloon', 'balloon', 0.9, 16, ropeNames, 'cloth');
-  const envMaxR = 0.43;
-  b.surface(28, 18, (u, v) => envAt(u * Math.PI * 2, v), (u, v) => [u * Math.PI * 2 * envMaxR, -v * BL.length * 1.05], {
-    slot: 'patchwork', closedU: true, sway: (_u, v) => SWAY_BREATH + v,
-  });
-  // A rope from the mast's upper rope wrap to the envelope's mast side (it holds the lean).
-  let best = 0, bestD = -Infinity;
-  for (let i = 0; i < 64; i++) {
-    const th = (i / 64) * Math.PI * 2;
-    const p = envAt(th, 0.55);
-    const d = -(p[0] - M.x) * 1 - Math.abs(p[1] - 1.0) * 0.5;
-    if (d > bestD) { bestD = d; best = th; }
-  }
-  const tie = envAt(best, 0.55);
+  const bal = balloonInto(b, seed, [K.x, D.top, K.z], { order: 0.82, on: ['deck'] });
+  // A rope from the mast's upper rope wrap to the envelope's mast side.
+  const toMast = Math.atan2(M.x - K.x, M.z - K.z);
+  const tieS = 0.3;
+  const tr = envelopeRadius(tieS) + 0.015;
+  const tie: V3 = [K.x + Math.sin(toMast) * tr, D.top + BALLOON.mouthY + tieS * BALLOON.height, K.z + Math.cos(toMast) * tr];
   b.begin('mastRope', 'rope', 0.92, 15, ['mast', 'balloon']);
   const mastTie: V3 = [M.x + M.r * 0.7, M.top - 0.22, M.z + M.r * 0.7];
   tube(b, mastTie, tie, 0.008, 0.008, { slot: 'rope', seg: 5 });
@@ -353,7 +297,6 @@ export function buildBalloonLodge(seed: number): BalloonLodgeModel {
   const parts = partsOf(b.parts);
   const top = topOf(parts);
   const rampFoot: V3 = [rampX, 0, RA.foot];
-  const centreOnAxis = add(mouth, mul(axis, 0.55 * BL.length));
   return {
     solid: b.geometry('solid'),
     feathers: b.geometry('feathers'),
@@ -373,9 +316,9 @@ export function buildBalloonLodge(seed: number): BalloonLodgeModel {
         // A built balloon waits here, on the ground in front of the ramp (11e: the ramp plus 0.75 step).
         balloonWait: [rampX, 0, RA.foot + 0.75],
         // The painted balloon's centre (hidden with BALLOON_PARTS while one waits).
-        balloon: centreOnAxis,
+        balloon: bal.envelope,
         // The burner's glow (a warm light at night; hidden with the balloon).
-        burner: burnerC,
+        burner: bal.burner,
       },
     },
     size: { height: top, footprint: footprintOf('balloon_lodge') },

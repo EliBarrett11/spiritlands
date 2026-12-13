@@ -31,7 +31,12 @@ import { ASSET_BASE } from '../assets';
 import { SunShadow } from '../sunShadow';
 import { KIN_H } from './lodge';
 import type { BuildingModel } from './building';
-import { MODEL_IDS, modelEntry, modelFootprint } from './registry';
+import { MODEL_IDS, modelEntry as buildingEntry, modelFootprint as buildingFootprint } from './registry';
+import { VEHICLE_MODELS, VEHICLE_MODEL_IDS } from './vehicles/registry';
+
+// 14a: the canoe and the balloon too (&building=canoe|balloon), beside Elliott's picture of each.
+const modelEntry = (id: string) => VEHICLE_MODELS[id] ?? buildingEntry(id);
+const modelFootprint = (id: string): [number, number] => (VEHICLE_MODELS[id] ? VEHICLE_MODELS[id]!.build(1).size.footprint : buildingFootprint(id));
 import { loadModelAtlas, type ModelAtlas } from './atlas';
 import {
   applyPixelLook, createOccluderNormalMaterial, MODEL_LAYER, MODEL_UNIFORMS, ModelOutlinePass, modelMesh, PIXEL_LOOK, setHalfRes,
@@ -337,7 +342,7 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
   check('half resolution', 'half');
   check('sun shadows', 'shadows');
   check('11i(1) texture fixes', 'fx11i');
-  select('building', MODEL_IDS.map((id) => [id, id] as [string, string]), () => S.building, () => undefined);
+  select('building', [...MODEL_IDS, ...VEHICLE_MODEL_IDS].map((id) => [id, id] as [string, string]), () => S.building, () => undefined);
   {
     const sel = panel.querySelectorAll('select');
     const bs = sel[sel.length - 1]!;
@@ -351,7 +356,7 @@ export async function startModelDebug(app: HTMLElement): Promise<void> {
   const info: Record<string, unknown> = {};
   const describeInfo = () => {
     Object.assign(info, {
-      building: S.building, placeholder: !!modelEntry(S.building).placeholder,
+      building: S.building, placeholder: !!(modelEntry(S.building) as { placeholder?: boolean }).placeholder,
       atlas: atlas.source, atlasSize: [atlas.width, atlas.height], buildMs,
       vertices: [model.solid, model.feathers, model.cloth].map((g) => g.getAttribute('position').count),
       triangles: [model.solid, model.feathers, model.cloth].map((g) => (g.getIndex()?.count ?? 0) / 3),

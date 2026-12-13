@@ -9,7 +9,8 @@ import { checkBuilding } from './modelChecks';
 import { doorNodeOf } from '../../src/client/model/building';
 import { buildDock, DOCK, DOCK_LAND_DOOR } from '../../src/client/model/buildings/dock';
 
-checkBuilding('dock', buildDock, { doorNode: DOCK_LAND_DOOR });
+// Stage 14a: the canoe is the shared vehicle model, lying out on the water where a built one waits (past the footprint).
+checkBuilding('dock', buildDock, { doorNode: DOCK_LAND_DOOR, outside: (p) => p.kind === 'canoe' });
 
 describe('stage 11h: the Dock orientation', () => {
   const m = buildDock(1);

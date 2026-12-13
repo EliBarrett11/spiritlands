@@ -10,15 +10,18 @@
 // Orientation (docs/notes/stage-11h-foundation.md): the sim's door node
 // (0, 0, 2) is the PIER, over water, so +z is the water side and the
 // slipway runs down toward it; the waiting canoe lies past the slipway's
-// end (anchors.extra.canoe; the sim's pier node is anchors.extra.pier). The
+// end (anchors.extra.canoe; the sim's pier node is anchors.extra.pier; stage
+// 14a: it is the shared canoe model, and a built canoe waits at the same spot,
+// so it reaches out over the water past the footprint). The
 // shed's door faces INLAND (-z) and is one Kin tall at anchors.doorNode =
 // (0, 0, -2).
 
 import {
-  GeoBuilder, beam, bentArm, box, card, clothQuad, decalQuad, featherFan, gem, lathe, MODE_DECAL, MODE_STRIP, patch, post, range, rng, ropeWrap,
+  GeoBuilder, beam, bentArm, box, card, clothQuad, decalQuad, featherFan, gem, lathe, MODE_STRIP, patch, post, range, rng, ropeWrap,
   stone, strip, tube, type V3,
 } from '../kit';
 import { type BuildingModel, DOOR_H, footprintOf, partsOf, topOf } from '../building';
+import { CANOE, canoeInto } from '../vehicles/canoe';
 
 /** The shed's door node (land side), and the sim's pier node (water side). */
 export const DOCK_LAND_DOOR: V3 = [0, 0, -2];
@@ -33,7 +36,8 @@ export const DOCK = {
   slip: { hw: 0.22, z0: -0.95, zEnd: 0.62, yTop: 0.15, yEnd: 0.03, t: 0.04 },
   walk: { x0: 0.31, x1: 0.6, z0: -0.32, z1: 1.36, yTop: 0.17, t: 0.04 },
   stiltFoot: -0.09,
-  canoe: { len: 0.8, w: 0.2, z: 1.05, top: 0.06, depth: 0.11 },
+  /** Stage 14a: the shared canoe's middle (it reaches back to just past the slipway's end). */
+  canoe: { z: 0.66 + CANOE.length / 2 },
   rail: { h: 0.27 },
   lanternPost: { h: 0.92 },
   lantern: { h: 0.2, r: 0.058 },
@@ -204,28 +208,10 @@ export function buildDock(seed: number): BuildingModel {
     ropeWrap(b, a, [0, 1, 0], 0.034, 0.035);
   }
 
-  // --- The canoe waiting past the slipway's end: a dugout hull with canoe_top over it
-  const CN = D.canoe;
-  const half = CN.len / 2;
-  const hullAt = (u: number, th: number): V3 => {
-    // u along (0 at the stern, by the slipway; 1 the bow, out on the water), th round the bottom (0..π).
-    const s = Math.sin(Math.PI * u);
-    const wHalf = (CN.w / 2) * Math.pow(s, 0.55);
-    const dep = CN.depth * Math.pow(s, 0.4);
-    const rise = 0.035 * Math.pow(Math.abs(2 * u - 1), 3); // the ends rise a little
-    return [Math.cos(th) * wHalf, CN.top + rise - Math.sin(th) * dep, CN.z - half + CN.len * u];
-  };
-  b.begin('canoeHull', 'canoe', 0.8, 10, ['ground']);
-  patch(b, 10, 5, (u, v) => hullAt(u, v * Math.PI), 'bark', { flip: true });
-  b.begin('canoeTop', 'canoe', 0.82, 10, ['canoeHull']);
-  // The decal laid over the gunwales (bow at the image's top: at +z).
-  b.surface(2, 10, (u, v) => {
-    const uu = 1 - v; // along: v = 0 (the image's top) at the bow
-    const p0 = hullAt(uu, 0), p1 = hullAt(uu, Math.PI);
-    const x = p1[0] + (p0[0] - p1[0]) * u;
-    return [x * 1.18, Math.max(p0[1], p1[1]) - 0.004, p0[2]];
-  }, (u, v) => [u, v], { slot: 'canoe_top', mode: MODE_DECAL });
-  const canoe: V3 = [0, CN.top, CN.z];
+  // --- The canoe waiting past the slipway's end (stage 14a: the shared canoe model, vehicles/canoe.ts,
+  // lying where a built canoe waits, so the swap when one is launched is seamless)
+  const canoe: V3 = [0, 0, D.canoe.z];
+  canoeInto(b, seed, canoe, { order: 0.8 });
 
   // --- The lantern on a bent arm from the end post
   const a0: V3 = [lpTop[0], lpTop[1] - 0.04, lpTop[2]];

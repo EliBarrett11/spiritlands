@@ -55,6 +55,7 @@ import { EntityView, packIds, positionDir, FOOT_DEPTH_BIAS_CELLS, BUILDING_DEPTH
 import { ReliefView } from './relief/reliefView';
 import { BuildingLife } from './model/buildingLife';
 import { renderBuildingPortraits, setBuildingPortraits } from './model/portraits';
+import { VEHICLE_MODEL_IDS, setVehiclePortraits } from './model/vehicles/registry'; // 14a
 import { PERF_SCENE, PerfCaption, buildPerfScene } from './relief/perfScene';
 // Stage 11d: units drawn as lit relief.
 import { buildUnitDepth } from './relief/unitDepth';
@@ -241,7 +242,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   const atlas = await loadAtlas();
   const textures = await loadTerrainTextures(atlas, renderer.capabilities.getMaxAnisotropy());
   const terrainMat = createTerrainMaterial(textures, quality);
-  const packed = await packAtlas(atlas, [...packIds(atlas?.animations), 'boat', 'balloon']) // stage 11b: + the vehicles;
+  const packed = await packAtlas(atlas, packIds(atlas?.animations)) // 14a: the vehicles are models now (no pictures);
   const anims = await loadAnimData(atlas);
   packed.texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
   const waterMat = createWaterMaterial(quality);
@@ -445,6 +446,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   await modelView.load();
   // The Build menu's and building panel's portraits: each model rendered small, once, into an atlas.
   setBuildingPortraits(renderBuildingPortraits(renderer, modelView));
+  setVehiclePortraits(renderBuildingPortraits(renderer, modelView, VEHICLE_MODEL_IDS)); // 14a: the canoe's and balloon's, for their panel
   const issue = (cmd: CommandPayload) => {
     // Stage 7: once the match is over, no more orders (the world keeps animating).
     if (matchOver(match)) return;
@@ -486,6 +488,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
   // 11g(G): the model outline, straight after the RenderPass (it reads that pass's depth), before the haze and bloom.
   // It runs only while a Modelled Lodge is in view; the composer's targets get a depth texture the first time.
   const outline = new ModelOutlinePass(scene, camera, modelWorldPerStep(entityView.cell));
+  MODEL_UNIFORMS.uSeaR.value = PLANET_RADIUS; // 14a: no model outline under the sea (a canoe's keel, a sinking hull)
   outline.root = modelView.group;
   outline.sceneDepth = true;
   outline.enabled = false;
@@ -507,7 +510,6 @@ export async function startGame(container: HTMLElement): Promise<void> {
     atlas: packed, anims, entities: entityView, fx: spellFx.fx, issue,
     note: (t) => build.showNote(t), localTribe: LOCAL_PLAYER,
   });
-  scene.add(vehicles.view.air.mesh);
   selection.note = (t) => build.showNote(t);
   const buildingFx = new BuildingFx(dust, spellFx.glow);
   scene.add(spellFx.glow.points);
@@ -1726,7 +1728,6 @@ export async function startGame(container: HTMLElement): Promise<void> {
     entityView!.finish();
     unitRelief.end(); // stage 11d
     modelView.end(camera); // 11g(G)
-    vehicles!.finish(camera); // stage 11b
     entityView!.sprites.setCamera(camera);
     entityView!.silhouettes.setCamera(camera);
     floats!.update(fxDt, camera, w, h);
