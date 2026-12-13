@@ -17,6 +17,9 @@ import { buildPlaceholder } from './buildings/placeholder';
 import { buildShadeLodge } from './buildings/shade_lodge';
 import { buildTower } from './buildings/tower';
 import { buildDock } from './buildings/dock';
+import { buildTruthLodge } from './buildings/truth_lodge';
+import { buildEmberLodge } from './buildings/ember_lodge';
+import { buildSpearLodge } from './buildings/spear_lodge';
 
 export interface RegistryEntry {
   build(seed: number): BuildingModel;
@@ -34,16 +37,13 @@ export const BUILDING_MODELS: Record<string, RegistryEntry> = {};
 BUILDING_MODELS.lodge = { build: buildLodge, door: true, paintingId: 'lodge' };
 
 // --- truth_lodge (3×3): Truthsinger Lodge
-// TODO 11h: replace with buildTruthLodge from './buildings/truth_lodge'.
-BUILDING_MODELS.truth_lodge = { build: (seed) => buildPlaceholder(footprintOf('truth_lodge'), seed), door: true, paintingId: 'truth_lodge', placeholder: true };
+BUILDING_MODELS.truth_lodge = { build: buildTruthLodge, door: true, paintingId: 'truth_lodge' };
 
 // --- ember_lodge (3×3): Ember Lodge
-// TODO 11h: replace with buildEmberLodge from './buildings/ember_lodge'.
-BUILDING_MODELS.ember_lodge = { build: (seed) => buildPlaceholder(footprintOf('ember_lodge'), seed), door: true, paintingId: 'ember_lodge', placeholder: true };
+BUILDING_MODELS.ember_lodge = { build: buildEmberLodge, door: true, paintingId: 'ember_lodge' };
 
 // --- spear_lodge (4×2): War Lodge
-// TODO 11h: replace with buildSpearLodge from './buildings/spear_lodge'.
-BUILDING_MODELS.spear_lodge = { build: (seed) => buildPlaceholder(footprintOf('spear_lodge'), seed), door: true, paintingId: 'spear_lodge', placeholder: true };
+BUILDING_MODELS.spear_lodge = { build: buildSpearLodge, door: true, paintingId: 'spear_lodge' };
 
 // --- shade_lodge (4×3): Shade Lodge
 BUILDING_MODELS.shade_lodge = { build: buildShadeLodge, door: true, paintingId: 'shade_lodge' };
