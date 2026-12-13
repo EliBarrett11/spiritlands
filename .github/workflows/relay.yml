@@ -39,7 +39,28 @@ jobs:
             echo "::error::Add the repository secret CLOUDFLARE_API_TOKEN first (see docs/RELAY.md)."
             exit 1
           fi
+          set -o pipefail
+          api=https://api.cloudflare.com/client/v4
+          auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          account=$(curl -s "$api/accounts" -H "$auth" | jq -r '.result[0].id')
+          if [ -z "$account" ] || [ "$account" = null ]; then
+            echo "::error::The token can't see a Cloudflare account."; exit 1
+          fi
+          export CLOUDFLARE_ACCOUNT_ID="$account"
+          # A free workers.dev address is needed once per account.
+          sub=$(curl -s "$api/accounts/$account/workers/subdomain" -H "$auth" | jq -r '.result.subdomain // empty')
+          if [ -z "$sub" ]; then
+            for name in spiritlands "spiritlands-$(date +%s | tail -c 6)"; do
+              r=$(curl -s -X PUT "$api/accounts/$account/workers/subdomain" -H "$auth" \
+                -H 'Content-Type: application/json' --data "{\"subdomain\":\"$name\"}")
+              echo "$r" | jq -c '{success, errors}'
+              if [ "$(echo "$r" | jq -r .success)" = true ]; then sub=$name; break; fi
+            done
+          fi
+          if [ -z "$sub" ]; then echo "::error::Could not register a workers.dev subdomain."; exit 1; fi
+          echo "workers.dev subdomain: $sub"
           npm run relay:deploy 2>&1 | tee deploy.log
+          if grep -q 'ERROR' deploy.log; then exit 1; fi
           url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
           echo "Relay URL: $url"
           echo "### Relay deployed" >> "$GITHUB_STEP_SUMMARY"
