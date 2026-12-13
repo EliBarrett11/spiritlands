@@ -84,9 +84,12 @@ describe('difficulty', () => {
     const tiers = (d: typeof e) => d.spells.map((sp) => SPELLS[sp]!.tier);
     // Stage 12: and Call of Kin on every level (charged from the start).
     expect(e.spells).toEqual([SPELL_BOLT, SPELL_CALL]);
-    expect(tiers(n).sort()).toEqual([1, 1, 1, 1, 2, 2, 2, 3, 3, 3]);
-    expect(n.tier3PerWave).toBe(1);
-    expect(tiers(h).sort()).toEqual([1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4]);
+    // Stage 12 (the AI part): Normal spells 1-13, 2 tier 3 spells a wave; Hard those, Ember Rain and the two great spells.
+    expect([...n.spells].sort((a, b) => a - b)).toEqual(Array.from({ length: 13 }, (_, k) => k + 1));
+    expect(tiers(n).sort()).toEqual([1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 3]);
+    expect(n.tier3PerWave).toBe(2);
+    expect([...h.spells].sort((a, b) => a - b)).toEqual(Array.from({ length: 16 }, (_, k) => k + 1));
+    expect(tiers(h).sort()).toEqual([1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4]);
     expect(h.tier3PerWave).toBe(-1);
     expect(waveSize(n, 0)).toBe(6);
     expect(waveSize(n, 1)).toBe(8);

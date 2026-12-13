@@ -68,7 +68,9 @@ export function aiMatch(seed: number, maxTicks: number, diff: number = DIFF_NORM
     for (const e of A.m.events) if (e.type === 'death' && e.role === ROLE_CALLER) callerDeaths++;
     if (A.m.tick % 100 === 0) {
       for (const t of A.m.tribes) {
-        const n = A.m.entities.list.filter((e) => e.kind === KIND_KIN && e.role === ROLE_KIN && e.tribe === t.id && !e.dead && e.hp > 0).length;
+        // (Stage 12: a Kin entranced by Trance Song is still its home tribe's, on loan for the song.)
+        const n = A.m.entities.list.filter((e) => e.kind === KIND_KIN && e.role === ROLE_KIN && (e.song > 0 ? e.songTribe : e.tribe) === t.id
+          && !e.dead && e.hp > 0).length;
         if (n !== expectedKin(t) && badIdentity.length < 5) badIdentity.push(`tick ${A.m.tick} tribe ${t.id}: ${n} Kin, stats say ${expectedKin(t)}`);
       }
     }
