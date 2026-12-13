@@ -19,6 +19,7 @@ import {
   GeoBuilder, band, bentArm, beam, clothQuad, decalQuad, featherFan, lathe, post, range, ringOfLogs, rng, stoneRing,
   thatchSkirt, tube, type PartInfo, type V3,
 } from './kit';
+import type { BuildingAnchors, BuildingModel } from './building';
 
 /** One Kin's height in steps: the door's height. */
 export const KIN_H = KIN_HEIGHT_MILLI / 1000;
@@ -63,19 +64,19 @@ export interface LodgePart {
   mesh: 'solid' | 'feathers' | 'cloth';
 }
 
-export interface LodgeModel {
+/** 11h(F): a BuildingModel (building.ts) whose anchors always have the Lodge's fields. */
+export interface LodgeModel extends BuildingModel {
   solid: THREE.BufferGeometry;
   feathers: THREE.BufferGeometry;
   cloth: THREE.BufferGeometry;
   parts: LodgePart[];
-  anchors: {
+  anchors: BuildingAnchors & {
     /** The door opening's centre on the ground (front face of the posts). */
     door: [number, number, number];
     /** The opening's top (the lintel's underside). */
     doorTop: number;
     /** The lantern body's centre (the light pool's source). */
     lantern: [number, number, number];
-    smoke?: [number, number, number];
     /** The sim's door node (steps from the footprint centre). */
     doorNode: [number, number, number];
     /** The opening's width (between the posts). */
@@ -278,7 +279,11 @@ export function buildLodge(seed: number): LodgeModel {
       doorWidth: (postX - D.postR) * 2,
       featherTop,
       windows,
-      smoke: [0, LODGE.roof.peakY + 0.04, 0], // 11g(G): the smoke hole under the crown (the game's smoke)
+      // 11h(F): the generic BuildingModel anchors.
+      lanterns: [lantern],
+      smoke: [[0, LODGE.roof.peakY + 0.04, 0]], // 11g(G): the smoke hole under the crown (the game's smoke)
+      fire: [],
+      top: featherTop,
     },
     size: { eaves, height, footprint: [LODGE_TYPE.width, LODGE_TYPE.depth] },
   };

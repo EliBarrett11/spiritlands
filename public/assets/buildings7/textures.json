@@ -307,6 +307,342 @@
           ]
         }
       }
+    },
+    "woven": {
+      "file": "tiles/woven.png",
+      "size": [
+        128,
+        128
+      ],
+      "seam": {
+        "before": {
+          "mean": [
+            1.92,
+            2.66
+          ],
+          "p90": [
+            0.85,
+            1.47
+          ],
+          "band": [
+            0.15,
+            0.68
+          ]
+        },
+        "after": {
+          "mean": [
+            0.55,
+            1.31
+          ],
+          "p90": [
+            0.26,
+            0.7
+          ],
+          "band": [
+            0.85,
+            0.95
+          ]
+        }
+      }
+    },
+    "stone_floor": {
+      "file": "tiles/stone_floor.png",
+      "size": [
+        128,
+        128
+      ],
+      "seam": {
+        "before": {
+          "mean": [
+            0.94,
+            0.81
+          ],
+          "p90": [
+            0.77,
+            0.64
+          ],
+          "band": [
+            0.19,
+            0.77
+          ]
+        },
+        "after": {
+          "mean": [
+            0.97,
+            0.9
+          ],
+          "p90": [
+            0.72,
+            0.6
+          ],
+          "band": [
+            0.16,
+            0.08
+          ]
+        }
+      }
+    },
+    "standing_stone": {
+      "file": "tiles/standing_stone.png",
+      "size": [
+        128,
+        128
+      ],
+      "seam": {
+        "before": {
+          "mean": [
+            1.2,
+            1.21
+          ],
+          "p90": [
+            1.07,
+            1.05
+          ],
+          "band": [
+            0.44,
+            0.03
+          ]
+        },
+        "after": {
+          "mean": [
+            1.1,
+            0.51
+          ],
+          "p90": [
+            0.82,
+            0.34
+          ],
+          "band": [
+            0.37,
+            0.43
+          ]
+        }
+      }
+    },
+    "clay": {
+      "file": "tiles/clay.png",
+      "size": [
+        128,
+        128
+      ],
+      "seam": {
+        "before": {
+          "mean": [
+            1.19,
+            1.05
+          ],
+          "p90": [
+            1.06,
+            0.92
+          ],
+          "band": [
+            0.42,
+            0.22
+          ]
+        },
+        "after": {
+          "mean": [
+            1.12,
+            1.09
+          ],
+          "p90": [
+            0.89,
+            0.87
+          ],
+          "band": [
+            0.31,
+            0.11
+          ]
+        }
+      }
+    },
+    "clay_hot": {
+      "file": "tiles/clay_hot.png",
+      "size": [
+        128,
+        128
+      ],
+      "glow": "glow/clay_hot.png",
+      "seam": {
+        "before": {
+          "mean": [
+            2.35,
+            2.64
+          ],
+          "p90": [
+            2.02,
+            2.13
+          ],
+          "band": [
+            0.27,
+            0.2
+          ]
+        },
+        "after": {
+          "mean": [
+            0.82,
+            0.7
+          ],
+          "p90": [
+            0.65,
+            0.54
+          ],
+          "band": [
+            0.09,
+            0.67
+          ]
+        }
+      }
+    },
+    "sand": {
+      "file": "tiles/sand.png",
+      "size": [
+        128,
+        128
+      ],
+      "seam": {
+        "before": {
+          "mean": [
+            0.87,
+            0.91
+          ],
+          "p90": [
+            0.75,
+            0.78
+          ],
+          "band": [
+            0.18,
+            0.46
+          ]
+        },
+        "after": {
+          "mean": [
+            0.7,
+            1.17
+          ],
+          "p90": [
+            0.49,
+            0.78
+          ],
+          "band": [
+            0.42,
+            0.01
+          ]
+        }
+      }
+    },
+    "cloth_blue": {
+      "file": "tiles/cloth_blue.png",
+      "size": [
+        128,
+        128
+      ],
+      "mask": "mask/cloth_blue.png",
+      "seam": {
+        "before": {
+          "mean": [
+            1.75,
+            1.57
+          ],
+          "p90": [
+            0.81,
+            0.99
+          ],
+          "band": [
+            0.88,
+            0.48
+          ]
+        },
+        "after": {
+          "mean": [
+            1.91,
+            0.86
+          ],
+          "p90": [
+            1.12,
+            0.59
+          ],
+          "band": [
+            0.7,
+            0.41
+          ]
+        }
+      }
+    },
+    "patchwork": {
+      "file": "tiles/patchwork.png",
+      "size": [
+        128,
+        128
+      ],
+      "mask": "mask/patchwork.png",
+      "seam": {
+        "before": {
+          "mean": [
+            3.67,
+            4.55
+          ],
+          "p90": [
+            1.36,
+            2.01
+          ],
+          "band": [
+            1.11,
+            0.39
+          ]
+        },
+        "after": {
+          "mean": [
+            0.73,
+            0.87
+          ],
+          "p90": [
+            0.27,
+            0.4
+          ],
+          "band": [
+            0.23,
+            0.19
+          ]
+        }
+      }
+    },
+    "wet_wood": {
+      "file": "tiles/wet_wood.png",
+      "size": [
+        128,
+        128
+      ],
+      "seam": {
+        "before": {
+          "mean": [
+            0.23,
+            1.51
+          ],
+          "p90": [
+            0.16,
+            1
+          ],
+          "band": [
+            1.1,
+            0.14
+          ]
+        },
+        "after": {
+          "mean": [
+            0.83,
+            0.76
+          ],
+          "p90": [
+            0.58,
+            0.53
+          ],
+          "band": [
+            0.98,
+            0.34
+          ]
+        }
+      }
     }
   },
   "decals": {
@@ -377,6 +713,96 @@
       ],
       "steps": 0.36,
       "glow": "glow/lantern.png"
+    },
+    "banner_tall": {
+      "file": "decals/banner_tall.png",
+      "size": [
+        56,
+        107
+      ],
+      "steps": 0.5,
+      "mask": "mask/banner_tall.png"
+    },
+    "canoe_top": {
+      "file": "decals/canoe_top.png",
+      "size": [
+        57,
+        234
+      ],
+      "steps": 1.1
+    },
+    "crossed_spears": {
+      "file": "decals/crossed_spears.png",
+      "size": [
+        107,
+        114
+      ],
+      "steps": 0.5
+    },
+    "diamond_glyph": {
+      "file": "decals/diamond_glyph.png",
+      "size": [
+        43,
+        45
+      ],
+      "steps": 0.2,
+      "glow": "glow/diamond_glyph.png",
+      "glowColour": "self"
+    },
+    "flame_cyan": {
+      "file": "decals/flame_cyan.png",
+      "size": [
+        46,
+        85
+      ],
+      "steps": 0.4,
+      "glow": "glow/flame_cyan.png",
+      "glowColour": "self"
+    },
+    "pennant": {
+      "file": "decals/pennant.png",
+      "size": [
+        85,
+        61
+      ],
+      "steps": 0.4,
+      "mask": "mask/pennant.png"
+    },
+    "spiral": {
+      "file": "decals/spiral.png",
+      "size": [
+        64,
+        67
+      ],
+      "steps": 0.3,
+      "glow": "glow/spiral.png",
+      "glowColour": "self"
+    },
+    "spirit_eye": {
+      "file": "decals/spirit_eye.png",
+      "size": [
+        85,
+        60
+      ],
+      "steps": 0.4
+    },
+    "target": {
+      "file": "decals/target.png",
+      "size": [
+        75,
+        84
+      ],
+      "steps": 0.35
+    },
+    "totem_face": {
+      "file": "decals/totem_face.png",
+      "size": [
+        68,
+        101
+      ],
+      "steps": 0.32,
+      "glow": "glow/totem_face.png",
+      "glowColour": "self"
     }
   }
 }

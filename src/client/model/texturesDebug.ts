@@ -13,7 +13,7 @@
 import { ASSET_BASE } from '../assets';
 import { TRIBE_RGB } from '../spriteBatch';
 
-interface TexEntry { file: string; size: [number, number]; mask?: string; glow?: string; wrap?: 'x'; steps?: number; seam?: { before: Record<string, number[]>; after: Record<string, number[]> } }
+interface TexEntry { file: string; size: [number, number]; mask?: string; glow?: string; glowColour?: 'self'; wrap?: 'x'; steps?: number; seam?: { before: Record<string, number[]>; after: Record<string, number[]> } }
 interface TexturesJson { palette: string[]; decalTexelsPerStep: number; tribeKeyLevel: number; tiles: Record<string, TexEntry>; decals: Record<string, TexEntry> }
 
 const BASE = `${ASSET_BASE}buildings7/`;
@@ -129,14 +129,17 @@ export async function startTexturesDebug(app: HTMLElement): Promise<void> {
       list.length = 0;
       list.push(view(tint(img, m, blue, key), 3, ny, s), view(tint(img, m, red, key), 3, ny, s), view(img, 1, ny, s), view(m, 1, ny, s));
     }
-    card(app, `${id} ${e.size.join('×')}${e.wrap === 'x' ? ' (repeats left to right)' : ''}`, `${seam}${e.mask ? '; tinted blue, red, as stored (grey key), mask' : ''}`, list);
+    // 11h(F): a tile's glow map (clay_hot's cracks).
+    if (e.glow) list.push(view(pixels(await loadImage(BASE + e.glow)), 1, ny, s));
+    card(app, `${id} ${e.size.join('×')}${e.wrap === 'x' ? ' (repeats left to right)' : ''}`, `${seam}${e.mask ? '; tinted blue, red, as stored (grey key), mask' : ''}${e.glow ? '; glow' : ''}`, list);
     if (e.mask) app.appendChild(document.createElement('br'));
     state.count++;
   }
   heading(app, 'Decals');
   for (const [id, e] of Object.entries(json.decals)) {
     const img = pixels(await loadImage(BASE + e.file));
-    const s = zoom || (e.wrap === 'x' ? 2 : e.size[1] < 40 && e.size[0] < 60 ? 5 : 4);
+    // 11h(F): big batch 2 decals (the canoe is 234 tall) at a smaller zoom.
+    const s = zoom || (e.wrap === 'x' ? 2 : Math.max(1, Math.min(5, Math.floor(400 / Math.max(e.size[0], e.size[1])))));
     const list = [view(img, e.wrap === 'x' ? 3 : 1, 1, s)];
     const notes = [`${e.steps} steps${e.wrap === 'x' ? ', repeats left to right (shown 3×)' : ''}`];
     if (e.mask) {
@@ -147,7 +150,7 @@ export async function startTexturesDebug(app: HTMLElement): Promise<void> {
     }
     if (e.glow) {
       list.push(view(pixels(await loadImage(BASE + e.glow)), 1, 1, s));
-      notes.push('glow');
+      notes.push(e.glowColour === 'self' ? 'glow (its own colour)' : 'glow');
     }
     card(app, `${id} ${e.size.join('×')}`, notes.join('; '), list);
     state.count++;

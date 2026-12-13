@@ -1174,12 +1174,12 @@ export class EntityView {
       const opacity = Math.min(1, (RUIN_S - age) / RUIN_FADE_S);
       if (fam.charred) {
         this.drawBuilding(view, id, r.dir, fam.charred, fam.cells, r.face, r.facing, camera, time, {
-          tribe: r.tribe, crossfade: false, opacity, shadow: 0.4,
+          tribe: r.tribe, crossfade: false, opacity, shadow: 0.4, modelType: BUILDING_TYPES[r.btype]?.name, // 11g(G)
         });
       } else {
         // No charred picture: a burnt heap of the finished one, caved in.
         this.drawBuilding(view, id, r.dir, fam.finished, fam.cells, r.face, r.facing, camera, time, {
-          tribe: r.tribe, crossfade: false, opacity, shadow: 0.4, char: 1.85, stand: 0.3,
+          tribe: r.tribe, crossfade: false, opacity, shadow: 0.4, char: 1.85, stand: 0.3, modelType: BUILDING_TYPES[r.btype]?.name, // 11g(G)
         });
       }
     }
@@ -1218,7 +1218,9 @@ export class EntityView {
       settle?: number;
       /** Report it for building effects. */
       fx?: { btype: number; stage: string; lit: boolean; burn: number; hurt: number };
-      /** 11g(G): the Modelled Lodge's state (build progress, burn, charred); without it a Lodge in the Modelled style is a ghost or a ruin. */
+      /** 11g(G): the sim type's name (the model registry's key); only buildings given one are drawn modelled. */
+      modelType?: string;
+      /** 11g(G): the model's state (build progress, burn, charred); without it a modelled building is a ghost or a ruin. */
       model?: LodgeFx;
     } = {},
   ): { pos: THREE.Vector3; width: number; height: number; set: string; at: (fx: number, fy: number, out?: THREE.Vector3) => THREE.Vector3; modelled?: boolean } {
@@ -1234,8 +1236,8 @@ export class EntityView {
     const nrm = this.groundNormal(view, dir, cells * cell * 0.5, _bn);
     this.lowestGround(view, dir, cells * cell * 0.35, _bp);
     // 11g(G): the Modelled Lodge (model/lodgeView.ts) in place of the painted one.
-    const ml = !o.ghost && this.modelledType(art) ? modelBuildings() : null;
-    if (ml) return this.drawModelled(ml, id, art, cells, face, facing, camera, nrm, o);
+    const ml = !o.ghost && o.modelType && this.modelledType(o.modelType) ? modelBuildings() : null;
+    if (ml) return this.drawModelled(ml, o.modelType!, id, art, cells, face, facing, camera, nrm, o);
     // Stage 11c: a 3D look (buildings3d.ts) draws finished and burning
     // buildings; sites, frames, build ghosts and the faint ghost-to-come stay flat.
     const drawer = !o.ghost && o.reveal === undefined && !(o.crossfade === false && o.char === undefined && o.opacity !== undefined)
@@ -1310,9 +1312,9 @@ export class EntityView {
     return !!ml && lodgeStyleSwitch.modelled && ml.ready;
   }
 
-  /** 11g(G): whether buildings of this art type are drawn modelled now (modelled, and the type has a model). */
-  modelledType(art: string): boolean {
-    return this.lodgeModelled() && modelBuildings()!.has(art);
+  /** 11g(G): whether buildings of this sim type are drawn modelled now (modelled, and the type has a model). */
+  modelledType(type: string): boolean {
+    return this.lodgeModelled() && modelBuildings()!.has(type);
   }
 
   /**
@@ -1324,7 +1326,7 @@ export class EntityView {
    * the parts going as it fades).
    */
   private drawModelled(
-    ml: NonNullable<ReturnType<typeof modelBuildings>>, id: number, art: string, cells: number, face: number, facing: number,
+    ml: NonNullable<ReturnType<typeof modelBuildings>>, type: string, id: number, art: string, cells: number, face: number, facing: number,
     camera: THREE.Camera, nrm: THREE.Vector3,
     o: { tribe?: number; highlight?: number; shadow?: number; crossfade?: boolean; char?: number; stand?: number; opacity?: number;
       fx?: { btype: number; stage: string; lit: boolean; burn: number; hurt: number }; model?: LodgeFx },
@@ -1337,7 +1339,7 @@ export class EntityView {
       else look = { tribe: o.tribe, burn: 1, charred: true, progress: collapseProgress(o.stand ?? 1) * Math.min(1, (o.opacity ?? 1) * 1.5) };
     }
     const up = _bu.copy(_bp).normalize();
-    const d = ml.draw(art, id, _bp, nrm, facingVector(face, facing, up, _bf), camera, cell, {
+    const d = ml.draw(type, id, _bp, nrm, facingVector(face, facing, up, _bf), camera, cell, {
       tribe: o.tribe, highlight: o.highlight, ...look,
     });
     // The blob shadow only without sun shadows; the 11f contact shadow always.
@@ -1402,7 +1404,8 @@ export class EntityView {
     const char = stage === 'finished' || codeFire ? look.char + (codeFire ? look.holes ?? 0 : 0) : 0;
     buildingDir(match.planet.n, e.face, e.gi, e.gj, e.btype, e.facing, _cdir);
     // 11g(G): the Modelled Lodge: assembled by build progress, burnt, charred, caving in from the top.
-    const modelled = this.modelledType(art);
+    const modelType = BUILDING_TYPES[e.btype]!.name;
+    const modelled = this.modelledType(modelType);
     let model: LodgeFx | undefined;
     if (modelled) {
       const max = Math.max(1, BUILDING_TYPES[e.btype]!.hp);
@@ -1413,7 +1416,7 @@ export class EntityView {
       };
     }
     const b = this.drawBuilding(view, e.id, _cdir, art, fam.cells, e.face, e.facing, camera, time, {
-      model, // 11g(G)
+      model, modelType, // 11g(G)
       tribe: e.tribe, highlight: selected ? 0.45 : hover ? 0.3 : 0, shadow: stage === 'site' ? 0 : 0.55, char, settle, reveal,
       stand: codeFire ? look.stand : stage === 'charred' ? Math.max(0.8, look.stand) : undefined,
       fx: { btype: e.btype, stage, lit: !!e.built && !e.wreck && (e.occupants > 0 || e.queue > 0 || e.btype !== BT_HUT), burn: e.wreck ? look.char : 0,

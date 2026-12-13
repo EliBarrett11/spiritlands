@@ -20,6 +20,11 @@ import {
 import { createModelMaterial, TEXELS_PER_STEP } from '../../src/client/model/pixelLook';
 import { TRIBE_LINEAR } from '../../src/client/proxy/material';
 import { BUILD_WORK, LODGE_BUILD, LODGE_HAUL, LODGE_LEVEL } from '../../src/sim/lodges';
+import { BUILDING_TYPES, doorPoint } from '../../src/sim/buildings';
+import { FACES } from '../../src/sim/planet';
+import { facingVector } from '../../src/client/buildingViews';
+import { footprintCentre } from '../../src/client/entityView';
+import { doorNodeOf } from '../../src/client/model/building';
 
 function memory(init: Record<string, string> = {}): SettingsStorage & { data: Record<string, string> } {
   const data = { ...init };
@@ -172,6 +177,28 @@ describe('stage 11g: Lodge instances', () => {
   });
 });
 
+describe('stage 11g: placement is not mirrored', () => {
+  it("model x (up × front) runs along the sim's across axis, so every type's door node lands on the sim's door node", () => {
+    for (let face = 0; face < 6; face++) {
+      const f = FACES[face]!;
+      const up = new THREE.Vector3(...f.n);
+      const U = new THREE.Vector3(...f.u), V = new THREE.Vector3(...f.v);
+      const grid = (i: number, j: number) => U.clone().multiplyScalar(i).add(V.clone().multiplyScalar(j));
+      for (let facing = 0; facing < 4; facing++) {
+        const fwd = facingVector(face, facing, up, new THREE.Vector3());
+        const p = lodgePlacement(new THREE.Vector3(), up, fwd, 1);
+        for (const t of BUILDING_TYPES) {
+          const [ci, cj] = footprintCentre(0, 0, BUILDING_TYPES.indexOf(t), facing);
+          const [x, , z] = doorNodeOf(t.name);
+          const model = grid(ci, cj).addScaledVector(p.right, x).addScaledVector(p.fwd, z);
+          const [ni, nj] = doorPoint(0, 0, BUILDING_TYPES.indexOf(t), facing);
+          expect(model.distanceTo(grid(ni, nj))).toBeLessThan(1e-9);
+        }
+      }
+    }
+  });
+});
+
 describe('stage 11g: assembly and caving in', () => {
   it('build progress rises through the site phases; stones first, then the rest', () => {
     const at = (phase: number, delivered: number, progress: number) => modelBuildProgress({ built: 0, phase, delivered, progress }, 5);
@@ -242,7 +269,7 @@ describe('stage 11g: stability (every 5°, three zooms)', () => {
         observations++;
       });
       // The effects box follows the camera (it is only where flames spawn), the model does not.
-      expect(d.width).toBeCloseTo(model.size.eaves * modelWorldPerStep(cell), 6);
+      expect(d.width).toBeCloseTo(model.size.eaves! * modelWorldPerStep(cell), 6);
     }
     expect(observations).toBe(200 * (72 + 9));
     // And the vertex shader has no camera-facing term: only the view and projection matrices see the camera.

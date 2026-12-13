@@ -264,17 +264,20 @@ export class BuildingLife {
         if (!UPGRADES.living || !lit) continue;
         _up.copy(mp.origin).normalize();
         const night = 1 - THREE.MathUtils.smoothstep(_up.dot(lighting.uSunDir.value), DOOR_POOL.duskFull, DOOR_POOL.duskStart);
-        // Smoke from the smoke hole under the crown (in Flat, buildingFx puffs it, and lights the door).
+        // Smoke from the model's smoke anchors (in Flat, buildingFx puffs it, and lights the door).
         const flat = look === 'flat';
-        if (!flat) this.stats.smokePoints++;
-        const sm = model.anchors.smoke ?? [0, model.size.height * 0.85, 0];
-        for (let m = flat ? 0 : fx.count(`${e.id}:0`, SMOKE.rate, dt); m > 0; m--) {
-          this.puff(fx, placeToWorld(mp, sm[0], sm[1], sm[2], _p), _up, cell, time, night, false);
-        }
-        // From dusk: a pool at the doorway and one under the lantern (anchors.lantern).
+        const a = model.anchors;
+        a.smoke.forEach((sm, k) => {
+          if (flat) return;
+          this.stats.smokePoints++;
+          for (let m = fx.count(`${e.id}:${k}`, SMOKE.rate, dt); m > 0; m--) {
+            this.puff(fx, placeToWorld(mp, sm[0], sm[1], sm[2], _p), _up, cell, time, night, false);
+          }
+        });
+        // From dusk: a pool at the doorway and one under each lantern (anchors.door, anchors.lanterns).
         if (night > 0.01) {
-          const a = model.anchors;
-          const pts: [number, number, number][] = flat ? [a.lantern] : [[a.door[0], 0.1, a.door[2] + 0.12], a.lantern];
+          const pts: (readonly [number, number, number])[] = [...a.lanterns];
+          if (a.door && !flat) pts.unshift([a.door[0], 0.1, a.door[2] + 0.12]);
           pts.forEach((q, k) => {
             const fl = 1 - DOOR_POOL.flicker + DOOR_POOL.flicker * (0.55 + 0.3 * Math.sin(time * 9.1 + e.id * 1.7 + k) + 0.15 * Math.sin(time * 23.3 + k));
             placeToWorld(mp, q[0], q[1], q[2], _p).addScaledVector(_up, cell * DOOR_POOL.liftCells);

@@ -29,7 +29,8 @@
 //   (`draw` returns its width, height, base and a picture-point mapping).
 
 import * as THREE from 'three';
-import { buildLodge, type LodgeModel } from './lodge';
+import type { BuildingModel } from './building';
+import { BUILDING_MODELS } from './registry';
 import { loadModelAtlas, type ModelAtlas } from './atlas';
 import {
   applyPixelLook, MODEL_LAYER, modelMaterials, useAtlas, useModelPass, type ModelMeshKind,
@@ -196,21 +197,28 @@ export interface ModelDrawn {
   drops: THREE.Vector3[];
 }
 
-/** A building model: M's LodgeModel layout (solid, feathers, cloth; parts with assembly order; anchors; size). */
-export type BuildingModel = Pick<LodgeModel, 'solid' | 'feathers' | 'cloth' | 'parts' | 'anchors' | 'size'>;
+export type { BuildingModel };
 /** Builds a model from a seed. */
 export type ModelBuilder = (seed: number) => BuildingModel;
 
 /**
- * Which building types (art family names, as BUILDING_ART: 'lodge', ...)
- * have a model, and how to build it. Only the Lodge for now; stage 11h sets
- * the registry's lookup here (setModelLookup) and every type follows.
+ * Which building types (the sim's type names: 'lodge', 'spear_lodge', ...)
+ * have a model, and how to build it: the registry (registry.ts; the Lodge
+ * and, until 11h fills them in, placeholder boxes for the rest).
  */
-export const DEFAULT_MODEL_LOOKUP = (type: string): ModelBuilder | null => (type === 'lodge' ? buildLodge : null);
-let lookup: (type: string) => ModelBuilder | null = DEFAULT_MODEL_LOOKUP;
+export const DEFAULT_MODEL_LOOKUP = (type: string): ModelBuilder | null => BUILDING_MODELS[type]?.build ?? null;
 
+/** Replaces the lookup (tests). */
 export function setModelLookup(f: (type: string) => ModelBuilder | null): void {
   lookup = f;
+}
+
+let lookup: (type: string) => ModelBuilder | null = DEFAULT_MODEL_LOOKUP;
+
+
+/** The model's width across (its eaves, or its footprint's longer side). */
+function eavesOf(m: BuildingModel): number {
+  return m.size.eaves ?? Math.max(m.size.footprint[0], m.size.footprint[1]);
 }
 
 /** Height bins for a model's front-surface radius (effects and picking points). */
@@ -290,7 +298,7 @@ class TypeModel {
   /** How many of this frame's instances a sphere round each puts inside the frustum. */
   countVisible(fr: THREE.Frustum): number {
     const { size } = this.model;
-    const r = Math.max(size.eaves, size.height);
+    const r = Math.max(eavesOf(this.model), size.height);
     let v = 0;
     for (let k = 0; k < this.inst.count; k++) {
       _m.fromArray(this.inst.matrix, k * 16);
@@ -404,12 +412,13 @@ export class ModelBuildingView {
     toCam.normalize();
     const across = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
     across.addScaledVector(up, -across.dot(up)).normalize();
-    const width = m.size.eaves * k;
+    const eaves = eavesOf(m);
+    const width = eaves * k;
     const height = m.size.height * k;
     const origin = p.origin.clone();
     const pos = origin.clone().addScaledVector(toCam, t.contactR * k);
     const at = (fx: number, fy: number, out = new THREE.Vector3()) => {
-      const x = (fx - 0.5) * m.size.eaves;
+      const x = (fx - 0.5) * eaves;
       const y = (1 - fy) * m.size.height;
       const r = t.frontRadius(y);
       const z = Math.sqrt(Math.max(0, r * r - x * x));
