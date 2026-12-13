@@ -638,3 +638,70 @@ export function box(b: GeoBuilder, min: V3, max: V3, slot: SlotId, o: { open?: (
   if (!open.has('left')) tris.push(...q([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]));
   b.faceted(tris, slot);
 }
+
+// ---------------------------------------------------------------------------
+// 11h(B3): additions for the Balloon Lodge, Spirit Circle and Campfire.
+
+/**
+ * 11h(B3): the sway weight that marks breathing cloth. A cloth-mesh vertex
+ * with weight SWAY_BREATH + b (b 0 at the tie .. 1 at the crown) swells and
+ * sinks along its normal and leans downwind (pixelLook.ts, `11h(B3)`), so
+ * the balloon breathes; weights 0..1 sway as before.
+ */
+export const SWAY_BREATH = 2;
+
+/**
+ * 11h(B3): offsetBuild(offset, fn): runs `fn` (which begins its own parts and
+ * may use the origin-centred builders: ringOfLogs, thatchSkirt, band,
+ * featherFan) and moves everything it added by `offset`, bounds included.
+ */
+export function offsetBuild(b: GeoBuilder, offset: V3, fn: () => void): void {
+  const bufs = (b as unknown as { buf: Record<MeshKind, Buffers> }).buf;
+  const start: Record<MeshKind, number> = { solid: bufs.solid.pos.length, feathers: bufs.feathers.pos.length, cloth: bufs.cloth.pos.length };
+  const firstPart = b.parts.length;
+  fn();
+  for (const k of ['solid', 'feathers', 'cloth'] as MeshKind[]) {
+    const pos = bufs[k].pos;
+    for (let i = start[k]; i < pos.length; i += 3) {
+      pos[i] += offset[0];
+      pos[i + 1] += offset[1];
+      pos[i + 2] += offset[2];
+    }
+  }
+  for (let p = firstPart; p < b.parts.length; p++) {
+    const P = b.parts[p]!;
+    if (!Number.isFinite(P.min[0])) continue;
+    for (let k = 0; k < 3; k++) {
+      P.min[k] += offset[k]!;
+      P.max[k] += offset[k]!;
+    }
+  }
+}
+
+/** 11h(B3): a torus round the y axis through `c` (rope coils, rim rings): ring radius R, tube radius rt. Tiled UVs in steps. */
+export function torus(b: GeoBuilder, c: V3, R: number, rt: number, slot: SlotId = 'rope', o: { seg?: number; tubeSeg?: number } = {}): void {
+  const seg = o.seg ?? 16, ts = o.tubeSeg ?? 6;
+  b.surface(seg, ts, (u, v) => {
+    const a = u * Math.PI * 2, t = v * Math.PI * 2;
+    const rr = R + Math.cos(t) * rt;
+    return [c[0] + Math.sin(a) * rr, c[1] + Math.sin(t) * rt, c[2] + Math.cos(a) * rr];
+  }, (u, v) => [u * Math.PI * 2 * R, v * Math.PI * 2 * rt], { slot, closedU: true });
+}
+
+/**
+ * 11h(B3): hexa(corners, slot): a six-sided solid from 8 corners (the bottom
+ * four in the order -x-z, +x-z, +x+z, -x+z as on an axis box, then the top
+ * four above them), flat
+ * shaded with box-mapped tile UVs: ramps, steps, slabs, bevelled stones.
+ * The bottom is left out unless `bottom` is set (it stands on something).
+ */
+export function hexa(b: GeoBuilder, p: V3[], slot: SlotId, o: { bottom?: boolean } = {}): void {
+  const q = (a: V3, c: V3, d: V3, e: V3): V3[][] => [[a, c, d], [a, d, e]];
+  const [b0, b1, b2, b3, t0, t1, t2, t3] = p as [V3, V3, V3, V3, V3, V3, V3, V3];
+  const tris: V3[][] = [
+    ...q(t0, t3, t2, t1), // top
+    ...q(b0, t0, t1, b1), ...q(b1, t1, t2, b2), ...q(b2, t2, t3, b3), ...q(b3, t3, t0, b0),
+  ];
+  if (o.bottom) tris.push(...q(b0, b1, b2, b3));
+  b.faceted(tris, slot);
+}

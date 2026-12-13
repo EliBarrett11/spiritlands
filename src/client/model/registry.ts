@@ -14,6 +14,7 @@ import { BUILDING_TYPES } from '../../sim/buildings';
 import { type BuildingModel, footprintOf, SPIRIT_CIRCLE } from './building';
 import { buildLodge } from './lodge';
 import { buildPlaceholder } from './buildings/placeholder';
+import { buildBalloonLodge } from './buildings/balloon_lodge';
 
 export interface RegistryEntry {
   build(seed: number): BuildingModel;
@@ -54,9 +55,8 @@ BUILDING_MODELS.tower = { build: (seed) => buildPlaceholder(footprintOf('tower')
 // TODO 11h: replace with buildDock from './buildings/dock'.
 BUILDING_MODELS.dock = { build: (seed) => buildPlaceholder(footprintOf('dock'), seed), door: true, paintingId: 'dock', placeholder: true };
 
-// --- balloon_lodge (4×2): Balloon Lodge (a ramp, no door)
-// TODO 11h: replace with buildBalloonLodge from './buildings/balloon_lodge'.
-BUILDING_MODELS.balloon_lodge = { build: (seed) => buildPlaceholder(footprintOf('balloon_lodge'), seed), door: false, paintingId: 'balloon_lodge', placeholder: true };
+// --- balloon_lodge (4×2): Balloon Lodge (a ramp, no door; hide `hideable` while a built balloon waits at extra.balloonWait)
+BUILDING_MODELS.balloon_lodge = { build: buildBalloonLodge, door: false, paintingId: 'balloon_lodge' };
 
 // --- spirit_circle (round, not a BUILDING_TYPES entry): Spirit Circle
 // TODO 11h: replace with buildSpiritCircle from './buildings/spirit_circle'.
