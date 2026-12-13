@@ -175,7 +175,8 @@ describe('the rival\'s charging plans (stage 12)', () => {
     expect(n.chargeList(s, t).some((sp) => SPELLS[sp]!.kind === 'great')).toBe(false);
   });
 
-  it('in a real match each difficulty only charges and casts what its difficulty allows (and Hard saves for a great spell)', () => {
+  // About 7 s: run by `npm run test:full` only, to keep `npm test` under 90 s.
+  it.runIf(!!process.env.SPIRIT_FULL)('in a real match each difficulty only charges and casts what its difficulty allows (and Hard saves for a great spell)', () => {
     for (const [d, ticks] of [[DIFF_EASY, 3000], [DIFF_NORMAL, 3000], [DIFF_HARD, 10 * MIN + 600]] as const) {
       const diff = DIFFICULTIES[d]!;
       const s = createMatch(7, { rival: true, difficulty: d });
