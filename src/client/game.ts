@@ -53,7 +53,7 @@ import { BUILDING_TYPES, TRAIN_QUEUE_MAX } from '../sim/buildings';
 import { TrainPanel } from './trainPanel';
 import { BuildingFx } from './buildingFx';
 import { canPray, isActive, wandererCount } from '../sim/spirit';
-import { SPELLS, SPELL_BAR, SPELL_KEYS } from '../sim/spells';
+import { SPELLS } from '../sim/spells';
 import { SpellTool } from './spellTool';
 import { SpellFx } from './spellFx';
 import { UnitFx } from './unitFx';
@@ -63,6 +63,7 @@ import { KIN_ABOARD } from '../sim/kin'; // stage 11b
 import { ControlGroups, GroupTabs, SelectionPanel, groupCentre } from './armyControl';
 import { SpiritHud, UnitBarsOverlay } from './spiritHud';
 import { SpellBar } from './spellBar';
+import { spellForKey } from './spellPanelState';
 import { StagesDebug } from './stagesDebug';
 import { ScaleDebug } from './scaleDebug';
 import { AnimsDebug } from './animsDebug';
@@ -766,13 +767,13 @@ export async function startGame(container: HTMLElement): Promise<void> {
       case 'q': case 'Q': case 'w': case 'W': case 'e': case 'E': case 't': case 'T': case 'y': case 'Y':
       case 'u': case 'U': case 'i': case 'I': case 'o': case 'O': case 'p': case 'P': case 'r': case 'R': {
         if (!e.shiftKey && (e.key === 'u' || e.key === 'U') && vehicles!.unloadKey()) break; // stage 11b: U unloads a selected vehicle
-        const k = SPELL_KEYS.indexOf((e.shiftKey ? 'Shift+' : '') + e.key.toUpperCase());
-        const sp = SPELL_BAR[k];
+        const sp = spellForKey(e.key, e.shiftKey);
         if (sp === undefined) break;
         if (e.ctrlKey || e.metaKey) {
           e.preventDefault();
           spellBar.toggleCharging(sp);
-        } else pickSpell(sp);
+        } else if (spells!.spell === sp) pickSpell(sp); // the same key again cancels
+        else spellBar.tryPick(sp); // stage 12: no charge, no targeting (the button shakes and says why)
         break;
       }
       case 'F9':
@@ -940,6 +941,7 @@ export async function startGame(container: HTMLElement): Promise<void> {
         const c = match.entities.byId.get(match.tribes[LOCAL_PLAYER]!.caller);
         const at = c && c.kind === KIND_KIN ? entityView!.dirOf(match, c, 1, new THREE.Vector3()) : villageDir(match, view);
         raiseAlert('Right-click a spell to charge it', at);
+        spellBar.hint();
       }
       if (ev.type === 'hit' || ev.type === 'buildingHit' || ev.type === 'staff') {
         // Stage 6: sparks and a small flash on every hit (and, if asked for, the damage).
