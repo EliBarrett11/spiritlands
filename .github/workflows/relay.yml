@@ -1,0 +1,72 @@
+# Deploys the online relay (server/relay) to Cloudflare Workers, free plan.
+# Needs the repository secret CLOUDFLARE_API_TOKEN (an "Edit Cloudflare
+# Workers" token). Runs when the relay changes on main, or by hand from the
+# Actions tab. See docs/RELAY.md.
+name: Deploy relay
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'server/relay/**'
+      - 'src/net/protocol.ts'
+      - 'src/sim/commands.ts'
+      - '.github/workflows/relay.yml'
+
+concurrency:
+  group: relay
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run relay:check
+      - run: npm run relay:test
+      - name: Deploy
+        id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Add the repository secret CLOUDFLARE_API_TOKEN first (see docs/RELAY.md)."
+            exit 1
+          fi
+          set -o pipefail
+          api=https://api.cloudflare.com/client/v4
+          auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          account=$(curl -s "$api/accounts" -H "$auth" | jq -r '.result[0].id')
+          if [ -z "$account" ] || [ "$account" = null ]; then
+            echo "::error::The token can't see a Cloudflare account."; exit 1
+          fi
+          export CLOUDFLARE_ACCOUNT_ID="$account"
+          # A free workers.dev address is needed once per account.
+          sub=$(curl -s "$api/accounts/$account/workers/subdomain" -H "$auth" | jq -r '.result.subdomain // empty')
+          if [ -z "$sub" ]; then
+            for name in spiritlands "spiritlands-$(date +%s | tail -c 6)"; do
+              r=$(curl -s -X PUT "$api/accounts/$account/workers/subdomain" -H "$auth" \
+                -H 'Content-Type: application/json' --data "{\"subdomain\":\"$name\"}")
+              echo "$r" | jq -c '{success, errors}'
+              if [ "$(echo "$r" | jq -r .success)" = true ]; then sub=$name; break; fi
+            done
+          fi
+          if [ -z "$sub" ]; then echo "::error::Could not register a workers.dev subdomain."; exit 1; fi
+          echo "workers.dev subdomain: $sub"
+          npm run relay:deploy 2>&1 | tee deploy.log
+          if grep -q 'ERROR' deploy.log; then exit 1; fi
+          url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
+          echo "Relay URL: $url"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "### Relay deployed" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`${url/https:/wss:}\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Smoke test the live relay
+        run: node server/relay/smoke.mjs "${{ steps.deploy.outputs.url }}"
