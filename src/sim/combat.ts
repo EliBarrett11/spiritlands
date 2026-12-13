@@ -496,7 +496,8 @@ export function prepareCombat(w: World): void {
     if (e.ward > 0) e.ward--;
     // Stage 12: a Mist Veil wears off, or breaks as its unit fights.
     if (e.veil > 0) {
-      if (--e.veil === 0 || e.state === KIN_FIGHTING || e.state === KIN_SABOTAGE || e.state === KIN_CHANTING) breakVeil(w, e);
+      if (e.veil === 1 || e.state === KIN_FIGHTING || e.state === KIN_SABOTAGE || e.state === KIN_CHANTING) breakVeil(w, e);
+      else e.veil--;
     }
     if (e.role !== ROLE_SHADE && e.veil === 0) e.hidden = 0;
     e.trance = 0;
@@ -566,12 +567,10 @@ export function prepareCombat(w: World): void {
 
 /** Stage 12: a Mist Veil ends (it wore off, or its unit struck): seen at once. */
 export function breakVeil(w: World, k: Kin): void {
-  if (k.veil === 0 && !(k.hidden && k.role !== ROLE_SHADE)) return;
+  if (k.veil === 0) return;
   k.veil = 0;
-  if (k.role !== ROLE_SHADE) {
-    if (k.hidden) w.events.push({ type: 'veilEnd', unit: k.id, node: k.node });
-    k.hidden = 0;
-  }
+  w.events.push({ type: 'veilEnd', unit: k.id, node: k.node });
+  if (k.role !== ROLE_SHADE) k.hidden = 0;
 }
 
 // ---------------------------------------------------------------------------

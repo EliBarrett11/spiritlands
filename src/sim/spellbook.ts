@@ -28,7 +28,7 @@ import {
 } from './entities';
 import {
   type Tribe, type World, JOB_MOVE, JOB_NONE, KIN_CASTING, KIN_CHANTING, KIN_DEAD, KIN_DYING, KIN_FIGHTING, KIN_HOME, KIN_IDLE,
-  KIN_MOVING, KIN_SABOTAGE, KIN_SPEED, KIN_THROWN, KIN_TOWER, TASK_NONE, exitLodge, repathAcross, requestPath, resume, spawnKinAt,
+  KIN_MOVING, KIN_SABOTAGE, KIN_SPEED, KIN_THROWN, KIN_TOWER, KIN_WADING, TASK_NONE, exitLodge, repathAcross, requestPath, resume, spawnKinAt,
   stepsChord2, walkUnit,
 } from './kin';
 import { footprintOf, removeSite, wreckLodge, WRECK_TICKS } from './lodges';
@@ -56,7 +56,6 @@ import { foldPosition } from './spirit';
 import { type Vehicle, KIND_CANOE, vehiclesOf } from './entities';
 import { damageVehicle, wreckVehicle, wrecked } from './vehicles';
 import { KIN_ABOARD } from './kin';
-import { DROWN_TICKS } from './units';
 import { intoWater } from './vehicles';
 
 /** A spell under way. Part of the sim state (the checksum covers every field). */
@@ -1078,11 +1077,12 @@ export function updateSongs(w: World): void {
 
 /**
  * The land within HUNGER_RADIUS sinks to HUNGER_DEPTH over HUNGER_TICKS (land
- * already lower stays). Buildings there are wrecked at once. At the end the
- * water rule takes everyone in it (vehicles.intoWater: with land within a step
- * they climb out, in deep water they drown after DROWN_TICKS); the effect
- * stays DROWN_TICKS more to credit the drowned to the spell. `data` holds the
- * units it put in the water.
+ * already lower stays). Buildings there are wrecked at once. As each unit's
+ * ground goes under, the water rule takes it there and then, before it can
+ * wade off (vehicles.intoWater: with land within a step it climbs out; in
+ * deep water it drowns after DROWN_TICKS unless land comes back within a
+ * step). The effect stays until the last of them has drowned, to credit them
+ * to the spell; `data` holds the units it put in deep water.
  */
 function hungerTick(w: World, fx: SpellEffect): boolean {
   if (fx.timer === 0) {
@@ -1091,36 +1091,30 @@ function hungerTick(w: World, fx: SpellEffect): boolean {
     for (const l of lodgesOn(w, maskOf(w, fx.nodes))) spellWreck(w, fx, l, false);
   }
   const t = ++fx.timer;
-  if (t <= HUNGER_TICKS) {
-    for (let k = 0; k < fx.nodes.length; k++) {
-      const h0 = fx.order[k]!;
-      if (h0 <= HUNGER_DEPTH) continue;
-      setHeight(w, fx, fx.nodes[k]!, h0 + idiv((HUNGER_DEPTH - h0) * t, HUNGER_TICKS));
-    }
+  // Credit the drowned (the water rule killed them during the last unit update).
+  let k = 0;
+  for (const id of fx.data) {
+    const e = w.entities.byId.get(id);
+    if (!e || e.kind !== KIND_KIN || e.dead) continue;
+    if (e.hp <= 0) w.events.push({ type: 'spellKill', spell: fx.spell, tribe: fx.tribe, unit: e.id, node: e.node });
+    else if (e.drown > 0) fx.data[k++] = id;
   }
-  if (t === HUNGER_TICKS) {
+  fx.data.length = k;
+  if (t <= HUNGER_TICKS) {
+    for (let n = 0; n < fx.nodes.length; n++) {
+      const h0 = fx.order[n]!;
+      if (h0 <= HUNGER_DEPTH) continue;
+      setHeight(w, fx, fx.nodes[n]!, h0 + idiv((HUNGER_DEPTH - h0) * t, HUNGER_TICKS));
+    }
     const area = new Set(fx.nodes);
-    w.events.push({ type: 'hungerDone', node: fx.node, tribe: fx.tribe });
     for (const e of kinOf(w.entities)) {
-      if (!caughtBy(e) || e.id === fx.caster || !area.has(e.node) || heightOf(w, e.node) > 0) continue;
+      if (!caughtBy(e) || e.id === fx.caster || e.drown > 0 || e.state === KIN_WADING || !area.has(e.node) || heightOf(w, e.node) > 0) continue;
       intoWater(w, e, fx.tribe);
       if (e.drown > 0) fx.data.push(e.id);
     }
+    if (t === HUNGER_TICKS) w.events.push({ type: 'hungerDone', node: fx.node, tribe: fx.tribe });
   }
-  if (t > HUNGER_TICKS) {
-    // Credit the drowned (killed by the water rule during the unit update).
-    let k = 0;
-    for (const id of fx.data) {
-      const e = w.entities.byId.get(id);
-      if (e && e.kind === KIND_KIN && !e.dead && e.hp <= 0) {
-        w.events.push({ type: 'spellKill', spell: fx.spell, tribe: fx.tribe, unit: e.id, node: e.node });
-        continue;
-      }
-      if (e && e.kind === KIND_KIN && !e.dead && e.drown > 0) fx.data[k++] = id;
-    }
-    fx.data.length = k;
-  }
-  return t > HUNGER_TICKS + DROWN_TICKS + 1;
+  return t >= HUNGER_TICKS && fx.data.length === 0;
 }
 
 // ---------------------------------------------------------------------------
