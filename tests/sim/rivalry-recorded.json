@@ -2,98 +2,98 @@
  "$comment": "Written by `npm run balance` (tools/balance/balance.mjs): AI against AI on Normal. Do not edit by hand.",
  "sweep": {
   "1": {
-   "winner": 1,
-   "end": 18818
+   "winner": 0,
+   "end": 16870
   },
   "2": {
    "winner": 1,
-   "end": 15323
+   "end": 19807
   },
   "3": {
    "winner": 1,
-   "end": 27810
+   "end": 26497
   },
   "4": {
-   "winner": 1,
-   "end": 15185
+   "winner": 0,
+   "end": 27797
   },
   "5": {
    "winner": 0,
-   "end": 22287
+   "end": 19003
   },
   "6": {
-   "winner": 1,
-   "end": 20242
+   "winner": 0,
+   "end": 22514
   },
   "7": {
    "winner": 0,
-   "end": 27580
+   "end": 14763
   },
   "8": {
    "winner": 0,
-   "end": 16524
+   "end": 15152
   },
   "9": {
-   "winner": 0,
-   "end": 15163
+   "winner": 1,
+   "end": 22066
   },
   "10": {
-   "winner": 0,
-   "end": 27460
+   "winner": 1,
+   "end": 14556
   },
   "11": {
    "winner": 0,
-   "end": 23730
+   "end": 18648
   },
   "12": {
-   "winner": 0,
-   "end": 17307
+   "winner": 1,
+   "end": 20040
   },
   "13": {
-   "winner": 0,
-   "end": 27339
+   "winner": 1,
+   "end": 14242
   },
   "14": {
-   "winner": 1,
-   "end": 21209
+   "winner": 0,
+   "end": 21009
   },
   "15": {
    "winner": 1,
-   "end": 22737
+   "end": 29052
   },
   "16": {
    "winner": 0,
-   "end": 22636
+   "end": 18282
   },
   "17": {
-   "winner": 0,
-   "end": 26678
+   "winner": 1,
+   "end": 16586
   },
   "18": {
-   "winner": 1,
-   "end": 17392
+   "winner": 0,
+   "end": 27308
   },
   "19": {
    "winner": 1,
-   "end": 17854
+   "end": 18332
   },
   "20": {
-   "winner": 0,
-   "end": 34786
+   "winner": 1,
+   "end": 25628
   }
  },
  "quick": {
+  "28": {
+   "winner": 1,
+   "end": 13191
+  },
   "34": {
    "winner": 1,
-   "end": 11516
+   "end": 13062
   },
-  "43": {
+  "38": {
    "winner": 0,
-   "end": 17123
-  },
-  "44": {
-   "winner": 0,
-   "end": 18952
+   "end": 11747
   }
  }
 }

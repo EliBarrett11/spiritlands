@@ -4,62 +4,62 @@
   "1": {
    "winner": 3,
    "colour": 3,
-   "end": 36621
+   "end": 41331
   },
   "2": {
    "winner": 1,
    "colour": 1,
-   "end": 44020
+   "end": 36518
   },
   "3": {
-   "winner": 1,
-   "colour": 1,
-   "end": 42831
+   "winner": 0,
+   "colour": 0,
+   "end": 41278
   },
   "4": {
    "winner": 0,
    "colour": 0,
-   "end": 47727
+   "end": 29677
   },
   "5": {
-   "winner": 3,
-   "colour": 3,
-   "end": 40000
-  },
-  "6": {
    "winner": 0,
    "colour": 0,
-   "end": 29338
+   "end": 39053
+  },
+  "6": {
+   "winner": 2,
+   "colour": 2,
+   "end": 24967
   },
   "7": {
    "winner": 2,
    "colour": 2,
-   "end": 29624
+   "end": 25465
   },
   "8": {
    "winner": 0,
    "colour": 0,
-   "end": 31715
+   "end": 35146
   },
   "9": {
    "winner": 3,
    "colour": 3,
-   "end": 32386
+   "end": 30865
   },
   "10": {
    "winner": 0,
    "colour": 0,
-   "end": 24233
+   "end": 31241
   },
   "11": {
    "winner": 1,
    "colour": 1,
-   "end": 21506
+   "end": 34508
   },
   "12": {
    "winner": 2,
    "colour": 2,
-   "end": 43157
+   "end": 39086
   }
  }
 }

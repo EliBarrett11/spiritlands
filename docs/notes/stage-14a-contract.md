@@ -91,3 +91,38 @@ export function defaultFacing(w: World, tribe: number, btype: number, face: numb
   Lodge models. Setting "Boats and balloons: Models / Pictures"; `?vehicles=sprite`;
   `?debug=model&building=canoe|balloon`.
 - Doesn't touch `src/sim/` or the build tool.
+
+## As built (sim agent): what differs from the above, and what was added
+- **No command changes, no `PROTOCOL_VERSION` bump.** `PlaceBuilding` is unchanged; the
+  sim passes the command's player as the tribe to `checkLodgeSpot`.
+- `checkLodgeSpot`, `spotProblems` and `enemyLandAt` take one more optional last argument,
+  `ctx: SpotContext | null` (from `spotContext(w)`): the blocked points, doors and walls
+  worked out once, for callers that test many spots in a row (the AI, `snapSpot`). Leave it
+  out and the result is the same.
+- Order of the rules (the first one broken is what `checkLodgeSpot` returns): edge, land
+  (enemy land, then territory or unexplored), water, steep / cliff, shore, ground, blocked,
+  door, walkway, no door, seals.
+- `territory.ts` also exports `landMask(w)` (per node a bit per tribe whose land it is, so
+  overlaps are visible) and `inLandOf(w, tribe, node)` / `enemyLandOf(w, tribe, node)`.
+  `landMap` is an `Int8Array`. `LAND_TABLE` holds the three numbers for DESIGN.md.
+- A tribe's land: its circle's land is dropped when the tribe is defeated; wrecked
+  buildings and sites give none; Campfires give none.
+- `lodges.ts`: `DOCK_SHALLOW = 1` (posts may stand at heights 0 and -1), `isPost(lodge, k)`
+  and `dockFrontRow(btype, k)` say which footprint points are posts. Builders never level
+  posts and the "ground moved under it" wreck rule ignores them.
+- **Trees under a Dock are felled** when its site is placed (a tree on the shore was the
+  main reason a coastal Dock failed); their logs go to the site. Other buildings still
+  need clear ground.
+- `snapSpot` also slides an already-valid spot by one point (same facing) when that makes
+  its walkway the same lane as a neighbour's, and reports `moved: true`. A valid Dock spot
+  never moves.
+- **Cross-face footprints: not done.** A footprint is still anchored to one face. Instead
+  `snapSpot` tries every alias of the points near the hover on the neighbouring faces (the
+  facing carried over by direction), so a spot that fits on the other face of a seam is
+  found. See docs/notes/stage-14a-sim.md.
+- `placement.ts`'s `defaultFacing(w, tribe, btype, face, i, j)` is new; the old
+  `lodges.ts` `defaultFacing(w, tribe, face, i, j)` (door toward the circle) is still there
+  for the sim's own use. The client should use the one in `placement.ts`.
+- New sim event `trainCancelled { lodge, unit, node }`: a lodge wrecked mid-training lets
+  its trainee out at the door as a Kin.
+- `trainline.ts` `waitingForWood` is kept (the client imports it) and always returns false.
