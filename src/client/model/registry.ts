@@ -3,7 +3,7 @@
 // Spirit Circle (sim KIND_CIRCLE). Each entry builds the type's model from a
 // seed, says whether it has a door (the door rule and its test apply), and
 // names Elliott's v6 painting of it (art/raw/v6/<paintingId>_4v.png; in the
-// game's assets public/assets/sprites/<paintingId>_v6.png).
+// game's assets public/assets/v6insets/<paintingId>.png, for ?debug=model).
 //
 // How to add a building (docs/notes/stage-11h-foundation.md): write
 // buildings/<id>.ts exporting build<Name>(seed): BuildingModel, then change
@@ -28,7 +28,7 @@ export interface RegistryEntry {
   build(seed: number): BuildingModel;
   /** Whether it has a door one Kin tall (the door test applies). */
   door: boolean;
-  /** Elliott's v6 painting id (art/raw/v6/<id>_4v.png, public/assets/sprites/<id>_v6.png). */
+  /** Elliott's v6 painting id (art/raw/v6/<id>_4v.png, public/assets/v6insets/<id>.png). */
   paintingId: string;
   /** TODO 11h: still the placeholder box. */
   placeholder?: boolean;

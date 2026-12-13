@@ -274,11 +274,29 @@ export function hideableParts(m: BuildingModel): string[] {
   return m.parts.filter((p) => p.kind === 'canoe').map((p) => p.name);
 }
 
-/** The parts the far version drops: small ones (by their box's longest side), but never lights, doors or crowns. */
+/** Kinds the far version thins (every other one, when there are LOW_THIN_MIN or more): the footing stones and the feathers. */
+const LOW_THIN = new Set(['stone', 'feather']);
+const LOW_THIN_MIN = 4;
+/** Small trimmings the far version leaves off altogether. */
+const LOW_DROP = new Set(['carving', 'decal', 'charm', 'prop', 'pennant', 'bundle', 'roast']);
+
+/**
+ * The parts the far version drops (deterministic, from the model alone):
+ * small ones (by their box's longest side), the trimmings (LOW_DROP), and
+ * every other footing stone and feather; never lights, doors or crowns.
+ */
 export function lowDetailDrops(m: BuildingModel, min = LOW_DETAIL_MIN): string[] {
+  const count = new Map<string, number>();
+  for (const p of m.parts) count.set(p.kind, (count.get(p.kind) ?? 0) + 1);
+  const seen = new Map<string, number>();
   return m.parts.filter((p) => {
+    if (LOW_KEEP.test(p.name) || LOW_KEEP.test(p.kind)) return false;
+    const k = seen.get(p.kind) ?? 0;
+    seen.set(p.kind, k + 1);
+    if (LOW_DROP.has(p.kind)) return true;
+    if (LOW_THIN.has(p.kind) && (count.get(p.kind) ?? 0) >= LOW_THIN_MIN && k % 2 === 1) return true;
     const big = Math.max(p.max[0] - p.min[0], p.max[1] - p.min[1], p.max[2] - p.min[2]);
-    return big < min && !LOW_KEEP.test(p.name) && !LOW_KEEP.test(p.kind);
+    return big < min;
   }).map((p) => p.name);
 }
 
