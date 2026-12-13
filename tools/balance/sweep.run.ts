@@ -21,7 +21,7 @@ const out = process.env.OUT ?? 'balance.jsonl';
 const difficulty = process.env.DIFFICULTY ? difficultyIndex(process.env.DIFFICULTY) : DIFF_NORMAL;
 const MAX = 36_000;
 
-it('sweep', () => {
+it.skipIf(process.env.FFA === '1')('sweep', () => {
   for (const seed of seeds) {
     const m = createMatch(seed, { rival: true, difficulty });
     const q = new CommandQueue();

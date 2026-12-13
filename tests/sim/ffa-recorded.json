@@ -1,0 +1,65 @@
+{
+ "$comment": "Written by `npm run balance -- --ffa` (tools/balance/balance.mjs): four AIs on Normal, slot k colour k. Do not edit by hand.",
+ "sweep": {
+  "1": {
+   "winner": 3,
+   "colour": 3,
+   "end": 36621
+  },
+  "2": {
+   "winner": 1,
+   "colour": 1,
+   "end": 44020
+  },
+  "3": {
+   "winner": 1,
+   "colour": 1,
+   "end": 42831
+  },
+  "4": {
+   "winner": 0,
+   "colour": 0,
+   "end": 47727
+  },
+  "5": {
+   "winner": 3,
+   "colour": 3,
+   "end": 40000
+  },
+  "6": {
+   "winner": 0,
+   "colour": 0,
+   "end": 29338
+  },
+  "7": {
+   "winner": 2,
+   "colour": 2,
+   "end": 29624
+  },
+  "8": {
+   "winner": 0,
+   "colour": 0,
+   "end": 31715
+  },
+  "9": {
+   "winner": 3,
+   "colour": 3,
+   "end": 32386
+  },
+  "10": {
+   "winner": 0,
+   "colour": 0,
+   "end": 24233
+  },
+  "11": {
+   "winner": 1,
+   "colour": 1,
+   "end": 21506
+  },
+  "12": {
+   "winner": 2,
+   "colour": 2,
+   "end": 43157
+  }
+ }
+}

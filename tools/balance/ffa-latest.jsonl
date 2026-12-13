@@ -1,0 +1,12 @@
+{"seed":1,"winner":3,"colour":3,"end":36621,"defeated":[36621,16578,25654,-1],"waves":[7,1,1,7],"canoeWaves":[2,0,0,1],"think":0.702,"step":1.57,"worstThink":151.6,"worstStep":45.7}
+{"seed":2,"winner":1,"colour":1,"end":44020,"defeated":[44020,-1,38253,24161],"waves":[10,10,10,2],"canoeWaves":[2,1,0,0],"think":0.359,"step":1.706,"worstThink":145.5,"worstStep":34.5}
+{"seed":3,"winner":1,"colour":1,"end":42831,"defeated":[28426,-1,26512,42831],"waves":[1,8,4,1],"canoeWaves":[0,0,0,0],"think":0.281,"step":1.379,"worstThink":83.2,"worstStep":82}
+{"seed":4,"winner":0,"colour":0,"end":47727,"defeated":[-1,47727,38301,15096],"waves":[11,14,3,1],"canoeWaves":[1,0,0,0],"think":0.948,"step":1.699,"worstThink":111.7,"worstStep":54.1}
+{"seed":5,"winner":3,"colour":3,"end":40000,"defeated":[25034,40000,22847,-1],"waves":[2,9,2,2],"canoeWaves":[0,0,0,0],"think":0.163,"step":1.568,"worstThink":52.8,"worstStep":26}
+{"seed":6,"winner":0,"colour":0,"end":29338,"defeated":[-1,27237,29338,17886],"waves":[6,5,1,1],"canoeWaves":[0,0,0,0],"think":0.184,"step":1.35,"worstThink":67.6,"worstStep":20.9}
+{"seed":7,"winner":2,"colour":2,"end":29624,"defeated":[17355,18937,-1,29624],"waves":[1,1,5,6],"canoeWaves":[0,0,0,0],"think":0.181,"step":1.422,"worstThink":55.7,"worstStep":37.9}
+{"seed":8,"winner":0,"colour":0,"end":31715,"defeated":[-1,31715,18076,28508],"waves":[7,7,1,4],"canoeWaves":[0,0,0,0],"think":0.696,"step":1.419,"worstThink":53.4,"worstStep":30.7}
+{"seed":9,"winner":3,"colour":3,"end":32386,"defeated":[17723,29723,32386,-1],"waves":[1,7,4,6],"canoeWaves":[0,0,0,0],"think":0.136,"step":1.045,"worstThink":47.2,"worstStep":31.4}
+{"seed":10,"winner":0,"colour":0,"end":24233,"defeated":[-1,24233,13324,14377],"waves":[6,5,1,1],"canoeWaves":[0,0,0,0],"think":0.466,"step":1.186,"worstThink":46.4,"worstStep":31.9}
+{"seed":11,"winner":1,"colour":1,"end":21506,"defeated":[18574,-1,21506,14613],"waves":[2,4,4,1],"canoeWaves":[0,1,0,0],"think":0.184,"step":1.4,"worstThink":49,"worstStep":22.6}
+{"seed":12,"winner":2,"colour":2,"end":43157,"defeated":[43157,14056,-1,26310],"waves":[3,1,7,5],"canoeWaves":[0,0,0,0],"think":0.19,"step":0.71,"worstThink":20.5,"worstStep":5.8}
