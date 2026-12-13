@@ -83,8 +83,8 @@ export interface HasTribes { readonly tribes: readonly unknown[] }
 
 /**
  * A tribe's colour index (COLOUR_*). The one place the client reads it.
- * TODO(stage13-merge): once the sim's Tribe has `colour`, this is just `m.tribes[id].colour`;
- * until then tribe 0 is the red Bison Clan and every other tribe the blue Heron Clan, as before.
+ * The tribe's own colour (Tribe.colour); for a tribe the match doesn't have,
+ * tribe 0 is the red Bison Clan and any other the blue Heron Clan, as before stage 13.
  */
 export function tribeColourIndex(m: HasTribes, id: number): number {
   const c = (m.tribes[id] as { colour?: number } | undefined)?.colour;

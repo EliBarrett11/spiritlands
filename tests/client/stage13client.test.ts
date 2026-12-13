@@ -318,9 +318,13 @@ describe('matchOptionsFrom', () => {
     expect((two.options as { tribes?: unknown }).tribes).toEqual([{ colour: COLOUR_RED, ai: null }, { colour: COLOUR_BLUE, ai: DIFF_NORMAL }]);
   });
 
-  it('the world preview has no homes until the sim can place them', () => {
-    expect(previewHomes(1, 4)).toEqual([]);
-  });
+  it('the world preview marks the homes the match will have', () => {
+    const homes = previewHomes(1, 4);
+    expect(homes).toHaveLength(4);
+    const m = createMatch(1, { tribes: [0, 1, 2, 3].map((c) => ({ colour: c, ai: null })) });
+    const n = m.planet.n;
+    expect(homes.map((h) => m.graph.topo.uniqueOf[h.face * n * n + h.j * n + h.i])).toEqual(m.tribes.map((t) => t.homeNode));
+  }, 20000);
 
   it('the preview finds the grid point under a direction', () => {
     for (const [f, i, j] of [[0, 5, 9], [3, 60, 3], [5, 31, 40]] as const) {

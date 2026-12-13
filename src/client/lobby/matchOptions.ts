@@ -4,18 +4,16 @@
 // matchOptionsFrom, so the sim's options are built in one place.
 
 import { DIFF_NORMAL } from '../../sim/difficulty';
-import type { MatchOptions } from '../../sim/state';
+import { createMatch, type MatchOptions } from '../../sim/state';
 import { COLOUR_RED, PROTOCOL_VERSION, type LobbyView, type SlotInfo, type StartInfo, type StartTribe } from '../../net/protocol';
 import { aiSlot, cleanSeed, emptySlot, firstFreeColour, lobbyView, startTribes } from './lobbyRules';
 
 /**
  * Whether the sim takes `MatchOptions.tribes` (1 to 4 tribes, each with its
- * colour and AI). Until it does, a match is the old one or two tribes:
- * the player (tribe 0, the red Bison Clan) and, with any AI in the lobby, one
- * rival (tribe 1, the blue Heron Clan) at the first AI's difficulty.
- * TODO(stage13-merge): set to true once src/sim has MatchOptions.tribes and Tribe.colour/ai.
+ * colour and AI): it does since stage 13. The false path (the old one or two
+ * tribes, player 0 and a rival) is kept for the tests.
  */
-export const SIM_HAS_TRIBES = false;
+export const SIM_HAS_TRIBES = true;
 
 /** Everything the client needs to build and run a match. */
 export interface MatchPlan {
@@ -59,7 +57,7 @@ export function matchOptionsFrom(start: StartInfo, mySlot: number, simHasTribes 
   const speed = start.speed === 2 ? 2 : 1;
   const sandbox = tribes.length === 1 && tribes[0]!.ai === null;
   if (simHasTribes) {
-    // TODO(stage13-merge): this is the path once the sim takes `tribes` (tribe id = index, slot order).
+    // Tribe id = index, in slot order.
     const options = { tribes: tribes.map((t) => ({ colour: t.colour, ai: t.ai })), difficulty, fog } as MatchOptions;
     return {
       seed: start.seed, options, tribes, reveal: start.reveal, speed, sandbox,
@@ -67,8 +65,7 @@ export function matchOptionsFrom(start: StartInfo, mySlot: number, simHasTribes 
       ais: tribes.flatMap((t, id) => (t.ai !== null ? [{ tribe: id, difficulty: t.ai }] : [])),
     };
   }
-  // Today's sim: the player is tribe 0 and a rival (tribe 1) is on when the lobby has any other tribe.
-  // TODO(stage13-merge): pass `tribes` here (see above) instead of rival/difficulty.
+  // The pre-stage-13 shape: the player is tribe 0 and a rival (tribe 1) is on when the lobby has any other tribe.
   const rival = tribes.length > 1;
   return {
     seed: start.seed,
@@ -84,11 +81,20 @@ export interface PreviewHome { face: number; i: number; j: number }
 
 /**
  * Where the tribes' homes will be for a seed, for the lobby's world preview
- * (in slot order). TODO(stage13-merge): use the sim's findHomes(graph, heights, n)
- * (with the match RNG's deal) once it exists; until then no homes are marked.
+ * (in slot order): the match built the way the game builds it (homes are
+ * chosen and dealt before any Kin or Wanderer is placed, so none are made
+ * here). About as costly as the match itself; the lobby calls it when idle.
  */
-export function previewHomes(_seed: number, _n: number): PreviewHome[] {
-  return [];
+export function previewHomes(seed: number, n: number): PreviewHome[] {
+  if (n < 1) return [];
+  const tribes = Array.from({ length: Math.min(4, n) }, (_, k) => ({ colour: k, ai: null }));
+  const m = createMatch(seed, { tribes, kinCount: 0, wanderers: 0 });
+  const nn = m.planet.n;
+  return m.tribes.map((t) => {
+    const g = m.graph.g0[t.homeNode]!;
+    const face = Math.floor(g / (nn * nn)), r = g - face * nn * nn;
+    return { face, i: r % nn, j: Math.floor(r / nn) };
+  });
 }
 
 /**
