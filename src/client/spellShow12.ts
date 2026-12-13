@@ -126,7 +126,7 @@ export class SpellShow12 {
           float fall = 0.35 + 0.65 * smoothstep(0.0, 0.25, fract(h * 1.5 + uFxTime * 0.7));
           float v = (1.0 - smoothstep(0.55, 1.0, h)) * (0.5 + 0.5 * (1.0 - h)) * smoothstep(0.0, 0.04, h);
           float glow = body * shafts * v * (0.75 + 0.25 * fall) * uFade;
-          vec3 c = mix(uColor, vec3(1.0, 0.95, 0.8), body * 0.2) * glow * 0.42;
+          vec3 c = mix(uColor, vec3(1.0, 0.95, 0.8), body * 0.2) * glow * 0.26;
           gl_FragColor = vec4(c, 0.0);
         }`,
       transparent: true,
@@ -197,7 +197,7 @@ export class SpellShow12 {
       case 'callOfKin': {
         const c = show.nodePos(ev.node, cell * 0.2);
         const up = c.clone().normalize();
-        fx.flash(c, cell * 1.6, WARM_HOT, 0.4, 2, RAMP.FLAT);
+        fx.flash(c, cell * 1.4, WARM_HOT, 0.4, 1, RAMP.FLAT);
         fx.shockwave(show.nodePos(ev.node, 0), CALL_RADIUS * cell * 1.3, WARM, 0.9, 0.6);
         fx.sparks(c, up, fx.n(30, 8), cell * 2, WARM, RAMP.GOLD, cell * 0.04, 1.1);
         break;
@@ -210,7 +210,7 @@ export class SpellShow12 {
         const p = show.unitPos(ev.unit, cell * 0.5);
         if (!p) break;
         const up = p.clone().normalize();
-        fx.flash(p, cell * 0.9, WARM, 0.5, 1, RAMP.FLAT);
+        fx.flash(p, cell * 0.7, WARM, 0.5, 0.6, RAMP.FLAT);
         for (let k = 0; k < fx.n(14, 5); k++) {
           const q = show.around(p, cell * 0.4, 0);
           q.copy(p).add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(cell * 0.6));
@@ -346,7 +346,7 @@ export class SpellShow12 {
         const q = show.around(b.pos, R * 0.9, cell * (1 + Math.random() * 9));
         fx.emitGlow({ pos: q, vel: up.clone().multiplyScalar(-cell * (1.2 + Math.random() * 1.5)), life: 1.2 + Math.random() * 0.6, size: cell * 0.05, size1: cell * 0.02, color: WARM_HOT, ramp: RAMP.GOLD, tile: TILE.STAR, spin: 2, minPx: 1.3 });
       }
-      for (let k = fx.count('beamD', 16 * fade, dt); k > 0; k--) {
+      for (let k = fx.count('beamD', 6 * fade, dt); k > 0; k--) {
         fx.emitGlow({ pos: show.around(b.pos, R * 0.8, cell * 0.1), vel: up.clone().multiplyScalar(cell * 0.4), life: 1.4, size: cell * 0.5, size1: cell * 0.9, color: WARM, bright: 0.03, ramp: RAMP.FLAT, tile: TILE.GLOW, drag: 1 });
       }
       if (b.age < b.life) return true;
