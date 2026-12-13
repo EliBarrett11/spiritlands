@@ -65,8 +65,10 @@ export function buildPerfScene(match: MatchState): { centre: THREE.Vector3; buil
   }
   // Every type in turn (60 = 6 or 7 of each), each at the nearest free spot that suits it (the Dock needs water).
   const tries = new Array<number>(BUILDING_TYPES.length).fill(0);
+  const allLodges = typeof location !== 'undefined' && new URLSearchParams(location.search).get('lodges') === 'all'; // 11g(G)
   for (let k = 0; placed < PERF_SCENE.buildings && k < PERF_SCENE.buildings * 3; k++) {
-    const btype = k % BUILDING_TYPES.length;
+    // 11g(G): `&lodges=all` makes every building a Lodge (the Modelled Lodge's worst case).
+    const btype = allLodges ? 0 : k % BUILDING_TYPES.length;
     let done = false;
     for (let s = tries[btype]!; s < spots.length && !done; s++) {
       const [i, j] = spots[s]!;

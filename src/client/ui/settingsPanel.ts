@@ -9,6 +9,7 @@ import { KEY_HELP } from '../hud';
 import { getLook, LOOK_NAMES, LOOKS, setLook } from '../buildings3d'; // 11f(K): no Building turning row (Follow is gone)
 import { glyph, h, keycap, uiButton } from './kit';
 import { unitReliefSwitch } from '../relief/unitReliefSetting';
+import { LODGE_STYLES, LODGE_STYLE_NAMES, lodgeStyleSwitch } from '../lodgeStyle'; // 11g(G)
 import { ensureTheme } from './theme';
 import { sfx } from './sfx';
 
@@ -143,6 +144,9 @@ export class SettingsPanel {
         'Flat pictures, pictures with relief, or solid shapes with the pictures on them. (Shift+B)'),
       this.row('Unit relief', this.bind(segmented(['on', 'off'] as const, ['On', 'Off'], () => (unitReliefSwitch.get() ? 'on' : 'off'), (v) => unitReliefSwitch.set(v === 'on'))),
         'Units drawn softly rounded and lit from the side the light is on, casting their real shadows. Off: the flat pictures.'),
+      // 11g(G): the modelled Lodge trial.
+      this.row('Lodge style', this.bind(segmented(LODGE_STYLES, LODGE_STYLES.map((l) => LODGE_STYLE_NAMES[l]), () => lodgeStyleSwitch.get(), (v) => lodgeStyleSwitch.set(v))),
+        'Painted: the Lodge as a shape with its paintings on it. Modelled: a Lodge built from logs, thatch and stones at its true size, drawn as pixel art.'),
     );
     const icons = p.querySelector('.ui-slider');
     if (icons) {
