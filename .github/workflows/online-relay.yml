@@ -1,0 +1,60 @@
+# Deploys the NEW game's online relay (repository SpiritlandstheBeginning, server/relay) to Cloudflare Workers, free plan,
+# as the Worker "spiritlands-online". It runs here because this repository holds the CLOUDFLARE_API_TOKEN secret.
+# RELAY_REF is the commit of the new game's repository to deploy. The old game's relay is not touched.
+name: Deploy the new game's relay
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [online-relay]
+    paths:
+      - '.github/workflows/online-relay.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: online-relay
+  cancel-in-progress: false
+
+env:
+  RELAY_REF: 6b2c95868ec6acb0fd6fe17a1b89092bee75bd8e
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server/relay
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: EliBarrett11/SpiritlandstheBeginning
+          ref: ${{ env.RELAY_REF }}
+          sparse-checkout: |
+            server
+            src/net
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run check
+      - name: Deploy
+        id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -o pipefail
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::error::The secret CLOUDFLARE_API_TOKEN is missing."; exit 1; fi
+          account=$(curl -s https://api.cloudflare.com/client/v4/accounts -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" | jq -r '.result[0].id // empty')
+          if [ -z "$account" ]; then echo "::error::The key can't see a Cloudflare account (is it still valid?)."; exit 1; fi
+          echo "::add-mask::$account"
+          export CLOUDFLARE_ACCOUNT_ID="$account"
+          npx wrangler deploy 2>&1 | tee /tmp/deploy.log
+          url=$(grep -oE 'https://spiritlands-online\.[a-z0-9.-]+\.workers\.dev' /tmp/deploy.log | head -1)
+          if [ -z "$url" ]; then echo "::error::No address in the deploy's answer."; exit 1; fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Play a short match through it
+        run: node smoke.mjs "${{ steps.deploy.outputs.url }}"
