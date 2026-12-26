@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  RELAY_REF: 6b2c95868ec6acb0fd6fe17a1b89092bee75bd8e
+  RELAY_REF: 49813b3c366aaf6e8b377ece55e2f83c11b29430
 
 jobs:
   deploy:
