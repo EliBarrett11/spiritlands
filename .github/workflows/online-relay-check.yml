@@ -1,0 +1,34 @@
+# Checks that the NEW game's online relay answers: two pretend players join a lobby, start and pass an order.
+# It changes nothing and uses no key. Runs when this file changes.
+name: Check the new game's relay
+
+on:
+  push:
+    branches: [online-relay]
+    paths:
+      - '.github/workflows/online-relay-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server/relay
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: EliBarrett11/SpiritlandstheBeginning
+          ref: main
+          sparse-checkout: |
+            server
+            src/net
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Play a short match through it
+        run: node smoke.mjs https://spiritlands-online.spiritlands.workers.dev
