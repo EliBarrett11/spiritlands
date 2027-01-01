@@ -1,5 +1,6 @@
 # Checks that the NEW game's online relay answers: two pretend players join a lobby, start and pass an order.
 # It changes nothing and uses no key. Runs when this file changes.
+# (Step 299: also that it takes the strongest computer level.)
 name: Check the new game's relay
 
 on:
